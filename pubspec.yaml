@@ -44,7 +44,7 @@ dependencies:
   flutter_new_badger: ^2.0.0
   flutter_secure_storage: ^11.2.0
   flutter_shortcuts_new: ^2.1.0
-  flutter_vodozemac: ^0.9.0
+  flutter_vodozemac: ^0.10.0
   flutter_web_auth_2: ^5.1.0
   geolocator: ^14.1.2
   go_router: ^18.1.2
@@ -68,7 +68,7 @@ dependencies:
   markdown: ^7.3.1
   material_color_utilities: ^0.13.0
   material_ui: 1.8.0
-  matrix: ^16.0.4
+  matrix: ^18.0.0
   media_kit: ^1.2.6
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_video: ^1.0.11
@@ -132,7 +132,7 @@ dev_dependencies:
     sdk: flutter
   license_checker: ^1.6.2
   msix: ^3.18.0
-  vodozemac: ^0.9.0
+  vodozemac: ^0.10.0
   yaml: ^3.1.3
 
 flutter:
@@ -145,7 +145,7 @@ flutter:
     # Seam brand images; FluffyChat's logo, mascot and banner are not bundled
     - assets/seam/
     - assets/sounds/ui/
-    - assets/vodozemac/0.9.0/
+    - assets/vodozemac/0.10.0/
     - assets/fonts/google_sans_flex/OFL.txt
   # Google Sans Flex (SIL OFL 1.1), as static weights cut from Google's
   # variable font so every platform renders the same face and metrics.
