@@ -932,13 +932,67 @@ void main() {
         find.descendant(of: lockedTo, matching: find.text('Trip crew')),
         findsOneWidget,
       );
-      // No chip field: nobody can be typed in or added, nor the group
-      // taken out.
+      // No chip field: nobody can be typed in or added.
       expect(toField, findsNothing);
       expect(find.byType(InputChip), findsNothing);
       expect(find.text('trip plans'), findsOneWidget);
       final message = tester.widget<TextField>(messageField);
       expect(message.focusNode!.hasFocus, isTrue);
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    /// The same group on iMessage and Google Messages, merged into one
+    /// contact, as Grayson's group with Drew and Harrison is: a group row
+    /// with both networks' badges.
+    void addMergedGroup() {
+      Room group(String id, BridgeInfo bridge, String prefix) {
+        final room = Room(id: id, client: client);
+        for (final (userId, name) in [
+          (client.userID!, 'Gray'),
+          ('@${prefix}_drew:x', 'Drew Andersen'),
+          ('@${prefix}_harrison:x', 'Harrison Young'),
+        ]) {
+          member(room, userId, name);
+        }
+        addFakeBridge(room, bot: bridge.bridgeBot!);
+        room.lastEvent = text(room, 'dinner?', '@${prefix}_drew:x');
+        client.rooms.add(room);
+        delivery.history[room.id] = [
+          text(room, 'dinner?', '@${prefix}_drew:x'),
+        ];
+        return room;
+      }
+
+      group('!dh-im:x', _imessage, 'imessage');
+      group('!dh-gm:x', _gmessages, 'gmessages');
+      setMergedContacts(client, {
+        'c_dh': {
+          'rooms': ['!dh-im:x', '!dh-gm:x'],
+          'send_via': '!dh-im:x',
+          'updated': 1,
+        },
+      });
+    }
+
+    testWidgets('a group merged across networks is locked in too, with no '
+        'typing and no suggestions; its remove button brings the picker '
+        'back', (tester) async {
+      addMergedGroup();
+      await pump(tester);
+      await pick(tester, 'harrison', 'Drew Andersen, Harrison Young');
+      expect(lockedTo, findsOneWidget);
+      expect(toField, findsNothing);
+      expect(find.byType(InputChip), findsNothing);
+      expect(find.byKey(const ValueKey('compose-suggestions')), findsNothing);
+      expect(find.text('dinner?'), findsWidgets);
+
+      await tester.tap(find.byKey(const ValueKey('compose-to-locked-remove')));
+      await tester.pumpAndSettle();
+      expect(lockedTo, findsNothing);
+      expect(toField, findsOneWidget);
+      expect(tester.widget<TextField>(toField).controller!.text, isEmpty);
+      await search(tester, 'drew');
+      expect(find.text('Drew Andersen, Harrison Young'), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
     });
 

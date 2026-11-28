@@ -353,6 +353,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await shot('second_pick_revealed');
+    // A group chat picked instead: locked in, with no field to type in.
+    await tester.tap(find.byTooltip('Remove').first);
+    await tester.pumpAndSettle();
+    await type('harr');
+    await tester.tap(find.text('Drew Andersen, Harrison Young'));
+    await tester.pumpAndSettle();
+    await shot('group_locked');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 11));
   });

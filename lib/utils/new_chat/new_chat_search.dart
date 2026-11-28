@@ -133,7 +133,9 @@ ChatPersonInput<ExistingChat> chatPersonInput(
     avatar: chat.contact?.avatar ?? chat.room.chatAvatar,
     phone: phoneOfChat(chat),
     userIds: [for (final room in rooms) ?room.directChatMatrixID],
-    group: chat.contact == null && chat.room.directChatMatrixID == null,
+    // A group chat, also one merged with the same group on another
+    // network: none of its rooms is a direct chat.
+    group: rooms.every((room) => room.directChatMatrixID == null),
     networks: [
       for (final network in chat.networks)
         NetworkRef(
