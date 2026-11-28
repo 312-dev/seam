@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/network_error_log.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
+import 'package:fluffychat/utils/seam_client.dart';
 import 'package:fluffychat/utils/windows_toast_identity.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -133,7 +134,7 @@ abstract class ClientManager {
     final shareKeysWith = AppSettings.shareKeysWith.value;
     final enableSoftLogout = AppSettings.enableSoftLogout.value;
 
-    final client = Client(
+    final client = SeamClient(
       clientName,
       httpClient: CustomHttpClient.createHTTPClient(),
       verificationMethods: verificationMethods,
