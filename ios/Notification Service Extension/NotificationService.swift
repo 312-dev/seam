@@ -176,15 +176,10 @@ class NotificationService: UNNotificationServiceExtension {
             bestAttemptContent.userInfo["room_name"] = roomName
         }
         
-        var roomAvatarFile: URL?
         if let roomAvatarUrl = roomAvatarUrl {
             bestAttemptContent.userInfo["room_avatar"] = roomAvatarUrl
-            do {
-                roomAvatarFile = try downloadAttachment(url: roomAvatarUrl, containerPath: containerPath).url
-            } catch {
-                os_log("[SeamPush] Unable to download avatar!")
-            }
         }
+        let roomAvatar = roomAvatarUrl
         let groupFlag = isGroup
 
         // The push carries only ids. Fetch the event and decrypt it here so
@@ -192,8 +187,8 @@ class NotificationService: UNNotificationServiceExtension {
         // keeps the placeholder body set above.
         Task {
             do {
-                let event = try await EventDecryptor(database: database, clientName: clientName)
-                    .event(roomId: roomId, eventId: eventId)
+                let decryptor = EventDecryptor(database: database, clientName: clientName)
+                let event = try await decryptor.event(roomId: roomId, eventId: eventId)
                 let senderProfile = getUserFromDatabase(
                     database: database, userId: event.senderId, roomId: roomId)?.content
                 let sender = senderProfile?.displayname ?? event.senderId
@@ -212,12 +207,13 @@ class NotificationService: UNNotificationServiceExtension {
                     // As a communication notification the banner carries the
                     // sender's picture where the app icon would be, and in
                     // a group the group's picture and name with it.
-                    var senderAvatarFile: URL?
-                    if let avatarUrl = senderProfile?.avatar_url {
-                        senderAvatarFile = try? self.downloadAttachment(
-                            url: avatarUrl, containerPath: containerPath
-                        ).url
-                    }
+                    // Read after the event was loaded, as loading it may
+                    // have refreshed the access token.
+                    let account = try? decryptor.readAccount()
+                    let senderAvatarFile = await self.avatarFile(
+                        mxc: senderProfile?.avatar_url, account: account, containerPath: containerPath)
+                    let roomAvatarFile = await self.avatarFile(
+                        mxc: roomAvatar, account: account, containerPath: containerPath)
                     if let communication = Self.communicationContent(
                         from: bestAttemptContent,
                         roomId: roomId,
@@ -265,8 +261,19 @@ class NotificationService: UNNotificationServiceExtension {
             contactIdentifier: nil,
             customIdentifier: senderId
         )
+        // The system shows a message as a group's only when it has more than
+        // one recipient, so a group gets the user and the sender.
+        let me = INPerson(
+            personHandle: INPersonHandle(value: nil, type: .unknown),
+            nameComponents: nil,
+            displayName: nil,
+            image: nil,
+            contactIdentifier: nil,
+            customIdentifier: nil,
+            isMe: true
+        )
         let intent = INSendMessageIntent(
-            recipients: nil,
+            recipients: isGroup ? [me, person] : nil,
             outgoingMessageType: .outgoingMessageText,
             content: text,
             speakableGroupName: isGroup ? INSpeakableString(spokenPhrase: roomName) : nil,
@@ -438,20 +445,44 @@ class NotificationService: UNNotificationServiceExtension {
         return heroes
     }
     
-    func downloadAttachment(url: String, containerPath: URL) throws -> UNNotificationAttachment {
-        let downloadDirectory = containerPath.appendingPathComponent("fluffychat_download_cache")
-        
-        let mxcComponents = url.replacingOccurrences(of: "mxc://", with: "").split(separator: "/")
-        guard mxcComponents.count == 2 else {
-            throw NSError(domain: "FamedlyPushHelper", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid MXC URL format"])
+    /// The picture at `mxc` as a file, or nil without one. The app keeps the
+    /// pictures it has shown in notifications in `fluffychat_download_cache`
+    /// in the app group (`getIosNotificationAvatar`); one that is not there
+    /// is fetched from the homeserver as a small thumbnail and kept under
+    /// the same name.
+    func avatarFile(mxc: String?, account: EventDecryptor.Account?, containerPath: URL) async -> URL? {
+        guard let mxc = mxc else { return nil }
+        let parts = mxc.replacingOccurrences(of: "mxc://", with: "").split(separator: "/")
+        guard parts.count == 2 else { return nil }
+        let folder = containerPath.appendingPathComponent("fluffychat_download_cache")
+        let host = String(parts[0]).replacingOccurrences(of: ".", with: "_")
+        let file = folder.appendingPathComponent("notification_\(host)_\(parts[1]).jpg")
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+
+        guard let account = account else { return nil }
+        var base = account.homeserver.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        guard let server = String(parts[0]).addingPercentEncoding(withAllowedCharacters: allowed),
+            let mediaId = String(parts[1]).addingPercentEncoding(withAllowedCharacters: allowed),
+            let url = URL(
+                string: "\(base)/_matrix/client/v1/media/thumbnail/\(server)/\(mediaId)?width=192&height=192&method=crop")
+        else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.setValue("Bearer \(account.accessToken)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+            (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty
+        else {
+            os_log("[SeamPush] Unable to download avatar!")
+            return nil
         }
-        
-        let host = String(mxcComponents[0]).replacingOccurrences(of: ".", with: "_")
-        let mediaId = String(mxcComponents[1])
-        let fileName = "notification_\(host)_\(mediaId).jpg"
-        let fileUrl = downloadDirectory.appendingPathComponent(fileName)
-        
-        return try UNNotificationAttachment(identifier: "image", url: fileUrl, options: nil)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file, options: .atomic)
+            return file
+        } catch {
+            return nil
+        }
     }
 }
 
