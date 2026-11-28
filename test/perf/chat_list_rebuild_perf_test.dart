@@ -214,4 +214,28 @@ void main() {
     expect(rows.length, greaterThanOrEqualTo(shown));
     await finishFakeChatList(tester, client);
   });
+
+  testWidgets('a sync touching one chat leaves the pinned row be', (
+    tester,
+  ) async {
+    for (var i = 0; i < 5; i++) {
+      (client.getRoomById(ids[i])! as FakeChatListRoom).pin(i / 8);
+    }
+    await pumpList(tester);
+    final all = <String, int>{};
+    await countRows(() => sync(tester, typing(ids[10], ['@p10:x'])), all: all);
+    // ignore: avoid_print
+    print(
+      'PERF pinned row, typing in an unpinned chat: '
+      '_PinnedChat=${all['_PinnedChat'] ?? 0} '
+      'elements=${all.values.fold(0, (a, b) => a + b)}',
+    );
+    expect(all['_PinnedChat'] ?? 0, 0);
+
+    // A message in a pinned chat shows on its pin, over the avatar.
+    all.clear();
+    await countRows(() => sync(tester, message(ids[1], '@p1:x')), all: all);
+    expect(all['_PinnedChat'], 1);
+    await finishFakeChatList(tester, client);
+  });
 }

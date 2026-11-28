@@ -642,6 +642,38 @@ class _PinnedRowState extends State<_PinnedRow> {
   /// changed it.
   final Map<String, ({double? before, double order})> _sentOrders = {};
 
+  /// The pins built last, by room ID, with what they were built from, so a
+  /// rebuild for a sync that did not touch a pinned chat hands its pin back
+  /// as is (see [ChatListController.tileRevision]).
+  final Map<String, (Object, _PinnedChat)> _pins = {};
+
+  _PinnedChat _pin(Room room, int index, double shift) {
+    final controller = widget.controller;
+    final space = widget.spaces[room.id];
+    final contact = controller.mergedContactFor(room);
+    final built = (
+      controller.tileRevision(room, space, contact),
+      room,
+      space,
+      index,
+      shift,
+    );
+    final cached = _pins[room.id];
+    if (cached != null && cached.$1 == built) return cached.$2;
+    final pin = _PinnedChat(
+      key: ValueKey(room.id),
+      shift: shift,
+      index: index,
+      room: room,
+      space: space,
+      spaces: widget.spaces,
+      contact: contact,
+      controller: controller,
+    );
+    _pins[room.id] = (built, pin);
+    return pin;
+  }
+
   late final AppLifecycleListener _lifecycle;
   GoRouterDelegate? _router;
 
@@ -784,6 +816,8 @@ class _PinnedRowState extends State<_PinnedRow> {
       }
     }
     final sorted = sortPins(widget.rooms, _chatOrder);
+    final pinnedIds = {for (final room in sorted) room.id};
+    _pins.removeWhere((id, _) => !pinnedIds.contains(id));
     _unreadIndexes = [
       for (var i = 0; i < sorted.length; i++)
         if (controller.listedChatIsUnread(sorted[i])) i,
@@ -817,16 +851,8 @@ class _PinnedRowState extends State<_PinnedRow> {
                 onReorderEnd: (_) => setState(() => _dragging = false),
                 onReorderItem: (from, to) => _onReorder(sorted, from, to),
                 proxyDecorator: _decorateDragged,
-                itemBuilder: (context, i) => _PinnedChat(
-                  key: ValueKey(sorted[i].id),
-                  shift: fits ? 0 : _shift,
-                  index: i,
-                  room: sorted[i],
-                  space: widget.spaces[sorted[i].id],
-                  spaces: widget.spaces,
-                  contact: controller.mergedContactFor(sorted[i]),
-                  controller: controller,
-                ),
+                itemBuilder: (context, i) =>
+                    _pin(sorted[i], i, fits ? 0 : _shift),
               );
             },
           ),

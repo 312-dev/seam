@@ -704,6 +704,16 @@ class ChatListController extends State<ChatList>
     return newest;
   }
 
+  /// What a tile for [room] below [space], standing for [contact] when
+  /// given, shows beyond its own fields: the view, the syncs touching its
+  /// rooms and the merged contacts. While it stays equal, a tile built
+  /// earlier can be handed back as is.
+  Object tileRevision(Room room, Room? space, MergedContact? contact) => (
+    _viewGeneration,
+    _tileSync(room, space, contact),
+    MergedContactsStore.forClient(room.client).revision.value,
+  );
+
   (int, int, Widget?)? _header;
 
   /// The list's app bar: the search header, or the selection bar while
