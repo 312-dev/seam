@@ -381,8 +381,18 @@ List<ComposeNetwork> composeNetworksOf(
 }
 
 /// The network a conversation with the first person starts on: the one
-/// whose chat had the last message, else the first of [networks].
-ComposeNetwork? defaultComposeNetwork(List<ComposeNetwork> networks) {
+/// of [picked], the chat the user tapped (for a merged contact its
+/// `send_via` room, as a message to the contact goes), else the one whose
+/// chat had the last message, else the first of [networks].
+ComposeNetwork? defaultComposeNetwork(
+  List<ComposeNetwork> networks, {
+  ExistingChat? picked,
+}) {
+  final pickedRoom = picked?.sendRoom;
+  final ofPicked = networks
+      .where((network) => network.room?.id == pickedRoom?.id)
+      .firstOrNull;
+  if (pickedRoom != null && ofPicked != null) return ofPicked;
   final withRooms = networks.where((network) => network.room != null).toList()
     ..sort(
       (a, b) => b.room!.latestEventReceivedTime.compareTo(

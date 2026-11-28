@@ -175,7 +175,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   ExistingChat? _personChat;
 
   /// The network the conversation is on: the one picked in the switcher,
-  /// else the most recent.
+  /// else the one [defaultComposeNetwork] gives for the row tapped.
   ComposeNetwork? get selectedNetwork =>
       networks.where((network) => network.id == _selectedNetworkId).firstOrNull;
 
@@ -489,13 +489,59 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   List<NewChatPerson<ExistingChat>> people = const [];
 
   /// The [people] the suggestions list. Once someone is in the To field,
-  /// group chats are left out: only people can join them.
+  /// group chats are left out, since only people can join them, and so is
+  /// anyone the network a second person goes on ([addingOn]) cannot reach,
+  /// unless the user asked to see them ([showUnreachable]); they then show
+  /// with the reason, and cannot be picked.
   List<NewChatPerson<ExistingChat>> get suggestedPeople => recipients.isEmpty
       ? people
       : [
           for (final person in people)
-            if (!person.group) person,
+            if (!person.group &&
+                (showUnreachable || !_unreachableOnAddingNetwork(person)))
+              person,
         ];
+
+  /// The people [suggestedPeople] leaves out as out of [addingOn]'s reach.
+  List<NewChatPerson<ExistingChat>> get unreachablePeople => recipients.isEmpty
+      ? const []
+      : [
+          for (final person in people)
+            if (!person.group && _unreachableOnAddingNetwork(person)) person,
+        ];
+
+  /// Whether the people out of [addingOn]'s reach show, disabled.
+  bool showUnreachable = false;
+
+  /// Shows the people [suggestedPeople] left out.
+  void revealUnreachable() => setState(() => showUnreachable = true);
+
+  /// Whether the directory's Matrix users are left out: on a network a
+  /// second person must be reached on, none of them is.
+  bool get hidesMatrixUsers => addingOn != null && !showUnreachable;
+
+  /// The network a second person in the To field goes on: the group's,
+  /// once it has started, else the one selected for the first person.
+  BridgeInfo? get addingOn {
+    final first = recipients.firstOrNull;
+    if (first == null || first.group || groupLocked) return null;
+    return group.bridge ?? selectedNetwork?.bridge;
+  }
+
+  bool _unreachableOnAddingNetwork(NewChatPerson person) {
+    if (isRecipient(person)) return false;
+    if (!group.isEmpty) return group.blockOf(person) == GroupBlock.notOnNetwork;
+    final bridge = addingOn;
+    if (bridge == null || person.bridgeUsers.containsKey(bridge.name)) {
+      return false;
+    }
+    return identifierForBridge(
+          person,
+          bridge,
+          lookups: _lookups[bridge.name],
+        ) ==
+        null;
+  }
 
   /// The search [people] was built for, and its chats, for rebuilding
   /// [people] when a slower source arrives.
@@ -581,6 +627,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     _searchCoolDown?.cancel();
     // The suggestions cover the conversation from the first letter.
     setState(() {
+      showUnreachable = false;
       _searchCoolDown = Timer(_coolDown, () {
         setState(() {
           searchResponse = _searchUser(searchTerm);
@@ -891,7 +938,13 @@ class NewPrivateChatController extends State<NewPrivateChat> {
           ?.id;
     } else if (!_networkPicked ||
         !networks.any((network) => network.id == _selectedNetworkId)) {
-      _selectedNetworkId = defaultComposeNetwork(networks)?.id;
+      // The network of the row the user tapped, so a chat on one network
+      // does not turn into another of the person's.
+      final picked = first?.chat;
+      _selectedNetworkId = defaultComposeNetwork(
+        networks,
+        picked: picked is ExistingChat ? picked : null,
+      )?.id;
     }
     if (first == null) {
       conversation = null;
@@ -980,7 +1033,16 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     if (person.group || recipients.first.group) {
       return L10n.of(context).groupChatNotAPerson;
     }
-    if (group.isEmpty) return null;
+    if (group.isEmpty) {
+      // Before the group starts, its network is the one selected.
+      return _unreachableOnAddingNetwork(person)
+          ? groupBlockReason(
+              L10n.of(context),
+              GroupBlock.notOnNetwork,
+              addingOn,
+            )
+          : null;
+    }
     final block = group.blockOf(person);
     return block == null
         ? null

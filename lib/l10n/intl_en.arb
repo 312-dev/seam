@@ -4991,5 +4991,13 @@
       "index": {"type": "int"},
       "count": {"type": "int"}
     }
+  },
+  "peopleNotOnNetwork": "{count, plural, =1{1 person isn't on {network}} other{{count} people aren't on {network}}}",
+  "@peopleNotOnNetwork": {
+    "description": "Under New chat's results, the people left out because the network the chat is on cannot reach them; tapping shows them.",
+    "placeholders": {
+      "count": {"type": "int"},
+      "network": {"type": "String"}
+    }
   }
 }

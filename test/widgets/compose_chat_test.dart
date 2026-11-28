@@ -426,6 +426,78 @@ void main() {
     find.ancestor(of: find.text(name), matching: find.byType(ListTile)).first,
   );
 
+  group('people another network cannot reach', () {
+    const xbox = BridgeInfo(
+      name: 'xbox',
+      networkId: 'xbox',
+      displayName: 'Xbox',
+      icon: null,
+      loginId: 'login-xbox',
+    );
+
+    setUp(() {
+      delivery.bridgeList = [...delivery.bridgeList, xbox];
+      delivery.bridgeContacts = [
+        ...delivery.bridgeContacts,
+        BridgeContactInput(
+          xbox,
+          const BridgeUser(id: 'x1', name: 'Quaddrew', mxid: '@xbox_x1:x'),
+        ),
+      ];
+    });
+
+    testWidgets('are not offered once the first person fixes the network', (
+      tester,
+    ) async {
+      await pump(tester);
+      await pick(tester, 'quinn', 'Quinn Imsg');
+      expect(composerHint(tester), 'iMessage');
+      await search(tester, 'qu');
+      // An Xbox friend has nothing iMessage can look up; nor has a
+      // Matrix chat.
+      expect(find.text('Quaddrew'), findsNothing);
+      expect(find.text('Quade Matrix'), findsNothing);
+      // A phone number is still worth asking iMessage about.
+      expect(find.text('Quill Sms'), findsOneWidget);
+      final hidden = find.text("3 people aren't on iMessage");
+      expect(hidden, findsOneWidget);
+
+      // Asked for, they show, and say why they cannot be added.
+      await tester.tap(hidden);
+      await tester.pumpAndSettle();
+      expect(tileOf(tester, 'Quaddrew').enabled, isFalse);
+      expect(find.text('Not on iMessage'), findsNWidgets(3));
+      await tester.tap(find.text('Quaddrew'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(
+        find.byKey(const ValueKey('recipient-chip-@xbox_x1:x')),
+        findsNothing,
+      );
+    });
+  });
+
+  group('after a pick', () {
+    bool toFocused(WidgetTester tester) =>
+        tester.widget<TextField>(toField).focusNode!.hasFocus;
+
+    testWidgets('the To field keeps the keyboard for another person', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(toField);
+      await tester.pump();
+      // A person with a chat: the conversation shows under the To field.
+      await pick(tester, 'quade', 'Quade Matrix');
+      expect(chip('@quade:x'), findsOneWidget);
+      expect(toFocused(tester), isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      // A second person, with no chat yet.
+      await pick(tester, 'quinn', 'Quinn Imsg');
+      expect(toFocused(tester), isTrue);
+    });
+  });
+
   testWidgets('a tap makes a chip; backspace on the empty field removes it', (
     tester,
   ) async {
@@ -827,9 +899,13 @@ void main() {
     await pick(tester, 'quinby', 'Quinby Imsg');
 
     await search(tester, 'qu');
-    // A Telegram contact has nothing iMessage can look up.
+    // A Telegram contact has nothing iMessage can look up, and a Matrix
+    // chat is on no network: they are left out, and shown on request.
+    expect(find.text('Quentin Tg'), findsNothing);
+    expect(find.text('Quade Matrix'), findsNothing);
+    await tester.tap(find.text("2 people aren't on iMessage"));
+    await tester.pumpAndSettle();
     expect(tileOf(tester, 'Quentin Tg').enabled, isFalse);
-    // A Matrix chat is on no network.
     expect(tileOf(tester, 'Quade Matrix').enabled, isFalse);
     expect(find.text('Not on iMessage'), findsNWidgets(2));
     // A phone number is asked about on the pick.
@@ -958,26 +1034,27 @@ void main() {
       );
     }
 
-    testWidgets('a person with a chat on each network starts on the most '
-        'recent one; picking another swaps the history and the hint', (
+    testWidgets('a chat on one network starts there, not on the person\'s '
+        'most recent network; picking another swaps the history and the hint', (
       tester,
     ) async {
       addQuinnOnBoth();
       await pump(tester);
+      // The iMessage chat, though the Google Messages one is newer.
       await pick(tester, 'quinn', 'Quinn Imsg');
       expect(networks, findsOneWidget);
-      expect(composerHint(tester), 'Google Messages');
-      expect(find.text('from sms'), findsOneWidget);
-      expect(find.text('from imessage'), findsNothing);
-
-      await tester.tap(network('iMessage'));
-      await tester.pumpAndSettle();
       expect(composerHint(tester), 'iMessage');
       expect(find.text('from imessage'), findsOneWidget);
       expect(find.text('from sms'), findsNothing);
 
+      await tester.tap(network('Google Messages'));
+      await tester.pumpAndSettle();
+      expect(composerHint(tester), 'Google Messages');
+      expect(find.text('from sms'), findsOneWidget);
+      expect(find.text('from imessage'), findsNothing);
+
       await sendMessage(tester, 'yo');
-      expect(delivery.sent, ['!q-im:x: yo']);
+      expect(delivery.sent, ['!q-gm:x: yo']);
       expect(delivery.started, isEmpty);
       // A bubble looks its sender up in the database, whose transaction
       // holds a ten-second timer in the test's fake time.
