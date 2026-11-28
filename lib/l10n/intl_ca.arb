@@ -1764,7 +1764,6 @@
         "placeholders": {}
     },
     "fileIsTooBigForServer": "No s'ha pogut enviar! El servidor només accepta adjunts de fins a {max}.",
-    "readUpToHere": "Llegit fins aquí",
     "optionalRedactReason": "(Opcional) El motiu per estripar el missatge...",
     "dehydrate": "Exporta la sessió i neteja el dispositiu",
     "archiveRoomDescription": "Aquest xat serà arxivat. Els altres contactes del grup ho veuran com si haguessis abandonat el xat.",

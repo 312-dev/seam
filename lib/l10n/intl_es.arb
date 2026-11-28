@@ -2073,7 +2073,6 @@
     },
     "jumpToLastReadMessage": "Saltar al último mensaje leído",
     "report": "informe",
-    "readUpToHere": "Leer hasta aquí",
     "formattedMessages": "Mensajes con formato",
     "publicSpaces": "Espacios públicos",
     "formattedMessagesDescription": "Mostrar contenido de mensaje enriquecido, como texto en negrita, usando markdown.",

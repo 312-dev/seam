@@ -1881,7 +1881,6 @@
         }
     },
     "jumpToLastReadMessage": "Son okunan mesaja atla",
-    "readUpToHere": "Buraya kadar oku",
     "jump": "Atla",
     "openLinkInBrowser": "Bağlantıyı tarayıcıda aç",
     "reportErrorDescription": "😭 Olamaz. Bir şeyler yanlış gitti. İsterseniz bu hatayı geliştiricilere bildirebilirsiniz.",

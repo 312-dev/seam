@@ -1871,7 +1871,6 @@
     "newSpaceDescription": "Utrymmen möjliggör konsolidering av chattar och att bygga privata eller offentliga gemenskaper.",
     "reopenChat": "Återöppna chatt",
     "jumpToLastReadMessage": "Hoppa till det senast lästa meddelandet",
-    "readUpToHere": "Läs upp till hit",
     "fileHasBeenSavedAt": "Filen har sparats i {path}",
     "@fileHasBeenSavedAt": {
         "type": "String",

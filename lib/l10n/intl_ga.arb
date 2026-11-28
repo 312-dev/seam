@@ -1856,7 +1856,6 @@
         }
     },
     "jumpToLastReadMessage": "Léim go dtí an teachtaireacht léite is déanaí",
-    "readUpToHere": "Léigh suas go dtí seo",
     "openLinkInBrowser": "Oscail nasc sa bhrabhsálaí",
     "wrongPinEntered": "Tháinig biorán mícheart isteach! Bain triail eile as i {seconds} soicind...",
     "@wrongPinEntered": {

@@ -2124,7 +2124,12 @@
     }
   },
   "jumpToLastReadMessage": "Jump to last read message",
-  "readUpToHere": "Read up to here",
+  "newMessagesDivider": "New messages",
+  "@newMessagesDivider": {
+    "description": "Label on the line in a chat between the messages the user has read and the new ones below it.",
+    "type": "String",
+    "placeholders": {}
+  },
   "jump": "Jump",
   "openLinkInBrowser": "Open link in browser",
   "reportErrorDescription": "😭 Oh no. Something went wrong. If you want, you can report this bug to the developers.",

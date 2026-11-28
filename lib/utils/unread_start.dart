@@ -13,7 +13,7 @@ const _messageTypes = {
 };
 
 /// The index in [events] (newest first, as the timeline shows them) of the
-/// event the "Read up to here" divider goes under, given the read marker
+/// event the "New messages" divider goes under, given the read marker
 /// at [markerIndex]. A message the user ([userId]) sent after the marker
 /// means they read the chat up to there, as when the marker lags behind a
 /// reply sent from another device, so the divider moves down to their

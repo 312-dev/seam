@@ -1880,7 +1880,6 @@
         }
     },
     "jumpToLastReadMessage": "Zur letzten ungelesenen Nachricht",
-    "readUpToHere": "Bis hier gelesen",
     "jump": "Springen",
     "openLinkInBrowser": "Link im Browser öffnen",
     "reportErrorDescription": "😭 Oh nein. Etwas ist schief gelaufen. Wenn du möchtest, kannst du den Bug bei den Entwicklern melden.",

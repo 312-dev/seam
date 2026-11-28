@@ -984,7 +984,7 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
-  /// The key of the "Read up to here" divider, by which the chat finds it
+  /// The key of the "New messages" divider, by which the chat finds it
   /// to land on it.
   final GlobalKey readMarkerKey = GlobalKey();
 

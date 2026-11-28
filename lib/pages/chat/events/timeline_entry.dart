@@ -64,7 +64,7 @@ abstract interface class TimelineInteraction {
   bool isSelected(Event event);
   bool isSingleSelected(Event event);
 
-  /// The key the "Read up to here" divider is built with.
+  /// The key the "New messages" divider is built with.
   Key? get readMarkerKey;
 
   /// Whether any message is selected, so that a long press selects too.

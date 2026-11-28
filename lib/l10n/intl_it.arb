@@ -1714,7 +1714,6 @@
         }
     },
     "fileIsTooBigForServer": "Impossibile inviare! Il server supporta solo allegati fino a {max}.",
-    "readUpToHere": "Letto fino a qui",
     "optionalRedactReason": "(Opzionale) Ragione per rimuovere questo messaggio...",
     "dehydrate": "Esporta la sessione e cancella il dispositivo",
     "locationPermissionDeniedNotice": "Permesso per accedere alla posizione negato. Per favore concedilo per essere in grado di condividere la tua posizione.",
