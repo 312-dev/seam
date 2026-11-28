@@ -385,14 +385,14 @@ Future<void> _tryPushHelper(
   Logs().v('Push helper has been completed!');
 }
 
-/// The category of a message notification on iOS: it names the buttons the
-/// notification carries, see [darwinNotificationCategories]. The notification
-/// service extension sets the same identifier on a push it fills in
-/// (ios/Notification Service Extension/NotificationService.swift).
+/// The category of a message notification on iOS and macOS: it names the
+/// buttons the notification carries, see [darwinNotificationCategories]. The
+/// iOS notification service extension sets the same identifier on a push it
+/// fills in (ios/Notification Service Extension/NotificationService.swift).
 const darwinMessageCategory = 'seam.message';
 
-/// The buttons of an iOS message notification, registered with the system
-/// once. Their identifiers are the names of [FluffyChatNotificationActions],
+/// The buttons of an iOS or macOS message notification, registered with the
+/// system once. Their identifiers are the names of [FluffyChatNotificationActions],
 /// which is how `notificationTap` finds what to do. Neither opens the app.
 List<DarwinNotificationCategory> darwinNotificationCategories(L10n l10n) => [
   DarwinNotificationCategory(

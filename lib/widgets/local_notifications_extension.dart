@@ -244,6 +244,7 @@ extension LocalNotificationsExtension on MatrixState {
               actions: windowsNotificationActions(event, l10n, payload),
             ),
             macOS: DarwinNotificationDetails(
+              categoryIdentifier: isMessage ? darwinMessageCategory : null,
               badgeNumber: unreadRooms,
               threadIdentifier: '${client.clientName}_$conversation',
             ),
