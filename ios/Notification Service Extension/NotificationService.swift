@@ -5,8 +5,11 @@
 //  Created by Christian Pauly on 26.08.25.
 //
 
+import CommonCrypto
+import CryptoKit
 import Intents
 import UIKit
+import UniformTypeIdentifiers
 import Foundation
 import UserNotifications
 import os
@@ -214,6 +217,9 @@ class NotificationService: UNNotificationServiceExtension {
                         mxc: senderProfile?.avatar_url, account: account, containerPath: containerPath)
                     let roomAvatarFile = await self.avatarFile(
                         mxc: roomAvatar, account: account, containerPath: containerPath)
+                    if let picture = await self.pictureAttachment(of: event, account: account) {
+                        bestAttemptContent.attachments = [picture]
+                    }
                     if let communication = Self.communicationContent(
                         from: bestAttemptContent,
                         roomId: roomId,
@@ -445,6 +451,120 @@ class NotificationService: UNNotificationServiceExtension {
         return heroes
     }
     
+    /// The most a picture may weigh to be shown. The extension is ended by
+    /// the system at a few tens of megabytes of memory, and an encrypted
+    /// picture is held in memory twice while it is decrypted.
+    static let maxPictureBytes = 6_000_000
+
+    /// The picture of an image message or a sticker, to show in the
+    /// notification, or nil for any other message and when it cannot be
+    /// loaded. An unencrypted picture comes as a thumbnail from the
+    /// homeserver; an encrypted one is downloaded whole, checked against its
+    /// hash and decrypted here (AES-256-CTR, as the Matrix specification's
+    /// encrypted attachments).
+    func pictureAttachment(of event: NotificationEvent, account: EventDecryptor.Account?) async
+        -> UNNotificationAttachment?
+    {
+        guard event.msgtype == "m.image" || event.type == "m.sticker",
+            !event.isEdit, let account = account
+        else { return nil }
+        let encrypted = event.mediaFile
+        guard let mxc = encrypted?.url ?? event.mediaUrl else { return nil }
+        let parts = mxc.replacingOccurrences(of: "mxc://", with: "").split(separator: "/")
+        guard parts.count == 2 else { return nil }
+        var base = account.homeserver.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        guard let server = String(parts[0]).addingPercentEncoding(withAllowedCharacters: allowed),
+            let mediaId = String(parts[1]).addingPercentEncoding(withAllowedCharacters: allowed)
+        else { return nil }
+        let path =
+            encrypted == nil
+            ? "thumbnail/\(server)/\(mediaId)?width=800&height=600&method=scale"
+            : "download/\(server)/\(mediaId)"
+        guard let url = URL(string: "\(base)/_matrix/client/v1/media/\(path)") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("Bearer \(account.accessToken)", forHTTPHeaderField: "Authorization")
+        guard let (downloaded, response) = try? await URLSession.shared.data(for: request),
+            let http = response as? HTTPURLResponse, http.statusCode == 200,
+            !downloaded.isEmpty, downloaded.count <= Self.maxPictureBytes
+        else {
+            os_log("[SeamPush] Unable to download picture!")
+            return nil
+        }
+
+        var data = downloaded
+        // A thumbnail's type is the homeserver's choice; an encrypted
+        // picture's is what the sender declared.
+        var type = (http.value(forHTTPHeaderField: "Content-Type")).flatMap { UTType(mimeType: $0) }
+        if let encrypted = encrypted {
+            guard let plain = Self.decryptAttachment(downloaded, file: encrypted) else {
+                os_log("[SeamPush] Unable to decrypt picture!")
+                return nil
+            }
+            data = plain
+            type = event.mimetype.flatMap { UTType(mimeType: $0) }
+        }
+        guard let type = type, type.conforms(to: .image) else {
+            os_log("[SeamPush] Picture has no image type")
+            return nil
+        }
+
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(type.preferredFilenameExtension ?? "jpg")
+        do {
+            try data.write(to: file)
+            // The system moves the file into its own store.
+            return try UNNotificationAttachment(
+                identifier: "picture", url: file,
+                options: [UNNotificationAttachmentOptionsTypeHintKey: type.identifier])
+        } catch {
+            os_log("[SeamPush] Unable to attach picture: %{public}@", type: .error, String(describing: error))
+            return nil
+        }
+    }
+
+    /// `ciphertext` decrypted with the key and counter block of `file`, or
+    /// nil when its SHA-256 is not the one the event names or a value is
+    /// malformed.
+    static func decryptAttachment(_ ciphertext: Data, file: NotificationEvent.EncryptedFile) -> Data? {
+        // The specification writes these as unpadded base64, the key as
+        // base64url.
+        func decode(_ text: String) -> Data? {
+            var padded = text.replacingOccurrences(of: "-", with: "+")
+                .replacingOccurrences(of: "_", with: "/")
+            while padded.count % 4 != 0 { padded += "=" }
+            return Data(base64Encoded: padded)
+        }
+        guard let key = decode(file.key), key.count == kCCKeySizeAES256,
+            let iv = decode(file.iv), iv.count == kCCBlockSizeAES128,
+            let hash = decode(file.sha256),
+            Data(SHA256.hash(data: ciphertext)) == hash
+        else { return nil }
+
+        var cryptor: CCCryptorRef?
+        let created = key.withUnsafeBytes { keyBytes in
+            iv.withUnsafeBytes { ivBytes in
+                CCCryptorCreateWithMode(
+                    CCOperation(kCCDecrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES),
+                    CCPadding(ccNoPadding), ivBytes.baseAddress, keyBytes.baseAddress, key.count,
+                    nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE), &cryptor)
+            }
+        }
+        guard created == kCCSuccess, let cryptor = cryptor else { return nil }
+        defer { CCCryptorRelease(cryptor) }
+        var plain = Data(count: ciphertext.count)
+        var moved = 0
+        let status = plain.withUnsafeMutableBytes { out in
+            ciphertext.withUnsafeBytes { input in
+                CCCryptorUpdate(cryptor, input.baseAddress, ciphertext.count, out.baseAddress, ciphertext.count, &moved)
+            }
+        }
+        guard status == kCCSuccess, moved == ciphertext.count else { return nil }
+        return plain
+    }
+
     /// The picture at `mxc` as a file, or nil without one. The app keeps the
     /// pictures it has shown in notifications in `fluffychat_download_cache`
     /// in the app group (`getIosNotificationAvatar`); one that is not there
