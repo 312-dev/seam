@@ -153,9 +153,14 @@ typing indicators, read status, app lock, one-time-code detection.
   to the keychain record the SDK reads before its own refresh; both sides hold a file lock in the
   app group while refreshing (`lib/utils/session_refresh_lock.dart`). Seen: app 7 minutes in the
   background, push shows the text (server log: 401, refresh 200, event 200), app reopened still
-  signed in and syncing. **Not covered:** an account signed in through a homeserver's OIDC
-  provider (matrix.org's MAS) refreshes at a different endpoint; the extension leaves those alone
-  and such a push still shows the placeholder once the token has expired. No test server for it.
+  signed in and syncing. An account signed in through a homeserver's OIDC provider (matrix.org's MAS) is covered too: it
+  refreshes at the provider's token endpoint, and the expired token there answers `M_UNKNOWN_TOKEN`
+  with `soft_logout: false`, so a refresh is tried for any unknown token while a refresh token is
+  held. Seen against a local Synapse with MAS 1.30 (`~/.cache/seam-apple/mas` on the MacBook, 2
+  minute tokens): Seam signed in on the simulator through the MAS page as a second account, and
+  after 160 seconds in the background a push showed the text (event 401, auth_metadata 200, token
+  200 from the extension, event 200); the app reopened still signed in and syncing. Not seen:
+  matrix.org itself.
 
 ## Needs Grayson
 

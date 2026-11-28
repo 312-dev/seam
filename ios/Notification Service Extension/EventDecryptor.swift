@@ -154,7 +154,8 @@ struct EventDecryptor {
         guard status == errSecSuccess else { throw EventDecryptorError.sessionRecord(status) }
     }
 
-    /// A working access token after `expired` was refused as expired.
+    /// A working access token after `expired` was refused as unknown, for a
+    /// session that has a refresh token.
     ///
     /// The refresh token is single use, so the new pair has to reach the app
     /// or the app is signed out the next time it refreshes. The SDK reads
@@ -168,9 +169,10 @@ struct EventDecryptor {
     /// two never spend one refresh token at the same time, and whoever comes
     /// second finds the first one's result.
     ///
-    /// Only the homeserver's own `/refresh` is spoken here. An account signed
-    /// in through the homeserver's OIDC provider (`oidc_client_id` in the
-    /// record) is left to the app.
+    /// An account signed in through the homeserver's OIDC provider has
+    /// `oidc_client_id` in the record and refreshes at that provider's token
+    /// endpoint; any other account at the homeserver's own `/refresh`. This
+    /// is the choice `Client.refreshAccessToken` makes.
     func refreshAccount(expired: Account) async throws -> Account {
         guard let folder = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: Self.appGroup)
@@ -192,7 +194,7 @@ struct EventDecryptor {
             // The app refreshed while this waited for the lock.
             return Account(homeserver: expired.homeserver, accessToken: token, userId: expired.userId)
         }
-        guard record["oidc_client_id"] == nil, let refreshToken = record["refresh_token"] else {
+        guard let refreshToken = record["refresh_token"] else {
             throw EventDecryptorError.tokenExpired
         }
         // Prove the record can be written before the refresh token is spent.
@@ -200,15 +202,50 @@ struct EventDecryptor {
 
         var base = expired.homeserver.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        guard let url = URL(string: "\(base)/_matrix/client/v3/refresh") else {
-            throw EventDecryptorError.invalidURL
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
+
+        var request: URLRequest
+        // The lifetime comes in milliseconds from the homeserver and in
+        // seconds from an OIDC provider.
+        let lifetimeKey: String
+        let lifetimeUnit: Int64
+        if let clientId = record["oidc_client_id"] {
+            guard let metadataURL = URL(string: "\(base)/_matrix/client/v1/auth_metadata") else {
+                throw EventDecryptorError.invalidURL
+            }
+            let metadataRequest = URLRequest(
+                url: metadataURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
+            let (metadata, _) = try await session.data(for: metadataRequest)
+            guard let json = try JSONSerialization.jsonObject(with: metadata) as? [String: Any],
+                  let endpoint = (json["token_endpoint"] as? String).flatMap(URL.init(string:))
+            else {
+                throw EventDecryptorError.tokenExpired
+            }
+            request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            var form = URLComponents()
+            form.queryItems = [
+                URLQueryItem(name: "grant_type", value: "refresh_token"),
+                URLQueryItem(name: "refresh_token", value: refreshToken),
+                URLQueryItem(name: "client_id", value: clientId),
+            ]
+            // URLComponents leaves `+` as it is, which a form reads as a space.
+            request.httpBody = form.percentEncodedQuery?
+                .replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+            lifetimeKey = "expires_in"
+            lifetimeUnit = 1000
+        } else {
+            guard let url = URL(string: "\(base)/_matrix/client/v3/refresh") else {
+                throw EventDecryptorError.invalidURL
+            }
+            request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
+            lifetimeKey = "expires_in_ms"
+            lifetimeUnit = 1
+        }
+        request.httpMethod = "POST"
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -221,8 +258,8 @@ struct EventDecryptor {
         record["token"] = newToken
         // Without a new one, the spec keeps the old refresh token valid.
         if let newRefreshToken = json["refresh_token"] as? String { record["refresh_token"] = newRefreshToken }
-        if let lifetime = (json["expires_in_ms"] as? NSNumber)?.int64Value {
-            record["token_expires_at"] = String(Int64(Date().timeIntervalSince1970 * 1000) + lifetime)
+        if let lifetime = (json[lifetimeKey] as? NSNumber)?.int64Value {
+            record["token_expires_at"] = String(Int64(Date().timeIntervalSince1970 * 1000) + lifetime * lifetimeUnit)
         } else {
             record.removeValue(forKey: "token_expires_at")
         }
@@ -288,12 +325,14 @@ struct EventDecryptor {
         guard let http = response as? HTTPURLResponse else { throw EventDecryptorError.malformedEvent }
         guard http.statusCode == 200 else {
             Self.log.error("Event request failed with HTTP \(http.statusCode, privacy: .public)")
-            // `soft_logout` tells an expired token from a session that was
-            // signed out, which no refresh brings back.
+            // An expired token and a signed-out session both answer
+            // M_UNKNOWN_TOKEN. A homeserver of its own marks the expired one
+            // with `soft_logout`, one behind an OIDC provider does not, so
+            // a refresh is tried for either, as the SDK does when it holds
+            // a refresh token (`Client._innerSync`).
             if http.statusCode == 401,
                let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               error["errcode"] as? String == "M_UNKNOWN_TOKEN",
-               error["soft_logout"] as? Bool == true {
+               error["errcode"] as? String == "M_UNKNOWN_TOKEN" {
                 throw EventDecryptorError.tokenExpired
             }
             throw EventDecryptorError.http(status: http.statusCode)
@@ -383,7 +422,8 @@ enum EventDecryptorError: Error {
     case notLoggedIn
     case invalidURL
     case http(status: Int)
-    /// The homeserver refused the access token as expired.
+    /// The homeserver does not know the access token: it has expired, or
+    /// the session was signed out.
     case tokenExpired
     /// The session record in the keychain could not be read or written.
     case sessionRecord(OSStatus)
