@@ -121,6 +121,12 @@ class FakeChatListRoom extends Room {
   }
 
   @override
+  Future<void> postReceipt(
+    String eventId, {
+    ReceiptType type = ReceiptType.mRead,
+  }) async => calls.add('receipt');
+
+  @override
   Future<void> leave({bool waitForSync = false}) async => calls.add('leave');
 
   /// Whether [sendFileEvent] records the files in [sentFiles] instead of
