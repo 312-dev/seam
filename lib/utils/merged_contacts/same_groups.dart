@@ -56,11 +56,14 @@ List<SameGroup> findSameGroups(
   ];
 }
 
-SameGroup _sameGroup(List<Room> rooms) => SameGroup(
-  rooms..sort(
+SameGroup _sameGroup(List<Room> rooms) => SameGroup(sortByRecency(rooms));
+
+/// Sorts [rooms] most recently active first, as [findSameGroups] orders
+/// each group, and returns them.
+List<Room> sortByRecency(List<Room> rooms) => rooms
+  ..sort(
     (a, b) => b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
-  ),
-);
+  );
 
 /// The people of [room] besides the user and the bridge [bot], joined or
 /// invited; null when the room counts more members than are in memory.

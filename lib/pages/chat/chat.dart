@@ -395,10 +395,13 @@ class ChatController extends State<ChatPageWithRoom>
 
   Event? editEvent;
 
-  bool _scrolledUp = false;
+  /// Whether the timeline is scrolled away from the newest message. Only
+  /// the chat's Scaffold listens, for the scroll down button, so the flip
+  /// at the start of a scroll does not rebuild the timeline.
+  final ValueNotifier<bool> scrolledUp = ValueNotifier(false);
 
   bool get showScrollDownButton =>
-      _scrolledUp || timeline?.allowNewEvent == false;
+      scrolledUp.value || timeline?.allowNewEvent == false;
 
   bool get selectMode => selectedEvents.isNotEmpty;
 
@@ -640,11 +643,11 @@ class ChatController extends State<ChatPageWithRoom>
     if (!scrollController.hasClients) return;
     if (timeline?.allowNewEvent == false ||
         scrollController.position.pixels > 0) {
-      // Only rebuild when the flag actually flips; this listener runs on
-      // every scroll frame.
-      if (_scrolledUp == false) setState(() => _scrolledUp = true);
-    } else if (scrollController.position.pixels <= 0 && _scrolledUp == true) {
-      setState(() => _scrolledUp = false);
+      // A ValueNotifier only notifies when the flag actually flips; this
+      // listener runs on every scroll frame.
+      scrolledUp.value = true;
+    } else if (scrollController.position.pixels <= 0 && scrolledUp.value) {
+      scrolledUp.value = false;
       setReadMarker();
     }
   }
@@ -1066,7 +1069,7 @@ class ChatController extends State<ChatPageWithRoom>
     final setOnLatestEvent = eventId == null;
 
     // We only set read marker if we are at the bottom
-    if (_scrolledUp && setOnLatestEvent) return;
+    if (scrolledUp.value && setOnLatestEvent) return;
 
     // We do not set read marker if we offer user the scroll up banner
     if (scrollUpBannerEventId != null) return;
@@ -1135,7 +1138,7 @@ class ChatController extends State<ChatPageWithRoom>
   /// for one room: at the bottom, no jump banner, only rooms with something
   /// unread.
   void _setMergedReadMarkers(MergedTimeline timeline, String? eventId) {
-    if (eventId == null && _scrolledUp) return;
+    if (eventId == null && scrolledUp.value) return;
     if (scrollUpBannerEventId != null) return;
     final targets = <Timeline, Event>{};
     if (eventId != null) {
@@ -1193,6 +1196,7 @@ class ChatController extends State<ChatPageWithRoom>
     _emojiPanelWatcher?.cancel();
     _displayChatDetailsColumn.dispose();
     inputBarHeight.dispose();
+    scrolledUp.dispose();
     inputTextIsEmpty.dispose();
     web.window.removeEventListener('paste', _handleClipboardFilePasteWeb);
     HardwareKeyboard.instance.removeHandler(_escapeClearsSelection);
@@ -2165,7 +2169,7 @@ class ChatController extends State<ChatPageWithRoom>
       if (foundEvent != null || timelineReloaded) return;
       setState(() {
         timeline = null;
-        _scrolledUp = false;
+        scrolledUp.value = false;
         loadTimelineFuture = _getTimeline(eventContextId: eventId).onError(
           ErrorReporter(
             context,
@@ -2250,7 +2254,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (!timeline!.allowNewEvent) {
       setState(() {
         timeline = null;
-        _scrolledUp = false;
+        scrolledUp.value = false;
         loadTimelineFuture = _getTimeline().onError(
           ErrorReporter(
             context,
