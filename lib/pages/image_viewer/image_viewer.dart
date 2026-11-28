@@ -57,10 +57,10 @@ Future<void> showImageViewer(
 
 /// The full screen media viewer: one picture or video at a time, paged
 /// through all of the chat's media, under a top bar naming the sender and
-/// time and above a strip of thumbnails and the actions. On a phone a tap
-/// shows or hides those and a drag down puts the picture back; on the
-/// desktop they hide while the mouse rests, and the viewer covers the whole
-/// window, title bar included.
+/// time and above a strip of thumbnails and the actions. Those hide on
+/// their own a few seconds after the last touch or mouse move. On a phone a
+/// tap shows or hides them and a drag down puts the picture back; on the
+/// desktop the viewer covers the whole window, title bar included.
 class ImageViewer extends StatefulWidget {
   final Event event;
   final Timeline? timeline;
