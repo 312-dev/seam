@@ -435,6 +435,27 @@ class ChatController extends State<ChatPageWithRoom>
     });
   }
 
+  /// Runs [pick], an entry of the attachment panel, then closes the panel
+  /// and gives the text field its focus back, whether the picker returned
+  /// files or was cancelled. What was picked is staged in the composer,
+  /// above the text, ready for a caption.
+  Future<void> attachFromPanel(Future<void> Function() pick) async {
+    try {
+      await pick();
+    } finally {
+      if (mounted) {
+        if (showAttachmentPanel) setState(() => showAttachmentPanel = false);
+        inputFocus.requestFocus();
+      }
+    }
+  }
+
+  /// Opens the sheet that starts a poll, completing when it closes.
+  Future<void> startPollAction() => showAdaptiveBottomSheet(
+    context: context,
+    builder: (context) => StartPollBottomSheet(room: composerRoom),
+  );
+
   void _onAttachmentError(Object error, StackTrace stackTrace) {
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -449,32 +470,18 @@ class ChatController extends State<ChatPageWithRoom>
     addPendingAttachments(files);
   }
 
-  /// The colour of the user's bubbles for messages in [roomId] while
-  /// bubbles are coloured by network: in a merged contact's chat that of the
-  /// room's network, in any other bridged chat that of its own network.
-  /// Null for a plain Matrix room, a network without a colour, and with
-  /// network colours off, where the theme's bubble colour applies.
-  Color? networkColorFor(String roomId) {
-    if (!AppSettings.networkBubbleColors.value) return null;
-    final networks = mergedNetworks(MatrixLocals(L10n.of(context)));
-    if (networks != null) {
-      return networks
-          .firstWhereOrNull((network) => network.room.id == roomId)
-          ?.bubbleColor;
-    }
-    final chat = room.client.getRoomById(roomId) ?? room;
-    return NetworkColors.colorFor(NetworkColors.bridgeIdOfRoom(chat));
-  }
+  /// The colour of the user's bubbles for messages in [roomId], one of
+  /// this chat's rooms (see [NetworkColors.bubbleColorOf]): in a merged
+  /// contact's chat that of the room's network, in any other bridged chat
+  /// that of its own network.
+  Color? networkColorFor(String roomId) =>
+      NetworkColors.bubbleColorOf(room.client.getRoomById(roomId) ?? room);
 
   /// The send button's background and foreground, the colours the
   /// message's bubble will have (see [networkColorFor]): the network's
   /// colour in a bridged chat, else the theme's own bubble colours.
-  (Color, Color) sendButtonColors(BuildContext context) {
-    final theme = Theme.of(context);
-    final networkColor = networkColorFor(composerTarget.roomId);
-    if (networkColor == null) return (theme.bubbleColor, theme.onBubbleColor);
-    return (networkColor, NetworkColors.foregroundOn(networkColor));
-  }
+  (Color, Color) sendButtonColors(BuildContext context) =>
+      Theme.of(context).ownBubbleColors(networkColorFor(composerTarget.roomId));
 
   int emojiPickerInitialTab = 0;
 
@@ -851,7 +858,7 @@ class ChatController extends State<ChatPageWithRoom>
     scrollController.addListener(_updateScrollController);
     inputFocus.addListener(_inputFocusListener);
     _ownSends = widget.room.client.onTimelineEvent.stream
-        .where(_isOwnLocalEcho)
+        .where(_isOwnNewMessage)
         .listen((_) => _revealOwnSend());
 
     _loadDraft();
@@ -1569,11 +1576,38 @@ class ChatController extends State<ChatPageWithRoom>
     addPendingAttachments(xFiles);
   }
 
-  /// Offers the GIF linked from the clipboard for sending, returning false
-  /// when the clipboard holds no such GIF.
+  /// The emoji panel GIF staged last, and when. One pick in the panel can
+  /// reach the composer twice within moments: as the clipboard write
+  /// [_watchEmojiPanel] sees and as a paste, or as two writes the watcher
+  /// sees one after the other.
+  ({Uri link, DateTime at})? _panelGif;
+
+  /// How soon the same emoji panel GIF counts as the same pick.
+  static const _panelGifRepeat = Duration(seconds: 2);
+
+  /// Stages the GIF linked from the clipboard, returning false when the
+  /// clipboard holds no such GIF. A GIF from the emoji panel that was just
+  /// staged is not staged again.
   Future<bool> _pasteClipboardGif() async {
-    final gif = await clipboardLinkedGif();
-    if (gif == null) return false;
+    final link = await clipboardGifLink();
+    if (link == null) return false;
+    final fromPanel = WindowsClipboard.holdsEmojiPanelContent;
+    if (fromPanel) {
+      final now = DateTime.now();
+      final last = _panelGif;
+      if (last != null &&
+          last.link == link &&
+          now.difference(last.at) < _panelGifRepeat) {
+        return true;
+      }
+      // Claimed before the download, which the other path may race.
+      _panelGif = (link: link, at: now);
+    }
+    final gif = await downloadGif(link);
+    if (gif == null) {
+      if (fromPanel) _panelGif = null;
+      return false;
+    }
     if (!mounted) return true;
     addPendingAttachments([gif]);
     return true;
@@ -1749,10 +1783,10 @@ class ChatController extends State<ChatPageWithRoom>
 
   Timer? _emojiPanelWatcher;
 
-  /// The Windows emoji panel (Win+.) only copies a picked GIF to the
-  /// clipboard, since Flutter's text field cannot take it directly. While the
-  /// composer has focus, a GIF the panel copies is offered for sending as if
-  /// the user had pasted it.
+  /// The Windows emoji panel (Win+.) copies a picked GIF to the clipboard,
+  /// since Flutter's text field cannot take it directly. While the composer
+  /// has focus, a GIF the panel copies is staged as if the user had pasted
+  /// it; should a paste follow, [_pasteClipboardGif] does not stage it twice.
   void _watchEmojiPanel(bool composerFocused) {
     _emojiPanelWatcher?.cancel();
     _emojiPanelWatcher = null;
@@ -2175,8 +2209,19 @@ class ChatController extends State<ChatPageWithRoom>
   /// leave the reading position alone.
   StreamSubscription<Event>? _ownSends;
 
-  bool _isOwnLocalEcho(Event event) =>
+  /// The events that add a message to the chat. A reaction, an edit or a
+  /// redaction is sent too, but changes a message already there, so it
+  /// leaves the reading position alone.
+  static const _newMessageTypes = {
+    EventTypes.Message,
+    EventTypes.Sticker,
+    PollEventContent.startType,
+  };
+
+  bool _isOwnNewMessage(Event event) =>
       event.status.isSending &&
+      _newMessageTypes.contains(event.type) &&
+      event.relationshipType != RelationshipTypes.edit &&
       event.senderId == widget.room.client.userID &&
       (event.roomId == widget.room.id ||
           (mergedContact?.rooms.any((room) => room.id == event.roomId) ??
@@ -2431,10 +2476,7 @@ class ChatController extends State<ChatPageWithRoom>
         sendFileAction(type: FileType.video);
         return;
       case AddPopupMenuActions.poll:
-        showAdaptiveBottomSheet(
-          context: context,
-          builder: (context) => StartPollBottomSheet(room: composerRoom),
-        );
+        startPollAction();
         return;
       case AddPopupMenuActions.photoCamera:
         openCameraAction();

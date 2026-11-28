@@ -5,6 +5,7 @@
 // ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
@@ -268,6 +269,9 @@ class FakeMatrix extends MatrixState {
   bool get hasComplexBundles => false;
 
   @override
+  bool get hasClients => true;
+
+  @override
   // Keyed by the user ID, as a lone account's bundle is, so the account
   // menu shows no bundle heading.
   Map<String?, List<Client?>> get accountBundles => {
@@ -440,7 +444,16 @@ FakeChatListRoom addFakeChat(
 /// Shows the chat list of [client] at `/rooms`, with chat and merged contact
 /// routes that name what they opened. Returns the router to read the
 /// location from.
-Future<GoRouter> pumpFakeChatList(WidgetTester tester, Client client) async {
+///
+/// [matrix] stands in for the app's account state, as several accounts do;
+/// a single account of [client] by default. With [brightness] the app's own
+/// theme in that brightness applies, else a plain light one.
+Future<GoRouter> pumpFakeChatList(
+  WidgetTester tester,
+  Client client, {
+  MatrixState? matrix,
+  Brightness? brightness,
+}) async {
   final prefs = await SharedPreferences.getInstance();
   final router = GoRouter(
     initialLocation: '/rooms',
@@ -481,13 +494,19 @@ Future<GoRouter> pumpFakeChatList(WidgetTester tester, Client client) async {
   );
   await tester.pumpWidget(
     Provider<MatrixState>.value(
-      value: FakeMatrix(client, prefs),
+      value: matrix ?? FakeMatrix(client, prefs),
       child: MaterialApp.router(
         theme: ThemeData(
           appBarTheme: const AppBarTheme(
             systemOverlayStyle: SystemUiOverlayStyle.dark,
           ),
         ),
+        builder: brightness == null
+            ? null
+            : (context, child) => Theme(
+                data: FluffyThemes.buildTheme(context, brightness),
+                child: child!,
+              ),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         routerConfig: router,
