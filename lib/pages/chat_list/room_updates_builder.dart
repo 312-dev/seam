@@ -24,10 +24,15 @@ class RoomUpdatesBuilder extends StatefulWidget {
   /// rebuild that came from the parent.
   final VoidCallback? onUpdate;
 
+  /// Called with every sync that touches a room, ahead of the rate limit,
+  /// so a listener can collect what changed between two rebuilds.
+  final void Function(SyncUpdate sync)? onSync;
+
   const RoomUpdatesBuilder({
     required this.client,
     required this.builder,
     this.onUpdate,
+    this.onSync,
     super.key,
   });
 
@@ -41,7 +46,11 @@ class _RoomUpdatesBuilderState extends State<RoomUpdatesBuilder> {
   void _subscribe() {
     _subscription?.cancel();
     _subscription = widget.client.onSync.stream
-        .where((s) => s.hasRoomUpdate)
+        .where((s) {
+          if (!s.hasRoomUpdate) return false;
+          widget.onSync?.call(s);
+          return true;
+        })
         .rateLimit(const Duration(seconds: 1))
         .listen((_) {
           if (!mounted) return;

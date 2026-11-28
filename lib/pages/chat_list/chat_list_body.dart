@@ -180,6 +180,7 @@ class ChatListViewBody extends StatelessWidget {
             RoomUpdatesBuilder(
               client: client,
               onUpdate: controller.markRoomsUpdated,
+              onSync: controller.noteRoomSync,
               builder: (context) {
                 final spaceDelegateCandidates = <String, Room>{};
                 for (final space in client.rooms.where((r) => r.isSpace)) {
