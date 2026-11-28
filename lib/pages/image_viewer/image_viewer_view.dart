@@ -17,11 +17,14 @@ import 'package:matrix/matrix.dart';
 
 import 'desktop_image_viewer_view.dart';
 import 'image_viewer.dart';
+import 'viewer_video_controls.dart';
 
 /// The media viewer's layout on a phone, after the photo viewer of Apple's
 /// Messages and Photos: the picture edge to edge on black, a top bar with
 /// the sender and time, a strip of the chat's other media and a row of
-/// actions at the bottom. Drawn in the app's dark theme. The desktop has a
+/// actions at the bottom, and a video's controls above the strip. A tap
+/// shows or hides them, and they hide on their own a few seconds after the
+/// last touch while nothing is paused. Drawn in the app's dark theme. The desktop has a
 /// layout of its own, [DesktopImageViewerView].
 class ImageViewerView extends StatelessWidget {
   final ImageViewerController controller;
@@ -66,7 +69,11 @@ class ImageViewerView extends StatelessWidget {
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: _Chrome(visible: chrome, child: _TopBar(controller)),
+                  child: _Chrome(
+                    visible: chrome,
+                    onTouch: controller.onPointerActivity,
+                    child: _TopBar(controller),
+                  ),
                 ),
                 Positioned(
                   left: 0,
@@ -74,6 +81,7 @@ class ImageViewerView extends StatelessWidget {
                   bottom: 0,
                   child: _Chrome(
                     visible: chrome,
+                    onTouch: controller.onPointerActivity,
                     child: _BottomBar(controller),
                   ),
                 ),
@@ -124,24 +132,18 @@ class ImageViewerView extends StatelessWidget {
         final event = controller.allEvents[i];
         switch (event.messageType) {
           case MessageTypes.Video:
+            // A tap shows or hides the bars and the video's controls,
+            // which are drawn with them.
             return GestureDetector(
-              // Taps beside the video show or hide the bars; taps on it
-              // belong to its controls.
               onTap: controller.toggleChrome,
               behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 72),
-                child: Center(
-                  child: GestureDetector(
-                    onTap: () {},
-                    child: EventVideoPlayer(
-                      event,
-                      startAt: event.eventId == controller.widget.event.eventId
-                          ? controller.widget.videoStartPosition
-                          : null,
-                    ),
-                  ),
-                ),
+              child: EventVideoPlayer(
+                event,
+                startAt: event.eventId == controller.widget.event.eventId
+                    ? controller.widget.videoStartPosition
+                    : null,
+                onController: (video) =>
+                    controller.onVideoController(event, video),
               ),
             );
           case MessageTypes.Image:
@@ -151,6 +153,8 @@ class ImageViewerView extends StatelessWidget {
               key: ValueKey(event.eventId),
               onTap: controller.toggleChrome,
               onZoomChanged: controller.onZoomChanged,
+              // A pinch or a pan gets the bars out of the way.
+              onInteractionStart: (_) => controller.hideChrome(),
               onInteractionEnd: controller.onInteractionEnds,
               child: Hero(
                 tag: event.eventId,
@@ -173,21 +177,30 @@ class ImageViewerView extends StatelessWidget {
 }
 
 /// Fades the viewer's bars in and out, and keeps hidden ones from taking
-/// taps.
+/// taps. A touch on them calls [onTouch], which keeps them up a while
+/// longer.
 class _Chrome extends StatelessWidget {
   final bool visible;
+  final VoidCallback onTouch;
   final Widget child;
 
-  const _Chrome({required this.visible, required this.child});
+  const _Chrome({
+    required this.visible,
+    required this.onTouch,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
     ignoring: !visible,
-    child: AnimatedOpacity(
-      opacity: visible ? 1 : 0,
-      duration: FluffyThemes.animationDuration,
-      curve: FluffyThemes.animationCurve,
-      child: child,
+    child: Listener(
+      onPointerDown: (_) => onTouch(),
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: FluffyThemes.animationDuration,
+        curve: FluffyThemes.animationCurve,
+        child: child,
+      ),
     ),
   );
 }
@@ -269,7 +282,8 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// The bottom: the strip of the chat's media, then the actions.
+/// The bottom: a video's controls, the strip of the chat's media, then the
+/// actions.
 class _BottomBar extends StatelessWidget {
   final ImageViewerController controller;
 
@@ -291,6 +305,12 @@ class _BottomBar extends StatelessWidget {
         child: Column(
           mainAxisSize: .min,
           children: [
+            if (controller.currentEvent.messageType == MessageTypes.Video)
+              if (controller.currentVideo case final video?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+                  child: ViewerVideoControls(video, fullScreen: false),
+                ),
             if (controller.allEvents.length > 1)
               MediaThumbnailStrip(controller),
             Padding(
@@ -496,6 +516,7 @@ class ZoomableMedia extends StatefulWidget {
   /// Told the scale against the fitted picture on every change, 1 when it
   /// fits.
   final ValueChanged<double>? onScaleChanged;
+  final GestureScaleStartCallback? onInteractionStart;
   final GestureScaleEndCallback? onInteractionEnd;
 
   const ZoomableMedia({
@@ -503,6 +524,7 @@ class ZoomableMedia extends StatefulWidget {
     required this.onTap,
     required this.onZoomChanged,
     this.onScaleChanged,
+    this.onInteractionStart,
     this.onInteractionEnd,
     super.key,
   });
@@ -619,6 +641,7 @@ class ZoomableMediaState extends State<ZoomableMedia>
       // One notch of a mouse wheel (120) zooms about 1.2 times.
       scaleFactor: 600,
       panEnabled: _zoomed,
+      onInteractionStart: widget.onInteractionStart,
       onInteractionEnd: widget.onInteractionEnd,
       child: Center(child: widget.child),
     ),
