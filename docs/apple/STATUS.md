@@ -145,14 +145,17 @@ typing indicators, read status, app lock, one-time-code detection.
 
 - 2026-11-28 morning: merged integration2 `af686eb4e`; both platforms build. iPhone pushes gained
   Reply and Mark as read, verified against the test server with real sandbox pushes.
-  **Found, not fixed:** the extension reads the access token from the app's database and does not
-  refresh it. On a server with refreshable tokens (Synapse's default lifetime is 5 minutes, and
-  matrix.org uses them) the token has expired once the app has been in the background longer than
-  that, the event fetch answers 401 "Access token has expired", and the push shows "New message -
-  open app to read". Reproduced twice (extension log `Unable to load event: http(status: 401)`),
-  and bringing the app to the front for a few seconds cures it until the next expiry. A fix needs
-  the extension to refresh the token and the app to adopt the refreshed pair, as a refresh token
-  is single use.
+  **Found and fixed:** the extension read the access token from the app's database and could not
+  refresh it. On a server with refreshable tokens (Synapse's default lifetime is 5 minutes) the
+  token has expired once the app has been in the background longer than that, the event fetch
+  answers 401 "Access token has expired", and the push showed "New message - open app to read"
+  (reproduced twice). The extension now refreshes an expired token itself and writes the new pair
+  to the keychain record the SDK reads before its own refresh; both sides hold a file lock in the
+  app group while refreshing (`lib/utils/session_refresh_lock.dart`). Seen: app 7 minutes in the
+  background, push shows the text (server log: 401, refresh 200, event 200), app reopened still
+  signed in and syncing. **Not covered:** an account signed in through a homeserver's OIDC
+  provider (matrix.org's MAS) refreshes at a different endpoint; the extension leaves those alone
+  and such a push still shows the placeholder once the token has expired. No test server for it.
 
 ## Needs Grayson
 

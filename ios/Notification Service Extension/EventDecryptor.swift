@@ -9,7 +9,7 @@ import SeamNseCrypto
 /// decrypts it with the keys the app keeps in its SQLCipher database.
 ///
 /// Pushes carry only `room_id` and `event_id`. This reads the account's
-/// homeserver, access token and user id from the `box_client` table, loads
+/// homeserver, access token and user id (see `readAccount`), loads
 /// the event from the homeserver, looks up its inbound group session in
 /// `box_inbound_group_session` and decrypts it through `seam_nse_crypto`
 /// (ios/seam_nse_crypto). The table layout is the matrix Dart SDK's
@@ -19,10 +19,20 @@ import SeamNseCrypto
 ///
 /// The database is only read. Megolm decryption does not advance any stored
 /// state, and the replay record (`indexes`) is checked but not updated, so
-/// the app stays the only writer. Message content, tokens and keys are never
-/// logged.
+/// the app stays the only writer of the database. The one thing written
+/// here is the session record in the keychain, when the access token has
+/// expired and is refreshed (see `refreshAccount`). Message content, tokens
+/// and keys are never logged.
 struct EventDecryptor {
     let database: SqlCipherDatabase
+
+    /// The account's name in the app (the matrix Dart SDK's `clientName`),
+    /// which names its database file and its keychain record.
+    let clientName: String
+
+    /// The app group both the app and this extension belong to: the keychain
+    /// access group of the session record and the folder of the lock file.
+    static let appGroup = "group.dev.threeonetwo.seam"
 
     /// Time allowed for the event request. The extension gets roughly 30
     /// seconds in total and still has to deliver the notification.
@@ -33,8 +43,16 @@ struct EventDecryptor {
     private static let log = Logger(subsystem: "dev.threeonetwo.seam.nse", category: "EventDecryptor")
 
     func event(roomId: String, eventId: String) async throws -> NotificationEvent {
-        let account = try readAccount()
-        let raw = try await fetchEvent(account: account, roomId: roomId, eventId: eventId)
+        var account = try readAccount()
+        var raw: [String: Any]
+        do {
+            raw = try await fetchEvent(account: account, roomId: roomId, eventId: eventId)
+        } catch EventDecryptorError.tokenExpired {
+            // The app refreshes its token only while it runs, so after some
+            // minutes in the background the stored one has expired.
+            account = try await refreshAccount(expired: account)
+            raw = try await fetchEvent(account: account, roomId: roomId, eventId: eventId)
+        }
 
         guard let type = raw["type"] as? String, let sender = raw["sender"] as? String else {
             throw EventDecryptorError.malformedEvent
@@ -78,12 +96,16 @@ struct EventDecryptor {
         let userId: String
     }
 
-    /// Reads the client row values that `MatrixSdkDatabase.storeClient`
-    /// writes into `box_client`. Values in a `Box<String>` are stored as the
-    /// plain string, not JSON.
+    /// Reads the values `MatrixSdkDatabase.storeClient` writes: into the
+    /// keychain as one JSON record (see `readSessionRecord`), and into
+    /// `box_client`, where a `Box<String>` stores each as the plain string,
+    /// not JSON. The SDK lets the keychain record win over the table when it
+    /// loads the account, and so does this.
     func readAccount() throws -> Account {
+        let record = (try? readSessionRecord()) ?? [:]
         func value(_ key: String) throws -> String? {
-            try database.scalar(query: "SELECT v FROM box_client WHERE k=?", args: [key])
+            if let fromRecord = record[key] { return fromRecord }
+            return try database.scalar(query: "SELECT v FROM box_client WHERE k=?", args: [key])
         }
         guard let homeserverString = try value("homeserver_url"),
               let homeserver = URL(string: homeserverString),
@@ -93,6 +115,122 @@ struct EventDecryptor {
             throw EventDecryptorError.notLoggedIn
         }
         return Account(homeserver: homeserver, accessToken: token, userId: userId)
+    }
+
+    // MARK: - Session record and token refresh
+
+    /// The keychain item flutter_secure_storage keeps for the SDK's
+    /// `client_data_<clientName>` key: a generic password in the app group.
+    private var sessionRecordQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "flutter_secure_storage_service",
+            kSecAttrAccount as String: "client_data_\(clientName)",
+            kSecAttrAccessGroup as String: Self.appGroup,
+        ]
+    }
+
+    /// The account's session as the SDK stores it: a JSON object of strings
+    /// with `homeserver_url`, `token`, `user_id` and, on a homeserver that
+    /// hands out expiring tokens, `refresh_token` and `token_expires_at`
+    /// (milliseconds since the epoch).
+    func readSessionRecord() throws -> [String: String] {
+        var query = sessionRecordQuery
+        query[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data,
+              let record = try JSONSerialization.jsonObject(with: data) as? [String: String]
+        else {
+            throw EventDecryptorError.sessionRecord(status)
+        }
+        return record
+    }
+
+    private func writeSessionRecord(_ record: [String: String]) throws {
+        let data = try JSONSerialization.data(withJSONObject: record)
+        let status = SecItemUpdate(
+            sessionRecordQuery as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecSuccess else { throw EventDecryptorError.sessionRecord(status) }
+    }
+
+    /// A working access token after `expired` was refused as expired.
+    ///
+    /// The refresh token is single use, so the new pair has to reach the app
+    /// or the app is signed out the next time it refreshes. The SDK reads
+    /// the refresh token from the keychain record on every refresh
+    /// (`Client.refreshAccessToken`), so writing the new pair there is
+    /// enough: the app's token in memory is refused once, and its refresh
+    /// then starts from the pair written here.
+    ///
+    /// The app and this extension take the same file lock around a refresh
+    /// (`SessionRefreshLock` in lib/utils/session_refresh_lock.dart), so the
+    /// two never spend one refresh token at the same time, and whoever comes
+    /// second finds the first one's result.
+    ///
+    /// Only the homeserver's own `/refresh` is spoken here. An account signed
+    /// in through the homeserver's OIDC provider (`oidc_client_id` in the
+    /// record) is left to the app.
+    func refreshAccount(expired: Account) async throws -> Account {
+        guard let folder = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroup)
+        else {
+            throw EventDecryptorError.notLoggedIn
+        }
+        let lock = open(folder.appendingPathComponent("session-refresh.lock").path, O_CREAT | O_RDWR, 0o644)
+        guard lock >= 0, flock(lock, LOCK_EX) == 0 else {
+            if lock >= 0 { close(lock) }
+            throw EventDecryptorError.tokenExpired
+        }
+        defer {
+            flock(lock, LOCK_UN)
+            close(lock)
+        }
+
+        var record = try readSessionRecord()
+        if let token = record["token"], !token.isEmpty, token != expired.accessToken {
+            // The app refreshed while this waited for the lock.
+            return Account(homeserver: expired.homeserver, accessToken: token, userId: expired.userId)
+        }
+        guard record["oidc_client_id"] == nil, let refreshToken = record["refresh_token"] else {
+            throw EventDecryptorError.tokenExpired
+        }
+        // Prove the record can be written before the refresh token is spent.
+        try writeSessionRecord(record)
+
+        var base = expired.homeserver.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: "\(base)/_matrix/client/v3/refresh") else {
+            throw EventDecryptorError.invalidURL
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let newToken = json["access_token"] as? String, !newToken.isEmpty
+        else {
+            Self.log.error("Token refresh failed with HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0, privacy: .public)")
+            throw EventDecryptorError.tokenExpired
+        }
+
+        record["token"] = newToken
+        // Without a new one, the spec keeps the old refresh token valid.
+        if let newRefreshToken = json["refresh_token"] as? String { record["refresh_token"] = newRefreshToken }
+        if let lifetime = (json["expires_in_ms"] as? NSNumber)?.int64Value {
+            record["token_expires_at"] = String(Int64(Date().timeIntervalSince1970 * 1000) + lifetime)
+        } else {
+            record.removeValue(forKey: "token_expires_at")
+        }
+        // The homeserver revokes the old refresh token when the new pair is
+        // first used, so a pair that could not be stored is never used.
+        try writeSessionRecord(record)
+        Self.log.info("Access token refreshed")
+        return Account(homeserver: expired.homeserver, accessToken: newToken, userId: expired.userId)
     }
 
     /// The `box_inbound_group_session` row for a session: a JSON object
@@ -150,6 +288,14 @@ struct EventDecryptor {
         guard let http = response as? HTTPURLResponse else { throw EventDecryptorError.malformedEvent }
         guard http.statusCode == 200 else {
             Self.log.error("Event request failed with HTTP \(http.statusCode, privacy: .public)")
+            // `soft_logout` tells an expired token from a session that was
+            // signed out, which no refresh brings back.
+            if http.statusCode == 401,
+               let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               error["errcode"] as? String == "M_UNKNOWN_TOKEN",
+               error["soft_logout"] as? Bool == true {
+                throw EventDecryptorError.tokenExpired
+            }
             throw EventDecryptorError.http(status: http.statusCode)
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -237,6 +383,10 @@ enum EventDecryptorError: Error {
     case notLoggedIn
     case invalidURL
     case http(status: Int)
+    /// The homeserver refused the access token as expired.
+    case tokenExpired
+    /// The session record in the keychain could not be read or written.
+    case sessionRecord(OSStatus)
     case malformedEvent
     case malformedSessionRow
     case malformedPlaintext

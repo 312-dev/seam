@@ -192,7 +192,7 @@ class NotificationService: UNNotificationServiceExtension {
         // keeps the placeholder body set above.
         Task {
             do {
-                let event = try await EventDecryptor(database: database)
+                let event = try await EventDecryptor(database: database, clientName: clientName)
                     .event(roomId: roomId, eventId: eventId)
                 let senderProfile = getUserFromDatabase(
                     database: database, userId: event.senderId, roomId: roomId)?.content
