@@ -357,20 +357,24 @@ class ChatListViewBody extends StatelessWidget {
                                   ? filter
                                   : null,
                             );
-                            return ValueListenableBuilder(
-                              key: ValueKey(room.id),
-                              valueListenable: swipeActionsChanged,
-                              builder: (context, _, _) {
-                                final swipe = chatSwipeActions(
-                                  controller,
-                                  room,
-                                );
-                                return ChatListSwipe(
-                                  right: swipe.right,
-                                  left: swipe.left,
-                                  child: tile,
-                                );
-                              },
+                            return controller.chatListRow(
+                              room,
+                              tile,
+                              () => ValueListenableBuilder(
+                                key: ValueKey(room.id),
+                                valueListenable: swipeActionsChanged,
+                                builder: (context, _, _) {
+                                  final swipe = chatSwipeActions(
+                                    controller,
+                                    room,
+                                  );
+                                  return ChatListSwipe(
+                                    right: swipe.right,
+                                    left: swipe.left,
+                                    child: tile,
+                                  );
+                                },
+                              ),
                             );
                           },
                         ),

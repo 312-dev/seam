@@ -749,6 +749,27 @@ class ChatListController extends State<ChatList>
   >
   _tiles = {};
 
+  /// The rows built around tiles, by room ID, with the tile and the
+  /// localizations each was built with.
+  final Map<String, (ChatListItem, L10n, Widget)> _rows = {};
+
+  /// The list row [build] makes around [tile], the tile of [room]: handed
+  /// back as built before while the tile is the same one, as the swipe
+  /// actions a row adds show the same chat state the tile does. A change of
+  /// the swipe settings rebuilds the row from inside it.
+  Widget chatListRow(Room room, ChatListItem tile, Widget Function() build) {
+    final l10n = L10n.of(context);
+    final cached = _rows[room.id];
+    if (cached != null &&
+        identical(cached.$1, tile) &&
+        identical(cached.$2, l10n)) {
+      return cached.$3;
+    }
+    final row = build();
+    _rows[room.id] = (tile, l10n, row);
+    return row;
+  }
+
   /// The chat list tile for [room], shown below [space] when it has one.
   /// A room standing for a merged contact gets the contact's tile, with a
   /// badge for each of its rooms' spaces found in [spaces]. The search text

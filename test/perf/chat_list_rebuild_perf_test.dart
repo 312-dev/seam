@@ -114,7 +114,8 @@ void main() {
     print(
       'PERF $name: rows rebuilt=${rows.length} '
       '(${rows.keys.take(4).join(', ')}${rows.length > 4 ? ', ...' : ''}) '
-      'elements=${all.values.fold(0, (a, b) => a + b)}',
+      'elements=${all.values.fold(0, (a, b) => a + b)} '
+      'top=${(all.entries.toList()..sort((a, b) => b.value - a.value)).take(12).map((e) => '${e.key}:${e.value}').join(', ')}',
     );
   }
 
@@ -149,6 +150,8 @@ void main() {
       all: all,
     );
     report('message in one chat', rows, all);
+    // The swipe frame around a row is built again with its row alone.
+    expect(all['ChatListSwipe'] ?? 0, lessThanOrEqualTo(1));
     final newMessage = rows;
 
     all = {};
