@@ -493,8 +493,13 @@ search found for them, else a direct room a bridge named for them, one
 with their Matrix ID or ghost, or one whose number is theirs), the room of
 a merged contact on that network, or the direct chat the bridge named.
 Otherwise it is empty ("Your first message starts the chat"). History is
-drawn read-only with the chat's bubbles (`ComposeConversation`,
-`lib/pages/chat/events/message.dart`).
+drawn read-only with the chat's bubbles, runs of system events folded
+and date separators placed as in the chat (`ComposeConversation`,
+`lib/widgets/read_only_conversation.dart`). Both lists build each event
+with the chat's `TimelineEntry` (`lib/pages/chat/events/timeline_entry.dart`),
+the chat passing its controller's actions and the read-only lists none,
+so nothing in them selects, replies or marks the chat read. A tap unfolds
+a run there; in the peek a tap opens the chat instead.
 
 Sending the first message with a chat sends it there and opens the
 person's conversation (the merged contact, for one). Without one, it goes

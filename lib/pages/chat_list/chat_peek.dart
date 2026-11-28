@@ -625,6 +625,8 @@ class _PeekCard extends StatelessWidget {
                       : MergedTimeline.open(contact.rooms, onUpdate: onUpdate),
                   failureLog: 'Unable to read the chat for its peek',
                   scrollable: false,
+                  // A tap on the card opens the chat, folded runs and all.
+                  unfoldGroups: false,
                 ),
               ),
               // Material's drag handle, as sheets have, telling that the

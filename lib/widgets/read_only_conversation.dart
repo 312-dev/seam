@@ -3,16 +3,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat/events/message.dart';
-import 'package:fluffychat/utils/date_time_extension.dart';
-import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
-import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 /// The messages of a chat, read-only and newest at the bottom, drawn with
-/// the chat's own bubbles. Opening the timeline sends nothing: no read
-/// marker or receipt moves while it is shown.
+/// the chat's own entries ([TimelineEntry]): the same events, bubbles and
+/// colours, folded runs of system events and date separators, with no
+/// reader to select, reply to or mark anything. Opening the
+/// timeline sends nothing: no read marker or receipt moves while it is
+/// shown.
 ///
 /// The compose screen shows one above its composer, and the chat list's
 /// peek (see `showChatPeek`) shows one in its card.
@@ -38,6 +38,10 @@ class ReadOnlyConversation extends StatefulWidget {
   /// show, and drags are left to what holds the list.
   final bool scrollable;
 
+  /// Whether a tap unfolds a folded run of system events, as in the chat.
+  /// Without it taps are left to what holds the list.
+  final bool unfoldGroups;
+
   const ReadOnlyConversation({
     required this.open,
     this.fillCount = 0,
@@ -45,6 +49,7 @@ class ReadOnlyConversation extends StatefulWidget {
     this.padding = const EdgeInsets.symmetric(vertical: 8),
     this.failureLog = 'Unable to read the chat',
     this.scrollable = true,
+    this.unfoldGroups = true,
     super.key,
   });
 
@@ -56,6 +61,9 @@ class _ReadOnlyConversationState extends State<ReadOnlyConversation> {
   final ScrollController _scrollController = ScrollController();
   Timeline? _timeline;
   bool _failed = false;
+
+  /// The runs of system events unfolded, by their oldest event's ID.
+  final Set<String> _expandedGroups = {};
 
   @override
   void initState() {
@@ -71,7 +79,7 @@ class _ReadOnlyConversationState extends State<ReadOnlyConversation> {
         return;
       }
       setState(() => _timeline = timeline);
-      if (timeline.events.filterByVisibleInGui().length < widget.fillCount &&
+      if (TimelineEntries.of(timeline).events.length < widget.fillCount &&
           timeline.canRequestHistory) {
         await timeline.requestHistory();
       }
@@ -94,80 +102,31 @@ class _ReadOnlyConversationState extends State<ReadOnlyConversation> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final timeline = _timeline;
     if (timeline == null) {
       return _failed
           ? const SizedBox.shrink()
           : const Center(child: CircularProgressIndicator.adaptive());
     }
-    final events = timeline.events.filterByVisibleInGui();
-    if (events.isEmpty) {
+    final entries = TimelineEntries.of(timeline);
+    if (entries.events.isEmpty) {
       return ConversationEmptyHistory(text: L10n.of(context).noMessagesYet);
     }
-    final now = DateTime.now();
+    // The chat's own entries, without a reader to act on them.
     return ListView.builder(
       key: widget.listKey,
       controller: _scrollController,
       physics: widget.scrollable ? null : const NeverScrollableScrollPhysics(),
       reverse: true,
       padding: widget.padding,
-      itemCount: events.length,
-      itemBuilder: (context, i) {
-        final event = events[i];
-        final nextEvent = i + 1 < events.length ? events[i + 1] : null;
-        final previousEvent = i > 0 ? events[i - 1] : null;
-        // A separator names the time wherever the conversation paused for
-        // an hour or crossed midnight, as in the chat.
-        final displayDate =
-            nextEvent == null ||
-            !event.originServerTs.sameDay(nextEvent.originServerTs) ||
-            event.originServerTs.difference(nextEvent.originServerTs).abs() >=
-                const Duration(hours: 1);
-        final time = event.originServerTs;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (displayDate)
-              Padding(
-                padding: const EdgeInsets.only(top: 22, bottom: 8),
-                child: Center(
-                  child: Text(
-                    time.sameDay(now)
-                        ? time.localizedTimeOfDay(context)
-                        : '${time.localizedDate(context)} • '
-                              '${time.localizedTimeOfDay(context)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            // Read-only, so nothing in a bubble reacts to a tap.
-            IgnorePointer(
-              child: Message(
-                event,
-                nextEvent: nextEvent,
-                previousEvent: previousEvent,
-                bigEmojis: const {},
-                onSelect: (_) {},
-                onInfoTab: (_) {},
-                scrollToEventId: (_) {},
-                onSwipe: () {},
-                onMention: () {},
-                onEdit: () {},
-                enterThread: null,
-                singleSelected: false,
-                hideReactionPicker: true,
-                timeline: timeline,
-                // The user's bubbles take the colour they have in the chat.
-                networkColor: NetworkColors.bubbleColorOf(event.room),
-              ),
-            ),
-          ],
-        );
-      },
+      itemCount: entries.events.length,
+      itemBuilder: (context, i) => TimelineEntry(
+        key: ValueKey(TimelineEntries.keyOf(entries.events[i])),
+        entries: entries,
+        index: i,
+        expandedStateGroups: _expandedGroups,
+        unfoldGroups: widget.unfoldGroups,
+      ),
     );
   }
 }
