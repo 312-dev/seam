@@ -179,18 +179,23 @@ String? _normalizeEmail(String raw) {
   return _email.hasMatch(email) ? email : null;
 }
 
-/// Merges the three sources into one row per person for [query].
+/// The rows New Chat lists for [query] from the three sources.
+///
+/// Rows are only ever one person where the user linked them: a merged
+/// contact is one chat, and so one row with all its networks. Nothing else
+/// is joined on a shared phone number, email or name, which only suggest
+/// the same person; linking them is offered in the chat list, where the
+/// user confirms it. So each other chat is a row of its own, and so is each
+/// address book entry. A bridge contact is a row of its own too, unless it
+/// is a chat's own ghost (the same Matrix ID), which gives that chat's row
+/// the ghost's number and the bridge's entry for it. That also keeps rows
+/// as they are when the bridges' lists arrive after the chats.
 ///
 /// A bridge contact's network is [networkOf] its bridge.
 ///
 /// [chats] are already filtered by the caller (the chat list's search);
 /// bridge contacts and address book entries are filtered here with
-/// [matchesPersonQuery]. A bridge contact or address book entry joins the
-/// first row that shares a phone number, then an email, then (for bridge
-/// contacts) a ghost Matrix ID; otherwise it starts a row. Then rows that
-/// turn out to be the same person (a shared number, email or Matrix ID)
-/// are one row, which opens the first of their chats: a person's merged
-/// contact and their other chats, say, show once with all their networks.
+/// [matchesPersonQuery].
 ///
 /// People come first, those with a chat in [chats] order, then the rest by
 /// name, then the group chats. A number typed as [query] that no row has
@@ -221,20 +226,6 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     for (final userId in person.userIds) {
       byUserId.putIfAbsent(userId, () => person);
     }
-  }
-
-  NewChatPerson<C>? find(
-    List<String> phones,
-    List<String> emails, [
-    String? userId,
-  ]) {
-    for (final phone in phones) {
-      if (byPhone[phone] case final person?) return person;
-    }
-    for (final email in emails) {
-      if (byEmail[email] case final person?) return person;
-    }
-    return userId == null ? null : byUserId[userId];
   }
 
   for (final input in chats) {
@@ -274,7 +265,9 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     )) {
       continue;
     }
-    var person = find(phones, emails, user.mxid);
+    // Only the same account joins a row: a chat with this ghost, or an
+    // entry for it on another of the bridge's lists.
+    var person = user.mxid == null ? null : byUserId[user.mxid];
     if (person == null) {
       person = NewChatPerson<C>(name)..avatar = user.avatarUrl;
       others.add(person);
@@ -310,14 +303,8 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     )) {
       continue;
     }
-    var person = find(phones, emails);
-    if (person == null) {
-      person = NewChatPerson<C>(name);
-      others.add(person);
-    } else if (person.chat == null && !person.inPhoneBook) {
-      // The address book name is the one the user chose.
-      person.name = name;
-    }
+    final person = NewChatPerson<C>(name);
+    others.add(person);
     person.inPhoneBook = true;
     phones.forEach(person._addPhone);
     emails.forEach(person._addEmail);
@@ -325,7 +312,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   }
 
   others.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  final rows = _consolidate([...withChat, ...others]);
+  final rows = [...withChat, ...others];
   final typed = typedPhoneNumber(query, defaultRegion: defaultRegion);
   final email = typedEmail ? typedEmailAddress(query) : null;
   return [
@@ -341,46 +328,6 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     ...rows.where((person) => !person.group),
     ...rows.where((person) => person.group),
   ];
-}
-
-/// [rows] with every row that is the same person as an earlier one folded
-/// into it: rows that share a phone number, an email or a Matrix ID, such
-/// as a merged contact and the person's other chats on a network, whose
-/// ghost the bridge's contact list ties to the same number. The earlier
-/// row keeps its place and its chat, and takes the others' networks and
-/// ways to reach them. Group chats are never folded.
-List<NewChatPerson<C>> _consolidate<C>(List<NewChatPerson<C>> rows) {
-  final kept = <NewChatPerson<C>>[];
-  for (final row in rows) {
-    if (row.group) {
-      kept.add(row);
-      continue;
-    }
-    final same = kept
-        .where(
-          (person) =>
-              !person.group &&
-              (person.phones.any(row.phones.contains) ||
-                  person.emails.any(row.emails.contains) ||
-                  person.userIds.any(row.userIds.contains)),
-        )
-        .firstOrNull;
-    if (same == null) {
-      kept.add(row);
-      continue;
-    }
-    same.chat ??= row.chat;
-    same.avatar ??= row.avatar;
-    same.inPhoneBook = same.inPhoneBook || row.inPhoneBook;
-    row.phones.forEach(same._addPhone);
-    row.emails.forEach(same._addEmail);
-    same.userIds.addAll(row.userIds);
-    row.bridgeUsers.forEach(
-      (bridge, user) => same.bridgeUsers.putIfAbsent(bridge, () => user),
-    );
-    row.networks.forEach(same._addNetwork);
-  }
-  return kept;
 }
 
 /// [bridges] in the order the compose screen's network switcher lists
