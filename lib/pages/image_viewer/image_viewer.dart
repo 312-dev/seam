@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
@@ -135,8 +136,8 @@ class ImageViewerController extends State<ImageViewer>
     if (index < 0) index = 0;
     currentIndex = index;
     pageController = PageController(initialPage: index);
+    _restartIdleTimer();
     if (desktopLayout) {
-      _restartIdleTimer();
       if (PlatformInfos.isWindows) {
         // After this frame: the title bar rebuilds when told.
         SchedulerBinding.instance.addPostFrameCallback(
@@ -185,8 +186,8 @@ class ImageViewerController extends State<ImageViewer>
 
   bool _coversTitleBar = false;
 
-  /// The players of the videos paged to, by event ID, for the desktop's
-  /// controls.
+  /// The players of the videos paged to, by event ID, for the controls the
+  /// viewer draws.
   final _videos = <String, VideoPlayerController>{};
 
   final _zoomKeys = <String, GlobalKey<ZoomableMediaState>>{};
@@ -194,8 +195,13 @@ class ImageViewerController extends State<ImageViewer>
   /// How long the mouse rests before the desktop's bars hide.
   static const idleDelay = Duration(milliseconds: 2500);
 
+  /// How long after opening, or the last touch, a phone's bars stay.
+  static const phoneIdleDelay = Duration(seconds: 3);
+
   Timer? _idleTimer;
-  bool _pointerOnChrome = false;
+
+  /// How many of the bars' controls the mouse is over, which hold them up.
+  int _chromeHovers = 0;
 
   /// Whether the picture shown is zoomed in, which keeps a drag panning it
   /// rather than paging or dismissing.
@@ -250,8 +256,8 @@ class ImageViewerController extends State<ImageViewer>
     onPointerActivity();
   }
 
-  /// Shows the desktop's bars, and hides them again once the mouse has
-  /// rested for [idleDelay] off them.
+  /// Shows the bars, and hides them again once the mouse or the finger has
+  /// rested for [idleDelay] ([phoneIdleDelay] on a phone).
   void onPointerActivity() {
     if (!chromeVisible) setState(() => chromeVisible = true);
     _restartIdleTimer();
@@ -259,17 +265,36 @@ class ImageViewerController extends State<ImageViewer>
 
   void _restartIdleTimer() {
     _idleTimer?.cancel();
-    _idleTimer = Timer(idleDelay, () {
-      if (!mounted || _pointerOnChrome) return;
-      setState(() => chromeVisible = false);
-    });
+    _idleTimer = Timer(desktopLayout ? idleDelay : phoneIdleDelay, _hideIfIdle);
   }
 
-  /// Keeps the bars up while the mouse is on them.
+  /// Hides the bars, unless the mouse is on them or a video shown is
+  /// paused, whose controls stay up.
+  void _hideIfIdle() {
+    if (!mounted || !chromeVisible || _chromeHovers > 0) return;
+    final video = currentEvent.messageType == MessageTypes.Video
+        ? currentVideo
+        : null;
+    if (video != null && !video.value.isPlaying) return;
+    setState(() => chromeVisible = false);
+  }
+
+  /// Hides the bars at once, for a pinch or a pan of the picture.
+  void hideChrome() {
+    _idleTimer?.cancel();
+    if (chromeVisible) setState(() => chromeVisible = false);
+  }
+
+  /// Keeps the bars up while the mouse is on one of their controls, and
+  /// counts down again once it leaves.
   void onPointerOnChrome(bool on) {
-    _pointerOnChrome = on;
+    _chromeHovers = math.max(0, _chromeHovers + (on ? 1 : -1));
     onPointerActivity();
   }
+
+  /// A control under the mouse went away without the mouse leaving it.
+  /// Called while the tree is locked, so it only counts.
+  void onChromeHoverGone() => _chromeHovers = math.max(0, _chromeHovers - 1);
 
   /// The player of the video shown, once it is ready.
   VideoPlayerController? get currentVideo => _videos[currentEvent.eventId];
@@ -289,6 +314,7 @@ class ImageViewerController extends State<ImageViewer>
     final video = currentVideo;
     if (video == null) return;
     video.value.isPlaying ? video.pause() : video.play();
+    onPointerActivity();
   }
 
   void toggleFilmstrip() =>
@@ -325,7 +351,9 @@ class ImageViewerController extends State<ImageViewer>
 
   void close() => Navigator.of(context).pop();
 
-  void toggleChrome() => setState(() => chromeVisible = !chromeVisible);
+  /// A tap on the picture: hides the bars, or shows them for another
+  /// [phoneIdleDelay].
+  void toggleChrome() => chromeVisible ? hideChrome() : onPointerActivity();
 
   void onPageChanged(int index) {
     // Pauses the video paged away from; the one paged to plays.
