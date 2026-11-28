@@ -39,15 +39,17 @@ class UnreadBubble extends StatelessWidget {
     final hasNewMessages = contact?.hasNewMessages ?? room.hasNewMessages;
     final markedUnread = contact?.markedUnread ?? room.markedUnread;
     final hasNotifications = notificationCount > 0;
+    // A chat marked unread by hand has no count: it shows a full dot the
+    // size and colour of a one-digit badge, so it lines up with them.
+    final dot = markedUnread && !hasNotifications;
     final unreadBubbleSize = unread || hasNewMessages
-        ? notificationCount > 0
+        ? hasNotifications || dot
               ? 20.0
               : 14.0
         : 0.0;
-    final showsCount = hasNotifications || markedUnread;
     // Chat list tiles read as one screen reader node, where a bare number
     // would not say what it counts.
-    final semanticsLabel = showsCount
+    final semanticsLabel = hasNotifications
         ? '${L10n.of(context).unread}: $notificationCount'
         : unreadBubbleSize > 0
         ? L10n.of(context).unread
@@ -56,11 +58,15 @@ class UnreadBubble extends StatelessWidget {
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
       alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
+      padding: hasNotifications
+          ? const EdgeInsets.symmetric(horizontal: 7)
+          : EdgeInsets.zero,
       height: unreadBubbleSize,
-      width: !hasNotifications && !unread && !hasNewMessages
+      width: unreadBubbleSize == 0
           ? 0
-          : (unreadBubbleSize - 9) * notificationCount.toString().length + 9,
+          : hasNotifications
+          ? (unreadBubbleSize - 9) * notificationCount.toString().length + 9
+          : unreadBubbleSize,
       decoration: BoxDecoration(
         color: highlightCount > 0
             ? theme.colorScheme.error
@@ -69,7 +75,7 @@ class UnreadBubble extends StatelessWidget {
             : theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(unreadBubbleSize),
       ),
-      child: showsCount
+      child: hasNotifications
           ? Transform.translate(
               offset: Offset(0, -unreadDigitNudge(_fontSize)),
               child: Text(
@@ -77,9 +83,7 @@ class UnreadBubble extends StatelessWidget {
                 style: TextStyle(
                   color: highlightCount > 0
                       ? theme.colorScheme.onError
-                      : hasNotifications
-                      ? theme.colorScheme.onPrimary
-                      : theme.colorScheme.onPrimaryContainer,
+                      : theme.colorScheme.onPrimary,
                   fontSize: _fontSize,
                   fontWeight: FontWeight.w500,
                   // The line box is the font size with its spare leading split
