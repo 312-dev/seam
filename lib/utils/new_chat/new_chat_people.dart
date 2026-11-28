@@ -181,6 +181,8 @@ String? _normalizeEmail(String raw) {
 
 /// Merges the three sources into one row per person for [query].
 ///
+/// A bridge contact's network is [networkOf] its bridge.
+///
 /// [chats] are already filtered by the caller (the chat list's search);
 /// bridge contacts and address book entries are filtered here with
 /// [matchesPersonQuery]. A bridge contact or address book entry joins the
@@ -201,6 +203,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   List<PhoneBookEntry> phoneBook = const [],
   String defaultRegion = 'US',
   bool typedEmail = false,
+  NetworkRef Function(BridgeInfo bridge) networkOf = NetworkRef.ofBridge,
 }) {
   final withChat = <NewChatPerson<C>>[];
   final others = <NewChatPerson<C>>[];
@@ -281,7 +284,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     emails.forEach(person._addEmail);
     if (user.mxid case final mxid?) person.userIds.add(mxid);
     person.bridgeUsers.putIfAbsent(contact.bridge.name, () => user);
-    person._addNetwork(NetworkRef.ofBridge(contact.bridge));
+    person._addNetwork(networkOf(contact.bridge));
     index(person);
   }
 

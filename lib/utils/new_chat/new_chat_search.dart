@@ -242,7 +242,13 @@ class NewChatSources {
     phoneBook: phoneBook,
     defaultRegion: MergeSuggestionService.defaultPhoneRegion(),
     typedEmail: typedEmail,
+    networkOf: networkOf,
   );
+
+  /// The network a bridge contact is on, for the row's logos: by default
+  /// the bridge's own icon; the compose screen gives the network's space
+  /// and its logo, as the chat list shows them.
+  NetworkRef Function(BridgeInfo bridge) networkOf = NetworkRef.ofBridge;
 
   void dispose() => _disposed = true;
 }

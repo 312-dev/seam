@@ -565,6 +565,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Each updates the results when it arrives.
   Future<void> _loadSources() async {
     final client = Matrix.of(context).client;
+    sources.networkOf = (bridge) => bridgeNetworkRef(client, bridge);
     if (widget.startGroup) {
       final hasBridges = await widget.delivery.hasBridges(client);
       if (!mounted) return;
