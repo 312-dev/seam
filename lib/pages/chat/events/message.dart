@@ -52,7 +52,7 @@ class Message extends StatelessWidget {
   final Event? previousEvent;
   final bool displayReadMarker;
 
-  /// The key of the "Read up to here" divider, by which the chat finds it
+  /// The key of the "New messages" divider, by which the chat finds it
   /// to land on it when it opens.
   final Key? readMarkerKey;
   final void Function(Event) onSelect;
@@ -1161,7 +1161,7 @@ class Message extends StatelessWidget {
                           color: theme.colorScheme.surface.withAlpha(128),
                         ),
                         child: Text(
-                          L10n.of(context).readUpToHere,
+                          L10n.of(context).newMessagesDivider,
                           style: TextStyle(fontSize: 11),
                         ),
                       ),

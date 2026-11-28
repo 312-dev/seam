@@ -1817,7 +1817,6 @@
     "commandHint_markasdm": "Označi kao sobu za izravnu razmjenu poruka za zadani Matrix ID",
     "commandHint_markasgroup": "Označi kao grupu",
     "doNotShowAgain": "Nemoj više prikazivati",
-    "readUpToHere": "Pročitaj do ovdje",
     "wasDirectChatDisplayName": "Prazan chat (zvao se {oldDisplayName})",
     "@wasDirectChatDisplayName": {
         "type": "String",

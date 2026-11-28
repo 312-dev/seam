@@ -349,7 +349,7 @@ void main() {
     return tester.state<ChatController>(find.byType(ChatPageWithRoom));
   }
 
-  final divider = find.text('Read up to here');
+  final divider = find.text('New messages');
 
   /// The timeline's visible top: the bottom of the app bar over it.
   double viewportTop(WidgetTester tester) =>

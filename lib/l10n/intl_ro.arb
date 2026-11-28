@@ -1196,7 +1196,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "readUpToHere": "Citit până aici",
     "changedTheHistoryVisibility": "{username} a schimbat vizibilitatea istoriei chatului",
     "@changedTheHistoryVisibility": {
         "type": "String",

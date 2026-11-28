@@ -1699,7 +1699,6 @@
             }
         }
     },
-    "readUpToHere": "Lido até aqui",
     "@waitingPartnerEmoji": {
         "type": "String",
         "placeholders": {}

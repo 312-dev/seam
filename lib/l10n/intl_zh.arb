@@ -1871,7 +1871,6 @@
     "fileIsTooBigForServer": "无法发送！服务器只支持最大 {max} 的文件。",
     "noOtherDevicesFound": "未找到其它设备",
     "jumpToLastReadMessage": "跳转到上次已读的消息",
-    "readUpToHere": "读到此处",
     "jump": "跳转",
     "openLinkInBrowser": "在浏览器中打开链接",
     "fileHasBeenSavedAt": "文件已保存在 {path}",

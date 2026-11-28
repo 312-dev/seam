@@ -134,7 +134,7 @@ void main() {
     return tester.state<ChatController>(find.byType(ChatPageWithRoom));
   }
 
-  final divider = find.text('Read up to here');
+  final divider = find.text('New messages');
 
   Rect timelineRect(WidgetTester tester) => tester.getRect(
     find

@@ -845,7 +845,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "readUpToHere": "Izlasīts līdz šejienei",
     "downloadFile": "Lejupielādēt datni",
     "@downloadFile": {
         "type": "String",
