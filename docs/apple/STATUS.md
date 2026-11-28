@@ -60,7 +60,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 |---|---|---|---|---|
 | Push delivery | UnifiedPush | **seen on the simulator**: `ApnsTokenChannel.swift` gets a real APNs sandbox token (80 bytes there, so the pushkey is 160 hex characters), `setupApplePush` registers the pusher as `dev.threeonetwo.seam.ios-sandbox.<device>` (production: `.ios.<device>`), and a push sent to Apple's sandbox with the Seam sandbox key arrives. Needs `--dart-define=SEAM_PUSH_GATEWAY_URL=...`; the gateway itself (a Cloudflare Worker, `~/repos/seam-push` on the laptop) is not deployed, so no push has gone homeserver to gateway to Apple yet. Not tried on a device or with the production key | none (local only) | APNs token channel, `setupPusher` to the gateway |
 | Notification content | `MessagingStyle`, `Person`, sender icons | **seen on the simulator**: for a real APNs push the extension shows the chat name and the message text, for a plain event and for a megolm-encrypted one (decrypted with `ios/seam_nse_crypto` from the app's database). It reads `event_id`, `room_id`, `unread_count` and `client_name` from the payload. A message whose megolm session the app has not synced yet keeps the placeholder text. Shown as a communication notification (`INSendMessageIntent`): the sender's picture, or an initial on a colour when there is none, with the Seam icon as a badge; seen for a one-to-one chat. Not yet seen: a real avatar image, a group (group picture and name), a physical device | plain text while a window is open | macOS: the same styling for local notifications |
-| Notification actions | reply, mark read, mute, copy code | none | none | `UNNotificationCategory`, `UNTextInputNotificationAction` |
+| Notification actions | reply, mark read, mute, copy code | **iPhone, seen on the simulator**: a message push carries Reply (typed in the notification) and Mark as read, and neither opens the app. The extension gives the push the `seam.message` category and the notifications plugin's own keys, so the plugin routes a tap or a button to `notificationTap` like on Android; the categories are `darwinNotificationCategories` in `lib/utils/push_helper.dart`. Checked with real APNs sandbox pushes: the reply arrived on the server as the signed-in user, and Mark as read moved the read marker to the pushed event. No Copy code or Mute button yet. | none | `UNNotificationCategory`, `UNTextInputNotificationAction` |
 | Photos in notifications | Android | none | none | `UNNotificationAttachment` from the extension |
 | Group collage icon | Android shortcut icon, Windows toast | room avatar only | none | collage rendered for the intent's `INImage` |
 | Conversation shortcuts, direct share | Android | none | none | `INInteraction` donation, share suggestions |
@@ -142,6 +142,17 @@ typing indicators, read status, app lock, one-time-code detection.
   understood FluffyChat's gateway payload (`counts` and `devices` JSON strings) and fell back to
   "New message - open app to read"; Runner defines no `DEBUG` condition, so the APNs environment
   was reported as production on a simulator.
+
+- 2026-11-28 morning: merged integration2 `af686eb4e`; both platforms build. iPhone pushes gained
+  Reply and Mark as read, verified against the test server with real sandbox pushes.
+  **Found, not fixed:** the extension reads the access token from the app's database and does not
+  refresh it. On a server with refreshable tokens (Synapse's default lifetime is 5 minutes, and
+  matrix.org uses them) the token has expired once the app has been in the background longer than
+  that, the event fetch answers 401 "Access token has expired", and the push shows "New message -
+  open app to read". Reproduced twice (extension log `Unable to load event: http(status: 401)`),
+  and bringing the app to the front for a few seconds cures it until the next expiry. A fix needs
+  the extension to refresh the token and the app to adopt the refreshed pair, as a refresh token
+  is single use.
 
 ## Needs Grayson
 

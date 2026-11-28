@@ -123,6 +123,20 @@ class NotificationService: UNNotificationServiceExtension {
 
         bestAttemptContent.threadIdentifier = "\(clientName)_\(roomId)"
 
+        // The app handles a tap or a button on this notification through
+        // the flutter_local_notifications plugin, which only answers for
+        // notifications that carry its own keys. `payload` is the app's
+        // FluffyChatPushPayload; the `present` keys are false, so a push that
+        // arrives while the app is open shows no banner. The category names
+        // the buttons (`darwinMessageCategory` in lib/utils/push_helper.dart).
+        bestAttemptContent.categoryIdentifier = "seam.message"
+        bestAttemptContent.userInfo["NotificationId"] = NSNumber(
+            value: Int32(truncatingIfNeeded: eventId.hashValue))
+        bestAttemptContent.userInfo["payload"] = "\(clientName)|\(roomId)|\(eventId)"
+        for key in ["presentAlert", "presentSound", "presentBadge", "presentBanner", "presentList"] {
+            bestAttemptContent.userInfo[key] = NSNumber(value: false)
+        }
+
         // Get room name:
         var roomName = getRoomNameFromDatabase(
             database: database,

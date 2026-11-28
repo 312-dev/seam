@@ -135,10 +135,13 @@ class BackgroundPush {
           }
         });
       }
+      await loadLocale();
       await _flutterLocalNotificationsPlugin.initialize(
-        settings: const InitializationSettings(
-          android: AndroidInitializationSettings('notifications_icon'),
-          iOS: DarwinInitializationSettings(),
+        settings: InitializationSettings(
+          android: const AndroidInitializationSettings('notifications_icon'),
+          iOS: DarwinInitializationSettings(
+            notificationCategories: darwinNotificationCategories(l10n!),
+          ),
         ),
         onDidReceiveNotificationResponse: (response) => notificationTap(
           response,

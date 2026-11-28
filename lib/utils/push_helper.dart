@@ -328,6 +328,7 @@ Future<void> _tryPushHelper(
       : null;
   final iOSPlatformChannelSpecifics = DarwinNotificationDetails(
     threadIdentifier: '${notification.clientName}_$conversation',
+    categoryIdentifier: darwinMessageCategory,
     attachments: iOSAttachmentPath == null
         ? null
         : [
@@ -383,6 +384,33 @@ Future<void> _tryPushHelper(
   }
   Logs().v('Push helper has been completed!');
 }
+
+/// The category of a message notification on iOS: it names the buttons the
+/// notification carries, see [darwinNotificationCategories]. The notification
+/// service extension sets the same identifier on a push it fills in
+/// (ios/Notification Service Extension/NotificationService.swift).
+const darwinMessageCategory = 'seam.message';
+
+/// The buttons of an iOS message notification, registered with the system
+/// once. Their identifiers are the names of [FluffyChatNotificationActions],
+/// which is how `notificationTap` finds what to do. Neither opens the app.
+List<DarwinNotificationCategory> darwinNotificationCategories(L10n l10n) => [
+  DarwinNotificationCategory(
+    darwinMessageCategory,
+    actions: [
+      DarwinNotificationAction.text(
+        FluffyChatNotificationActions.reply.name,
+        l10n.reply,
+        buttonTitle: l10n.send,
+        placeholder: l10n.writeAMessage,
+      ),
+      DarwinNotificationAction.plain(
+        FluffyChatNotificationActions.markAsRead.name,
+        l10n.markAsRead,
+      ),
+    ],
+  ),
+];
 
 /// The buttons of an Android notification for [event]. Android shows three
 /// at most. A message with a one-time code (see [oneTimeCodeOf]) offers to
