@@ -185,12 +185,15 @@ String? _normalizeEmail(String raw) {
 /// bridge contacts and address book entries are filtered here with
 /// [matchesPersonQuery]. A bridge contact or address book entry joins the
 /// first row that shares a phone number, then an email, then (for bridge
-/// contacts) a ghost Matrix ID; otherwise it starts a row. Two chats are
-/// never merged, since each opens its own room.
+/// contacts) a ghost Matrix ID; otherwise it starts a row. Then rows that
+/// turn out to be the same person (a shared number, email or Matrix ID)
+/// are one row, which opens the first of their chats: a person's merged
+/// contact and their other chats, say, show once with all their networks.
 ///
-/// Rows with a chat come first in [chats] order, then the rest by name. A
-/// number typed as [query] that no row has gets a row of its own on top,
-/// and so does a typed email when [typedEmail] is set.
+/// People come first, those with a chat in [chats] order, then the rest by
+/// name, then the group chats. A number typed as [query] that no row has
+/// gets a row of its own on top, and so does a typed email when
+/// [typedEmail] is set.
 List<NewChatPerson<C>> mergeNewChatPeople<C>({
   required String query,
   List<ChatPersonInput<C>> chats = const [],
@@ -319,6 +322,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   }
 
   others.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  final rows = _consolidate([...withChat, ...others]);
   final typed = typedPhoneNumber(query, defaultRegion: defaultRegion);
   final email = typedEmail ? typedEmailAddress(query) : null;
   return [
@@ -330,9 +334,50 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
       NewChatPerson<C>(email)
         ..typed = true
         .._addEmail(email),
-    ...withChat,
-    ...others,
+    // People before the group chats they are in, which a name finds too.
+    ...rows.where((person) => !person.group),
+    ...rows.where((person) => person.group),
   ];
+}
+
+/// [rows] with every row that is the same person as an earlier one folded
+/// into it: rows that share a phone number, an email or a Matrix ID, such
+/// as a merged contact and the person's other chats on a network, whose
+/// ghost the bridge's contact list ties to the same number. The earlier
+/// row keeps its place and its chat, and takes the others' networks and
+/// ways to reach them. Group chats are never folded.
+List<NewChatPerson<C>> _consolidate<C>(List<NewChatPerson<C>> rows) {
+  final kept = <NewChatPerson<C>>[];
+  for (final row in rows) {
+    if (row.group) {
+      kept.add(row);
+      continue;
+    }
+    final same = kept
+        .where(
+          (person) =>
+              !person.group &&
+              (person.phones.any(row.phones.contains) ||
+                  person.emails.any(row.emails.contains) ||
+                  person.userIds.any(row.userIds.contains)),
+        )
+        .firstOrNull;
+    if (same == null) {
+      kept.add(row);
+      continue;
+    }
+    same.chat ??= row.chat;
+    same.avatar ??= row.avatar;
+    same.inPhoneBook = same.inPhoneBook || row.inPhoneBook;
+    row.phones.forEach(same._addPhone);
+    row.emails.forEach(same._addEmail);
+    same.userIds.addAll(row.userIds);
+    row.bridgeUsers.forEach(
+      (bridge, user) => same.bridgeUsers.putIfAbsent(bridge, () => user),
+    );
+    row.networks.forEach(same._addNetwork);
+  }
+  return kept;
 }
 
 /// [bridges] in the order the compose screen's network switcher lists
