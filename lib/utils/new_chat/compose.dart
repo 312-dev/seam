@@ -295,6 +295,20 @@ Room? bridgeSpace(Client client, BridgeInfo bridge) {
 Uri? bridgeLogo(Client client, BridgeInfo bridge) =>
     bridgeSpace(client, bridge)?.avatar ?? bridge.icon;
 
+/// [bridge]'s network for a person's row: keyed by its space, so it counts
+/// once with the networks of the person's chats, and with the space's logo
+/// ([bridgeLogo]). The bridge's own icon is an `mxc://` URI on the bridge
+/// developer's server (maunium.net), which a homeserver that does not fetch
+/// remote media leaves as a placeholder.
+NetworkRef bridgeNetworkRef(Client client, BridgeInfo bridge) {
+  final space = bridgeSpace(client, bridge);
+  return NetworkRef(
+    key: space?.id ?? NetworkRef.ofBridge(bridge).key,
+    name: bridge.displayName,
+    icon: space?.avatar ?? bridge.icon,
+  );
+}
+
 /// The rooms of [chat]: every room of a merged contact, newest first, else
 /// the chat's room.
 List<Room> _roomsOf(ExistingChat? chat) {

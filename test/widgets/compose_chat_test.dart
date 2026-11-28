@@ -23,6 +23,7 @@ import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -475,6 +476,51 @@ void main() {
         findsNothing,
       );
     });
+  });
+
+  testWidgets('a contact a bridge lists shows its network\'s logo as the '
+      'chat list does: the space\'s avatar, not the bridge\'s remote icon', (
+    tester,
+  ) async {
+    // The bridge's own icon is on maunium.net, which the homeserver may
+    // not fetch; the network's space has a logo of its own.
+    final telegram = BridgeInfo(
+      name: 'telegram',
+      networkId: 'telegram',
+      displayName: 'Telegram',
+      icon: Uri.parse('mxc://maunium.net/telegram-icon'),
+      loginId: 'login-telegram',
+      spaceRoomId: '!tg-space:x',
+    );
+    final space = Room(id: '!tg-space:x', client: client);
+    for (final (type, content) in [
+      (EventTypes.RoomCreate, {'type': RoomCreationTypes.mSpace}),
+      (EventTypes.RoomName, {'name': 'Telegram'}),
+      (EventTypes.RoomAvatar, {'url': 'mxc://x/telegram-logo'}),
+    ]) {
+      space.setState(
+        StrippedStateEvent(
+          type: type,
+          content: content,
+          senderId: '@telegrambot:x',
+          stateKey: '',
+        ),
+      );
+    }
+    client.rooms.add(space);
+    delivery.bridgeList = [_imessage, _gmessages, telegram];
+    delivery.bridgeContacts = [
+      BridgeContactInput(
+        telegram,
+        const BridgeUser(id: '77', name: 'Quentin Tg', mxid: '@telegram_77:x'),
+      ),
+    ];
+    await pump(tester);
+    await search(tester, 'quentin');
+    final logos = tester.widget<NetworkLogos>(find.byType(NetworkLogos));
+    expect(logos.icons.map((icon) => icon.icon.toString()), [
+      'mxc://x/telegram-logo',
+    ]);
   });
 
   group('after a pick', () {
