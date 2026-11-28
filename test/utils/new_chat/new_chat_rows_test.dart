@@ -19,8 +19,8 @@ const _gmBridge = BridgeInfo(
 );
 
 /// Harrison as Grayson's account knows him: a merged contact on iMessage
-/// with his number, and two more Google Messages chats, each with a ghost
-/// the bridge's contact list ties to his number.
+/// with his number, and two more Google Messages chats he never linked to
+/// it, each with a ghost the bridge's contact list gives his number.
 void main() {
   const phone = '+14045550123';
   final chats = [
@@ -69,25 +69,70 @@ void main() {
       ),
   ];
 
-  test('every chat and ghost of one person is one row', () {
+  test('chats that share a number but are not linked stay apart', () {
     final people = mergeNewChatPeople(
       query: 'har',
       chats: chats,
       bridgeContacts: contacts,
     );
     final harrisons = people.where((p) => p.name == 'Harrison Young');
-    expect(harrisons, hasLength(1));
-    final harrison = harrisons.single;
-    // The row opens the merged contact, and shows both networks.
-    expect(harrison.chat, 'harrison-merged');
-    expect(harrison.networks.map((n) => n.name), [
+    // The merged contact, and each Google Messages chat on its own, each
+    // with its own one network.
+    expect(harrisons.map((p) => p.chat), [
+      'harrison-merged',
+      'harrison-gm-1',
+      'harrison-gm-2',
+    ]);
+    expect(harrisons.map((p) => p.networks.map((n) => n.name).toList()), [
+      ['iMessage'],
+      ['Google Messages'],
+      ['Google Messages'],
+    ]);
+  });
+
+  test('a contact joins only the chat with its own ghost', () {
+    final people = mergeNewChatPeople(
+      query: 'har',
+      chats: chats,
+      bridgeContacts: contacts,
+    );
+    final gm1 = people.singleWhere((p) => p.chat == 'harrison-gm-1');
+    // The bridge's entry for that ghost gives the chat its number.
+    expect(gm1.phones, [phone]);
+    expect(gm1.bridgeUsers.keys, ['gmessages']);
+    // The merged contact shares the number, but is not linked to them.
+    final merged = people.singleWhere((p) => p.chat == 'harrison-merged');
+    expect(merged.userIds, ['@imessage_harrison:x']);
+    expect(merged.bridgeUsers, isEmpty);
+  });
+
+  test('an address book entry with a chat\'s number stays its own row', () {
+    final people = mergeNewChatPeople(
+      query: 'har',
+      chats: chats,
+      phoneBook: const [
+        PhoneBookEntry(name: 'Harrison Young', phones: [phone]),
+      ],
+    );
+    expect(people.where((p) => p.name == 'Harrison Young'), hasLength(4));
+  });
+
+  test('a linked contact is one row with every network', () {
+    final people = mergeNewChatPeople(
+      query: 'har',
+      chats: const [
+        ChatPersonInput(
+          chat: 'linked',
+          name: 'Harrison Young',
+          userIds: ['@imessage_harrison:x', '@gmessages_h1:x'],
+          networks: [_imessage, _gmessages],
+        ),
+      ],
+    );
+    expect(people.single.networks.map((n) => n.name), [
       'iMessage',
       'Google Messages',
     ]);
-    expect(
-      harrison.userIds,
-      containsAll(['@gmessages_h1:x', '@gmessages_h2:x']),
-    );
   });
 
   test('people come before the group chats they are in', () {
@@ -96,7 +141,9 @@ void main() {
       chats: chats,
       bridgeContacts: contacts,
     );
+    final groups = people.indexWhere((p) => p.group);
+    expect(people.take(groups).every((p) => !p.group), isTrue);
+    expect(people.skip(groups).every((p) => p.group), isTrue);
     expect(people.first.name, 'Harrison Young');
-    expect(people.skip(1).every((p) => p.group), isTrue);
   });
 }

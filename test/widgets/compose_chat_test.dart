@@ -13,6 +13,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/composer_attachments.dart';
 import 'package:fluffychat/pages/chat/effects/message_effect_picker.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/pages/new_private_chat/new_private_chat_view.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -521,6 +522,51 @@ void main() {
     expect(logos.icons.map((icon) => icon.icon.toString()), [
       'mxc://x/telegram-logo',
     ]);
+  });
+
+  testWidgets('rows stay as they are when the bridges\' lists arrive', (
+    tester,
+  ) async {
+    // Drew on Telegram and on Google Messages, never linked; both
+    // bridges' lists give the two ghosts the same number.
+    addFakeChat(client, '!d-tg:x', 'Drew', partner: '@telegram_d:x');
+    addFakeChat(client, '!d-gm:x', 'Drew', partner: '@gmessages_d:x');
+    delivery
+      ..sourcesGate = Completer()
+      ..bridgeContacts = [
+        BridgeContactInput(
+          _telegram,
+          const BridgeUser(
+            id: 'd',
+            name: 'Drew',
+            identifiers: ['tel:+14045550177'],
+            mxid: '@telegram_d:x',
+          ),
+        ),
+        BridgeContactInput(
+          _gmessages,
+          const BridgeUser(
+            id: 'd',
+            name: 'Drew',
+            identifiers: ['tel:+14045550177'],
+            mxid: '@gmessages_d:x',
+          ),
+        ),
+      ];
+    await pump(tester);
+    await search(tester, 'drew');
+    List<Object?> rows() => [
+      for (final tile in tester.widgetList<NewChatPersonTile>(
+        find.byType(NewChatPersonTile),
+      ))
+        (tile.person.chat as ExistingChat?)?.room.id ?? tile.person.name,
+    ];
+    final before = rows();
+    expect(before, unorderedEquals(['!d-gm:x', '!d-tg:x']));
+
+    delivery.sourcesGate!.complete();
+    await tester.pumpAndSettle();
+    expect(rows(), before);
   });
 
   group('after a pick', () {
