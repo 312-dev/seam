@@ -217,7 +217,11 @@ conversation without the user doing anything (`findSameGroups`):
 - The store adds an automatic contact for each such set (ID prefix
   `auto_`, `MergedContactEntry.automatic`) next to the stored ones. It
   lives in memory only and is made again on every reindex, which also runs
-  on new messages. A room in a contact the user made is left out of it.
+  on new messages. A sync with nothing but messages only sorts the groups
+  found last again; room state, members, joins, leaves, `m.direct` and
+  what `MatrixFeatures` knows of bridges have them looked for again
+  (`ClientMergedContactsBackend.sameGroups`). A room in a contact the user
+  made is left out of it.
 - Its rooms are ordered most recently active first, and new messages go to
   the first (`send_via`). Replies, edits and reactions go to their
   message's room, as for every merged contact.

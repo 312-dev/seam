@@ -115,6 +115,21 @@ void main() {
       final listBuild = timeMs(
         () => MergedChatList.build(client, rooms, (_) => true),
       );
+      // After the first look, a sync bringing only messages sorts the groups
+      // found then again.
+      final backend = ClientMergedContactsBackend(
+        client,
+        loadMembers: (_) async {},
+      );
+      backend.sameGroups();
+      final resorted = timeMs(backend.sameGroups);
+      expect(backend.fullLooks, 1);
+      backend.dispose();
+      // ignore: avoid_print
+      print(
+        'PERF ${client.runtimeType} same groups after a message-only sync: '
+        '${resorted.toStringAsFixed(2)} ms',
+      );
       final joined = client.rooms;
       final features = MatrixFeatures.forClient(client);
       final groups = joined.where((r) => r.isGroupChat).toList();
