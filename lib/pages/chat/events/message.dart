@@ -51,6 +51,10 @@ class Message extends StatelessWidget {
   final Event? nextEvent;
   final Event? previousEvent;
   final bool displayReadMarker;
+
+  /// The key of the "Read up to here" divider, by which the chat finds it
+  /// to land on it when it opens.
+  final Key? readMarkerKey;
   final void Function(Event) onSelect;
 
   /// Opens the message's actions at a global position, for a right click.
@@ -103,6 +107,7 @@ class Message extends StatelessWidget {
     this.nextEvent,
     this.previousEvent,
     this.displayReadMarker = false,
+    this.readMarkerKey,
     this.longPressSelect = false,
     required this.bigEmojis,
     required this.onSelect,
@@ -1133,6 +1138,7 @@ class Message extends StatelessWidget {
                   ),
                 if (displayReadMarker)
                   Row(
+                    key: readMarkerKey,
                     children: [
                       Expanded(
                         child: Divider(

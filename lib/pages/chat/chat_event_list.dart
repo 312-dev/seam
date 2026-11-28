@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/mxc_image_viewer.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
@@ -125,125 +126,136 @@ class ChatEventList extends StatelessWidget {
     final defaultInputBarHeight =
         72.0 + (FluffyThemes.isColumnMode(context) ? 16.0 : 0.0);
 
-    return SelectionArea(
-      child: _ChatTextScale(
-        // The same layout ListView.custom builds from a delegate and padding,
-        // spelled out so that only the padding listens to the composer
-        // height, which changes on every frame of its animations.
-        child: CustomScrollView(
-          reverse: true,
-          controller: controller.scrollController,
-          keyboardDismissBehavior: PlatformInfos.isIOS
-              ? ScrollViewKeyboardDismissBehavior.onDrag
-              : ScrollViewKeyboardDismissBehavior.manual,
-          slivers: [
-            ValueListenableBuilder<double?>(
-              valueListenable: controller.inputBarHeight,
-              builder: (context, inputBarHeight, list) => SliverPadding(
-                padding: EdgeInsets.only(
-                  top: topPadding,
-                  bottom: 8.0 + (inputBarHeight ?? defaultInputBarHeight),
-                  left: horizontalPadding,
-                  right: horizontalPadding,
+    // A drag or wheel on the timeline makes the reading position the
+    // user's: the chat stops holding the read marker where it landed.
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (notification) {
+        if (notification.direction != ScrollDirection.idle) {
+          controller.releaseReadMarker();
+        }
+        return false;
+      },
+      child: SelectionArea(
+        child: _ChatTextScale(
+          // The same layout ListView.custom builds from a delegate and padding,
+          // spelled out so that only the padding listens to the composer
+          // height, which changes on every frame of its animations.
+          child: CustomScrollView(
+            reverse: true,
+            controller: controller.scrollController,
+            keyboardDismissBehavior: PlatformInfos.isIOS
+                ? ScrollViewKeyboardDismissBehavior.onDrag
+                : ScrollViewKeyboardDismissBehavior.manual,
+            slivers: [
+              ValueListenableBuilder<double?>(
+                valueListenable: controller.inputBarHeight,
+                builder: (context, inputBarHeight, list) => SliverPadding(
+                  padding: EdgeInsets.only(
+                    top: topPadding,
+                    bottom: 8.0 + (inputBarHeight ?? defaultInputBarHeight),
+                    left: horizontalPadding,
+                    right: horizontalPadding,
+                  ),
+                  sliver: list,
                 ),
-                sliver: list,
-              ),
-              child: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (BuildContext context, int i) {
-                    // Footer to display the typing indicator:
-                    if (i == 0) {
-                      if (timeline.canRequestFuture) {
-                        return Center(
-                          child: TextButton.icon(
-                            onPressed: timeline.isRequestingFuture
-                                ? null
-                                : controller.requestFuture,
-                            icon: timeline.isRequestingFuture
-                                ? CircularProgressIndicator.adaptive(
-                                    strokeWidth: 2,
-                                  )
-                                : const Icon(Icons.arrow_downward_outlined),
-                            label: Text(L10n.of(context).loadMore),
-                          ),
-                        );
-                      }
-                      return Column(
-                        mainAxisSize: .min,
-                        children: [
-                          TypingIndicators(controller),
-                          EncryptionInfo(room: controller.room),
-                        ],
-                      );
-                    }
-
-                    // Request history button or progress indicator:
-                    if (i == events.length + 1) {
-                      if (controller.activeThreadId != null ||
-                          !timeline.canRequestHistory) {
-                        return const SizedBox.shrink();
-                      }
-                      return Builder(
-                        builder: (context) {
-                          final visibleIndex = timeline.events.lastIndexWhere(
-                            (event) =>
-                                !event.isCollapsedState && event.isVisibleInGui,
-                          );
-                          if (visibleIndex > timeline.events.length - 50) {
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              controller.requestHistory,
-                            );
-                          }
+                child: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int i) {
+                      // Footer to display the typing indicator:
+                      if (i == 0) {
+                        if (timeline.canRequestFuture) {
                           return Center(
                             child: TextButton.icon(
-                              onPressed: timeline.isRequestingHistory
+                              onPressed: timeline.isRequestingFuture
                                   ? null
-                                  : controller.requestHistory,
-                              icon: timeline.isRequestingHistory
+                                  : controller.requestFuture,
+                              icon: timeline.isRequestingFuture
                                   ? CircularProgressIndicator.adaptive(
                                       strokeWidth: 2,
                                     )
-                                  : const Icon(Icons.arrow_upward_outlined),
+                                  : const Icon(Icons.arrow_downward_outlined),
                               label: Text(L10n.of(context).loadMore),
                             ),
                           );
-                        },
-                      );
-                    }
-                    i--;
+                        }
+                        return Column(
+                          mainAxisSize: .min,
+                          children: [
+                            TypingIndicators(controller),
+                            EncryptionInfo(room: controller.room),
+                          ],
+                        );
+                      }
 
-                    // The message at this index, or a run of system
-                    // events folded at its newest event, keyed with the
-                    // same value as the key map above so that
-                    // findChildIndexCallback finds it.
-                    final event = events[i];
-                    return AutoScrollTag(
-                      key: ValueKey(TimelineEntries.keyOf(event)),
-                      index: i,
-                      controller: controller.scrollController,
-                      child: TimelineEntry(
-                        entries: entries,
+                      // Request history button or progress indicator:
+                      if (i == events.length + 1) {
+                        if (controller.activeThreadId != null ||
+                            !timeline.canRequestHistory) {
+                          return const SizedBox.shrink();
+                        }
+                        return Builder(
+                          builder: (context) {
+                            final visibleIndex = timeline.events.lastIndexWhere(
+                              (event) =>
+                                  !event.isCollapsedState &&
+                                  event.isVisibleInGui,
+                            );
+                            if (visibleIndex > timeline.events.length - 50) {
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                controller.requestHistory,
+                              );
+                            }
+                            return Center(
+                              child: TextButton.icon(
+                                onPressed: timeline.isRequestingHistory
+                                    ? null
+                                    : controller.requestHistory,
+                                icon: timeline.isRequestingHistory
+                                    ? CircularProgressIndicator.adaptive(
+                                        strokeWidth: 2,
+                                      )
+                                    : const Icon(Icons.arrow_upward_outlined),
+                                label: Text(L10n.of(context).loadMore),
+                              ),
+                            );
+                          },
+                        );
+                      }
+                      i--;
+
+                      // The message at this index, or a run of system
+                      // events folded at its newest event, keyed with the
+                      // same value as the key map above so that
+                      // findChildIndexCallback finds it.
+                      final event = events[i];
+                      return AutoScrollTag(
+                        key: ValueKey(TimelineEntries.keyOf(event)),
                         index: i,
-                        interaction: interaction,
-                        expandedStateGroups: controller.expandedStateGroups,
-                        wallpaperMode: hasWallpaper,
-                        // The bubble's color already names the network
-                        // when colors by network are on.
-                        networkBadge: networks.isEmpty || colorByNetwork
-                            ? null
-                            : (event, older) => older?.roomId == event.roomId
-                                  ? null
-                                  : _NetworkBadge(networks[event.roomId]),
-                      ),
-                    );
-                  },
-                  childCount: events.length + 2,
-                  findChildIndexCallback: (key) => controller
-                      .findChildIndexCallback(key, entries.indexByKey),
+                        controller: controller.scrollController,
+                        child: TimelineEntry(
+                          entries: entries,
+                          index: i,
+                          interaction: interaction,
+                          expandedStateGroups: controller.expandedStateGroups,
+                          wallpaperMode: hasWallpaper,
+                          // The bubble's color already names the network
+                          // when colors by network are on.
+                          networkBadge: networks.isEmpty || colorByNetwork
+                              ? null
+                              : (event, older) => older?.roomId == event.roomId
+                                    ? null
+                                    : _NetworkBadge(networks[event.roomId]),
+                        ),
+                      );
+                    },
+                    childCount: events.length + 2,
+                    findChildIndexCallback: (key) => controller
+                        .findChildIndexCallback(key, entries.indexByKey),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -322,6 +334,9 @@ class _ChatTimelineInteraction implements TimelineInteraction {
   @override
   bool isSingleSelected(Event event) =>
       controller.selectedEvents.singleOrNull?.eventId == event.eventId;
+
+  @override
+  Key get readMarkerKey => controller.readMarkerKey;
 
   @override
   bool get selecting => controller.selectedEvents.isNotEmpty;
