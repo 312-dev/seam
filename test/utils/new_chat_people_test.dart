@@ -63,7 +63,8 @@ void main() {
   group('mergeNewChatPeople', () {
     final gmessages = _bridge('gmessages', space: '!gm-space:hs');
 
-    test('one row per person across chats, bridges and the phone', () {
+    test('a row per chat, bridge contact and address book entry, even when '
+        'they share a number', () {
       final people = mergeNewChatPeople<String>(
         query: 'ali',
         chats: [
@@ -106,20 +107,32 @@ void main() {
         ],
       );
 
-      expect(people.map((p) => p.name), ['Alice', 'Alina Phone', 'Alix']);
+      // Nothing here is linked, so a shared number joins nothing: the chat
+      // first, then the rest by name. Alvin has no number or email.
+      expect(people.map((p) => p.name), [
+        'Alice',
+        'Alice S',
+        'Alice Smith',
+        'Alina',
+        'Alina Phone',
+        'Alix',
+      ]);
       final alice = people[0];
       expect(alice.chat, '!alice-imessage:hs');
-      expect(alice.inPhoneBook, isTrue);
-      expect(alice.networks.map((n) => n.key), [
-        '!imsg-space:hs',
-        '!gm-space:hs',
-      ]);
-      expect(alice.bridgeUsers.keys, ['gmessages']);
-      final alina = people[1];
-      expect(alina.chat, isNull);
-      expect(alina.phones, ['+15551230000']);
-      expect(alina.emails, ['alina@example.com']);
-      expect(alina.networks.map((n) => n.name), ['GMESSAGES']);
+      expect(alice.inPhoneBook, isFalse);
+      expect(alice.networks.map((n) => n.key), ['!imsg-space:hs']);
+      expect(alice.bridgeUsers, isEmpty);
+      final aliceSmith = people[2];
+      expect(aliceSmith.chat, isNull);
+      expect(aliceSmith.phones, ['+14045551234']);
+      expect(aliceSmith.networks.map((n) => n.key), ['!gm-space:hs']);
+      final alinaPhone = people[4];
+      expect(alinaPhone.chat, isNull);
+      expect(alinaPhone.inPhoneBook, isTrue);
+      expect(alinaPhone.phones, ['+15551230000']);
+      expect(alinaPhone.emails, ['alina@example.com']);
+      expect(alinaPhone.networks, isEmpty);
+      expect(people[3].networks.map((n) => n.name), ['GMESSAGES']);
     });
 
     test('a bridge contact joins a chat by ghost ID without a number', () {
