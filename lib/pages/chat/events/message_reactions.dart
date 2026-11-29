@@ -6,7 +6,7 @@
 import 'dart:math';
 
 import 'package:collection/collection.dart' show IterableExtension;
-import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/merged_contacts/routed_event.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -95,7 +95,7 @@ class MessageReactions extends StatelessWidget {
                   );
                 }
               } else {
-                Haptics.instance.reactionChosen();
+                FeedbackCues.instance.reactionChosen(r.key);
                 event
                     .roomFor(SendAction.reaction)
                     .sendReaction(event.eventId, r.key);

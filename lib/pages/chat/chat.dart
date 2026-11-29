@@ -32,8 +32,8 @@ import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
+import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_selector.dart';
-import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -867,6 +867,7 @@ class ChatController extends State<ChatPageWithRoom>
         .listen((_) => _revealOwnSend());
 
     _loadDraft();
+    FeedbackCues.instance.warmUp();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _stageShare();
     });
@@ -1105,13 +1106,13 @@ class ChatController extends State<ChatPageWithRoom>
   String? animateInEventId;
 
   /// Whether the timeline has finished opening, from when events joining it
-  /// are new ones rather than the history it opened with (see Haptics).
+  /// are new ones rather than the history it opened with (see FeedbackCues).
   bool _timelineLive = false;
 
   Future<void> _insert(int index) async {
     final inserted = timeline?.events;
     if (inserted != null && index < inserted.length) {
-      Haptics.instance.eventArrived(
+      FeedbackCues.instance.eventArrived(
         inserted[index],
         timelineLive:
             _timelineLive &&
@@ -1561,7 +1562,7 @@ class ChatController extends State<ChatPageWithRoom>
       // last of them.
       final inReplyTo = editEvent == null ? replyEvent : null;
       // One tap for the whole send, however many files and the caption.
-      Haptics.instance.messageSent();
+      FeedbackCues.instance.messageSent();
       setState(() {
         pendingAttachments.clear();
         showAttachmentPanel = false;
@@ -1591,7 +1592,7 @@ class ChatController extends State<ChatPageWithRoom>
       await _afterShareSent(target, null);
       return;
     }
-    if (!sentAttachments) Haptics.instance.messageSent();
+    if (!sentAttachments) FeedbackCues.instance.messageSent();
     _storeInputTimeoutTimer?.cancel();
     // The chat's own draft stays for later while the text is a share.
     if (!_holdsShare) Matrix.of(context).store.remove(_draftKey);
@@ -1858,7 +1859,7 @@ class ChatController extends State<ChatPageWithRoom>
         msgType: CapabilityMsgType.voice,
         allowFileFallback: false,
       );
-      Haptics.instance.messageSent();
+      FeedbackCues.instance.messageSent();
       await target.sendFileEvent(
         file,
         inReplyTo: replyEvent,

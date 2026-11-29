@@ -97,31 +97,8 @@ class Haptics {
     HapticFeedback.selectionClick();
   }
 
-  /// Plays the feedback for [event], which just joined the open chat's
-  /// timeline, when [incomingCue] says it earns one.
-  void eventArrived(
-    Event event, {
-    required bool timelineLive,
-    Event? Function(String eventId)? lookup,
-  }) {
-    final cue = incomingCue(
-      event,
-      timelineLive: timelineLive,
-      now: _now(),
-      lookup: lookup,
-    );
-    switch (cue) {
-      case IncomingCue.message:
-        messageReceivedInOpenChat();
-      case IncomingCue.reaction:
-        reactionReceived();
-      case null:
-        break;
-    }
-  }
-
   /// Whether [event], which just joined the timeline of an open chat,
-  /// should be felt, and as what.
+  /// should be felt (and heard, see `FeedbackCues`), and as what.
   ///
   /// Nothing is felt for: the user's own events (the echo of a send), edits,
   /// redacted events, anything but a message, sticker or reaction (typing
@@ -131,7 +108,6 @@ class Haptics {
   /// any event while the timeline is still opening ([timelineLive] false).
   /// A reaction is felt only when [lookup] finds the message it reacts to
   /// and that is the user's own.
-  @visibleForTesting
   static IncomingCue? incomingCue(
     Event event, {
     required bool timelineLive,

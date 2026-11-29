@@ -15,6 +15,8 @@ environment:
 dependencies:
   archive: ^4.6.0
   async: ^2.13.1
+  # Direct for the AndroidAudioAttributes the interface sounds are played with.
+  audio_session: ^0.2.2
   badges: ^4.0.1
   blurhash_dart: ^1.2.1
   chewie: ^1.17.4
@@ -129,7 +131,7 @@ flutter:
     - assets/
     # Seam brand images; FluffyChat's logo, mascot and banner are not bundled
     - assets/seam/
-    - assets/sounds/
+    - assets/sounds/ui/
     - assets/vodozemac/0.9.0/
     - assets/fonts/google_sans_flex/OFL.txt
   # Google Sans Flex (SIL OFL 1.1), as static weights cut from Google's

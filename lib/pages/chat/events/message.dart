@@ -16,6 +16,7 @@ import 'package:fluffychat/pages/chat/effects/message_effect_replay_link.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
+import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
@@ -621,10 +622,13 @@ class Message extends StatelessWidget {
                                                           .room
                                                           .canSendDefaultMessages
                                                   ? () {
-                                                      Haptics.instance.reactionChosen();
                                                       final emoji = AppSettings
                                                           .doubleTapReaction
                                                           .value;
+                                                      FeedbackCues.instance
+                                                          .reactionChosen(
+                                                            emoji,
+                                                          );
                                                       final existingReaction = event
                                                           .aggregatedEvents(
                                                             timeline,
@@ -1090,8 +1094,10 @@ class Message extends StatelessWidget {
                                                             .contains(emoji)) {
                                                           return;
                                                         }
-                                                        Haptics.instance
-                                                            .reactionChosen();
+                                                        FeedbackCues.instance
+                                                            .reactionChosen(
+                                                              emoji,
+                                                            );
                                                         onSelect(event);
 
                                                         await event

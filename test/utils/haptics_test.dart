@@ -192,10 +192,7 @@ void main() {
     });
 
     test('a sticker from someone else', () {
-      expect(
-        cue(event(r'$a', type: EventTypes.Sticker)),
-        IncomingCue.message,
-      );
+      expect(cue(event(r'$a', type: EventTypes.Sticker)), IncomingCue.message);
     });
 
     test('not the echo of your own message', () {
@@ -270,21 +267,6 @@ void main() {
         cue(reaction(r'$x', r'$mine', sender: _me), lookup: (id) => mine),
         isNull,
       );
-    });
-  });
-
-  group('eventArrived', () {
-    test('plays a received message and ignores its echo', () {
-      final h = haptics();
-      h.eventArrived(event(r'$a', sender: _me), timelineLive: true);
-      expect(played, isEmpty);
-      h.eventArrived(event(r'$b'), timelineLive: true);
-      expect(played, ['HapticFeedbackType.selectionClick']);
-    });
-
-    test('plays nothing during the initial load', () {
-      haptics().eventArrived(event(r'$a'), timelineLive: false);
-      expect(played, isEmpty);
     });
   });
 }
