@@ -111,11 +111,27 @@ void main() {
       int pointer = 1,
       PointerDeviceKind kind = PointerDeviceKind.touch,
       Duration timeStamp = Duration.zero,
+      double pressure = 1,
     }) => PointerDownEvent(
       pointer: pointer,
       position: at,
       kind: kind,
       timeStamp: timeStamp,
+      pressure: pressure,
+      pressureMin: 0,
+    );
+
+    PointerMoveEvent move(
+      Offset at, {
+      required double pressure,
+      int ms = 0,
+      int pointer = 1,
+    }) => PointerMoveEvent(
+      pointer: pointer,
+      position: at,
+      timeStamp: Duration(milliseconds: ms),
+      pressure: pressure,
+      pressureMin: 0,
     );
 
     testWidgets('a deep press near a finger that is down peeks, once', (
@@ -228,14 +244,197 @@ void main() {
       g.dispose();
     });
 
-    testWidgets('where deep press is supported, holding on peeks nothing', (
+    testWidgets('where pressure is known to vary, holding on peeks nothing', (
       tester,
     ) async {
-      final g = gate()..pointerDown(down(const Offset(100, 200)));
+      // Another touch showed that this screen reports varying pressures.
+      final g = gate()
+        ..pointerDown(down(const Offset(100, 200), pressure: 0.2))
+        ..pointerMove(move(const Offset(100, 200), pressure: 0.4));
+      g.pointerUp(const PointerUpEvent(pointer: 1, position: Offset(100, 200)));
+      g.pointerDown(down(const Offset(100, 200), pressure: 0.3));
       expect(g.claimLongPress(), isTrue);
       await tester.pump(const Duration(seconds: 3));
       expect(peeks, isEmpty);
       g.dispose();
+    });
+
+    testWidgets('where pressure is not known to vary, deep press support does '
+        'not stop the long press being held on for a peek', (tester) async {
+      final g = gate()..pointerDown(down(const Offset(100, 200)));
+      expect(g.claimLongPress(), isTrue);
+      await tester.pump(FirmPressGate.extendedHold);
+      expect(peeks, [(1, const Offset(100, 200), true)]);
+      g.dispose();
+    });
+
+    group('pressure', () {
+      const at = Offset(100, 200);
+
+      /// Plays [samples], (time in ms, pressure), as one touch: the first
+      /// is the finger going down, the rest moves in place.
+      FirmPressGate touch(List<(int, double)> samples, {Offset? movedTo}) {
+        final g = gate();
+        g.pointerDown(
+          down(
+            at,
+            pressure: samples.first.$2,
+            timeStamp: Duration(milliseconds: samples.first.$1),
+          ),
+        );
+        for (final (ms, pressure) in samples.skip(1)) {
+          g.pointerMove(move(movedTo ?? at, pressure: pressure, ms: ms));
+        }
+        return g;
+      }
+
+      testWidgets('a normal long press, which peaks after 0.65 s, never '
+          'peeks', (tester) async {
+        final g = touch([(0, 0.3), (150, 0.51), (300, 0.62), (650, 0.70)]);
+        expect(g.firmFired, isFalse);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a firm press peeks as its pressure crosses the '
+          'threshold, once', (tester) async {
+        final g = touch([(0, 0.4), (150, 0.62), (300, 0.75), (350, 0.8)]);
+        expect(peeks, [(1, at, false)]);
+        expect(g.firmFired, isTrue);
+        // It took the touch from the long press.
+        expect(g.claimLongPress(), isFalse);
+        g.dispose();
+      });
+
+      testWidgets('the threshold is 175 of 255', (tester) async {
+        final g = touch([(0, 0.4), (100, 174 / 255), (200, 176 / 255)]);
+        expect(peeks, hasLength(1));
+        expect(peeks.single.$3, isFalse);
+        g.dispose();
+      });
+
+      testWidgets('pressure that rises only after 400 ms does not count', (
+        tester,
+      ) async {
+        final g = touch([(0, 0.3), (300, 0.5), (450, 0.9), (500, 0.95)]);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a finger that moves past the touch slop does not peek', (
+        tester,
+      ) async {
+        final g = touch([
+          (0, 0.4),
+          (100, 0.5),
+        ], movedTo: at + Offset(kTouchSlop + 5, 0));
+        g.pointerMove(
+          move(at + Offset(kTouchSlop + 5, 0), pressure: 0.9, ms: 200),
+        );
+        g.pointerMove(move(at, pressure: 0.95, ms: 250));
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a screen that reports one fixed pressure never peeks', (
+        tester,
+      ) async {
+        final g = touch([(0, 1), (100, 1), (200, 1)]);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a screen that reports no pressure range never peeks', (
+        tester,
+      ) async {
+        final g = gate()
+          ..pointerDown(
+            const PointerDownEvent(
+              pointer: 1,
+              position: at,
+              pressure: 0.2,
+              pressureMin: 0,
+              pressureMax: 0,
+            ),
+          )
+          ..pointerMove(
+            const PointerMoveEvent(
+              pointer: 1,
+              position: at,
+              pressure: 0.9,
+              pressureMin: 0,
+              pressureMax: 0,
+              timeStamp: Duration(milliseconds: 100),
+            ),
+          );
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('maps the pressure through the screen\'s own range', (
+        tester,
+      ) async {
+        final g = gate()
+          ..pointerDown(
+            const PointerDownEvent(
+              pointer: 1,
+              position: at,
+              pressure: 40,
+              pressureMin: 0,
+              pressureMax: 255,
+            ),
+          )
+          ..pointerMove(
+            const PointerMoveEvent(
+              pointer: 1,
+              position: at,
+              pressure: 160,
+              pressureMin: 0,
+              pressureMax: 255,
+              timeStamp: Duration(milliseconds: 100),
+            ),
+          );
+        expect(peeks, isEmpty);
+        g.pointerMove(
+          const PointerMoveEvent(
+            pointer: 1,
+            position: at,
+            pressure: 180,
+            pressureMin: 0,
+            pressureMax: 255,
+            timeStamp: Duration(milliseconds: 200),
+          ),
+        );
+        expect(peeks, hasLength(1));
+        g.dispose();
+      });
+
+      testWidgets('a long press first keeps the touch from a later rise', (
+        tester,
+      ) async {
+        final g = touch([(0, 0.3), (100, 0.4)]);
+        expect(g.claimLongPress(), isTrue);
+        g.pointerMove(move(at, pressure: 0.9, ms: 300));
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a disabled gate ignores pressure', (tester) async {
+        enabled = false;
+        final g = touch([(0, 0.3), (100, 0.9)]);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('counts as the firm press that stops the hold fallback', (
+        tester,
+      ) async {
+        final g = touch([(0, 0.4), (100, 0.8)]);
+        expect(g.claimLongPress(), isFalse);
+        await tester.pump(const Duration(seconds: 2));
+        expect(peeks, hasLength(1));
+        g.dispose();
+      });
     });
 
     group('without deep press', () {
