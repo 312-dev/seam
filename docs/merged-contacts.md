@@ -379,15 +379,19 @@ pass.
   finger that opened the peek can slide onto an entry and lift to pick it. A right-click
   opens the menu itself. While chats are selected, a long press anywhere on
   a row picks it and a firm press is not told apart from it.
-  A firm press is Android's deep press (API 29 and later), which a phone
-  without a force sensor classifies from the touch itself.
-  `android/.../FirmPressBridge.kt` reports it over the
-  `chat.fluffy.fluffychat/firm_press` channel and `lib/utils/firm_press.dart`
-  matches it to the finger that is down. Whichever of a firm press and a long
+  A firm press is a touch whose pressure reaches 175/255 of the screen's
+  range within 400 ms of going down without the finger moving (read from
+  Flutter's pointer events; the threshold and the Pixel 10 Pro measurements
+  behind it are on `FirmPress.pressureThreshold`), or Android's deep press
+  (API 29 and later), which `android/.../FirmPressBridge.kt` reports over the
+  `chat.fluffy.fluffychat/firm_press` channel; either one counts.
+  `lib/utils/firm_press.dart` matches the deep press to the finger that is
+  down. Whichever of a firm press and a long
   press comes first takes the touch: a firm press first leaves the chat
   unselected and unopened (the row's tap and long press are dropped until the
-  finger lifts), and a long press first ignores a later firm press. Where
-  there is no deep press (an older Android, iOS, desktop), holding a long
+  finger lifts), and a long press first ignores a later firm press. Until the
+  screen has reported pressures that vary (an older Android, iOS, desktop),
+  holding a long
   press on for another 600 ms peeks and puts the selection back. In the
   pinned row, a hold selects the chat,
   moving the finger after the hold lifts the chat to drag it and undoes the

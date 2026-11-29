@@ -114,6 +114,83 @@ void main() {
     await finish(tester);
   });
 
+  group('pressure', () {
+    /// A touch on the row of [name] whose pressure goes through [samples],
+    /// (time in ms, pressure), the first being the finger going down. Time
+    /// in the events only; the test clock does not run.
+    Future<void> touch(
+      WidgetTester tester,
+      String name,
+      List<(int, double)> samples,
+    ) async {
+      final at = tester.getCenter(find.text(name));
+      for (final (i, (ms, pressure)) in samples.indexed) {
+        final time = Duration(milliseconds: ms);
+        await tester.sendEventToBinding(
+          i == 0
+              ? PointerDownEvent(
+                  pointer: 9,
+                  position: at,
+                  timeStamp: time,
+                  pressure: pressure,
+                  pressureMin: 0,
+                )
+              : PointerMoveEvent(
+                  pointer: 9,
+                  position: at,
+                  timeStamp: time,
+                  pressure: pressure,
+                  pressureMin: 0,
+                ),
+        );
+        await tester.pump();
+      }
+    }
+
+    Future<void> lift(WidgetTester tester) async {
+      await tester.sendEventToBinding(
+        PointerUpEvent(
+          pointer: 9,
+          position: tester.getCenter(find.byType(Scaffold).first),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a touch whose pressure rises past 175/255 peeks, even '
+        'where the deep press never fires', (tester) async {
+      await pump(tester);
+      await touch(tester, 'Harrison Young', [
+        (0, 0.3),
+        (150, 0.55),
+        (250, 0.75),
+      ]);
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      expect(find.byType(SelectedChatMark), findsNothing);
+      await lift(tester);
+      expect(card, findsOneWidget);
+      expect(router.state.uri.path, '/rooms');
+      expect(haptics(), [
+        'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact',
+      ]);
+      await finish(tester);
+    });
+
+    testWidgets('a touch that stays under it peeks nothing', (tester) async {
+      await pump(tester);
+      await touch(tester, 'Harrison Young', [
+        (0, 0.3),
+        (150, 0.5),
+        (300, 0.62),
+      ]);
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      await lift(tester);
+      await finish(tester);
+    });
+  });
+
   testWidgets('a long press on the row selects it, and peeks at nothing', (
     tester,
   ) async {
