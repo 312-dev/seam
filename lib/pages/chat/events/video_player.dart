@@ -5,15 +5,18 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
+import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/utils/video_poster.dart';
@@ -68,7 +71,19 @@ double? sentVideoAspectRatio(Event event) {
     return w / h;
   }
 
-  return ratio(event.thumbnailInfoMap) ?? ratio(event.infoMap);
+  return ratio(event.thumbnailInfoMap) ??
+      ratio(event.infoMap) ??
+      bridgeMediaHint(event)?.aspectRatio;
+}
+
+/// What the Google Messages bridge's debug data says of [event]'s media: its
+/// shape and a small JPEG of it. The bridge's edit that brings the video of
+/// a placeholder has no thumbnail, size or blur hash in its `info`, but
+/// carries the same debug data the placeholder had, so the bubble can keep
+/// the shape and the picture the pending tile showed.
+GmessagesMediaContent? bridgeMediaHint(Event event) {
+  final data = event.content.tryGet<String>(PendingMedia.rawDebugDataKey);
+  return data == null ? null : GmessagesMediaContent.find(data, event.body);
 }
 
 /// Whether [event]'s thumbnail must be read to learn the video's shape: it
@@ -106,6 +121,9 @@ class EventVideoPlayer extends StatefulWidget {
   /// chat timeline.
   final bool playInline;
 
+  /// The bubble's corners; all [AppConfig.borderRadius] where null.
+  final BorderRadius? borderRadius;
+
   /// Makes the player for this video. Defaults to downloading the file;
   /// tests pass a fake.
   final Future<VideoPlayerController> Function(
@@ -124,6 +142,7 @@ class EventVideoPlayer extends StatefulWidget {
     this.textColor,
     this.linkColor,
     this.playInline = false,
+    this.borderRadius,
     this.loadController,
     this.measureThumbnail,
     super.key,
@@ -311,7 +330,8 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
     final linkColor = widget.linkColor;
     final fileDescription = event.fileDescription;
     final size = videoBubbleSize(_aspectRatio);
-    final borderRadius = BorderRadius.circular(AppConfig.borderRadius);
+    final borderRadius =
+        widget.borderRadius ?? BorderRadius.circular(AppConfig.borderRadius);
 
     return Column(
       mainAxisSize: .min,
@@ -484,7 +504,8 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
 
 /// The still shown until the video plays: the sent thumbnail (or, while
 /// this device sends the video, the poster frame it primed), a frame taken
-/// from the file where the platform can, or the blur hash.
+/// from the file where the platform can, the picture the Google Messages
+/// bridge sent in its debug data ([bridgeMediaHint]), or the blur hash.
 class _VideoPoster extends StatelessWidget {
   final Event event;
   final Size size;
@@ -493,15 +514,39 @@ class _VideoPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final blurHash =
-        event.infoMap.tryGet<String>('xyz.amorgan.blurhash') ??
-        _EventVideoPlayerState.fallbackBlurHash;
-    final placeholder = BlurHash(
-      blurhash: blurHash,
-      width: size.width,
-      height: size.height,
-      fit: BoxFit.cover,
-    );
+    final blurHash = event.infoMap.tryGet<String>('xyz.amorgan.blurhash');
+    final bridgePreview = blurHash == null
+        ? bridgeMediaHint(event)?.preview
+        : null;
+    // The generic blur hash shows only for a video that has nothing of its
+    // own to show: a sent blur hash or the bridge's picture comes first.
+    final placeholder = bridgePreview != null
+        // Blurred as the pending tile blurs it, so the video's arrival
+        // continues the tile's picture.
+        ? ClipRect(
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: PendingMediaTile.previewBlurSigma,
+                sigmaY: PendingMediaTile.previewBlurSigma,
+                tileMode: TileMode.clamp,
+              ),
+              child: Image.memory(
+                bridgePreview,
+                width: size.width,
+                height: size.height,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          )
+        : BlurHash(
+            blurhash: blurHash ?? _EventVideoPlayerState.fallbackBlurHash,
+            width: size.width,
+            height: size.height,
+            fit: BoxFit.cover,
+          );
     if (!AppSettings.showThumbnailsInTimeline.value) return placeholder;
     final cacheKey = event.transactionId ?? event.eventId;
     // A video this device is sending has its poster frame primed under the

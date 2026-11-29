@@ -19,8 +19,9 @@ enum PendingMediaKind { image, video, file }
 /// fetched yet, or could not.
 ///
 /// The bridge sends such a message as an `m.notice` reading "Waiting for
-/// attachment" and the file name on its first line, and the message's text,
-/// if it had any, on the lines after. It replaces the notice with an
+/// attachment" and the file name on its first line (from a ghost or, for a
+/// message the user sent from the Google Messages app, as the user), and the
+/// message's text, if it had any, on the lines after. It replaces the notice with an
 /// `m.replace` edit carrying the media once it has downloaded it, or with a
 /// notice reading "Failed to transfer attachment" and the name. Seam draws
 /// a media tile in place of the text while the media is awaited; once the
@@ -69,6 +70,15 @@ class PendingMedia {
   /// characters. Not a stable format.
   static const rawDebugDataKey = 'fi.mau.gmessages.raw_debug_data';
 
+  /// The key the bridge sets, to its own name, on what it sends as the
+  /// user through the user's double puppet: a message the user sent from
+  /// the Google Messages app, which comes back with the user as sender
+  /// instead of a ghost.
+  static const doublePuppetSourceKey = 'fi.mau.double_puppet_source';
+
+  /// [doublePuppetSourceKey]'s value for this bridge.
+  static const _bridgeName = 'mautrix-gmessages';
+
   /// How long a placeholder is waited for. The bridge sends an edit as soon
   /// as it has the media, so one still unedited after this long is taken
   /// not to be coming ([isTimedOut]).
@@ -99,8 +109,12 @@ class PendingMedia {
     final text = lineEnd < 0 ? '' : fullBody.substring(lineEnd + 1).trim();
     final startsWaiting = body == _waiting || body.startsWith(_waitingPrefix);
     final rawDebugData = content.tryGet<String>(rawDebugDataKey);
-    // The bridge's ghosts, one per Google Messages contact.
-    final fromBridge = event.senderId.startsWith('@gmessages_');
+    // The bridge's ghosts, one per Google Messages contact, or the user
+    // themselves where the bridge sent the message through their double
+    // puppet and says so.
+    final fromBridge =
+        event.senderId.startsWith('@gmessages_') ||
+        content[doublePuppetSourceKey] == _bridgeName;
 
     final PendingMediaState state;
     final String fileName;

@@ -65,6 +65,47 @@ void main() {
       expect(media.kind, PendingMediaKind.video);
     });
 
+    test('a placeholder the bridge sent as the user is one too', () {
+      // What a video the user sent from the Google Messages app came back
+      // as on 2026-11-29: sent by the user's own account, through the
+      // double puppet, with the debug data and no media_pending flag.
+      final media = PendingMedia.of(
+        notice(
+          'Waiting for attachment 640015918218902900',
+          sender: '@gray:example.com',
+          extra: {
+            PendingMedia.doublePuppetSourceKey: 'mautrix-gmessages',
+            PendingMedia.rawDebugDataKey: debugData,
+          },
+        ),
+      )!;
+      expect(media.state, PendingMediaState.pending);
+      expect(media.fileName, '640015918218902900');
+    });
+
+    test('the user\'s own notice without the bridge\'s mark stays a notice', () {
+      expect(
+        PendingMedia.of(
+          notice(
+            'Waiting for attachment PXL_1.jpg',
+            sender: '@gray:example.com',
+            extra: {PendingMedia.rawDebugDataKey: debugData},
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        PendingMedia.of(
+          notice(
+            'Waiting for attachment PXL_1.jpg',
+            sender: '@gray:example.com',
+            extra: {PendingMedia.doublePuppetSourceKey: 'mautrix-whatsapp'},
+          ),
+        ),
+        isNull,
+      );
+    });
+
     test('the same text from anyone else stays a notice', () {
       expect(
         PendingMedia.of(
