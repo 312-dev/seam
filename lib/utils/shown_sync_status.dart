@@ -7,16 +7,22 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:matrix/matrix.dart';
 
-/// A client's sync status as the app shows it, which leaves out the failures
-/// of syncs the system broke off while the app was away.
+/// A client's sync status as the app shows it, which leaves out failures
+/// that are probably brief or that the system caused.
 ///
-/// A phone cuts a background app's connections, so the sync running when
-/// the app leaves the screen fails with a connection error. Shown as it is,
-/// that error would greet the user on every return, before the sync the
-/// client starts on resume has had a chance. So a failure while the app is
-/// not resumed is held back. On resume it shows only when a sync after the
-/// resume fails, or when no sync succeeds within [grace]. While the app is
-/// on screen, failures show as they come.
+/// While the app is on screen, a failed sync shows once a second one
+/// follows it in a row, or once [errorDelay] has passed since the first
+/// with no sync succeeding, whichever comes first. A single failure, such
+/// as a DNS lookup that fails for a moment on a flaky network, never shows
+/// by itself. A sync that succeeds clears the failure and the count.
+///
+/// A phone also cuts a background app's connections, so the sync running
+/// when the app leaves the screen fails with a connection error. Shown as
+/// it is, that error would greet the user on every return, before the sync
+/// the client starts on resume has had a chance. So a failure while the
+/// app is not resumed is held back. On resume it shows only when [grace]
+/// passes with no sync succeeding; failures after the resume follow the
+/// rule above, counted from the resume.
 class ShownSyncStatus extends ChangeNotifier {
   final Client client;
 
@@ -45,10 +51,21 @@ class ShownSyncStatus extends ChangeNotifier {
   /// succeed before it shows.
   static const grace = Duration(seconds: 5);
 
+  /// How long after the first of a run of failed syncs, with no sync
+  /// succeeding, the failure shows although no second one has followed.
+  static const errorDelay = Duration(seconds: 10);
+
+  /// How many failures in a row an on-screen failure shows after.
+  static const _failuresToShow = 2;
+
   late bool _resumed;
   StreamSubscription<SyncStatusUpdate>? _subscription;
   AppLifecycleListener? _lifecycle;
   Timer? _graceTimer;
+  Timer? _delayTimer;
+
+  /// The failed syncs in a row while the app is on screen, shown or not.
+  int _failures = 0;
 
   /// The latest status that may show; a held back failure is not one.
   SyncStatusUpdate? _latest;
@@ -83,13 +100,35 @@ class ShownSyncStatus extends ChangeNotifier {
     }
     if (status.status == SyncStatus.finished) {
       _graceTimer?.cancel();
+      _delayTimer?.cancel();
+      _failures = 0;
       _held = null;
       _failure = null;
     }
-    if (status.status == SyncStatus.error) _failure = status;
+    if (status.status == SyncStatus.error) {
+      _failures++;
+      if (_failure == null && _failures < _failuresToShow) {
+        // Too early to tell a blip from an outage; show it if no sync
+        // works within [errorDelay] of the first failure.
+        _delayTimer ??= Timer(errorDelay, () {
+          _delayTimer = null;
+          _failure ??= _pending;
+          _latest = _failure;
+          notifyListeners();
+        });
+        _pending = status;
+        return false;
+      }
+      _delayTimer?.cancel();
+      _delayTimer = null;
+      _failure = status;
+    }
     _latest = status;
     return true;
   }
+
+  /// The failure the [errorDelay] timer shows if no sync succeeds first.
+  SyncStatusUpdate? _pending;
 
   void _onLifecycle(AppLifecycleState state) {
     final resumed = _isResumed(state);
@@ -100,6 +139,9 @@ class ShownSyncStatus extends ChangeNotifier {
     // from now on.
     _held = _failure ?? _held;
     _failure = null;
+    _failures = 0;
+    _delayTimer?.cancel();
+    _delayTimer = null;
     if (_latest?.status == SyncStatus.error) _latest = null;
     _graceTimer?.cancel();
     if (_held != null) {
@@ -117,6 +159,7 @@ class ShownSyncStatus extends ChangeNotifier {
   @override
   void dispose() {
     _graceTimer?.cancel();
+    _delayTimer?.cancel();
     _subscription?.cancel();
     _lifecycle?.dispose();
     super.dispose();

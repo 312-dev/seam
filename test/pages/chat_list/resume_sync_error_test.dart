@@ -13,8 +13,8 @@ import 'package:matrix/matrix.dart';
 import 'chat_list_fakes.dart';
 
 /// A sync the phone broke off while the app was in the background is not
-/// shown as a connection error when the app comes back; a sync that fails
-/// while the app is on screen is.
+/// shown as a connection error when the app comes back; syncs that fail
+/// while the app is on screen are, by the rule in the debounce test.
 void main() {
   late FakeChatListClient client;
 
@@ -99,7 +99,9 @@ void main() {
     await finishFakeChatList(tester, client);
   });
 
-  testWidgets('a sync failing after the resume shows at once', (tester) async {
+  testWidgets('two syncs failing after the resume show at once', (
+    tester,
+  ) async {
     await pumpList(tester);
     await lifecycle(tester, AppLifecycleState.paused);
     await failSync(tester);
@@ -107,6 +109,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(toastShown(), isFalse);
 
+    await failSync(tester);
+    expect(toastShown(), isFalse, reason: 'one failure on screen');
     await failSync(tester);
     expect(toastShown(), isTrue);
 
@@ -128,10 +132,11 @@ void main() {
     await finishFakeChatList(tester, client);
   });
 
-  testWidgets('a sync failing while the app is on screen shows', (
+  testWidgets('syncs failing while the app is on screen show', (
     tester,
   ) async {
     await pumpList(tester);
+    await failSync(tester);
     await failSync(tester);
     expect(toastShown(), isTrue);
 
