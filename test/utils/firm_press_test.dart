@@ -23,15 +23,14 @@ void main() {
     Haptics.instance = Haptics(enabled: () => false);
     channelSupported = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel(FirmPress.channelName),
-          (call) async {
-            calls.add(call);
-            return call.method == 'isDeepPressSupported'
-                ? channelSupported
-                : null;
-          },
-        );
+        .setMockMethodCallHandler(const MethodChannel(FirmPress.channelName), (
+          call,
+        ) async {
+          calls.add(call);
+          return call.method == 'isDeepPressSupported'
+              ? channelSupported
+              : null;
+        });
   });
 
   tearDown(() {
@@ -188,7 +187,9 @@ void main() {
 
     testWidgets('a mouse is never a firm press', (tester) async {
       final g = gate()
-        ..pointerDown(down(const Offset(100, 200), kind: PointerDeviceKind.mouse));
+        ..pointerDown(
+          down(const Offset(100, 200), kind: PointerDeviceKind.mouse),
+        );
       await deepPress(100, 200);
       expect(peeks, isEmpty);
       g.dispose();
@@ -204,9 +205,7 @@ void main() {
       g.dispose();
     });
 
-    testWidgets('a firm press first takes the long press away', (
-      tester,
-    ) async {
+    testWidgets('a firm press first takes the long press away', (tester) async {
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       await deepPress(100, 200);
       expect(g.claimLongPress(), isFalse);
@@ -220,9 +219,7 @@ void main() {
       g.dispose();
     });
 
-    testWidgets('a long press first takes the firm press away', (
-      tester,
-    ) async {
+    testWidgets('a long press first takes the firm press away', (tester) async {
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       expect(g.claimLongPress(), isTrue);
       await deepPress(100, 200);
@@ -254,7 +251,9 @@ void main() {
       ) async {
         final g = gate(on: plain)..pointerDown(down(const Offset(100, 200)));
         expect(g.claimLongPress(), isTrue);
-        await tester.pump(FirmPressGate.extendedHold - const Duration(milliseconds: 1));
+        await tester.pump(
+          FirmPressGate.extendedHold - const Duration(milliseconds: 1),
+        );
         expect(peeks, isEmpty);
         await tester.pump(const Duration(milliseconds: 1));
         expect(peeks, [(1, const Offset(100, 200), true)]);

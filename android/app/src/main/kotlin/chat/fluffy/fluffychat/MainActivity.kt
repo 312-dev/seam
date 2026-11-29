@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.widget.Toast
 
 class MainActivity : FlutterFragmentActivity() {
@@ -42,6 +43,13 @@ class MainActivity : FlutterFragmentActivity() {
         if (intent == null) return
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
         pendingShareShortcutId = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+    }
+
+    // Lets the firm press bridge see each touch; the touch is dispatched as
+    // it would be without it.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        FirmPressBridge.observe(ev, resources.displayMetrics.density)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onRestart() {
@@ -90,6 +98,8 @@ class MainActivity : FlutterFragmentActivity() {
                 .setMethodCallHandler(EffectHaptics(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, DataDetectors.CHANNEL_NAME)
                 .setMethodCallHandler(DataDetectors(context.applicationContext))
+            MethodChannel(eng.dartExecutor.binaryMessenger, FirmPressBridge.CHANNEL_NAME)
+                .setMethodCallHandler(FirmPressBridge())
             MethodChannel(eng.dartExecutor.binaryMessenger, SpellCheckBridge.CHANNEL_NAME)
                 .setMethodCallHandler(SpellCheckBridge(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)

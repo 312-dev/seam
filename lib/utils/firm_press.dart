@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:flutter/foundation.dart';
@@ -65,8 +64,8 @@ class FirmPress {
     if (!_eligible()) return;
     _channel.setMethodCallHandler(_onCall);
     try {
-      _supported = await _channel.invokeMethod<bool>('isDeepPressSupported') ??
-          false;
+      _supported =
+          await _channel.invokeMethod<bool>('isDeepPressSupported') ?? false;
     } on PlatformException {
       _supported = false;
     } on MissingPluginException {
@@ -106,11 +105,7 @@ class FirmPress {
 /// claimed it ([afterLongPress], the fallback of a longer hold, which the
 /// caller undoes the long press's selection for).
 typedef FirmPressPeek =
-    void Function(
-      int pointer,
-      Offset position, {
-      required bool afterLongPress,
-    });
+    void Function(int pointer, Offset position, {required bool afterLongPress});
 
 /// Decides, for one widget a finger touches, whether the touch is a firm
 /// press (a peek) or a long press (selecting, dragging), so that exactly one
@@ -159,6 +154,9 @@ class FirmPressGate {
   /// Whether the current or last touch was taken as a firm press. It stays
   /// set after the finger lifts, until the next one goes down.
   bool get firmFired => _firm;
+
+  /// Whether the finger of the current touch is still down.
+  bool get touching => _pointer != null;
 
   void pointerDown(PointerDownEvent event) {
     _end();
@@ -234,7 +232,9 @@ class FirmPressGate {
   void _extendedHold() {
     _holdTimer = null;
     final pointer = _pointer;
-    if (pointer == null || _firm || !_enabled()) return;
+    // Not checked against [_enabled] again: the long press that came first
+    // may itself have turned it off, by starting a selection.
+    if (pointer == null || _firm) return;
     _firm = true;
     Haptics.instance.chatPeeked();
     onPeek(pointer, _position, afterLongPress: true);

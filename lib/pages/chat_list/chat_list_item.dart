@@ -15,6 +15,7 @@ import 'package:fluffychat/pages/chat_list/own_message_status.dart';
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
+import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -26,7 +27,6 @@ import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:fluffychat/widgets/typing_animation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -70,18 +70,24 @@ class ChatListItem extends StatefulWidget {
   /// is highlighted and a check stands in for the avatar.
   final bool selected;
 
-  /// Called on a long press of the avatar, a long press of the row that
-  /// does not open its peek (see [onPeek]), and a right-click, which passes
-  /// its [globalPosition]. [context] is the tile's.
+  /// Called on a long press of the row or its avatar (which select the
+  /// chat), and on a right-click, which passes its [globalPosition].
+  /// [context] is the tile's.
   final void Function(BuildContext context, [Offset? globalPosition])?
   onLongPress;
 
-  /// Called instead of [onLongPress] when a finger or stylus holds the row
-  /// outside its avatar, with the tile's [context], the [pointer] still
-  /// down and its global [position]. A mouse's long press and a screen
-  /// reader's still call [onLongPress].
+  /// Called when a finger or stylus presses the row firmly (see
+  /// [FirmPressGate]), with the tile's [context], the [pointer] still down
+  /// and its global [position]. Where the phone cannot tell a firm press,
+  /// a long press held on for another 600 ms calls it, after the tile has
+  /// called [onLongPress] again to put the selection back. A mouse never
+  /// calls it; its right-click calls [onLongPress].
   final void Function(BuildContext context, int pointer, Offset position)?
   onPeek;
+
+  /// Whether a press may peek right now. Without it a tile peeks whenever it
+  /// has an [onPeek]. A press that may not peek is left to the long press.
+  final bool Function()? canPeek;
   final void Function()? onForget;
   final void Function() onTap;
   final String? filter;
@@ -96,6 +102,7 @@ class ChatListItem extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.onPeek,
+    this.canPeek,
     this.onForget,
     this.filter,
     this.highlight,
@@ -154,50 +161,60 @@ class _ChatListItemState extends State<ChatListItem> {
     return _senderFuture;
   }
 
-  /// The finger or stylus on the row, while one is down. A long press with
-  /// it opens the peek.
-  int? _touchPointer;
-  Offset _touchPosition = Offset.zero;
+  /// Decides whether a touch on the row is a firm press or a long press.
+  late final FirmPressGate _gate = FirmPressGate(
+    enabled: () => widget.onPeek != null && (widget.canPeek?.call() ?? true),
+    onPeek: _peek,
+  );
 
-  void _pointerDown(PointerDownEvent event) {
-    _touchPointer =
-        event.kind == PointerDeviceKind.mouse ||
-            event.kind == PointerDeviceKind.trackpad
-        ? null
-        : event.pointer;
-    _touchPosition = event.position;
-  }
+  /// Whether a firm press has this touch, so that the row's tap and long
+  /// press are left out of the tree until the finger lifts: their
+  /// recognizers go with them, and lifting the finger opens no chat.
+  bool get _firmTouch => _gate.firmFired && _gate.touching;
+
+  void _pointerDown(PointerDownEvent event) => _gate.pointerDown(event);
 
   void _pointerMove(PointerMoveEvent event) {
-    if (event.pointer == _touchPointer) _touchPosition = event.position;
+    _gate.pointerMove(event);
     ChatPeekGesture.move(event);
   }
 
   void _pointerUp(PointerUpEvent event) {
-    if (event.pointer == _touchPointer) _touchPointer = null;
+    final firm = _firmTouch;
+    _gate.pointerUp(event);
+    if (firm && mounted) setState(() {});
     ChatPeekGesture.up(event);
   }
 
   void _pointerCancel(PointerCancelEvent event) {
-    if (event.pointer == _touchPointer) _touchPointer = null;
+    final firm = _firmTouch;
+    _gate.pointerCancel(event);
+    if (firm && mounted) setState(() {});
     ChatPeekGesture.cancel(event);
   }
 
-  void _longPress(BuildContext context) {
-    final pointer = _touchPointer;
-    final onPeek = widget.onPeek;
-    if (pointer != null && onPeek != null) {
-      onPeek(context, pointer, _touchPosition);
-    } else {
-      widget.onLongPress?.call(context);
-    }
+  void _peek(int pointer, Offset position, {required bool afterLongPress}) {
+    // The long press selected the chat; the peek takes that back.
+    if (afterLongPress) widget.onLongPress?.call(context);
+    setState(() {});
+    widget.onPeek?.call(context, pointer, position);
   }
 
-  /// A long press of the avatar selects the chat however the row's own
-  /// long press is taken.
+  void _longPress(BuildContext context) {
+    if (_gate.claimLongPress()) widget.onLongPress?.call(context);
+  }
+
+  /// A long press of the avatar selects the chat as the row's does.
   void _avatarLongPress(BuildContext context) {
+    if (!_gate.claimLongPress()) return;
     Feedback.forLongPress(context);
     widget.onLongPress?.call(context);
+  }
+
+  @override
+  void dispose() {
+    _gate.dispose();
+    super.dispose();
   }
 
   @override
@@ -207,6 +224,7 @@ class _ChatListItemState extends State<ChatListItem> {
     final activeChat = widget.activeChat;
     final onLongPress = widget.onLongPress;
     final onForget = widget.onForget;
+    final firmTouch = _firmTouch;
 
     final contact = widget.contact;
     final displayname =
@@ -286,7 +304,7 @@ class _ChatListItemState extends State<ChatListItem> {
               // With the tile's own 8dp margin the avatar starts 16dp from the
               // edge, as in Google Messages.
               contentPadding: const EdgeInsets.only(left: 8, right: 8),
-              onLongPress: () => _longPress(context),
+              onLongPress: firmTouch ? null : () => _longPress(context),
               // The avatars show a picture or initials of the chat named in
               // the title and of its space, plus a presence dot. A tap on
               // them opens the chat as the row's does, and a long press
@@ -294,8 +312,10 @@ class _ChatListItemState extends State<ChatListItem> {
               // screen reader stop that announces bare initials.
               leading: ExcludeSemantics(
                 child: GestureDetector(
-                  onTap: widget.onTap,
-                  onLongPress: () => _avatarLongPress(context),
+                  onTap: firmTouch ? null : widget.onTap,
+                  onLongPress: firmTouch
+                      ? null
+                      : () => _avatarLongPress(context),
                   child: HoverBuilder(
                     builder: (context, hovered) => AnimatedScale(
                       duration: FluffyThemes.animationDuration,
@@ -659,7 +679,7 @@ class _ChatListItemState extends State<ChatListItem> {
                   if (oneTimeCode != null) _CopyCodeButton(oneTimeCode),
                 ],
               ),
-              onTap: widget.onTap,
+              onTap: firmTouch ? null : widget.onTap,
               trailing: onForget == null
                   ? null
                   : IconButton(

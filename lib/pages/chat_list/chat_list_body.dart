@@ -13,6 +13,7 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_header.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
+import 'package:fluffychat/pages/chat_list/chat_peek.dart';
 import 'package:fluffychat/pages/chat_list/dummy_chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/floating_control_transition.dart';
 import 'package:fluffychat/pages/chat_list/hold_then_drag.dart';
@@ -23,6 +24,7 @@ import 'package:fluffychat/pages/chat_list/scroll_to_top_button.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:fluffychat/pages/chat_list/space_view.dart';
+import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -919,6 +921,126 @@ class _PinnedRowState extends State<_PinnedRow> {
   }
 }
 
+/// The touch handling of a pinned chat: a firm press peeks at the chat, and
+/// a hold selects it, after which moving the finger lifts the chat to drag
+/// it to a new place in the row, with the selection put back as it was.
+///
+/// Whichever of the firm press and the hold comes first takes the touch
+/// (see [FirmPressGate]): a firm press drops the hold, so the chat is neither
+/// selected nor lifted, and a hold that has begun drops a later firm press.
+/// Where the phone cannot tell a firm press, holding a few moments longer
+/// without moving peeks, and puts the selection back.
+class _PinPress extends StatefulWidget {
+  final ChatListController controller;
+  final Room room;
+
+  /// The chat's position in the row, for dragging it.
+  final int index;
+
+  /// Builds the pin; [firmTouch] is true while a firm press has the touch,
+  /// when the pin must leave out its tap so that lifting the finger does not
+  /// open the chat.
+  final Widget Function(BuildContext context, bool firmTouch) builder;
+
+  const _PinPress({
+    required this.controller,
+    required this.room,
+    required this.index,
+    required this.builder,
+  });
+
+  @override
+  State<_PinPress> createState() => _PinPressState();
+}
+
+class _PinPressState extends State<_PinPress> {
+  late final FirmPressGate _gate = FirmPressGate(
+    enabled: () => !widget.controller.selectionMode,
+    onPeek: _peek,
+  );
+
+  /// The recognizer of the touch that is down, to drop when a peek takes
+  /// it.
+  HoldThenDragGestureRecognizer? _recognizer;
+
+  bool get _firmTouch => _gate.firmFired && _gate.touching;
+
+  /// Hands a press to the row's reordering: a hold selects the chat as a
+  /// long press does, and moving after it lifts the chat to drag it, with
+  /// the selection put back as it was.
+  void _pointerDown(PointerDownEvent event) {
+    _gate.pointerDown(event);
+    final list = SliverReorderableList.maybeOf(context);
+    if (list == null) return;
+    final recognizer = HoldThenDragGestureRecognizer(
+      debugOwner: this,
+      onHold: () {
+        if (!_gate.claimLongPress()) return;
+        Feedback.forLongPress(context);
+        widget.controller.toggleSelection(widget.room);
+      },
+      onLift: () {
+        widget.controller.toggleSelection(widget.room);
+        HapticFeedback.selectionClick();
+      },
+    );
+    _recognizer = recognizer;
+    list.startItemDragReorder(
+      index: widget.index,
+      event: event,
+      recognizer: recognizer,
+    );
+  }
+
+  void _pointerMove(PointerMoveEvent event) {
+    _gate.pointerMove(event);
+    ChatPeekGesture.move(event);
+  }
+
+  void _pointerUp(PointerUpEvent event) {
+    final firm = _firmTouch;
+    _gate.pointerUp(event);
+    if (firm && mounted) setState(() {});
+    ChatPeekGesture.up(event);
+  }
+
+  void _pointerCancel(PointerCancelEvent event) {
+    final firm = _firmTouch;
+    _gate.pointerCancel(event);
+    if (firm && mounted) setState(() {});
+    ChatPeekGesture.cancel(event);
+  }
+
+  void _peek(int pointer, Offset position, {required bool afterLongPress}) {
+    // The hold selected the chat; the peek takes that back.
+    if (afterLongPress) widget.controller.toggleSelection(widget.room);
+    _recognizer?.cancel();
+    setState(() {});
+    showChatPeek(
+      widget.controller,
+      widget.room,
+      context,
+      pointer: pointer,
+      pointerPosition: position,
+    );
+  }
+
+  @override
+  void dispose() {
+    _gate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _pointerDown,
+    onPointerMove: _pointerMove,
+    onPointerUp: _pointerUp,
+    onPointerCancel: _pointerCancel,
+    child: widget.builder(context, _firmTouch),
+  );
+}
+
 /// A pinned chat in the row above the list: a large avatar with the chat's
 /// name under it, in bold with its newest message in a bubble over the
 /// avatar while it has unread messages.
@@ -974,29 +1096,6 @@ class _PinnedChat extends StatelessWidget {
   /// over the top of the avatar.
   static const double bubbleOverhang = 19;
 
-  /// Hands a press to the row's reordering: a hold selects the chat as a
-  /// long press does, and moving after it lifts the chat to drag it, with
-  /// the selection put back as it was.
-  void _startDrag(BuildContext context, PointerDownEvent event) {
-    final list = SliverReorderableList.maybeOf(context);
-    if (list == null) return;
-    list.startItemDragReorder(
-      index: index,
-      event: event,
-      recognizer: HoldThenDragGestureRecognizer(
-        debugOwner: this,
-        onHold: () {
-          Feedback.forLongPress(context);
-          controller.toggleSelection(room);
-        },
-        onLift: () {
-          controller.toggleSelection(room);
-          HapticFeedback.selectionClick();
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1031,14 +1130,16 @@ class _PinnedChat extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: Semantics(
           onLongPress: () => controller.toggleSelection(room),
-          child: Listener(
-            onPointerDown: (event) => _startDrag(context, event),
+          child: _PinPress(
+            controller: controller,
+            room: room,
+            index: index,
             // A preview bubble may stand over the top of this area; it is
             // drawn above the state layer, which it does not clip.
-            child: InkWell(
+            builder: (context, firmTouch) => InkWell(
               key: const ValueKey('pinned_chat_ink'),
               customBorder: _shape,
-              onTap: () => controller.onListedChatTap(room),
+              onTap: firmTouch ? null : () => controller.onListedChatTap(room),
               // A right-click opens the chat's menu at the cursor, as on a
               // row in the list, unless chats are being selected, when it
               // picks this one too.
