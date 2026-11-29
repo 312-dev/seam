@@ -103,10 +103,10 @@ void main() {
     await client.dispose(closeDatabase: true);
   });
 
-  test('a send is felt and heard', () {
+  test('a send is felt and makes no sound', () {
     cues().messageSent();
     expect(felt, ['HapticFeedbackType.lightImpact']);
-    expect(player.played, [UiSound.messageSent]);
+    expect(player.played, isEmpty);
   });
 
   test('a message from someone else is felt and heard', () {
@@ -216,6 +216,6 @@ void main() {
       ..messageSent()
       ..eventArrived(event(r'$b', at: clock), timelineLive: true);
     expect(felt, isEmpty);
-    expect(player.played, [UiSound.messageSent, UiSound.messageReceived]);
+    expect(player.played, [UiSound.messageReceived]);
   });
 }

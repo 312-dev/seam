@@ -33,11 +33,9 @@ class FeedbackCues {
   /// whenever a chat opens.
   void warmUp() => _s.warmUp().ignore();
 
-  /// The user's message was handed to the send queue.
-  void messageSent() {
-    _h.messageSent();
-    _s.messageSent();
-  }
+  /// The user's message was handed to the send queue. A haptic only: sending
+  /// has no sound.
+  void messageSent() => _h.messageSent();
 
   /// The user picked the reaction [key], by double tap, the reaction bar, the
   /// context menu or a tap on an existing reaction.

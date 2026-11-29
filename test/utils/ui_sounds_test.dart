@@ -105,13 +105,6 @@ void main() {
       foreground = true;
     });
 
-    test('a send plays the sent sound, and sends are not throttled', () {
-      sounds()
-        ..messageSent()
-        ..messageSent();
-      expect(player.played, [UiSound.messageSent, UiSound.messageSent]);
-    });
-
     test('a received message plays the received sound', () {
       sounds().messageReceivedInOpenChat();
       expect(player.played, [UiSound.messageReceived]);
@@ -127,7 +120,6 @@ void main() {
     test('with the setting off nothing plays', () {
       enabled = false;
       sounds()
-        ..messageSent()
         ..messageReceivedInOpenChat()
         ..reactionReceived('👍')
         ..reactionChosen('👍');
@@ -136,16 +128,14 @@ void main() {
 
     test('off the phone nothing plays', () {
       supported = false;
-      sounds()
-        ..messageSent()
-        ..messageReceivedInOpenChat();
+      sounds().messageReceivedInOpenChat();
       expect(player.played, isEmpty);
     });
 
     test('with the app in the background nothing plays', () {
       foreground = false;
       sounds()
-        ..messageSent()
+        ..messageReceivedInOpenChat()
         ..reactionChosen('👍');
       expect(player.played, isEmpty);
     });

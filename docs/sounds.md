@@ -8,7 +8,7 @@ for new messages. The clips are original works made for Seam (see Licence).
 
 | Moment | Sound | Where it plays |
 |---|---|---|
-| You send a message (text, files with a caption, voice message) | `message_sent` | in the app |
+| You send a message | none (a haptic only) | |
 | A message or sticker from someone else arrives in the open chat | `message_received` (quiet) | in the app |
 | Someone reacts to a message of yours in the open chat | the reaction sound of that emoji | in the app |
 | You pick a reaction | the reaction sound of that emoji | in the app |

@@ -17,9 +17,6 @@ import 'package:matrix/matrix.dart';
 /// The sound of a new message notification is `new_message.wav` in the same
 /// folder, played by the system and not listed here (see `docs/sounds.md`).
 enum UiSound {
-  /// The user's message was handed to the send queue.
-  messageSent('message_sent'),
-
   /// A message from someone else arrived in the open chat. Quiet.
   messageReceived('message_received'),
 
@@ -183,11 +180,6 @@ class UiSounds {
   }
 
   void _play(UiSound sound) => _player.play(sound);
-
-  /// The user's message was handed to the send queue.
-  void messageSent() {
-    if (_active) _play(UiSound.messageSent);
-  }
 
   /// A message from someone else arrived while its chat is open, at most
   /// once per [Haptics.incomingInterval] together with
