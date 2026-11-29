@@ -17,9 +17,9 @@ import 'package:fluffychat/main.dart';
 import 'package:fluffychat/utils/apple_push.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/push_helper.dart';
+import 'package:fluffychat/utils/unified_push_gateway.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:unifiedpush/unifiedpush.dart';
@@ -309,6 +309,7 @@ class BackgroundPush {
       );
 
   Future<void> setupPush(BuildContext context) async {
+    if (PlatformInfos.isAndroid) unawaited(repairUnifiedPushPusher());
     if (PlatformInfos.isAndroid &&
         _androidPushRoute(
               hasDistributor: (await UnifiedPush.getDistributors()).isNotEmpty,
@@ -456,27 +457,13 @@ class BackgroundPush {
       await _upUnregistered(i);
       return;
     }
-    var endpoint =
-        'https://matrix.gateway.unifiedpush.org/_matrix/push/v1/notify';
-    try {
-      final url = Uri.parse(newEndpoint)
-          .replace(path: '/_matrix/push/v1/notify', query: '')
-          .toString()
-          .split('?')
-          .first;
-      final res = json.decode(
-        utf8.decode((await http.get(Uri.parse(url))).bodyBytes),
-      );
-      if (res['gateway'] == 'matrix' ||
-          (res['unifiedpush'] is Map &&
-              res['unifiedpush']['gateway'] == 'matrix')) {
-        endpoint = url;
-      }
-    } catch (e) {
-      Logs().i(
-        '[Push] No self-hosted unified push gateway present: $newEndpoint',
-      );
-    }
+    final choice = await chooseUnifiedPushGateway(newEndpoint);
+    final endpoint = choice.gatewayUrl;
+    Logs().i(
+      '[Push] Gateway discovery for $newEndpoint: '
+      '${choice.discovered ? 'ok' : 'failed'}'
+      '${choice.private ? ' (private host)' : ''}',
+    );
     Logs().i('[Push] UnifiedPush using endpoint $endpoint');
 
     for (final client in clients) {
@@ -488,6 +475,50 @@ class BackgroundPush {
     }
     await AppSettings.unifiedPushEndpoint.setItem(newEndpoint);
     await AppSettings.unifiedPushRegistered.setItem(true);
+  }
+
+  /// Re-registers this device's UnifiedPush pusher when a private endpoint
+  /// sits behind the public gateway, and logs whether discovery now succeeds.
+  /// Runs at app start.
+  Future<void> repairUnifiedPushPusher() async {
+    final endpoint = AppSettings.unifiedPushEndpoint.value;
+    if (!PlatformInfos.isAndroid ||
+        !AppSettings.unifiedPushRegistered.value ||
+        endpoint.isEmpty) {
+      return;
+    }
+    try {
+      final choice = await chooseUnifiedPushGateway(endpoint);
+      Logs().i(
+        '[Push] Gateway rediscovery for $endpoint: '
+        '${choice.discovered ? 'ok' : 'failed'}'
+        '${choice.private ? ' (private host)' : ''}',
+      );
+      for (final client in clients) {
+        if (!client.isLogged()) continue;
+        final pushers = await client.getPushers() ?? [];
+        final broken = pushers.any(
+          (p) =>
+              p.pushkey == endpoint &&
+              unifiedPushPusherNeedsRepair(
+                endpoint: endpoint,
+                pusherGatewayUrl: p.data.url.toString(),
+              ),
+        );
+        if (!broken) continue;
+        Logs().w(
+          '[Push] Pusher for private endpoint $endpoint uses the public '
+          'gateway, re-registering with ${choice.gatewayUrl}',
+        );
+        await setupPusher(
+          client: client,
+          gatewayUrl: choice.gatewayUrl,
+          token: endpoint,
+        );
+      }
+    } catch (e, s) {
+      Logs().w('[Push] UnifiedPush pusher repair failed', e, s);
+    }
   }
 
   Future<void> _upUnregistered(String i) async {
