@@ -17,7 +17,6 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
-import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -36,6 +35,7 @@ import 'package:matrix/matrix.dart';
 import '../../../config/app_config.dart';
 import '../read_status_mark.dart';
 import '../sticker_picker_dialog.dart';
+import 'media_caption.dart';
 import 'message_content.dart';
 import 'message_detections.dart';
 import 'message_reactions.dart';
@@ -228,15 +228,19 @@ class Message extends StatelessWidget {
     // bubble like any text.
     final timedOut =
         PendingMedia.of(displayEvent)?.isTimedOut(DateTime.now()) ?? false;
+    // A photo, video or sticker is a bubble of its own, with no colour,
+    // border or padding around it: a caption is a text bubble under it
+    // (see [MediaCaption]). Judged by the message as shown, since an edit
+    // can bring the media of a placeholder.
+    final captionBelow = hasMediaCaption(displayEvent);
     final noBubble =
         (fromPendingMedia && !timedOut) ||
         ({
               MessageTypes.Video,
               MessageTypes.Image,
               MessageTypes.Sticker,
-            }.contains(event.messageType) &&
-            event.fileDescription == null &&
-            !event.redacted);
+            }.contains(displayEvent.messageType) &&
+            !displayEvent.redacted);
 
     if (ownMessage) {
       color = displayEvent.status.isError ? Colors.redAccent : ownBubbleColor;
@@ -303,10 +307,19 @@ class Message extends StatelessWidget {
     // [ReadStatusMark].
     final showSentMark =
         ownMessage && showDeliveryStatus && event.status.isSent;
+    // A photo or video says it is sending with the ring over its media
+    // (MediaSendingIndicator), and nothing else does, so the sending mark
+    // is not a second loader beside it.
+    final mediaShowsSending =
+        event.status == EventStatus.sending &&
+        const {
+          MessageTypes.Image,
+          MessageTypes.Video,
+        }.contains(event.messageType);
     final showStatusMark =
         ownMessage &&
         (showSentMark ||
-            event.status == EventStatus.sending ||
+            (event.status == EventStatus.sending && !mediaShowsSending) ||
             event.status == EventStatus.error);
     // The line under the bubble: its time, network, edit mark and delivery
     // state, each only when there is something to say.
@@ -316,7 +329,7 @@ class Message extends StatelessWidget {
         networkBadge != null ||
         isEdited ||
         event.status == EventStatus.error ||
-        event.status == EventStatus.sending;
+        (event.status == EventStatus.sending && !mediaShowsSending);
 
     // The status line's parts, apart, so that under an effect message the
     // Replay link can carry them on its own line (MessageEffectReplayLink).
@@ -355,13 +368,9 @@ class Message extends StatelessWidget {
         ),
       ],
       // A photo or video says it is sending with its ring over the media
-      // (MediaSendingIndicator) and the mark alone here, as Google Messages
-      // shows only its clock; other messages spell it out.
-      if (event.status == EventStatus.sending &&
-          !const {
-            MessageTypes.Image,
-            MessageTypes.Video,
-          }.contains(event.messageType)) ...[
+      // alone (MediaSendingIndicator); other messages spell it out beside
+      // the mark.
+      if (event.status == EventStatus.sending && !mediaShowsSending) ...[
         Text(
           switch (event.fileSendingStatus) {
             null => L10n.of(context).sending,
@@ -435,6 +444,8 @@ class Message extends StatelessWidget {
           key: ValueKey(event.transactionId ?? event.eventId),
           rightToLeft: AppSettings.swipeRightToLeftToReply.value,
           onReply: onSwipe,
+          // A reply goes out on the network of the message it answers.
+          color: this.networkColor,
           child: Container(
             constraints: const BoxConstraints(
               maxWidth: FluffyThemes.maxTimelineWidth,
@@ -766,9 +777,17 @@ class Message extends StatelessWidget {
                                                               ),
                                                           child: Column(
                                                             mainAxisSize: .min,
+                                                            // The caption
+                                                            // bubble sits on
+                                                            // the media's
+                                                            // side.
                                                             crossAxisAlignment:
-                                                                CrossAxisAlignment
-                                                                    .start,
+                                                                captionBelow &&
+                                                                    ownMessage
+                                                                ? CrossAxisAlignment
+                                                                      .end
+                                                                : CrossAxisAlignment
+                                                                      .start,
                                                             children: <Widget>[
                                                               if (event.inReplyToEventId(
                                                                     includingFallback:
@@ -850,7 +869,27 @@ class Message extends StatelessWidget {
                                                                     selected,
                                                                 bigEmojis:
                                                                     bigEmojis,
+                                                                captionBelow:
+                                                                    captionBelow,
                                                               ),
+                                                              if (captionBelow)
+                                                                Padding(
+                                                                  padding:
+                                                                      const EdgeInsets.only(
+                                                                        top: 4,
+                                                                      ),
+                                                                  child: MediaCaption(
+                                                                    displayEvent,
+                                                                    color:
+                                                                        color,
+                                                                    textColor:
+                                                                        textColor,
+                                                                    linkColor:
+                                                                        linkColor,
+                                                                    borderRadius:
+                                                                        borderRadius,
+                                                                  ),
+                                                                ),
                                                             ],
                                                           ),
                                                         ),

@@ -42,10 +42,15 @@ class MessageContent extends StatelessWidget {
   /// with an animation ([PendingMediaSwitcher]).
   final bool fromPendingMedia;
 
+  /// Whether a photo or video's caption is left out here, because the
+  /// message shows it in a bubble of its own (see [MediaCaption]).
+  final bool captionBelow;
+
   const MessageContent(
     this.event, {
     this.onInfoTab,
     this.fromPendingMedia = false,
+    this.captionBelow = false,
     super.key,
     required this.timeline,
     required this.textColor,
@@ -154,7 +159,7 @@ class MessageContent extends StatelessWidget {
               fit: fit,
               borderRadius: borderRadius,
               timeline: timeline,
-              textColor: textColor,
+              textColor: captionBelow ? null : textColor,
               onTap: () => showImageViewer(context, event, timeline: timeline),
             );
           case CuteEventContent.eventType:
@@ -169,10 +174,11 @@ class MessageContent extends StatelessWidget {
           case MessageTypes.Video:
             return EventVideoPlayer(
               event,
-              textColor: textColor,
-              linkColor: linkColor,
+              textColor: captionBelow ? null : textColor,
+              linkColor: captionBelow ? null : linkColor,
               timeline: timeline,
               playInline: true,
+              borderRadius: borderRadius,
             );
           case MessageTypes.File:
             return MessageDownloadContent(

@@ -119,10 +119,7 @@ class PendingMediaTile extends StatelessWidget {
           Material(
             color: Colors.transparent,
             clipBehavior: Clip.hardEdge,
-            shape: RoundedRectangleBorder(
-              borderRadius: borderRadius,
-              side: BorderSide(color: theme.dividerColor),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: borderRadius),
             child: SizedBox.fromSize(
               size: size,
               child: Stack(
