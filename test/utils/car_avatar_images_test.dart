@@ -56,6 +56,42 @@ void main() {
     });
   });
 
+  testWidgets('an adaptive icon keeps the person inside the visible circle', (
+    tester,
+  ) async {
+    // Android shows an adaptive icon through a circle a third of the side
+    // from the middle; the person's bounding box must fit inside it.
+    Future<double> cornerRadius(double glyphFill) async {
+      final png = await renderFallbackAvatar(
+        '+12292223978',
+        size: 128,
+        glyphFill: glyphFill,
+      );
+      final image = await _decode(png!);
+      final background = image.rgba.getUint32(0);
+      var minX = image.size, maxX = 0, minY = image.size, maxY = 0;
+      for (var y = 0; y < image.size; y++) {
+        for (var x = 0; x < image.size; x++) {
+          if (image.rgba.getUint32((y * image.size + x) * 4) == background) {
+            continue;
+          }
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+      final half = math.max(maxX - minX, maxY - minY) / 2 / image.size;
+      return half * math.sqrt2;
+    }
+
+    await tester.runAsync(() async {
+      expect(await cornerRadius(adaptiveGlyphFill), lessThan(1 / 3));
+      // The circle-shown fill pokes out of it: the oversized bubble avatar.
+      expect(await cornerRadius(fallbackGlyphFill), greaterThan(1 / 3));
+    });
+  });
+
   group('renderGroupCollage', () {
     CollageMember member(String name) => (name: name, image: null);
 
