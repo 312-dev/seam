@@ -5,8 +5,8 @@
 
 import 'dart:math';
 
+import 'package:fluffychat/utils/haptics.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SwipeToReply extends StatefulWidget {
@@ -51,7 +51,7 @@ class _SwipeToReplyState extends State<SwipeToReply>
   void _onDragUpdate(DragUpdateDetails details) {
     _controller.value += details.primaryDelta! * _direction;
     final reached = _controller.value >= SwipeToReply.threshold;
-    if (reached && !_thresholdReached) HapticFeedback.lightImpact();
+    if (reached && !_thresholdReached) Haptics.instance.thresholdCrossed();
     _thresholdReached = reached;
   }
 

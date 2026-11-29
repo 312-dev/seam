@@ -187,6 +187,11 @@ enum AppSettings<T> {
   // value stored by the earlier phone default (on) no longer applies.
   doubleTapToReact<bool>('chat.fluffy.double_tap_to_react_v2', false),
   doubleTapReaction<String>('chat.fluffy.double_tap_reaction', '❤️'),
+
+  /// Whether sending, receiving and reacting to messages is felt (see
+  /// Haptics). On phones only.
+  hapticFeedback<bool>('chat.fluffy.haptic_feedback', true),
+
   benchmarksInLogs<bool>('chat.fluffy.benchmarks_in_logs', false),
   autoSendErrorReports<bool?>('chat.fluffy.auto_send_eror_reports', null),
   knownErrorHashes<List<String>>('chat.fluffy.known_crash_hashes', []),

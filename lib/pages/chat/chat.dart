@@ -33,6 +33,7 @@ import 'package:fluffychat/utils/clipboard_gif.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/file_selector.dart';
+import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -1103,7 +1104,21 @@ class ChatController extends State<ChatPageWithRoom>
 
   String? animateInEventId;
 
+  /// Whether the timeline has finished opening, from when events joining it
+  /// are new ones rather than the history it opened with (see Haptics).
+  bool _timelineLive = false;
+
   Future<void> _insert(int index) async {
+    final inserted = timeline?.events;
+    if (inserted != null && index < inserted.length) {
+      Haptics.instance.eventArrived(
+        inserted[index],
+        timelineLive:
+            _timelineLive &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+        lookup: (id) => inserted.firstWhereOrNull((e) => e.eventId == id),
+      );
+    }
     if (index > 0) return;
     final firstEvent = timeline?.events.firstOrNull;
     final eventId = firstEvent?.transactionId ?? firstEvent?.eventId;
@@ -1130,6 +1145,7 @@ class ChatController extends State<ChatPageWithRoom>
       eventContextId = null;
     }
     final contact = isMerged ? mergedContact : null;
+    _timelineLive = false;
     try {
       timeline?.cancelSubscriptions();
       timeline =
@@ -1160,6 +1176,7 @@ class ChatController extends State<ChatPageWithRoom>
         _showScrollUpMaterialBanner(eventContextId!);
       }
     }
+    _timelineLive = true;
     timeline!.requestKeys(onlineKeyBackupOnly: false);
     for (final room in contact?.rooms ?? [room]) {
       if (room.markedUnread) room.markUnread(false);
@@ -1534,7 +1551,8 @@ class ChatController extends State<ChatPageWithRoom>
     final target = composerRoom;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
-    if (pendingAttachments.isNotEmpty) {
+    final sentAttachments = pendingAttachments.isNotEmpty;
+    if (sentAttachments) {
       final files = List.of(pendingAttachments);
       final caption = editEvent == null && sendController.text.trim().isNotEmpty
           ? sendController.text
@@ -1542,6 +1560,8 @@ class ChatController extends State<ChatPageWithRoom>
       // A reply with files sends them as the reply, the caption with the
       // last of them.
       final inReplyTo = editEvent == null ? replyEvent : null;
+      // One tap for the whole send, however many files and the caption.
+      Haptics.instance.messageSent();
       setState(() {
         pendingAttachments.clear();
         showAttachmentPanel = false;
@@ -1571,6 +1591,7 @@ class ChatController extends State<ChatPageWithRoom>
       await _afterShareSent(target, null);
       return;
     }
+    if (!sentAttachments) Haptics.instance.messageSent();
     _storeInputTimeoutTimer?.cancel();
     // The chat's own draft stays for later while the text is a share.
     if (!_holdsShare) Matrix.of(context).store.remove(_draftKey);
@@ -1837,6 +1858,7 @@ class ChatController extends State<ChatPageWithRoom>
         msgType: CapabilityMsgType.voice,
         allowFileFallback: false,
       );
+      Haptics.instance.messageSent();
       await target.sendFileEvent(
         file,
         inReplyTo: replyEvent,

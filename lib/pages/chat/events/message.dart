@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/file_description.dart';
+import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
@@ -28,7 +29,6 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/member_actions_popup_menu_button.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -621,7 +621,7 @@ class Message extends StatelessWidget {
                                                           .room
                                                           .canSendDefaultMessages
                                                   ? () {
-                                                      HapticFeedback.lightImpact();
+                                                      Haptics.instance.reactionChosen();
                                                       final emoji = AppSettings
                                                           .doubleTapReaction
                                                           .value;
@@ -677,7 +677,7 @@ class Message extends StatelessWidget {
                                               onLongPress: longPressSelect
                                                   ? null
                                                   : () {
-                                                      HapticFeedback.heavyImpact();
+                                                      Haptics.instance.messageMenuOpened();
                                                       onSelect(event);
                                                     },
                                               onSecondaryTapUp:
@@ -952,6 +952,9 @@ class Message extends StatelessWidget {
                                                                 .contains(emoji)
                                                             ? null
                                                             : () {
+                                                                Haptics
+                                                                    .instance
+                                                                    .reactionChosen();
                                                                 onSelect(event);
                                                                 event
                                                                     .roomFor(
@@ -1087,6 +1090,8 @@ class Message extends StatelessWidget {
                                                             .contains(emoji)) {
                                                           return;
                                                         }
+                                                        Haptics.instance
+                                                            .reactionChosen();
                                                         onSelect(event);
 
                                                         await event

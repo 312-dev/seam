@@ -2896,6 +2896,8 @@
   "doubleTapToReact": "Double-tap to react",
   "doubleTapToReactDescription": "Double-tap a message to react instead of selecting text",
   "doubleTapReaction": "Double-tap reaction",
+  "hapticFeedback": "Haptic feedback",
+  "hapticFeedbackDescription": "Feel sending, receiving and reacting to messages",
   "shareCrashReports": "Share crash reports",
   "shareCrashReportsDescription": "Automatically share crash reports with the developers?",
   "decline": "Decline",
