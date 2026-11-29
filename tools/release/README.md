@@ -41,7 +41,8 @@ with `flutter rc=`, the keydir line and `DONE`. Install a phone APK with `adb in
 Both modes are the Play build: `play-fcm.ps1` links Firebase Cloud Messaging for the length of the
 build and takes it out again in the end, so the tree in git never holds it, as the F-Droid build
 requires. In between, `pubspec.yaml`, `pubspec.lock`, `lib/utils/background_push.dart` and
-`FcmPushService.kt` are edited and `android/app/google-services.json` exists (the log says `FCM
+`FcmPushService.kt` are edited, `flutter pub get` regenerates the desktop plugin registrants with
+`firebase_core`, and `android/app/google-services.json` exists (the log says `FCM
 linked` and `FCM taken out again`); a build that is killed before its `finally` block runs
 leaves them so, and `git checkout` of those files plus deleting the JSON file undoes it. The build
 passes `--dart-define=SEAM_PUSH_GATEWAY_URL=` with `-PushGateway`, by default the

@@ -11,7 +11,7 @@
 # uncomments the //<GOOGLE_SERVICES> lines in lib/utils/background_push.dart
 # and the FcmPushService class, and writes android/app/google-services.json,
 # which turns on the google-services Gradle plugin. Disable-PlayFcm puts the
-# four edited files back from their copies and deletes google-services.json.
+# files in $PlayFcmFiles back from their copies and deletes google-services.json.
 #
 #   . tools/release/play-fcm.ps1
 #   $backup = Enable-PlayFcm -Repo $repo -Flutter $flutter -GoogleServicesJson $json
@@ -29,7 +29,14 @@ $PlayFcmFiles = @(
     'pubspec.yaml',
     'pubspec.lock',
     'lib\utils\background_push.dart',
-    'android\app\src\main\kotlin\chat\fluffy\fluffychat\FcmPushService.kt'
+    'android\app\src\main\kotlin\chat\fluffy\fluffychat\FcmPushService.kt',
+    # flutter pub get regenerates these with firebase_core while FCM is linked;
+    # restoring them keeps the desktop builds free of it too.
+    'linux\flutter\generated_plugin_registrant.cc',
+    'linux\flutter\generated_plugins.cmake',
+    'macos\Flutter\GeneratedPluginRegistrant.swift',
+    'windows\flutter\generated_plugin_registrant.cc',
+    'windows\flutter\generated_plugins.cmake'
 )
 
 function Enable-PlayFcm {
