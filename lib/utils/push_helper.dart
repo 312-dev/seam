@@ -29,6 +29,7 @@ import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/one_time_code.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
+import 'package:fluffychat/utils/session_token_refresh.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -144,6 +145,10 @@ Future<void> _tryPushHelper(
   lastReceivedPushNotification[client.clientName] = DateTime.now();
 
   l10n ??= await L10n.delegate.load(PlatformDispatcher.instance.locale);
+
+  // A client that is not running holds an access token that may have
+  // expired, which the SDK does not notice by itself.
+  if (clients == null) await refreshExpiredStoredToken(client);
 
   Logs().v('Load event...');
   final event = await client.getEventByPushNotification(
