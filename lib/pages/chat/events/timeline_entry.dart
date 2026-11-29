@@ -4,6 +4,7 @@
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/pages/chat/events/state_event_group.dart';
 import 'package:fluffychat/pages/chat/events/timeline_slot.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -143,7 +144,7 @@ class TimelineEntry extends StatelessWidget {
         ),
       );
     } else {
-      final message = Message(
+      Widget buildMessage() => Message(
         event,
         bigEmojis: interaction?.bigEmojis ?? const {},
         animateIn: interaction?.animatesIn(event) ?? false,
@@ -174,6 +175,15 @@ class TimelineEntry extends StatelessWidget {
         networkColor: NetworkColors.bubbleColorOf(event.room),
         enterThread: interaction?.enterThread,
       );
+      // A bridge's placeholder for an attachment is rebuilt when it has been
+      // waited for long enough to show as not arrived.
+      final message = event.messageType == MessageTypes.Notice
+          ? PendingTimeoutBuilder(
+              event: event,
+              timeline: entries.timeline,
+              builder: buildMessage,
+            )
+          : buildMessage();
       // Read-only, so nothing in a bubble reacts to a tap.
       body = interaction == null ? IgnorePointer(child: message) : message;
     }

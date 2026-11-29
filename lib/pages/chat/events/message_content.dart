@@ -60,12 +60,64 @@ class MessageContent extends StatelessWidget {
     final pending = PendingMedia.of(event);
     final content = pending == null
         ? _content(context)
+        : pending.isTimedOut(DateTime.now())
+        ? _timedOut(context, pending)
         : PendingMediaTile(media: pending, borderRadius: borderRadius);
     if (!fromPendingMedia) return content;
     return PendingMediaSwitcher(pending: pending != null, child: content);
   }
 
-  Widget _content(BuildContext context) {
+  /// A placeholder whose attachment is not coming ([PendingMedia.isTimedOut]):
+  /// the message's own text, as an ordinary message would show it, with the
+  /// label that its attachment did not arrive under it.
+  Widget _timedOut(BuildContext context, PendingMedia media) {
+    final theme = Theme.of(context);
+    final hasText = media.text.isNotEmpty;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (hasText)
+          _content(
+            context,
+            Event(
+              content: {'msgtype': MessageTypes.Notice, 'body': media.text},
+              type: event.type,
+              eventId: event.eventId,
+              senderId: event.senderId,
+              originServerTs: event.originServerTs,
+              room: event.room,
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, hasText ? 0 : 8, 16, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 14,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  L10n.of(context).attachmentDidNotArrive,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The content of [shown], or of [event] when none is given.
+  Widget _content(BuildContext context, [Event? shown]) {
+    final event = shown ?? this.event;
     const fontSize = AppConfig.messageFontSize;
     final buttonTextColor = textColor;
     switch (event.type) {

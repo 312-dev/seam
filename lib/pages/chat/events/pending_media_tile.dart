@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/themes.dart';
@@ -11,6 +12,7 @@ import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 
 /// The shape a photo or video the bridge has announced takes before it
 /// arrives: its own when the bridge's data gives it ([PendingMedia.aspectRatio]),
@@ -105,11 +107,7 @@ class PendingMediaTile extends StatelessWidget {
           );
 
     final label = failed
-        ? switch (media.kind) {
-            PendingMediaKind.image => l10n.photoDidNotArrive,
-            PendingMediaKind.video => l10n.videoDidNotArrive,
-            PendingMediaKind.file => l10n.attachmentDidNotArrive,
-          }
+        ? media.notArrivedText(l10n)
         : l10n.waitingForAttachment;
 
     return Semantics(
@@ -197,4 +195,75 @@ class PendingMediaSwitcher extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Builds [builder] again at the moment [event], a bridge's placeholder for
+/// an attachment, has waited the [PendingMedia.timeout], so the message on
+/// screen then switches to showing it as not arrived without a reload.
+///
+/// A timer set for the time left does this, and only while the placeholder
+/// is still pending: the displayed form of [event] on [timeline], with any
+/// edit applied, is what is checked. Anything else builds once, as it
+/// would without this widget.
+class PendingTimeoutBuilder extends StatefulWidget {
+  final Event event;
+  final Timeline timeline;
+  final Widget Function() builder;
+
+  const PendingTimeoutBuilder({
+    required this.event,
+    required this.timeline,
+    required this.builder,
+    super.key,
+  });
+
+  @override
+  State<PendingTimeoutBuilder> createState() => _PendingTimeoutBuilderState();
+}
+
+class _PendingTimeoutBuilderState extends State<PendingTimeoutBuilder> {
+  Timer? _timer;
+
+  /// Added to the time left, so the clock reads past the deadline when the
+  /// timer fires rather than just before it.
+  static const _slack = Duration(milliseconds: 50);
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(PendingTimeoutBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _schedule();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    _timer = null;
+    final media = PendingMedia.of(
+      widget.event.getDisplayEvent(widget.timeline),
+    );
+    if (media == null) return;
+    final now = DateTime.now();
+    if (media.isTimedOut(now)) return;
+    _timer = Timer(media.timeLeft(now) + _slack, () {
+      if (!mounted) return;
+      setState(() {});
+      // A timer that fires before the clock reaches the deadline, as one
+      // does when the clock has been set back, is set again.
+      _schedule();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder();
 }

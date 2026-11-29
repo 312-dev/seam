@@ -56,9 +56,15 @@ MessagePreview? mediaPreviewOf(Event event, L10n l10n, String body) {
   // for, also when it reaches the list as an edit.
   final pending = PendingMedia.of(effectiveEvent(event));
   if (pending != null) {
-    final failed = pending.state == PendingMediaState.failed;
+    // A placeholder that has waited out its timeout reads as its text, the
+    // way the chat shows it, or as not arrived when it has none.
+    final timedOut = pending.isTimedOut(DateTime.now());
+    if (timedOut && pending.text.isNotEmpty) {
+      return MessagePreview(pending.text.replaceAll(RegExp(r'\s*\n\s*'), ' '));
+    }
+    final failed = timedOut || pending.state == PendingMediaState.failed;
     return MessagePreview(
-      pending.previewText(l10n),
+      timedOut ? pending.notArrivedText(l10n) : pending.previewText(l10n),
       icon: switch (pending.kind) {
         PendingMediaKind.image =>
           failed ? Icons.broken_image_outlined : Icons.photo_outlined,
