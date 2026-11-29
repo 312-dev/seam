@@ -2305,6 +2305,15 @@
   "discover": "Discover",
   "commandHint_ignore": "Ignore the given matrix ID",
   "commandHint_unignore": "Unignore the given matrix ID",
+  "openInApp": "Open in {appname}",
+  "@openInApp": {
+    "type": "String",
+    "placeholders": {
+      "appname": {
+        "type": "String"
+      }
+    }
+  },
   "unreadChatsInApp": "{appname}: {unread} unread chats",
   "@unreadChatsInApp": {
     "type": "String",

@@ -227,7 +227,7 @@ class MatrixState extends State<Matrix> {
     super.initState();
     _listener = AppLifecycleListener(onStateChange: didChangeAppLifecycleState);
     initMatrix();
-    AndroidBubble.init(FluffyChatApp.router);
+    AndroidBubble.init(FluffyChatApp.router, () => widget.clients);
   }
 
   AppLifecycleListener? _listener;

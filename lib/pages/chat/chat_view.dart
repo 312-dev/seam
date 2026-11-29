@@ -7,6 +7,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
@@ -238,6 +239,14 @@ class ChatView extends StatelessWidget {
                           ],
                         ),
                     ] else if (!controller.room.isArchived) ...[
+                      if (AndroidBubble.isActive.value)
+                        IconButton(
+                          icon: const Icon(Icons.open_in_full),
+                          tooltip: L10n.of(context).openInApp(
+                            AppSettings.applicationName.value,
+                          ),
+                          onPressed: AndroidBubble.openInApp,
+                        ),
                       // Keeps a long name, cut short with an ellipsis, clear
                       // of the first network button.
                       Padding(

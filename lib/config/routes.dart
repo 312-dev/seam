@@ -40,6 +40,7 @@ import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
 import 'package:fluffychat/pages/sign_in/browser_sign_in_page.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
+import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/handoff_page.dart';
 import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
@@ -151,12 +152,14 @@ abstract class AppRoutes {
       // Never use a transition on the shell route. Changing the PageBuilder
       // here based on a MediaQuery causes the child to briefly be rendered
       // twice with the same GlobalKey, blowing up the rendering.
-      // A chat window shows its chat without the list beside it.
+      // A chat window and a chat bubble show their chat without the list
+      // beside it.
       pageBuilder: (context, state, child) => noTransitionPageBuilder(
         context,
         state,
         FluffyThemes.isColumnMode(context) &&
                 !ChatWindowScope.isChatWindow(context) &&
+                !AndroidBubble.isActive.value &&
                 state.fullPath?.startsWith('/rooms/settings') == false
             ? TwoColumnLayout(
                 mainView: ChatList(
@@ -173,12 +176,14 @@ abstract class AppRoutes {
         GoRoute(
           path: '/rooms',
           redirect: loggedOutRedirect,
-          // In a chat window this page only sits under the chat, never shown.
+          // In a chat window or bubble this page only sits under the chat,
+          // never shown.
           pageBuilder: (context, state) => defaultPageBuilder(
             context,
             state,
             FluffyThemes.isColumnMode(context) ||
-                    ChatWindowScope.isChatWindow(context)
+                    ChatWindowScope.isChatWindow(context) ||
+                    AndroidBubble.isActive.value
                 ? const EmptyPage()
                 : ChatList(
                     activeChat: _activeChat(state),

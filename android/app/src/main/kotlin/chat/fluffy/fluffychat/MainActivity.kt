@@ -99,6 +99,12 @@ class MainActivity : FlutterFragmentActivity() {
                             result.success(BubbleActivity.pendingRoomId)
                             BubbleActivity.pendingRoomId = null
                         }
+                        // The bubble's "Open in app": the full app takes the
+                        // conversation Dart already shows, and the bubble closes.
+                        "openInApp" -> {
+                            (EngineHandoff.holder as? BubbleActivity)?.openInApp()
+                            result.success(null)
+                        }
                         else -> result.notImplemented()
                     }
                 }

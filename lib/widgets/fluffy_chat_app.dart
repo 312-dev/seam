@@ -11,6 +11,7 @@ import 'package:fluffychat/config/routes.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -58,8 +59,14 @@ class FluffyChatApp extends StatelessWidget {
   // the current path.
   static final GoRouter router = GoRouter(
     routes: AppRoutes.routes,
+    // Entering or leaving a chat bubble changes what the routes show.
+    refreshListenable: AndroidBubble.isActive,
     debugLogDiagnostics: kDebugMode,
     redirect: (context, state) {
+      // A chat bubble shows its one conversation and nothing else.
+      final inBubble = AndroidBubble.redirect(state.uri);
+      if (inBubble != null) return inBubble;
+
       // Workaround for content sharings passed to go router:
       if ({
         'content',
