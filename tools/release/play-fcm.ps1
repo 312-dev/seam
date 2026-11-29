@@ -19,8 +19,10 @@
 #   finally { Disable-PlayFcm -Repo $repo -Backup $backup }
 
 # The Matrix push gateway that relays Seam's pushes to FCM (and to APNs for
-# the iOS app). Builds pass it as --dart-define=SEAM_PUSH_GATEWAY_URL.
-$PlayPushGateway = 'https://seam-push.312.dev/_matrix/push/v1/notify'
+# the iOS app). Builds pass it as --dart-define=SEAM_PUSH_GATEWAY_URL. It runs
+# in Seam's own Cloudflare account (repo seam-push); 312.dev has no custom
+# domain for it, so this is the workers.dev address.
+$PlayPushGateway = 'https://seam-push.seam-312dev.workers.dev/_matrix/push/v1/notify'
 
 $PlayFcmPackage = 'fcm_shared_isolate:4.0.0'
 
