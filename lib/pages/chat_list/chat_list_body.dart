@@ -1039,7 +1039,16 @@ class _PinnedChat extends StatelessWidget {
               key: const ValueKey('pinned_chat_ink'),
               customBorder: _shape,
               onTap: () => controller.onListedChatTap(room),
-              onSecondaryTap: () => controller.toggleSelection(room),
+              // A right-click opens the chat's menu at the cursor, as on a
+              // row in the list, unless chats are being selected, when it
+              // picks this one too.
+              onSecondaryTapUp: (details) => controller.selectionMode
+                  ? controller.toggleSelection(room)
+                  : showChatContextMenu(
+                      controller,
+                      room,
+                      details.globalPosition,
+                    ),
               child: Padding(
                 padding: _padding,
                 child: SizedBox(
