@@ -26,12 +26,13 @@ void main() {
     String sender = '@gmessages_15551234567:example.com',
     Map<String, Object?> extra = const {},
     String msgtype = MessageTypes.Notice,
+    DateTime? sentAt,
   }) => Event(
     content: {'msgtype': msgtype, 'body': body, ...extra},
     type: EventTypes.Message,
     eventId: r'$placeholder',
     senderId: sender,
-    originServerTs: DateTime.fromMillisecondsSinceEpoch(1000),
+    originServerTs: sentAt ?? DateTime.fromMillisecondsSinceEpoch(1000),
     room: room,
   );
 
@@ -120,6 +121,124 @@ void main() {
         ),
       )!;
       expect(media.kind, PendingMediaKind.file);
+    });
+  });
+
+  group('timing out', () {
+    final now = DateTime.utc(2026, 11, 29, 12);
+    Event waiting(
+      Duration age, {
+      String body = 'Waiting for attachment PXL_1.jpg',
+      Map<String, Object?> extra = const {PendingMedia.pendingKey: true},
+    }) => notice(body, sentAt: now.subtract(age), extra: extra);
+
+    test('a placeholder under ten minutes old is still pending', () {
+      final media = PendingMedia.of(waiting(const Duration(minutes: 5)))!;
+      expect(media.isTimedOut(now), isFalse);
+      expect(
+        PendingMedia.of(
+          waiting(const Duration(minutes: 9, seconds: 59)),
+        )!.isTimedOut(now),
+        isFalse,
+      );
+      expect(
+        media.timeLeft(now),
+        const Duration(minutes: 5),
+        reason: 'the time a screen has to wait before it switches',
+      );
+    });
+
+    test('a placeholder ten minutes old or older has timed out', () {
+      expect(
+        PendingMedia.of(waiting(const Duration(minutes: 10)))!.isTimedOut(now),
+        isTrue,
+      );
+      final old = PendingMedia.of(waiting(const Duration(days: 1)))!;
+      expect(old.isTimedOut(now), isTrue);
+      expect(old.timeLeft(now), Duration.zero);
+      expect(old.state, PendingMediaState.pending);
+    });
+
+    test('an edited placeholder is no placeholder, however old', () {
+      // The timeline shows the edit's content in the placeholder's place.
+      final replaced = waiting(
+        const Duration(hours: 2),
+        body: 'PXL_1.jpg',
+        extra: {'msgtype': MessageTypes.Image, PendingMedia.pendingKey: true},
+      );
+      expect(PendingMedia.of(replaced), isNull);
+    });
+
+    test('a failed transfer never times out into the pending look', () {
+      final failed = PendingMedia.of(
+        notice(
+          'Failed to transfer attachment IMG_2.png',
+          sentAt: now.subtract(const Duration(hours: 1)),
+        ),
+      )!;
+      expect(failed.state, PendingMediaState.failed);
+      expect(failed.isTimedOut(now), isFalse);
+    });
+
+    test('the lines after the first are the message text', () {
+      final media = PendingMedia.of(
+        waiting(
+          const Duration(hours: 1),
+          body:
+              'Waiting for attachment \nUnited: Your flight is ready.\n'
+              'Check in now.',
+        ),
+      )!;
+      expect(media.text, 'United: Your flight is ready.\nCheck in now.');
+      expect(media.fileName, isEmpty);
+      expect(media.kind, PendingMediaKind.file);
+    });
+
+    test('a placeholder with only a first line has no text', () {
+      expect(PendingMedia.of(waiting(const Duration(hours: 1)))!.text, isEmpty);
+      expect(
+        PendingMedia.of(
+          waiting(const Duration(hours: 1), body: 'Waiting for attachment \n'),
+        )!.text,
+        isEmpty,
+      );
+    });
+
+    test('the file name and text split at the first line', () {
+      final media = PendingMedia.of(
+        waiting(
+          const Duration(hours: 1),
+          body: 'Waiting for attachment clip.mp4\nLook at this',
+        ),
+      )!;
+      expect(media.fileName, 'clip.mp4');
+      expect(media.kind, PendingMediaKind.video);
+      expect(media.text, 'Look at this');
+    });
+
+    test('the flag finds a placeholder whose first line has no name', () {
+      final media = PendingMedia.of(
+        waiting(
+          const Duration(hours: 1),
+          body: 'Waiting for attachment\nHello',
+        ),
+      )!;
+      expect(media.text, 'Hello');
+    });
+
+    test('a body that only contains the words is no placeholder', () {
+      final extra = {PendingMedia.rawDebugDataKey: debugData};
+      for (final body in [
+        'Still Waiting for attachment PXL_1.jpg',
+        'Waiting for attachments to load',
+        'Hello\nWaiting for attachment PXL_1.jpg',
+      ]) {
+        expect(
+          PendingMedia.of(notice(body, extra: extra)),
+          isNull,
+          reason: body,
+        );
+      }
     });
   });
 

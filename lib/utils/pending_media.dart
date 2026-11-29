@@ -19,16 +19,28 @@ enum PendingMediaKind { image, video, file }
 /// fetched yet, or could not.
 ///
 /// The bridge sends such a message as an `m.notice` reading "Waiting for
-/// attachment" and the file name, and replaces it with an `m.replace` edit
-/// carrying the media once it has downloaded it, or with a notice reading
-/// "Failed to transfer attachment" and the name. Seam draws a media tile in its place
-/// instead of the text.
+/// attachment" and the file name on its first line, and the message's text,
+/// if it had any, on the lines after. It replaces the notice with an
+/// `m.replace` edit carrying the media once it has downloaded it, or with a
+/// notice reading "Failed to transfer attachment" and the name. Seam draws
+/// a media tile in place of the text while the media is awaited; once the
+/// [timeout] is up without an edit, it shows the message's text and a label
+/// saying the attachment did not arrive.
 class PendingMedia {
   final PendingMediaState state;
   final PendingMediaKind kind;
 
-  /// The attachment's file name, as the bridge gives it in the notice.
+  /// The attachment's file name, as the bridge gives it on the notice's
+  /// first line. Empty when the bridge gives none.
   final String fileName;
+
+  /// The message's own text, from the lines after the notice's first line.
+  /// Empty when the message had none.
+  final String text;
+
+  /// When the placeholder was sent, the start of the [timeout]; never timed
+  /// out when unknown.
+  final DateTime? sentAt;
 
   /// Width over height of the full media, from the bridge's debug data,
   /// when it is there and plausible. The tile takes this shape instead of
@@ -43,6 +55,8 @@ class PendingMedia {
     required this.state,
     required this.kind,
     required this.fileName,
+    this.sentAt,
+    this.text = '',
     this.aspectRatio,
     this.preview,
   });
@@ -55,7 +69,13 @@ class PendingMedia {
   /// characters. Not a stable format.
   static const rawDebugDataKey = 'fi.mau.gmessages.raw_debug_data';
 
-  static const _waitingPrefix = 'Waiting for attachment ';
+  /// How long a placeholder is waited for. The bridge sends an edit as soon
+  /// as it has the media, so one still unedited after this long is taken
+  /// not to be coming ([isTimedOut]).
+  static const timeout = Duration(minutes: 10);
+
+  static const _waiting = 'Waiting for attachment';
+  static const _waitingPrefix = '$_waiting ';
   static const _failedPrefix = 'Failed to transfer attachment ';
 
   /// Previews larger than this are ignored rather than decoded; the
@@ -71,7 +91,13 @@ class PendingMedia {
       return null;
     }
     final content = event.content;
-    final body = event.body;
+    // The first line is the notice; any lines after it are the message's
+    // text.
+    final fullBody = event.body;
+    final lineEnd = fullBody.indexOf('\n');
+    final body = lineEnd < 0 ? fullBody : fullBody.substring(0, lineEnd);
+    final text = lineEnd < 0 ? '' : fullBody.substring(lineEnd + 1).trim();
+    final startsWaiting = body == _waiting || body.startsWith(_waitingPrefix);
     final rawDebugData = content.tryGet<String>(rawDebugDataKey);
     // The bridge's ghosts, one per Google Messages contact.
     final fromBridge = event.senderId.startsWith('@gmessages_');
@@ -80,18 +106,14 @@ class PendingMedia {
     final String fileName;
     if (content[pendingKey] == true) {
       state = PendingMediaState.pending;
-      fileName = body.startsWith(_waitingPrefix)
-          ? body.substring(_waitingPrefix.length)
-          : '';
-    } else if (body.startsWith(_waitingPrefix) &&
-        fromBridge &&
-        rawDebugData != null) {
+      fileName = startsWaiting ? body.substring(_waiting.length).trim() : '';
+    } else if (startsWaiting && fromBridge && rawDebugData != null) {
       state = PendingMediaState.pending;
-      fileName = body.substring(_waitingPrefix.length);
+      fileName = body.substring(_waiting.length).trim();
     } else if (body.startsWith(_failedPrefix) &&
         (fromBridge || rawDebugData != null)) {
       state = PendingMediaState.failed;
-      fileName = body.substring(_failedPrefix.length);
+      fileName = body.substring(_failedPrefix.length).trim();
     } else {
       return null;
     }
@@ -103,9 +125,25 @@ class PendingMedia {
       state: state,
       kind: _kindOf(fileName, media?.mimeType),
       fileName: fileName,
+      text: text,
+      sentAt: event.originServerTs,
       aspectRatio: media?.aspectRatio,
       preview: state == PendingMediaState.pending ? media?.preview : null,
     );
+  }
+
+  /// Whether this placeholder has waited the [timeout] at [now] and is
+  /// still unedited, so Seam shows it as an attachment that did not arrive.
+  /// Only a pending placeholder times out; a failed one already says so.
+  bool isTimedOut(DateTime now) =>
+      state == PendingMediaState.pending && timeLeft(now) == Duration.zero;
+
+  /// How long from [now] until the [timeout] is up, zero once it is.
+  Duration timeLeft(DateTime now) {
+    final sent = sentAt;
+    if (sent == null) return timeout;
+    final left = sent.add(timeout).difference(now);
+    return left.isNegative ? Duration.zero : left;
   }
 
   /// How a preview of the message reads, in the chat list and in a
@@ -113,17 +151,21 @@ class PendingMedia {
   /// a file by its name, and a failed transfer as such. Google Messages
   /// often names an attachment by a number with no extension, which says
   /// nothing about it, so such a file reads "Attachment".
-  String previewText(L10n l10n) => switch ((state, kind)) {
-    (PendingMediaState.pending, PendingMediaKind.image) => l10n.photo,
-    (PendingMediaState.pending, PendingMediaKind.video) => l10n.video,
-    (PendingMediaState.pending, PendingMediaKind.file) =>
-      _hasExtension ? fileName : l10n.attachment,
-    (PendingMediaState.failed, PendingMediaKind.image) =>
-      l10n.photoDidNotArrive,
-    (PendingMediaState.failed, PendingMediaKind.video) =>
-      l10n.videoDidNotArrive,
-    (PendingMediaState.failed, PendingMediaKind.file) =>
-      l10n.attachmentDidNotArrive,
+  String previewText(L10n l10n) => switch (state) {
+    PendingMediaState.pending => switch (kind) {
+      PendingMediaKind.image => l10n.photo,
+      PendingMediaKind.video => l10n.video,
+      PendingMediaKind.file => _hasExtension ? fileName : l10n.attachment,
+    },
+    PendingMediaState.failed => notArrivedText(l10n),
+  };
+
+  /// "Photo didn't arrive", "Video didn't arrive" or "Attachment didn't
+  /// arrive", by the attachment's [kind].
+  String notArrivedText(L10n l10n) => switch (kind) {
+    PendingMediaKind.image => l10n.photoDidNotArrive,
+    PendingMediaKind.video => l10n.videoDidNotArrive,
+    PendingMediaKind.file => l10n.attachmentDidNotArrive,
   };
 
   bool get _hasExtension {

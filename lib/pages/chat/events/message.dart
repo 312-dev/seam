@@ -222,8 +222,13 @@ class Message extends StatelessWidget {
     // A bridge's placeholder for an attachment shows as a media tile, and
     // then as the media its edit brings, so it sits outside a bubble too.
     final fromPendingMedia = PendingMedia.of(event) != null;
+    // Once its attachment has not come for the [PendingMedia.timeout], the
+    // placeholder is the message's text with a label, which sits in a
+    // bubble like any text.
+    final timedOut =
+        PendingMedia.of(displayEvent)?.isTimedOut(DateTime.now()) ?? false;
     final noBubble =
-        fromPendingMedia ||
+        (fromPendingMedia && !timedOut) ||
         ({
               MessageTypes.Video,
               MessageTypes.Image,

@@ -4923,7 +4923,7 @@
   },
   "attachmentDidNotArrive": "Attachment didn't arrive",
   "@attachmentDidNotArrive": {
-    "description": "Under the tile of a file a bridge failed to transfer."
+    "description": "Under the tile of a file a bridge failed to transfer, and on a bridge's placeholder for an attachment that has not come in ten minutes."
   },
   "messageInSeam": "Message in Seam",
   "@messageInSeam": {

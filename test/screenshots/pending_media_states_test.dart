@@ -87,7 +87,8 @@ void main() {
     type: EventTypes.Message,
     eventId: id,
     senderId: _ghost,
-    originServerTs: DateTime(2026, 1, 1, 0, 1),
+    // Recent, so the placeholders are still awaited and not timed out.
+    originServerTs: DateTime.now(),
     room: room,
   );
 
