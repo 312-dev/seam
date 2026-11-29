@@ -6,7 +6,9 @@ package chat.fluffy.fluffychat
 
 import android.app.ActivityOptions
 import android.app.RemoteAction
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -14,6 +16,7 @@ import android.os.Handler
 import android.os.LocaleList
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.CalendarContract
 import android.util.Log
 import android.view.textclassifier.TextClassification
 import android.view.textclassifier.TextClassificationManager
@@ -40,6 +43,11 @@ import java.util.concurrent.Executors
  *   where the system shows one, the handling app's icon as a PNG.
  * - `runAction` with `token` and `index` sends that action's intent. A
  *   token no longer held is classified again from `text`.
+ *
+ * - `insertEvent` with `begin` and `end` (ms since the epoch), `allDay`,
+ *   `title` and `description` opens the Calendar app's new-event screen
+ *   (`Intent.ACTION_INSERT` on `CalendarContract.Events`) and answers
+ *   whether an app handled it.
  *
  * The classifier blocks, so both run on one background thread. Detections
  * are cached by the Dart side, keyed by event and text, so a message is
@@ -110,6 +118,26 @@ class DataDetectors(private val context: Context) : MethodChannel.MethodCallHand
                         null
                     }
                     main.post { result.success(action != null && send(action)) }
+                }
+            }
+            "insertEvent" -> {
+                val intent = Intent(Intent.ACTION_INSERT)
+                    .setData(CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, call.argument<Number>("begin")?.toLong() ?: 0L)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, call.argument<Number>("end")?.toLong() ?: 0L)
+                    .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, call.argument<Boolean>("allDay") ?: false)
+                    .putExtra(CalendarContract.Events.TITLE, call.argument<String>("title").orEmpty())
+                    .putExtra(CalendarContract.Events.DESCRIPTION, call.argument<String>("description").orEmpty())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    context.startActivity(intent)
+                    result.success(true)
+                } catch (e: ActivityNotFoundException) {
+                    Log.w(TAG, "No calendar app", e)
+                    result.success(false)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Calendar insert failed", e)
+                    result.success(false)
                 }
             }
             else -> result.notImplemented()

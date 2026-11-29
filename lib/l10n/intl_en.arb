@@ -4987,6 +4987,10 @@
   "@dataDetectorAddToCalendar": {
     "description": "Action on a date or time found in a message: makes a calendar event for it."
   },
+  "dataDetectorCalendarFailed": "Could not add this to your calendar",
+  "@dataDetectorCalendarFailed": {
+    "description": "Snackbar when Add to calendar on a date in a message could not open a calendar."
+  },
   "dataDetectorTrackFlight": "Track flight",
   "@dataDetectorTrackFlight": {
     "description": "Action on a flight number found in a message: looks up the flight's status."

@@ -65,6 +65,10 @@ abstract class DataDetectorPlatform {
 /// alone, runs one of those actions and answers whether it did. The native
 /// side may have let go of the token; it then classifies `text` again and
 /// runs that classification's action number `index`.
+///
+/// `insertEvent`, with `{begin: int, end: int, allDay: bool, title: String,
+/// description: String}` (times in milliseconds since the epoch), opens the
+/// Calendar app's new-event screen and answers whether an app handled it.
 class ChannelDataDetector implements DataDetectorPlatform {
   static const channel = MethodChannel('chat.fluffy.fluffychat/data_detectors');
 
@@ -117,7 +121,51 @@ class ChannelDataDetector implements DataDetectorPlatform {
         ),
       );
     }
-    return detections;
+    return _withMoments(text, detections, referenceTime);
+  }
+
+  /// The system classifier names where a date is but not what moment it is,
+  /// and may cut a date short ("4:00 PM" of "Oct 26th at 4:00 PM"). Seam's
+  /// own reading of [text] fills in each date's moment and widens its span
+  /// to match. The system's actions belong to the span it found, so a
+  /// widened detection offers Seam's own instead.
+  static List<Detection> _withMoments(
+    String text,
+    List<Detection> detections,
+    DateTime referenceTime,
+  ) {
+    final own = DartDataDetector.detectSync(
+      text,
+      referenceTime: referenceTime,
+    ).where((d) => d.type == DetectionType.dateTime).toList();
+    if (own.isEmpty) return detections;
+    bool overlaps(Detection a, Detection b) =>
+        a.start < b.end && b.start < a.end;
+    return [
+      for (final d in detections)
+        if (d.type != DetectionType.dateTime)
+          d
+        else
+          () {
+            final reads = own.where((o) => overlaps(o, d)).toList();
+            if (reads.isEmpty) return d;
+            final o = reads.first;
+            final same = o.start == d.start && o.end == d.end;
+            if (!same && detections.any((x) => x != d && overlaps(x, o))) {
+              return d;
+            }
+            return Detection(
+              type: d.type,
+              start: same ? d.start : o.start,
+              end: same ? d.end : o.end,
+              text: same ? d.text : o.text,
+              when: o.when,
+              hasTime: o.hasTime,
+              token: same ? d.token : null,
+              systemActions: same ? d.systemActions : const [],
+            );
+          }(),
+    ];
   }
 
   @override
