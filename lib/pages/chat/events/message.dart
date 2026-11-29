@@ -100,6 +100,15 @@ class Message extends StatelessWidget {
   /// hide its time.
   final void Function(Event)? onToggleTime;
 
+  /// Called when the user taps a message that failed to send, or its mark
+  /// or status line, to ask for the options (retry, send another way,
+  /// cancel).
+  final void Function(Event)? onFailedOptions;
+
+  /// The network a failed message was sent through, named in its status
+  /// line, or null in a chat with one network.
+  final String? failedNetworkName;
+
   /// Marks the user's newest message as sent once the server has it, and
   /// as read once its readers' receipts reach it, see [ReadStatusMark].
   final bool showDeliveryStatus;
@@ -131,6 +140,8 @@ class Message extends StatelessWidget {
     required this.enterThread,
     this.timeRevealed = false,
     this.onToggleTime,
+    this.onFailedOptions,
+    this.failedNetworkName,
     this.showDeliveryStatus = false,
     super.key,
   });
@@ -242,9 +253,7 @@ class Message extends StatelessWidget {
             }.contains(displayEvent.messageType) &&
             !displayEvent.redacted);
 
-    if (ownMessage) {
-      color = displayEvent.status.isError ? Colors.redAccent : ownBubbleColor;
-    }
+    if (ownMessage) color = ownBubbleColor;
 
     final sentReactions = <String>{};
     if (singleSelected) {
@@ -319,8 +328,14 @@ class Message extends StatelessWidget {
     final showStatusMark =
         ownMessage &&
         (showSentMark ||
-            (event.status == EventStatus.sending && !mediaShowsSending) ||
-            event.status == EventStatus.error);
+            (event.status == EventStatus.sending && !mediaShowsSending));
+    // A failed message keeps its bubble colour. An outlined error circle
+    // beside the bubble and a line under it say it was not sent, and both
+    // open its options.
+    final failed = ownMessage && event.status == EventStatus.error;
+    final openFailedOptions = onFailedOptions == null
+        ? null
+        : () => onFailedOptions!(event);
     // The line under the bubble: its time, network, edit mark and delivery
     // state, each only when there is something to say.
     final hasStatusLine =
@@ -343,26 +358,32 @@ class Message extends StatelessWidget {
       fontSize: 12,
       shadows: wallpaperTextShadow,
     );
+    final failedNetworkName = this.failedNetworkName;
     final statusItems = <Widget>[
-      ?networkBadge,
-      if (isEdited) ...[
+      if (failed)
+        GestureDetector(
+          key: const ValueKey('failed-send-status'),
+          behavior: HitTestBehavior.opaque,
+          onTap: openFailedOptions,
+          child: Text(
+            failedNetworkName == null
+                ? L10n.of(context).notSentTapForOptions
+                : L10n.of(context).notSentViaNetwork(failedNetworkName),
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.error,
+              shadows: wallpaperTextShadow,
+            ),
+          ),
+        ),
+      if (!failed) ?networkBadge,
+      if (isEdited && !failed) ...[
         Text(' ', style: TextStyle(fontSize: 12)),
         Text(
           L10n.of(context).edited,
           style: TextStyle(
             color: eventStateTextColor,
             fontSize: 12,
-            shadows: wallpaperTextShadow,
-          ),
-        ),
-      ],
-      if (event.status == EventStatus.error) ...[
-        Text(' ', style: TextStyle(fontSize: 12)),
-        Text(
-          L10n.of(context).couldNotBeSent,
-          style: TextStyle(
-            fontSize: 12,
-            color: theme.colorScheme.error,
             shadows: wallpaperTextShadow,
           ),
         ),
@@ -611,7 +632,10 @@ class Message extends StatelessWidget {
                                       // overlaps the bubble edge.
                                       // The data detector chips hang under the
                                       // sender's side (see MessageDetections).
-                                      child: MessageDetections(
+                                      child: _FailedMarkerFrame(
+                                        show: failed,
+                                        onTap: openFailedOptions,
+                                        child: MessageDetections(
                                         event: event,
                                         enabled: !longPressSelect,
                                         builder: (context, wrapBubble, chips) => BubbleWithReactions(
@@ -684,9 +708,13 @@ class Message extends StatelessWidget {
                                                       }
                                                     }
                                                   : null,
-                                              onTap:
-                                                  longPressSelect ||
-                                                      onToggleTime == null
+                                              onTap: longPressSelect
+                                                  ? null
+                                                  : failed &&
+                                                        openFailedOptions !=
+                                                            null
+                                                  ? openFailedOptions
+                                                  : onToggleTime == null
                                                   ? null
                                                   : () => onToggleTime!(event),
                                               onLongPress: longPressSelect
@@ -901,7 +929,7 @@ class Message extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-                                      ),
+                                      )),
                                     ),
                                   ),
                                 ],
@@ -1545,4 +1573,62 @@ class _RowFocusState extends State<_RowFocus> {
   @override
   Widget build(BuildContext context) =>
       widget.builder(_focused, _bubbleEntered);
+}
+
+/// [child] with the outlined error circle of a message that failed to send
+/// on its left, vertically centred on it, as iMessage marks one. The circle
+/// opens the message's options. Without [show] it is [child] alone.
+class _FailedMarkerFrame extends StatelessWidget {
+  final bool show;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  const _FailedMarkerFrame({
+    required this.show,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return child;
+    final error = Theme.of(context).colorScheme.error;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Semantics(
+          button: true,
+          label: L10n.of(context).messageNotSent,
+          child: GestureDetector(
+            key: const ValueKey('failed-send-marker'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: error, width: 1.5),
+                ),
+                child: Text(
+                  '!',
+                  style: TextStyle(
+                    color: error,
+                    fontSize: 13,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Flexible(child: child),
+      ],
+    );
+  }
 }

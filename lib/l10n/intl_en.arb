@@ -3110,6 +3110,39 @@
       }
     }
   },
+  "notSentViaNetwork": "Not sent via {network}. Tap for options",
+  "@notSentViaNetwork": {
+    "description": "Status line under an own message that failed to send, in a chat linked across networks; network is the one it was sent through.",
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "notSentTapForOptions": "Not sent. Tap for options",
+  "@notSentTapForOptions": {
+    "description": "Status line under an own message that failed to send, in a chat with one network."
+  },
+  "messageNotSent": "Message not sent",
+  "@messageNotSent": {
+    "description": "Heading of the sheet of options for a message that failed to send."
+  },
+  "tryAgainVia": "Try again via {network}",
+  "@tryAgainVia": {
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "sameNetworkAsBefore": "Same network as before",
+  "failedCopyIsRemoved": "The failed copy is removed",
+  "cancelMessage": "Cancel message",
+  "@cancelMessage": {
+    "description": "Removes a message that failed to send, without sending it."
+  },
   "offerFallback": "Offer another network when sending fails",
   "offerFallbackDescription": "A message that could not be sent can be resent through the next network. Never automatic: the next network may not be encrypted.",
   "noMessagesFound": "No messages found",
