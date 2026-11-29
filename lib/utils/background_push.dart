@@ -38,24 +38,53 @@ enum AndroidPushRoute {
   /// Through Firebase Cloud Messaging and Seam's push gateway.
   firebase,
 
-  /// Not at all: the build has no FCM and no distributor is installed.
+  /// Not at all: the build has no FCM (or no gateway) and no distributor is
+  /// installed.
   none,
+}
+
+/// Which Android push route the user asked for when both are possible.
+enum AndroidPushPreference {
+  /// Seam's Firebase route. The default.
+  firebase,
+
+  /// The UnifiedPush distributor the user installed.
+  unifiedPush;
+
+  /// The preference stored under [AppSettings.androidPushPreference], the
+  /// default for a value nobody wrote.
+  static AndroidPushPreference parse(String stored) => values.firstWhere(
+    (p) => p.name == stored,
+    orElse: () => AndroidPushPreference.firebase,
+  );
 }
 
 class BackgroundPush {
   static BackgroundPush? _instance;
 
-  /// A UnifiedPush distributor wins when one is installed, since the user
-  /// chose it. Otherwise a build that links FCM ([firebaseLinked]) and has a
-  /// gateway to send through uses FCM.
+  /// The route the user's [preference] picks, or the other route when the
+  /// preferred one is unavailable, or none when neither is.
+  ///
+  /// Firebase is available in a build that links FCM ([firebaseLinked]) and
+  /// has a gateway to send through; UnifiedPush when a distributor is
+  /// installed ([hasDistributor]). So a Play build with ntfy installed uses
+  /// Firebase unless the user chose UnifiedPush, and an F-Droid build with
+  /// ntfy installed uses UnifiedPush whatever the preference says.
   static AndroidPushRoute androidPushRoute({
     required bool hasDistributor,
     required bool firebaseLinked,
     required String gatewayUrl,
+    AndroidPushPreference preference = AndroidPushPreference.firebase,
   }) {
-    if (hasDistributor) return AndroidPushRoute.unifiedPush;
-    if (firebaseLinked && gatewayUrl.isNotEmpty) {
-      return AndroidPushRoute.firebase;
+    final firebaseAvailable = firebaseLinked && gatewayUrl.isNotEmpty;
+    final order = preference == AndroidPushPreference.firebase
+        ? [AndroidPushRoute.firebase, AndroidPushRoute.unifiedPush]
+        : [AndroidPushRoute.unifiedPush, AndroidPushRoute.firebase];
+    for (final route in order) {
+      final available = route == AndroidPushRoute.firebase
+          ? firebaseAvailable
+          : hasDistributor;
+      if (available) return route;
     }
     return AndroidPushRoute.none;
   }
@@ -306,16 +335,21 @@ class BackgroundPush {
         hasDistributor: hasDistributor,
         firebaseLinked: firebaseEnabled,
         gatewayUrl: AppSettings.pushNotificationsGatewayUrl.value,
+        preference: AndroidPushPreference.parse(
+          AppSettings.androidPushPreference.value,
+        ),
       );
 
   Future<void> setupPush(BuildContext context) async {
-    if (PlatformInfos.isAndroid) unawaited(repairUnifiedPushPusher());
-    if (PlatformInfos.isAndroid &&
-        _androidPushRoute(
-              hasDistributor: (await UnifiedPush.getDistributors()).isNotEmpty,
-            ) ==
-            AndroidPushRoute.unifiedPush &&
-        context.mounted) {
+    final route = PlatformInfos.isAndroid
+        ? _androidPushRoute(
+            hasDistributor: (await UnifiedPush.getDistributors()).isNotEmpty,
+          )
+        : null;
+    if (route == AndroidPushRoute.unifiedPush) {
+      unawaited(repairUnifiedPushPusher());
+    }
+    if (route == AndroidPushRoute.unifiedPush && context.mounted) {
       await UnifiedPushUi(
         context: context,
         instances: ['default'],
@@ -324,6 +358,12 @@ class BackgroundPush {
         onNoDistribDialogDismissed: () {}, // TODO: Implement me
       ).registerAppWithDialog();
     } else {
+      // This device still holds a UnifiedPush registration although Firebase
+      // is the route now (the default, or the user's choice): the move
+      // below ends it, whatever the UnifiedPush callbacks did before.
+      final leavingUnifiedPush =
+          route == AndroidPushRoute.firebase &&
+          AppSettings.unifiedPushRegistered.value;
       for (final client in clients) {
         Logs().d('SetupPush for Client ${client.clientName}');
         if (client.onLoginStateChanged.value != LoginState.loggedIn ||
@@ -333,7 +373,7 @@ class BackgroundPush {
         }
         // Do not setup unifiedpush if this has been initialized by
         // an unifiedpush action
-        if (upAction) {
+        if (upAction && !leavingUnifiedPush) {
           return;
         }
         if (PlatformInfos.isIOS) {
@@ -342,8 +382,44 @@ class BackgroundPush {
           await setupFirebase(client);
         }
       }
+      // Only once FCM gave a token, so a phone without Google Play services
+      // keeps the UnifiedPush push it has.
+      if (leavingUnifiedPush && (_fcmToken?.isNotEmpty ?? false)) {
+        await leaveUnifiedPush();
+      }
     }
     openRoomFromNotification();
+  }
+
+  /// Ends this device's UnifiedPush push: deletes the UnifiedPush pusher
+  /// from each client's homeserver, unregisters from the distributor and
+  /// forgets the endpoint. Setting up the FCM pusher already replaces a
+  /// pusher with this device's app id; this removes it as well when that
+  /// did not happen, so that exactly one Seam pusher is left.
+  Future<void> leaveUnifiedPush() async {
+    final endpoint = AppSettings.unifiedPushEndpoint.value;
+    Logs().i('[Push] Moving from UnifiedPush to Firebase');
+    if (endpoint.isNotEmpty) {
+      for (final client in clients) {
+        if (!client.isLogged()) continue;
+        try {
+          final pushers = await client.getPushers() ?? [];
+          for (final pusher in pushers.where((p) => p.pushkey == endpoint)) {
+            await client.deletePusher(pusher);
+          }
+        } catch (e, s) {
+          Logs().w('[Push] Unable to delete the UnifiedPush pusher', e, s);
+        }
+      }
+    }
+    try {
+      await UnifiedPush.unregister('default');
+    } catch (e, s) {
+      Logs().w('[Push] Unable to unregister from UnifiedPush', e, s);
+    }
+    await _upUnregistered('default');
+    // The unregistration is ours, not a UnifiedPush event to wait out.
+    upAction = false;
   }
 
   void openRoomFromNotification({bool newActivity = false}) {
@@ -466,6 +542,8 @@ class BackgroundPush {
     );
     Logs().i('[Push] UnifiedPush using endpoint $endpoint');
 
+    // setupPusher replaces this device's FCM pusher, which has the same app
+    // id, so the UnifiedPush pusher is the only one left.
     for (final client in clients) {
       await setupPusher(
         client: client,

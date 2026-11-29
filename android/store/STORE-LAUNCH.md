@@ -14,7 +14,7 @@ These are the owner's calls, and two of them cannot be undone after the first up
 
 - **Free, for good.** Play's Developer Distribution Agreement (3.7): an app first offered free
   stays free. Seam is planned as free; confirm before the first upload.
-- **Push: FCM through Seam's gateway, UnifiedPush preferred.** Decided; see "Push" below. The
+- **Push: FCM through Seam's gateway by default, UnifiedPush by choice.** Decided; see "Push" below. The
   privacy policy and the data safety form must cover it.
 - **Data safety posture and target audience.** `play-declarations.md` recommends "collected, not
   shared" and 18+, and gives the alternatives.
@@ -129,18 +129,21 @@ full-screen intent and photo and video permission declarations do not apply to i
 
 ## Push
 
-Push works out of the box in the Play build, with UnifiedPush preferred. On Android:
+Push works out of the box in the Play build, through Firebase by default. On Android:
 
-1. If a UnifiedPush distributor (ntfy or another) is installed, Seam registers with it, and the
-   homeserver sends through that distributor's gateway or the UnifiedPush project's public one at
-   `matrix.gateway.unifiedpush.org`.
-2. Otherwise the Play build uses Firebase Cloud Messaging: the pusher goes to Seam's own push
-   gateway (`$PlayPushGateway` in `tools/release/play-fcm.ps1`, passed as
+1. The Play build uses Firebase Cloud Messaging by default, even when a UnifiedPush distributor is
+   installed. Where both exist, Notifications settings shows a "Delivered by" choice
+   (`AppSettings.androidPushPreference`, `firebase` or `unifiedPush`). Choosing UnifiedPush makes Seam register
+   with the distributor (ntfy or another), and the homeserver sends through that distributor's
+   gateway or the UnifiedPush project's public one at `matrix.gateway.unifiedpush.org`. A switch
+   leaves one Seam pusher per device: the old route's pusher and registration are removed. An
+   install that used UnifiedPush before the default changed moves to Firebase at its next start.
+2. The Firebase route's pusher goes to Seam's own push gateway (`$PlayPushGateway` in `tools/release/play-fcm.ps1`, passed as
    `--dart-define=SEAM_PUSH_GATEWAY_URL`), which holds the credentials of the Firebase project
    `seam-312dev` and accepts the app ids `dev.threeonetwo.seam.*` and `chat.fluffy.fluffychat.*`.
    The pusher format is `event_id_only`, so the gateway sees room ids, event ids and unread
    counts, never message content. Never point at upstream's `push.fluffychat.im`.
-3. The F-Droid build has no FCM. With no distributor it gets no push while Seam is closed, and says
+3. The F-Droid build has no FCM, so it uses a distributor whatever the preference. With none it gets no push while Seam is closed, and says
    so until the user taps "Do not show again". The Play build never shows that notice; when FCM
    gives no token (a phone without Google Play services) it only logs it.
 
@@ -255,7 +258,7 @@ From the legal report (sections 3.3, 4, 5 and 9). "Done" means done in this repo
 | Mascot and banner out of the binary | Done (not bundled; files remain in the GitHub fork's tree, which the report allows) |
 | Branded strings in every language | Done |
 | Upstream store metadata replaced | Done: `android/fastlane/metadata` removed, this kit added |
-| No upstream push gateway or Firebase project | Done for Android: Seam's own Firebase project `seam-312dev` and gateway, UnifiedPush preferred (see "Push"). iOS's `GoogleService-Info.plist` is upstream's; iOS is not published |
+| No upstream push gateway or Firebase project | Done for Android: Seam's own Firebase project `seam-312dev` and gateway, Firebase by default with UnifiedPush by choice (see "Push"). iOS's `GoogleService-Info.plist` is upstream's; iOS is not published |
 | OIDC client metadata (site, logo, privacy, terms) | Done: seam.312.dev URLs. The logo URL `https://seam.312.dev/icon-512.png` must exist when the site goes up |
 | Issue tracker, update check, homeserver list | Done earlier: the fork's own repo. The release build fetches no homeserver list |
 | Donation and tutorial links | Done: ko-fi tutorials and their buttons removed; donation entry removed earlier |

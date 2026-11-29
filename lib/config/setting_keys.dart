@@ -27,6 +27,13 @@ enum AppSettings<T> {
   showNoGoogle<bool>('chat.fluffy.show_no_google', false),
   unifiedPushRegistered<bool>('chat.fluffy.unifiedpush.registered', false),
   unifiedPushEndpoint<String>('chat.fluffy.unifiedpush.endpoint', ''),
+  // Which route delivers pushes on Android when both are possible: 'firebase'
+  // (Seam's gateway, the default) or 'unifiedPush' (the installed
+  // distributor). Read through AndroidPushPreference.parse.
+  androidPushPreference<String>(
+    'dev.threeonetwo.seam.android_push_preference',
+    'firebase',
+  ),
   // The Matrix push gateway for Firebase Cloud Messaging. Empty unless the
   // build passes --dart-define=SEAM_PUSH_GATEWAY_URL=..., as the Play build
   // does when tools/release/seam-build.ps1 links FCM into it
