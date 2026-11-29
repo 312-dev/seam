@@ -341,11 +341,20 @@ class BackgroundPush {
       );
 
   Future<void> setupPush(BuildContext context) async {
+    final hasDistributor =
+        PlatformInfos.isAndroid &&
+        (await UnifiedPush.getDistributors()).isNotEmpty;
     final route = PlatformInfos.isAndroid
-        ? _androidPushRoute(
-            hasDistributor: (await UnifiedPush.getDistributors()).isNotEmpty,
-          )
+        ? _androidPushRoute(hasDistributor: hasDistributor)
         : null;
+    Logs().i(
+      '[Push] setupPush route=$route distributor=$hasDistributor '
+      'firebaseLinked=$firebaseEnabled '
+      'gateway=${AppSettings.pushNotificationsGatewayUrl.value} '
+      'preference=${AppSettings.androidPushPreference.value} '
+      'upRegistered=${AppSettings.unifiedPushRegistered.value} '
+      'upAction=$upAction',
+    );
     if (route == AndroidPushRoute.unifiedPush) {
       unawaited(repairUnifiedPushPusher());
     }
@@ -369,11 +378,16 @@ class BackgroundPush {
         if (client.onLoginStateChanged.value != LoginState.loggedIn ||
             !PlatformInfos.isMobile ||
             matrix == null) {
+          Logs().i(
+            '[Push] setupPush stops: login=${client.onLoginStateChanged.value} '
+            'matrix=${matrix != null}',
+          );
           return;
         }
         // Do not setup unifiedpush if this has been initialized by
         // an unifiedpush action
         if (upAction && !leavingUnifiedPush) {
+          Logs().i('[Push] setupPush stops: started by a UnifiedPush action');
           return;
         }
         if (PlatformInfos.isIOS) {
@@ -493,6 +507,7 @@ class BackgroundPush {
     // A build without Firebase, or without a gateway of its own to send FCM
     // pushes through, has only UnifiedPush.
     if (_androidPushRoute(hasDistributor: false) != AndroidPushRoute.firebase) {
+      Logs().i('[Push] setupFirebase stops: Firebase route unavailable');
       await _noFcmWarning();
       return;
     }
@@ -504,7 +519,9 @@ class BackgroundPush {
       for (var i = 0; i < max; i++) {
         try {
           await Future.delayed(const Duration(seconds: 1));
+          Logs().i('[Push] asking FCM for a token, try $i');
           //<GOOGLE_SERVICES>_fcmToken = await firebase.getToken();
+          Logs().i('[Push] FCM token present=${_fcmToken?.isNotEmpty}');
           if (_fcmToken != null) break;
         } catch (e, s) {
           Logs().w(
