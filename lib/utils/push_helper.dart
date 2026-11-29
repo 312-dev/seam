@@ -161,7 +161,11 @@ Future<void> _tryPushHelper(
   if (event == null) {
     Logs().v('Notification is a clearing indicator.');
     if (client.syncPending) return;
-    if (clients?.length == 1 && (notification.counts?.unread == 0)) {
+    // With a bubble open, its notification must outlive the clearing: the
+    // per-room path below skips it.
+    if (clients?.length == 1 &&
+        (notification.counts?.unread == 0) &&
+        AndroidBubble.notificationId == null) {
       await flutterLocalNotificationsPlugin.cancelAll();
     } else {
       // Make sure client is fully loaded and synced before dismiss notifications:
@@ -617,6 +621,11 @@ Future<void> cancelNotificationsOnSync(
     final conversation = client == null
         ? roomId
         : notificationConversation(client, roomId);
+    // Cancelling the notification of the conversation in an open bubble
+    // would close the bubble.
+    if (keepsNotificationForBubble(conversation, AndroidBubble.conversation)) {
+      continue;
+    }
     final id = '${clientName}_$conversation'.hashCode;
     await flutterLocalNotificationsPlugin.cancel(id: id);
   }

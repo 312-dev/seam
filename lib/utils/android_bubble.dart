@@ -7,6 +7,7 @@ import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -42,6 +43,16 @@ bool bubbleAllows(String location, String bubbleLocation) {
   return path == root || path.startsWith('$root/');
 }
 
+/// Whether the notification of [conversation] must stay posted: the system
+/// removes a bubble (and kills the app's process with its task) when the
+/// notification behind it is cancelled, so the conversation shown in the open
+/// bubble, [bubbleConversation], keeps its notification until the bubble is
+/// left.
+bool keepsNotificationForBubble(
+  String conversation,
+  String? bubbleConversation,
+) => bubbleConversation != null && conversation == bubbleConversation;
+
 /// Android chat bubbles run on the same Flutter engine as the main window
 /// (see `BubbleActivity.kt`), so the bubble tells Dart which room to show.
 ///
@@ -59,6 +70,12 @@ abstract final class AndroidBubble {
 
   /// The location of the conversation the bubble shows, while [isActive].
   static String? location;
+
+  /// The notification conversation (see [notificationConversation]) and the
+  /// notification ID of the open bubble, while [isActive]. Cancelling that
+  /// notification would remove the bubble.
+  static String? conversation;
+  static int? notificationId;
 
   static void init(GoRouter router, List<Client> Function() clients) {
     if (!PlatformInfos.isAndroid) return;
@@ -92,10 +109,22 @@ abstract final class AndroidBubble {
     return bubbleAllows(uri.toString(), bubbleLocation) ? null : bubbleLocation;
   }
 
-  /// The main window came back to the front: the app is no longer in a bubble.
+  /// The main window came back to the front: the app is no longer in a
+  /// bubble. The conversation's notification, kept while the bubble was
+  /// open, goes now: the chat was read there.
   static void leave() {
+    final id = notificationId;
     isActive.value = false;
     location = null;
+    conversation = null;
+    notificationId = null;
+    if (id == null) return;
+    FlutterLocalNotificationsPlugin().cancel(id: id).catchError((
+      Object e,
+      StackTrace s,
+    ) {
+      Logs().w('Unable to clear the bubble notification', e, s);
+    });
   }
 
   /// Opens the bubble's conversation in the full app and closes the bubble.
@@ -128,6 +157,8 @@ abstract final class AndroidBubble {
       return;
     }
     location = route;
+    conversation = conversationId;
+    notificationId = '${client.clientName}_$conversationId'.hashCode;
     isActive.value = true;
     router.go(route);
   }

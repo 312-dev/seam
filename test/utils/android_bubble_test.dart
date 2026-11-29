@@ -58,4 +58,19 @@ void main() {
       expect(bubbleAllows('/rooms/contact/c_10', bubble), isFalse);
     });
   });
+
+  group('keepsNotificationForBubble', () {
+    test('the open bubble keeps its conversation notification', () {
+      expect(keepsNotificationForBubble('contact_c_1', 'contact_c_1'), isTrue);
+      expect(keepsNotificationForBubble('!bob:x', '!bob:x'), isTrue);
+    });
+
+    test('other conversations are cancelled as usual', () {
+      expect(keepsNotificationForBubble('!bob:x', 'contact_c_1'), isFalse);
+    });
+
+    test('with no bubble open every notification is cancelled', () {
+      expect(keepsNotificationForBubble('contact_c_1', null), isFalse);
+    });
+  });
 }
