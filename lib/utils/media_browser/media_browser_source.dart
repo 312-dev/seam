@@ -107,12 +107,12 @@ class MediaItem {
 /// message arrives, at its start, so a grid built on it never jumps.
 abstract class MediaBrowserSource {
   /// The media of one chat, or of one channel of a linked chat.
-  factory MediaBrowserSource.room(Room room) = RoomMediaBrowserSource.ofRoom;
+  factory MediaBrowserSource.room(Room room) => roomMediaBrowserSource(room);
 
   /// The media of every channel of the linked chat [contact], joined and
   /// ordered by time.
-  factory MediaBrowserSource.conversation(MergedContact contact) =
-      ConversationMediaBrowserSource.ofContact;
+  factory MediaBrowserSource.conversation(MergedContact contact) =>
+      conversationMediaBrowserSource(contact);
 
   /// The items of [kind] loaded so far, newest first and without
   /// duplicates. The list object is replaced on every change and is never
