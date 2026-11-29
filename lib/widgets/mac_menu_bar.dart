@@ -1,9 +1,7 @@
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import 'package:go_router/go_router.dart';
-
-import 'package:fluffychat/l10n/l10n.dart';
 
 /// The macOS menu bar: the app menu with Settings, a File menu for starting
 /// chats, the standard Edit commands, and the system's View and Window items.
