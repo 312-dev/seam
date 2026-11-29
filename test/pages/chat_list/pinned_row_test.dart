@@ -15,7 +15,8 @@ import 'package:flutter/widgets.dart'
         ReorderableList,
         RichText,
         Text,
-        TextStyle;
+        TextStyle,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 
@@ -258,6 +259,125 @@ void main() {
     expect(find.byType(SelectedChatMark), findsOneWidget);
     expect(ada.calls, isEmpty);
     await finishFakeChatList(tester, client);
+  });
+
+  group('a firm press', () {
+    final card = find.byKey(const ValueKey('chat-peek-card'));
+
+    Future<TestGesture> press(WidgetTester tester, String name) async {
+      final at = tester.getCenter(find.text(name));
+      final gesture = await tester.startGesture(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await sendFirmPress(tester, at);
+      await tester.pumpAndSettle();
+      return gesture;
+    }
+
+    testWidgets('on a pin peeks, selecting and opening nothing', (
+      tester,
+    ) async {
+      chat('Ada', 3)
+        ..pin(0.25)
+        ..setMessages(['Hi Ada']);
+      chat('Bea', 2)
+        ..pin(0.5)
+        ..setMessages(['Hi Bea']);
+      await setUpFirmPress(tester);
+      await pumpFakeChatList(tester, client);
+
+      final gesture = await press(tester, 'Ada');
+      expect(card, findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      expect(find.byType(ChatListSelectionBar), findsNothing);
+      expect(find.byType(SelectedChatMark), findsNothing);
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('does not pick the pin up when the finger then holds and '
+        'moves', (tester) async {
+      chat('Ada', 3)
+        ..pin(0.25)
+        ..setMessages(['Hi Ada']);
+      final bea = chat('Bea', 2)
+        ..pin(0.5)
+        ..setMessages(['Hi Bea']);
+      await setUpFirmPress(tester);
+      await pumpFakeChatList(tester, client);
+
+      final gesture = await press(tester, 'Bea');
+      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(-12, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(bea.calls, isNot(contains(startsWith('tag:'))));
+      expect(find.byType(ChatListSelectionBar), findsNothing);
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('after a hold has selected the pin does nothing', (
+      tester,
+    ) async {
+      chat('Ada', 3)
+        ..pin(0.25)
+        ..setMessages(['Hi Ada']);
+      await setUpFirmPress(tester);
+      await pumpFakeChatList(tester, client);
+
+      final at = tester.getCenter(find.text('Ada'));
+      final gesture = await tester.startGesture(at);
+      await tester.pump(const Duration(milliseconds: 600));
+      await sendFirmPress(tester, at);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(find.byType(SelectedChatMark), findsOneWidget);
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('a hold then a drag still reorders where deep press '
+        'is supported', (tester) async {
+      chat('Ada', 3)
+        ..pin(0.25)
+        ..setMessages(['Hi Ada']);
+      final bea = chat('Bea', 2)
+        ..pin(0.5)
+        ..setMessages(['Hi Bea']);
+      await setUpFirmPress(tester);
+      await pumpFakeChatList(tester, client);
+
+      await drag(tester, 'Bea', -120);
+      expect(bea.calls, ['tag:m.favourite:0.125']);
+      expect(card, findsNothing);
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('is stood in for, without deep press, by holding a long '
+        'press on', (tester) async {
+      chat('Ada', 3)
+        ..pin(0.25)
+        ..setMessages(['Hi Ada']);
+      await setUpFirmPress(tester, supported: false);
+      await pumpFakeChatList(tester, client);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Ada')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(SelectedChatMark), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      // The hold's selection is put back, as when a pin lifts.
+      expect(find.byType(SelectedChatMark), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await finishFakeChatList(tester, client);
+    });
   });
 
   /// The speech bubble of the unread pin whose preview is [text].

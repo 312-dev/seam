@@ -10,6 +10,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
+import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
@@ -532,8 +533,8 @@ Future<void> finishFakeChatList(WidgetTester tester, Client client) async {
   await tester.pump(const Duration(seconds: 5));
 }
 
-/// The avatar of the chat row that shows [name]. A long press on it
-/// selects the chat; a long press elsewhere on the row peeks at it.
+/// The avatar of the chat row that shows [name]. A long press on it, like
+/// one elsewhere on the row, selects the chat; a firm press peeks at it.
 Finder chatRowAvatar(String name) => find
     .descendant(
       of: find
@@ -542,3 +543,28 @@ Finder chatRowAvatar(String name) => find
       matching: find.byType(SelectableAvatar),
     )
     .first;
+
+/// Starts a fresh firm press service whose mocked platform channel answers
+/// [supported] to `isDeepPressSupported`, as a phone that can (or cannot)
+/// classify a deep press would. Call it before the list is pumped.
+Future<void> setUpFirmPress(WidgetTester tester, {bool supported = true}) {
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel(FirmPress.channelName),
+    (call) async => call.method == 'isDeepPressSupported' ? supported : null,
+  );
+  FirmPress.instance = FirmPress();
+  return FirmPress.instance.ensureInitialized();
+}
+
+/// What the Android side sends when the touch at [at] turns into a deep
+/// press.
+Future<void> sendFirmPress(WidgetTester tester, Offset at) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    FirmPress.channelName,
+    const StandardMethodCodec().encodeMethodCall(
+      MethodCall('deepPress', {'x': at.dx, 'y': at.dy}),
+    ),
+    (_) {},
+  );
+  await tester.pump();
+}

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -40,6 +41,13 @@ class BubbleActivity : FlutterFragmentActivity() {
         pendingRoomId = intent.getStringExtra("shortcutId")
         super.onCreate(savedInstanceState)
         EngineHandoff.holder = this
+    }
+
+    // Lets the firm press bridge see each touch (see FirmPressBridge); the
+    // touch is dispatched as it would be without it.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        FirmPressBridge.observe(ev, resources.displayMetrics.density)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onRestart() {

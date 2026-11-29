@@ -27,6 +27,7 @@ import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
+import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -269,7 +270,7 @@ class ChatListController extends State<ChatList>
       mergedContactFor(room)?.matchesSearch(filter, locals) ??
       room.chatDisplayname(locals).toLowerCase().contains(filter);
 
-  /// The chats picked by a long press on a row's avatar or a pinned chat,
+  /// The chats picked by a long press on a row or a pinned chat,
   /// by [selectionKey]. While any are picked, the selection bar replaces
   /// the header and a tap on a chat picks or drops it instead of opening
   /// it.
@@ -813,17 +814,17 @@ class ChatListController extends State<ChatList>
       onLongPress: (context, [position]) => position != null && !selectionMode
           ? showChatContextMenu(this, room, position)
           : toggleSelection(room),
-      // A finger's long press on the row peeks at the chat, unless chats
-      // are being selected, when it picks this one too.
-      onPeek: (context, pointer, position) => selectionMode
-          ? toggleSelection(room)
-          : showChatPeek(
-              this,
-              room,
-              context,
-              pointer: pointer,
-              pointerPosition: position,
-            ),
+      // A firm press on the row peeks at the chat, unless chats are being
+      // selected, when a long press picks it (and a firm press is not told
+      // apart from it).
+      canPeek: () => !selectionMode,
+      onPeek: (context, pointer, position) => showChatPeek(
+        this,
+        room,
+        context,
+        pointer: pointer,
+        pointerPosition: position,
+      ),
       activeChat: active,
       selected: isSelected(room),
       highlight: highlight,
@@ -1002,6 +1003,7 @@ class ChatListController extends State<ChatList>
   @override
   void initState() {
     titleBarSearch = TitleBarSearch.maybeOf(context)?..register(this);
+    FirmPress.instance.ensureInitialized().ignore();
     _initReceiveSharingIntent();
 
     scrollController.addListener(_onScroll);

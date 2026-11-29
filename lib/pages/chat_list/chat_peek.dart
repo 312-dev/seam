@@ -26,7 +26,8 @@ import 'package:matrix/matrix.dart';
 
 /// Opens the peek of [room]'s row: the chat's recent messages in a card
 /// over the blurred list, with the chat's menu (see [chatMenuEntries])
-/// under it. A touch long press on a row opens it, see `ChatListItem`.
+/// under it. A firm press on a row or a pinned chat opens it, see
+/// `FirmPressGate`.
 ///
 /// The card grows out of the row, whose [rowContext] gives its place. A
 /// tap on the card opens the chat, and so does dragging it down far enough

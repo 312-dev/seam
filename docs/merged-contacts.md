@@ -364,10 +364,11 @@ pass.
   chat list" in style settings (`AppSettings.chatListNetworkBadges`, on by
   default) hides both, in the main chat list and its pinned row only.
 - Search matches the contact name and each member room's name.
-- A long press on a row's avatar selects chats, as in Google Messages
-  (`lib/pages/chat_list/chat_list_selection.dart`); so does a mouse's long
-  press on the row. A tap on the avatar opens the chat. A finger's long
-  press elsewhere on the row peeks instead (`lib/pages/chat_list/chat_peek.dart`):
+- A long press on a row selects chats, as in Google Messages
+  (`lib/pages/chat_list/chat_list_selection.dart`), with Android's long press
+  haptic. A tap on the avatar opens the chat. A firm press on a row, avatar
+  or pinned chat peeks instead (`lib/pages/chat_list/chat_peek.dart`), with a
+  heavy haptic:
   the list blurs and the chat's recent messages show in a card, read-only
   and without moving the read marker, over the chat's menu, the
   right-click menu's entries with icons. A tap on the card opens the chat,
@@ -377,7 +378,18 @@ pass.
   (`lib/utils/handoff_page.dart`); short of that it springs back. The
   finger that opened the peek can slide onto an entry and lift to pick it. A right-click
   opens the menu itself. While chats are selected, a long press anywhere on
-  a row picks it. In the pinned row,
+  a row picks it and a firm press is not told apart from it.
+  A firm press is Android's deep press (API 29 and later), which a phone
+  without a force sensor classifies from the touch itself.
+  `android/.../FirmPressBridge.kt` reports it over the
+  `chat.fluffy.fluffychat/firm_press` channel and `lib/utils/firm_press.dart`
+  matches it to the finger that is down. Whichever of a firm press and a long
+  press comes first takes the touch: a firm press first leaves the chat
+  unselected and unopened (the row's tap and long press are dropped until the
+  finger lifts), and a long press first ignores a later firm press. Where
+  there is no deep press (an older Android, iOS, desktop), holding a long
+  press on for another 600 ms peeks and puts the selection back. In the
+  pinned row, a hold selects the chat,
   moving the finger after the hold lifts the chat to drag it and undoes the
   hold's selection; a mouse drags at once. The selection bar replaces the
   search header: close, count, then pin, mute, mark read or

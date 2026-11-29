@@ -15,6 +15,9 @@ import 'package:flutter/gestures.dart';
 /// touch slop after that calls [onLift] and starts the drag. Moving before
 /// the hold ends gives the pointer up, so the list can scroll instead. A
 /// mouse, whose drags do not scroll, starts the drag as soon as it moves.
+///
+/// [cancel] drops the touches it is following, so that a firm press that
+/// took one over leaves no hold or drag behind.
 class HoldThenDragGestureRecognizer extends MultiDragGestureRecognizer {
   HoldThenDragGestureRecognizer({
     this.holdDelay = kLongPressTimeout,
@@ -31,9 +34,22 @@ class HoldThenDragGestureRecognizer extends MultiDragGestureRecognizer {
   /// Called just before the drag starts.
   VoidCallback? onLift;
 
+  final Set<_HoldThenDragState> _states = {};
+
+  /// Stops following every pointer that is down: neither [onHold] nor
+  /// [onLift] is called for them any more, and none of them starts a drag.
+  void cancel() {
+    for (final state in List.of(_states)) {
+      state.cancel();
+    }
+  }
+
   @override
-  MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
-      _HoldThenDragState(this, event);
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) {
+    final state = _HoldThenDragState(this, event);
+    _states.add(state);
+    return state;
+  }
 
   @override
   String get debugDescription => 'hold then drag';
@@ -62,8 +78,23 @@ class _HoldThenDragState extends MultiDragPointerState {
 
   bool get _isMouse => kind == PointerDeviceKind.mouse;
 
+  /// Whether [HoldThenDragGestureRecognizer.cancel] ended this pointer's
+  /// part in the gesture.
+  bool _cancelled = false;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _timer?.cancel();
+    _timer = null;
+    // Once the arena has handed the pointer over it cannot be given back;
+    // [_cancelled] keeps it from lifting.
+    if (_starter == null) resolve(GestureDisposition.rejected);
+  }
+
   void _held() {
     _timer = null;
+    if (_cancelled) return;
     _holding = true;
     recognizer.onHold?.call();
     if (_starter == null) resolve(GestureDisposition.accepted);
@@ -71,7 +102,7 @@ class _HoldThenDragState extends MultiDragPointerState {
 
   void _lift() {
     final starter = _starter;
-    if (starter == null) return;
+    if (starter == null || _cancelled) return;
     _starter = null;
     _timer?.cancel();
     _timer = null;
@@ -87,6 +118,7 @@ class _HoldThenDragState extends MultiDragPointerState {
 
   @override
   void checkForResolutionAfterMove() {
+    if (_cancelled) return;
     final distance = pendingDelta!.distance;
     if (_holding) {
       if (distance > computeHitSlop(kind, gestureSettings)) _lift();
@@ -113,6 +145,7 @@ class _HoldThenDragState extends MultiDragPointerState {
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    recognizer._states.remove(this);
     super.dispose();
   }
 }
