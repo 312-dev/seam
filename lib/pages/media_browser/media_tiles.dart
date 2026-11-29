@@ -8,6 +8,7 @@ import 'package:fluffychat/pages/media_browser/media_channels.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
+import 'package:fluffychat/utils/media_browser/media_tile_picture.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,9 +161,10 @@ class _PlayGlyph extends StatelessWidget {
   );
 }
 
-/// The thumbnail of a picture or video, fetched at [extent] times the
-/// device pixel ratio. An encrypted file's thumbnail is decrypted through
-/// its event, which is looked up first.
+/// The thumbnail of a picture, video or link preview, fetched at [extent]
+/// times the device pixel ratio (see [MediaItemTile.tilePicture]). An
+/// encrypted file's thumbnail is decrypted through its event. Without a
+/// thumbnail it draws an icon: a tile never loads the attachment itself.
 class MediaThumbnail extends StatelessWidget {
   final MediaItem item;
   final double extent;
@@ -177,57 +179,61 @@ class MediaThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (item.encrypted) {
-      final event = scope.source.eventFor(item);
-      if (event == null) return _placeholder(context);
-      return MxcImage(
-        event: event,
-        width: extent,
-        height: extent,
-        fit: BoxFit.cover,
-        isThumbnail: true,
-        client: scope.client,
-        cacheName: mediaThumbnailCacheName,
-        cacheKey: '${item.eventId}@${extent.round()}',
-        placeholder: _placeholder,
-      );
+    switch (item.tilePicture) {
+      case MediaTilePicture.none:
+        return _placeholder(context);
+      case MediaTilePicture.byEvent:
+        final event = scope.source.eventFor(item);
+        if (event == null) return _placeholder(context);
+        return MxcImage(
+          event: event,
+          width: extent,
+          height: extent,
+          fit: BoxFit.cover,
+          isThumbnail: true,
+          client: scope.client,
+          cacheName: mediaThumbnailCacheName,
+          cacheKey: '${item.id}@${extent.round()}',
+          placeholder: _placeholder,
+        );
+      case MediaTilePicture.byAddress:
+        final uri = item.tileAddress!;
+        return MxcImage(
+          uri: uri,
+          width: extent,
+          height: extent,
+          fit: BoxFit.cover,
+          isThumbnail: true,
+          client: scope.client,
+          cacheName: mediaThumbnailCacheName,
+          cacheKey: mediaThumbnailCacheKey(uri, extent),
+          placeholder: _placeholder,
+        );
     }
-    final uri =
-        item.thumbnailMxc ?? (item.kind == MediaKind.image ? item.mxc : null);
-    if (uri == null) return _placeholder(context);
-    return MxcImage(
-      uri: uri,
-      width: extent,
-      height: extent,
-      fit: BoxFit.cover,
-      isThumbnail: true,
-      client: scope.client,
-      cacheName: mediaThumbnailCacheName,
-      cacheKey: mediaThumbnailCacheKey(uri, extent),
-      placeholder: _placeholder,
-    );
   }
 
   Widget _placeholder(BuildContext context) => SizedBox(
     width: extent,
     height: extent,
-    child: Icon(
-      item.kind == MediaKind.video
-          ? Icons.movie_outlined
-          : Icons.image_outlined,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
+    child: Icon(switch (item.kind) {
+      MediaKind.video => Icons.movie_outlined,
+      MediaKind.link => Icons.link_rounded,
+      _ => Icons.image_outlined,
+    }, color: Theme.of(context).colorScheme.onSurfaceVariant),
   );
 }
 
 /// A link as a rounded outlined card: the page's title, its domain, who
-/// sent it and when, and a link glyph on a tonal circle.
+/// sent it and when, and its preview picture, or a link glyph on a tonal
+/// circle when it has none.
 class MediaLinkCard extends StatelessWidget {
   final MediaItem item;
   final MediaTileScope scope;
 
   /// The card's height; lists of links use it as their fixed item extent.
   static const height = 112.0;
+
+  static const _previewExtent = 80.0;
 
   const MediaLinkCard({required this.item, required this.scope, super.key});
 
@@ -275,12 +281,25 @@ class MediaLinkCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: theme.colorScheme.secondaryContainer,
-                foregroundColor: theme.colorScheme.onSecondaryContainer,
-                child: const Icon(Icons.link_rounded),
-              ),
+              if (item.tilePicture == MediaTilePicture.none)
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  foregroundColor: theme.colorScheme.onSecondaryContainer,
+                  child: const Icon(Icons.link_rounded),
+                )
+              else
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox.square(
+                    dimension: _previewExtent,
+                    child: MediaThumbnail(
+                      item: item,
+                      extent: _previewExtent,
+                      scope: scope,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

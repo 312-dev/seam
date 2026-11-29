@@ -183,7 +183,7 @@ class _ImageCarousel extends StatelessWidget {
       itemBuilder: (context, i) {
         final item = images[i];
         return Padding(
-          key: ValueKey(item.eventId),
+          key: ValueKey(item.id),
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(28),

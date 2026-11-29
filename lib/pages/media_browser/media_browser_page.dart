@@ -550,7 +550,7 @@ class _KindSection extends StatelessWidget {
           _maybeLoadMore(i, items.length);
           final item = items[i];
           return MediaThumbTile(
-            key: ValueKey(item.eventId),
+            key: ValueKey(item.id),
             item: item,
             extent: extent,
             scope: scope,
@@ -567,7 +567,7 @@ class _KindSection extends StatelessWidget {
           _maybeLoadMore(i, items.length);
           final item = items[i];
           return Padding(
-            key: ValueKey(item.eventId),
+            key: ValueKey(item.id),
             padding: const EdgeInsets.only(bottom: gap),
             child: MediaLinkCard(item: item, scope: scope),
           );
@@ -579,11 +579,7 @@ class _KindSection extends StatelessWidget {
       delegate: SliverChildBuilderDelegate((context, i) {
         _maybeLoadMore(i, items.length);
         final item = items[i];
-        return MediaFileRow(
-          key: ValueKey(item.eventId),
-          item: item,
-          scope: scope,
-        );
+        return MediaFileRow(key: ValueKey(item.id), item: item, scope: scope);
       }, childCount: limit),
     );
   }
