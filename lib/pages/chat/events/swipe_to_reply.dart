@@ -6,6 +6,7 @@
 import 'dart:math';
 
 import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,12 +15,17 @@ class SwipeToReply extends StatefulWidget {
   final void Function() onReply;
   final bool rightToLeft;
 
+  /// The colour of the network the reply goes out on, for the reply mark;
+  /// the theme's primary container where null.
+  final Color? color;
+
   static const double threshold = 64;
 
   const SwipeToReply({
     required this.child,
     required this.onReply,
     this.rightToLeft = false,
+    this.color,
     super.key,
   });
 
@@ -64,6 +70,10 @@ class _SwipeToReplyState extends State<SwipeToReply>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final markColor = widget.color ?? theme.colorScheme.primaryContainer;
+    final onMarkColor = widget.color == null
+        ? theme.colorScheme.onPrimaryContainer
+        : NetworkColors.foregroundOn(widget.color!);
     return GestureDetector(
       // Mouse drags are left to text selection.
       supportedDevices: const {PointerDeviceKind.touch},
@@ -86,13 +96,13 @@ class _SwipeToReplyState extends State<SwipeToReply>
                     child: Transform.scale(
                       scale: 0.5 + progress / 2,
                       child: Material(
-                        color: theme.colorScheme.primaryContainer,
+                        color: markColor,
                         borderRadius: BorderRadius.circular(64),
                         child: Padding(
                           padding: const EdgeInsets.all(8.0),
                           child: Icon(
                             Icons.reply_outlined,
-                            color: theme.colorScheme.onPrimaryContainer,
+                            color: onMarkColor,
                           ),
                         ),
                       ),

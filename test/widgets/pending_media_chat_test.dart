@@ -97,12 +97,17 @@ void main() {
     bool flag = true,
     Duration? age,
     String text = '',
+    String? sender,
   }) => MatrixEvent(
     type: EventTypes.Message,
     content: {
       'msgtype': MessageTypes.Notice,
       'body': 'Waiting for attachment $name${text.isEmpty ? '' : '\n$text'}',
       PendingMedia.pendingKey: ?(flag ? true : null),
+      // How the bridge marks what it sends as the user.
+      PendingMedia.doublePuppetSourceKey: ?(sender == null
+          ? null
+          : 'mautrix-gmessages'),
       PendingMedia.rawDebugDataKey: rawDebugData([
         mediaContent(
           name: name,
@@ -112,7 +117,7 @@ void main() {
         ),
       ]),
     },
-    senderId: ghost,
+    senderId: sender ?? ghost,
     eventId: id,
     originServerTs: age == null ? start : DateTime.now().subtract(age),
   );
@@ -210,6 +215,20 @@ void main() {
     expect(find.byType(PendingMediaTile), findsNothing);
     expect(find.byType(ImageBubble), findsOneWidget);
     expect(find.text('(edited)'), findsNothing);
+  });
+
+  testWidgets('a placeholder the user sent from the Google Messages app is '
+      'a tile too, not a bubble of text', (tester) async {
+    await openChat(tester);
+    await receive(tester, [
+      placeholder(r'$own', '640015918218902900', flag: false, sender: client.userID),
+    ]);
+    await settleUntil(tester, find.byType(PendingMediaTile));
+    expect(find.byType(PendingMediaTile), findsOneWidget);
+    expect(
+      find.textContaining('Waiting for attachment', findRichText: true),
+      findsNothing,
+    );
   });
 
   testWidgets('a placeholder whose transfer fails shows the failed tile', (

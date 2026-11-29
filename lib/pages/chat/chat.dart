@@ -425,6 +425,27 @@ class ChatController extends State<ChatPageWithRoom>
   void addPendingAttachments(Iterable<XFile> files) =>
       setState(() => pendingAttachments.addAll(files));
 
+  /// Sends [file], a GIF or image the keyboard inserted, at once and on its
+  /// own, as keyboards do in other messengers: the text typed in the
+  /// composer stays there and nothing staged goes with it. A reply being
+  /// written is answered with it.
+  Future<void> sendKeyboardContent(XFile file) async {
+    final target = composerRoom;
+    final inReplyTo = editEvent == null ? replyEvent : null;
+    FeedbackCues.instance.messageSent();
+    if (inReplyTo != null) setState(() => replyEvent = null);
+    await sendAttachments(
+      room: target,
+      files: [file],
+      inReplyTo: inReplyTo,
+      threadRootEventId: activeThreadId,
+      threadLastEventId: threadLastEventId,
+      scaffoldMessenger: ScaffoldMessenger.of(context),
+      l10n: L10n.of(context),
+      onError: _onAttachmentError,
+    );
+  }
+
   void removePendingAttachment(XFile file) =>
       setState(() => pendingAttachments.remove(file));
 

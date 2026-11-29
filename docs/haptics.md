@@ -78,7 +78,8 @@ of these hold:
 Messages and reactions then share one throttle, `Haptics.incomingInterval`
 (1 s), so a busy group is felt once a second at most. Sends are not
 throttled. A send is felt once per `send()` (text, or the files and caption
-together) and once per voice message, at the moment the message is handed to
+together), once per GIF or image a keyboard inserts and once per voice
+message, at the moment the message is handed to
 the send queue.
 
 ## Not covered

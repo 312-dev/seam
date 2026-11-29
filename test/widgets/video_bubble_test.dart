@@ -11,6 +11,8 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/pending_media.dart';
+import 'package:fluffychat/widgets/blur_hash.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -19,6 +21,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import '../utils/message_search/search_test_client.dart';
+import '../utils/pending_media_fixtures.dart';
 
 /// Plays nothing, reporting a ready video of [size] and recording the calls
 /// the bubble makes.
@@ -254,6 +257,53 @@ void main() {
     );
     expect(measured, 0);
     expect(bubbleSize(tester), const Size(280, 157.5));
+  });
+
+  testWidgets('a bridge\'s video with no thumbnail, size or blur hash keeps '
+      'the placeholder\'s shape and picture, not the generic blur', (
+    tester,
+  ) async {
+    // What mautrix-gmessages' edit brings for a video it had sent as a
+    // placeholder: only the file and the debug data the placeholder had.
+    final event = Event(
+      content: {
+        'msgtype': MessageTypes.Video,
+        'body': 'clip.mp4',
+        'url': 'mxc://example.org/clip',
+        'info': {'mimetype': 'video/mp4', 'size': 12815071},
+        PendingMedia.rawDebugDataKey: rawDebugData([
+          mediaContent(
+            name: 'clip.mp4',
+            mimeType: 'video/mp4',
+            width: 1080,
+            height: 1920,
+            preview: previewJpeg(width: 36, height: 63),
+          ),
+        ]),
+      },
+      type: EventTypes.Message,
+      eventId: r'$bridgevideo',
+      senderId: client.userID!,
+      originServerTs: DateTime(2026, 11, 29),
+      room: room,
+    );
+    await pumpBubble(tester, event);
+    expect(bubbleSize(tester), const Size(180, 320));
+    expect(find.byType(BlurHash), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(EventVideoPlayer),
+        matching: find.byType(ImageFiltered),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a video with nothing to show still gets the generic blur', (
+    tester,
+  ) async {
+    await pumpBubble(tester, videoEvent(w: 1920, h: 1080));
+    expect(find.byType(BlurHash), findsOneWidget);
   });
 
   testWidgets('a landscape clip is landscape', (tester) async {

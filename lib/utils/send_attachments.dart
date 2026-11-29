@@ -71,8 +71,11 @@ const int _fallbackMaxUploadSize = 100 * 1000 * 1000;
 /// file's own `filename`), together with [inReplyTo], so the files and
 /// their text arrive as one message, the text after the pictures. The
 /// caption follows as a text message of its own instead where the room's
-/// bridge takes no caption on that kind of file, or the last file was not
-/// sent.
+/// bridge takes no caption on that kind of file, or the last file was
+/// refused before it became an event (over a size limit, or a kind the room
+/// does not take). A file whose upload fails stays in the timeline as a
+/// failed event that keeps the caption and is sent again by its retry, so
+/// the caption is not sent a second time on its own.
 ///
 /// An [effect] goes on that same event only (see [withEffect]): the
 /// iMessage bridge sends a captioned attachment as the attachment and then
@@ -134,6 +137,9 @@ Future<void> sendAttachments({
 
     final hasCaption = caption != null && caption.trim().isNotEmpty;
     var captionSent = !hasCaption;
+    // Whether the caption went into a file event that is in the timeline,
+    // whether or not its upload then succeeded.
+    var captionOnEvent = false;
     var effectSent = effect == null;
     for (final (index, xfile) in files.indexed) {
       final last = index == files.length - 1;
@@ -156,6 +162,7 @@ Future<void> sendAttachments({
             );
           },
           videoPoster: videoPoster,
+          onCaptionOnEvent: () => captionOnEvent = true,
           onCompressEnd: () {
             snackbars?.messenger.clearSnackBars();
             showSendingSnackBar();
@@ -170,7 +177,7 @@ Future<void> sendAttachments({
         failures.add((e, s));
       }
     }
-    if (!captionSent) {
+    if (!captionSent && !captionOnEvent) {
       try {
         await room.sendEvent(
           effectSent
@@ -213,6 +220,7 @@ Future<({bool caption})> _sendOne({
   required String? threadLastEventId,
   required void Function() onCompressStart,
   required void Function() onCompressEnd,
+  required void Function() onCaptionOnEvent,
   required Future<Uint8List?> Function(String path)? videoPoster,
 }) async {
   final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
@@ -292,6 +300,7 @@ Future<({bool caption})> _sendOne({
     );
   }
 
+  if (captioned) onCaptionOnEvent();
   try {
     await send();
   } on MatrixException catch (e) {
