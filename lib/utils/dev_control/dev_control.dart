@@ -235,7 +235,7 @@ class DevControl {
           'id': v.flutterView.viewId,
           'width': v.size.width,
           'height': v.size.height,
-          'devicePixelRatio': v.flutterView.devicePixelRatio,
+          'devicePixelRatio': v.configuration.devicePixelRatio,
         },
     ],
   };
@@ -423,7 +423,7 @@ class DevControl {
     if (layer is! OffsetLayer) {
       throw StateError('View ${view.flutterView.viewId} has not painted yet');
     }
-    final dpr = view.flutterView.devicePixelRatio;
+    final dpr = view.configuration.devicePixelRatio;
     final full = Offset.zero & (view.size * dpr);
     final bounds = crop == null
         ? full

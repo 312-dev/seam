@@ -10,6 +10,8 @@ import 'dart:ui';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
+import 'package:fluffychat/utils/app_zoom/zoom_binding.dart';
 import 'package:fluffychat/utils/car_app_bridge.dart';
 import 'package:fluffychat/utils/chat_windows/backend.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
@@ -94,13 +96,19 @@ void main(List<String> args) => runZonedGuarded(() async {
   // Our background push shared isolate accesses flutter-internal things very early in the startup proccess
   // To make sure that the parts of flutter needed are started up already, we need to ensure that the
   // widget bindings are initialized already.
-  WidgetsFlutterBinding.ensureInitialized();
+  // The desktop apps zoom as a browser does, which takes a binding of their
+  // own; an integration test has its binding already.
+  final zoomBinding = PlatformInfos.isDesktop && !isIntegrationTest
+      ? ZoomWidgetsFlutterBinding.ensureInitialized()
+      : null;
+  if (zoomBinding == null) WidgetsFlutterBinding.ensureInitialized();
 
   // Seam keeps its data in a folder of its own on Windows; the first start
   // copies what the shared one holds before anything opens it.
   if (PlatformInfos.isWindows) await migrateFluffyChatWindowsData();
 
   final store = await AppSettings.init();
+  AppZoomController.installForApp(zoomBinding);
   Logs().i('Welcome to ${AppSettings.applicationName.value} <3');
 
   kEnableMatrixSdkBenchmarks = AppSettings.benchmarksInLogs.value;

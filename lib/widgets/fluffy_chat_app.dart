@@ -16,6 +16,7 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
+import 'package:fluffychat/widgets/app_zoom_scope.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/mac_menu_bar.dart';
 import 'package:fluffychat/widgets/theme_builder.dart';
@@ -151,10 +152,12 @@ class FluffyChatApp extends StatelessWidget {
             child: Matrix(clients: clients, store: store, child: content),
           );
           if (PlatformInfos.isMacOS) {
-            return MacMenuBar(router: router, child: app);
+            return AppZoomScope(
+              child: MacMenuBar(router: router, child: app),
+            );
           }
-          if (!PlatformInfos.isWindows) return app;
-          return WindowsTitleBarSync(child: app);
+          if (!PlatformInfos.isWindows) return AppZoomScope(child: app);
+          return AppZoomScope(child: WindowsTitleBarSync(child: app));
         },
       ),
     );
@@ -251,7 +254,8 @@ class _ChatWindowAppState extends State<_ChatWindowApp> {
     ],
     supportedLocales: L10n.supportedLocales,
     routerConfig: _router,
-    builder: (context, child) =>
-        ChatWindowTitleBarSync(child: child ?? const SizedBox.shrink()),
+    builder: (context, child) => AppZoomScope(
+      child: ChatWindowTitleBarSync(child: child ?? const SizedBox.shrink()),
+    ),
   );
 }
