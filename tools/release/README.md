@@ -36,6 +36,10 @@ From WSL, inside a `sandbroker-production` `run` call that maps `SEAM_KS_B64` an
 The build runs detached and writes to `%TEMP%\seam-build.log` (`-Log` to change it), which ends
 with `flutter rc=`, the keydir line and `DONE`. Install a phone APK with `adb install -r`.
 
+Every phone build that goes onto Grayson's phone is followed by a Windows release build of the
+same commit, run and relaunched on GRAYTHINKPAD, so the two never drift apart (his ruling,
+2026-11-29).
+
 ## Push
 
 Both modes are the Play build: `play-fcm.ps1` links Firebase Cloud Messaging for the length of the
