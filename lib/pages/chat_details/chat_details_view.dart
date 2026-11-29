@@ -305,51 +305,53 @@ class ChatDetailsView extends StatelessWidget {
         ];
 
         return Scaffold(
-          body: CustomScrollView(
-            controller: controller.scrollController,
-            slivers: [
-              SliverAppBar(
-                pinned: true,
-                leading:
-                    controller.widget.embeddedCloseButton ??
-                    const Center(child: BackButton()),
-                title: _CollapsedTitle(
-                  collapsed: controller.titleCollapsed,
-                  room: room,
-                  displayname: displayname,
-                ),
-                actions: [
-                  if (plumbing && room.canonicalAlias.isNotEmpty)
-                    IconButton(
-                      tooltip: l10n.share,
-                      icon: const Icon(Icons.qr_code_rounded),
-                      onPressed: () =>
-                          showQrCodeViewer(context, room.canonicalAlias),
-                    )
-                  else if (plumbing && directChatMatrixID != null)
-                    IconButton(
-                      tooltip: l10n.share,
-                      icon: const Icon(Icons.qr_code_rounded),
-                      onPressed: () =>
-                          showQrCodeViewer(context, directChatMatrixID),
+          // Sized from the box constraints, which stay put while scrolling,
+          // not from a sliver's, which would rebuild every card each frame.
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final inset = max(
+                16.0,
+                (constraints.maxWidth - maxContentWidth) / 2,
+              );
+              return CustomScrollView(
+                controller: controller.scrollController,
+                slivers: [
+                  SliverAppBar(
+                    pinned: true,
+                    leading:
+                        controller.widget.embeddedCloseButton ??
+                        const Center(child: BackButton()),
+                    title: _CollapsedTitle(
+                      collapsed: controller.titleCollapsed,
+                      room: room,
+                      displayname: displayname,
                     ),
-                  if (controller.widget.embeddedCloseButton == null)
-                    ChatSettingsPopupMenu(room, false),
-                ],
-              ),
-              SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  final inset = max(
-                    16.0,
-                    (constraints.crossAxisExtent - maxContentWidth) / 2,
-                  );
-                  return SliverPadding(
+                    actions: [
+                      if (plumbing && room.canonicalAlias.isNotEmpty)
+                        IconButton(
+                          tooltip: l10n.share,
+                          icon: const Icon(Icons.qr_code_rounded),
+                          onPressed: () =>
+                              showQrCodeViewer(context, room.canonicalAlias),
+                        )
+                      else if (plumbing && directChatMatrixID != null)
+                        IconButton(
+                          tooltip: l10n.share,
+                          icon: const Icon(Icons.qr_code_rounded),
+                          onPressed: () =>
+                              showQrCodeViewer(context, directChatMatrixID),
+                        ),
+                      if (controller.widget.embeddedCloseButton == null)
+                        ChatSettingsPopupMenu(room, false),
+                    ],
+                  ),
+                  SliverPadding(
                     padding: EdgeInsets.symmetric(horizontal: inset),
                     sliver: SliverList.list(children: cards),
-                  );
-                },
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
         );
       },

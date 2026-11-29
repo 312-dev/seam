@@ -228,80 +228,89 @@ class MediaBrowserPageState extends State<MediaBrowserPage> {
           bottom: false,
           child: source == null || scope == null
               ? Center(child: Text(l10n.youAreNoLongerParticipatingInThisChat))
-              : CustomScrollView(
-                  controller: _scrollController,
-                  // About two screens of tiles past the edge: enough to
-                  // keep a fling fed, without decoding hundreds of images.
-                  scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-                  slivers: [
-                    SliverAppBar(
-                      floating: true,
-                      snap: true,
-                      automaticallyImplyLeading: false,
-                      toolbarHeight: 72,
-                      titleSpacing: 16,
-                      backgroundColor: theme.colorScheme.surface,
-                      surfaceTintColor: Colors.transparent,
-                      title: _SearchField(
-                        controller: _searchController,
-                        onChanged: _onSearchChanged,
-                      ),
-                      bottom: PreferredSize(
-                        preferredSize: const Size.fromHeight(56),
-                        child: _KindChips(
-                          source: source,
-                          selected: kind,
-                          onSelected: _select,
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    return CustomScrollView(
+                      controller: _scrollController,
+                      // About two screens of tiles past the edge: enough to
+                      // keep a fling fed, without decoding hundreds of images.
+                      scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+                      slivers: [
+                        SliverAppBar(
+                          floating: true,
+                          snap: true,
+                          automaticallyImplyLeading: false,
+                          toolbarHeight: 72,
+                          titleSpacing: 16,
+                          backgroundColor: theme.colorScheme.surface,
+                          surfaceTintColor: Colors.transparent,
+                          title: _SearchField(
+                            controller: _searchController,
+                            onChanged: _onSearchChanged,
+                          ),
+                          bottom: PreferredSize(
+                            preferredSize: const Size.fromHeight(56),
+                            child: _KindChips(
+                              source: source,
+                              selected: kind,
+                              onSelected: _select,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    if (results != null) ...[
-                      for (final kind in kinds)
-                        _KindSection(
-                          key: ValueKey(('found', kind)),
-                          kind: kind,
-                          items: _Fixed(results[kind]!),
-                          hasMore: () => false,
-                          scope: scope,
-                          overview: _kind == null,
-                          onSeeAll: () => _select(kind),
-                          onLoadMore: loadMore,
-                          loading: const _Fixed(false),
+                        if (results != null) ...[
+                          for (final kind in kinds)
+                            _KindSection(
+                              key: ValueKey(('found', kind)),
+                              kind: kind,
+                              items: _Fixed(results[kind]!),
+                              hasMore: () => false,
+                              scope: scope,
+                              width: width,
+                              overview: _kind == null,
+                              onSeeAll: () => _select(kind),
+                              onLoadMore: loadMore,
+                              loading: const _Fixed(false),
+                            ),
+                          if (kinds.every((kind) => results[kind]!.isEmpty))
+                            const _EmptyNotice(searching: true),
+                        ] else ...[
+                          for (final kind in kinds)
+                            _KindSection(
+                              key: ValueKey((_kind == null, kind)),
+                              kind: kind,
+                              items: source.items(kind),
+                              hasMore: () => source.hasMore(kind),
+                              scope: scope,
+                              width: width,
+                              overview: _kind == null,
+                              onSeeAll: () => _select(kind),
+                              onLoadMore: loadMore,
+                              loading: _loading[kind]!,
+                            ),
+                          ListenableBuilder(
+                            listenable: Listenable.merge([
+                              for (final kind in kinds) ...[
+                                source.items(kind),
+                                _loading[kind],
+                              ],
+                            ]),
+                            builder: (context, _) =>
+                                kinds.every(
+                                  (kind) =>
+                                      source.items(kind).value.isEmpty &&
+                                      !_loading[kind]!.value,
+                                )
+                                ? const _EmptyNotice(searching: false)
+                                : const SliverToBoxAdapter(),
+                          ),
+                        ],
+                        const SliverPadding(
+                          padding: EdgeInsets.only(bottom: 24),
                         ),
-                      if (kinds.every((kind) => results[kind]!.isEmpty))
-                        const _EmptyNotice(searching: true),
-                    ] else ...[
-                      for (final kind in kinds)
-                        _KindSection(
-                          key: ValueKey((_kind == null, kind)),
-                          kind: kind,
-                          items: source.items(kind),
-                          hasMore: () => source.hasMore(kind),
-                          scope: scope,
-                          overview: _kind == null,
-                          onSeeAll: () => _select(kind),
-                          onLoadMore: loadMore,
-                          loading: _loading[kind]!,
-                        ),
-                      ListenableBuilder(
-                        listenable: Listenable.merge([
-                          for (final kind in kinds) ...[
-                            source.items(kind),
-                            _loading[kind],
-                          ],
-                        ]),
-                        builder: (context, _) =>
-                            kinds.every(
-                              (kind) =>
-                                  source.items(kind).value.isEmpty &&
-                                  !_loading[kind]!.value,
-                            )
-                            ? const _EmptyNotice(searching: false)
-                            : const SliverToBoxAdapter(),
-                      ),
-                    ],
-                    const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
-                  ],
+                      ],
+                    );
+                  },
                 ),
         ),
       ),
@@ -412,6 +421,11 @@ class _KindSection extends StatelessWidget {
   final ValueListenable<List<MediaItem>> items;
   final bool Function() hasMore;
   final MediaTileScope scope;
+
+  /// The width of the scroll view, passed in and not read from the sliver
+  /// constraints: those change on every scrolled frame and would rebuild
+  /// every tile alive with them.
+  final double width;
   final bool overview;
   final VoidCallback? onSeeAll;
   final void Function(MediaKind kind, {int pageSize}) onLoadMore;
@@ -422,6 +436,7 @@ class _KindSection extends StatelessWidget {
     required this.items,
     required this.hasMore,
     required this.scope,
+    required this.width,
     required this.overview,
     required this.onLoadMore,
     required this.loading,
@@ -457,64 +472,61 @@ class _KindSection extends StatelessWidget {
           if (overview) return const SliverToBoxAdapter();
           return _LoadingFooter(loading: loading);
         }
-        return SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.crossAxisExtent;
-            final inset = _inset(width);
-            final innerWidth = width - inset * 2;
-            final columns = (innerWidth / 100).floor().clamp(4, 10);
-            final limit = !overview
-                ? items.length
-                : kind.isGrid
-                ? min(items.length, columns * _overviewRows)
-                : min(items.length, _overviewListItems);
-            final more = items.length > limit || hasMore();
-            return SliverMainAxisGroup(
-              slivers: [
-                if (overview)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(inset, 16, inset - 8, 4),
-                    sliver: SliverToBoxAdapter(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                kind.label(l10n),
-                                style: theme.textTheme.titleMedium,
-                              ),
+        {
+          final inset = _inset(width);
+          final innerWidth = width - inset * 2;
+          final columns = (innerWidth / 100).floor().clamp(4, 10);
+          final limit = !overview
+              ? items.length
+              : kind.isGrid
+              ? min(items.length, columns * _overviewRows)
+              : min(items.length, _overviewListItems);
+          final more = items.length > limit || hasMore();
+          return SliverMainAxisGroup(
+            slivers: [
+              if (overview)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(inset, 16, inset - 8, 4),
+                  sliver: SliverToBoxAdapter(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              kind.label(l10n),
+                              style: theme.textTheme.titleMedium,
                             ),
                           ),
-                          if (more)
-                            TextButton(
-                              onPressed: onSeeAll,
-                              child: Text(l10n.seeAll),
-                            )
-                          else
-                            const SizedBox(height: 48),
-                        ],
-                      ),
+                        ),
+                        if (more)
+                          TextButton(
+                            onPressed: onSeeAll,
+                            child: Text(l10n.seeAll),
+                          )
+                        else
+                          const SizedBox(height: 48),
+                      ],
                     ),
-                  )
-                else
-                  const SliverPadding(padding: EdgeInsets.only(top: 8)),
-                SliverPadding(
-                  // Rows carry their own 16 px of padding, so their ink
-                  // reaches the edges while their icons line up with the
-                  // grids and cards.
-                  padding: EdgeInsets.symmetric(
-                    horizontal: kind.isGrid || kind == MediaKind.link
-                        ? inset
-                        : inset - 16,
                   ),
-                  sliver: _items(items, limit, columns, innerWidth),
+                )
+              else
+                const SliverPadding(padding: EdgeInsets.only(top: 8)),
+              SliverPadding(
+                // Rows carry their own 16 px of padding, so their ink
+                // reaches the edges while their icons line up with the
+                // grids and cards.
+                padding: EdgeInsets.symmetric(
+                  horizontal: kind.isGrid || kind == MediaKind.link
+                      ? inset
+                      : inset - 16,
                 ),
-                if (!overview) _LoadingFooter(loading: loading),
-              ],
-            );
-          },
-        );
+                sliver: _items(items, limit, columns, innerWidth),
+              ),
+              if (!overview) _LoadingFooter(loading: loading),
+            ],
+          );
+        }
       },
     );
   }
