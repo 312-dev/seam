@@ -2236,13 +2236,12 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   /// Whether a failed [event] may be sent through another network: in a
-  /// merged contact with the fallback offer turned on, any message that is
-  /// not an edit can (see [FailedSend.canMoveToOtherRoom]).
+  /// merged contact, any message that is not an edit can (see
+  /// [FailedSend.canMoveToOtherRoom]).
   bool canMoveToOtherNetwork(Event event) =>
       isMerged &&
       event.status == EventStatus.error &&
-      FailedSend.canMoveToOtherRoom(event) &&
-      mergedContact?.entry.fallback == true;
+      FailedSend.canMoveToOtherRoom(event);
 
   /// The networks a failed [event] can be sent through instead: every other
   /// network of the merged contact, or none (see [canMoveToOtherNetwork]).
