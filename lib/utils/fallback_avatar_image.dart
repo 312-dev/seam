@@ -19,8 +19,13 @@ import 'package:material_ui/material_ui.dart';
 /// The image is a full square, as an Android adaptive icon expects: the
 /// system masks it to its own shape and may crop the outer sixth on each
 /// side, so the initials stay inside the middle two thirds. A phone number's
-/// icon spans [fallbackGlyphFill] of the side, centred on its shape.
-Future<Uint8List?> renderFallbackAvatar(String name, {int size = 216}) async {
+/// icon spans [glyphFill] of the side, centred on its shape: pass
+/// [adaptiveGlyphFill] for an adaptive icon.
+Future<Uint8List?> renderFallbackAvatar(
+  String name, {
+  int size = 216,
+  double glyphFill = fallbackGlyphFill,
+}) async {
   final letters = Avatar.calcFallbackLetters(name);
   final colors = letters.avatarColors;
   final icon = Avatar.numberIcon(name);
@@ -33,7 +38,7 @@ Future<Uint8List?> renderFallbackAvatar(String name, {int size = 216}) async {
     Paint()..color = colors.fill,
   );
   if (icon != null) {
-    await _paintGlyph(canvas, icon, colors.onFill, dimension);
+    await _paintGlyph(canvas, icon, colors.onFill, dimension, glyphFill);
   } else {
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
@@ -68,9 +73,15 @@ Future<Uint8List?> renderFallbackAvatar(String name, {int size = 216}) async {
 }
 
 /// How much of the avatar's side a glyph's drawn shape (not its font box)
-/// spans. Android masks the avatar to a circle, so this keeps the shape well
-/// inside it.
+/// spans when the whole image is shown as a circle, as in a notification or
+/// on a car display.
 const fallbackGlyphFill = 0.58;
+
+/// The same for an Android adaptive icon (a conversation shortcut: the
+/// bubble, the share target), which shows only the middle two thirds of the
+/// image, magnified. The shape then spans 0.6 of that circle, as a person's
+/// shoulders need room at its edge.
+const adaptiveGlyphFill = 0.40;
 
 /// Paints [icon] centred on [canvas] ([dimension] square) with its ink,
 /// the pixels it really draws, spanning [fallbackGlyphFill] of the side. An
@@ -81,6 +92,7 @@ Future<void> _paintGlyph(
   IconData icon,
   Color color,
   double dimension,
+  double fill,
 ) async {
   // Drawn large, so scaling it down stays sharp.
   final em = dimension * 2;
@@ -106,7 +118,7 @@ Future<void> _paintGlyph(
     final pixels = await glyph.toByteData(format: ui.ImageByteFormat.rawRgba);
     final ink = pixels == null ? null : _inkBounds(pixels, width, height);
     if (ink == null) return;
-    final scale = dimension * fallbackGlyphFill / math.max(ink.width, ink.height);
+    final scale = dimension * fill / math.max(ink.width, ink.height);
     final target = Rect.fromCenter(
       center: Offset(dimension / 2, dimension / 2),
       width: ink.width * scale,

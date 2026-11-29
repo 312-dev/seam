@@ -44,5 +44,9 @@ Future<Uint8List?> conversationShortcutIcon(
     if (collage != null) return collage;
   }
   // Given no image, the share sheet shows an empty grey circle.
-  return renderFallbackAvatar(name, size: _drawnIconSize);
+  return renderFallbackAvatar(
+    name,
+    size: _drawnIconSize,
+    glyphFill: adaptiveGlyphFill,
+  );
 }
