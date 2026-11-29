@@ -127,20 +127,25 @@ class _AppZoomScopeState extends State<AppZoomScope> {
   Widget build(BuildContext context) {
     final controller = _controller;
     final zoom = controller.level;
-    var content = widget.child;
-    if (zoom != 1.0) {
-      final data = MediaQuery.of(context);
-      content = MediaQuery(
-        data: data.copyWith(
-          size: data.size / zoom,
-          devicePixelRatio: data.devicePixelRatio * zoom,
-          padding: data.padding / zoom,
-          viewPadding: data.viewPadding / zoom,
-          viewInsets: data.viewInsets / zoom,
-        ),
-        child: content,
-      );
-    }
+    // Always a MediaQuery, whatever the zoom: the app below keeps its place
+    // in the tree, and so its state, when the zoom changes. Without one at
+    // 100% the app would move one level down on the first change, and a part
+    // of it that holds a GlobalKey (the pages) would keep its state while the
+    // parts around it started over, such as the title bar losing the chat
+    // list that registered with it.
+    final data = MediaQuery.of(context);
+    final content = MediaQuery(
+      data: zoom == 1.0
+          ? data
+          : data.copyWith(
+              size: data.size / zoom,
+              devicePixelRatio: data.devicePixelRatio * zoom,
+              padding: data.padding / zoom,
+              viewPadding: data.viewPadding / zoom,
+              viewInsets: data.viewInsets / zoom,
+            ),
+      child: widget.child,
+    );
     return Shortcuts(
       shortcuts: _bindings,
       child: Actions(

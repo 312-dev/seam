@@ -239,6 +239,43 @@ void main() {
     });
   });
 
+  group('the app below', () {
+    /// Pumps an app whose root, just inside the scope, counts how often its
+    /// state is created: the app's own widgets above its pages, such as the
+    /// Windows title bar, which keep a registration with what is below.
+    Future<void> pumpCounted(WidgetTester tester, List<int> created) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, app) =>
+              AppZoomScope(controller: zoom, child: _Counted(created, app!)),
+          home: const Scaffold(),
+        ),
+      );
+      await tester.pump();
+    }
+
+    for (final (name, change) in [
+      ('in', (AppZoomController c) => c.zoomIn()),
+      ('out', (AppZoomController c) => c.zoomOut()),
+      (
+        'back to 100%',
+        (AppZoomController c) => c
+          ..zoomIn()
+          ..reset(),
+      ),
+    ]) {
+      testWidgets('keeps its state when zooming $name', (tester) async {
+        final created = <int>[];
+        await pumpCounted(tester, created);
+        expect(created, [0]);
+        change(zoom);
+        await tester.pump();
+        await tester.pump(AppZoomScope.chipDuration);
+        expect(created, [0], reason: 'the state was created again');
+      });
+    }
+  });
+
   group('MediaQuery', () {
     Future<MediaQueryData> measure(WidgetTester tester) async {
       late MediaQueryData seen;
@@ -283,4 +320,25 @@ void main() {
       );
     });
   });
+}
+
+class _Counted extends StatefulWidget {
+  final List<int> created;
+  final Widget child;
+
+  const _Counted(this.created, this.child);
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.created.add(widget.created.length);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
