@@ -85,7 +85,7 @@ List<WindowsAction> windowsNotificationActions(
 
 extension LocalNotificationsExtension on MatrixState {
   static final html.AudioElement _audioPlayer = html.AudioElement()
-    ..src = 'assets/assets/sounds/notification.mp3'
+    ..src = 'assets/assets/sounds/ui/new_message.wav'
     ..load();
 
   Future<void> showLocalNotification(Event event) async {

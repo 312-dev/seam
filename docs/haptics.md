@@ -1,9 +1,12 @@
 # Haptics for messages
 
 Seam feels sending, receiving and reacting to messages, modelled on iMessage.
-All of it goes through `lib/utils/haptics.dart` (`Haptics.instance`), and the
+The chat reports each event to `FeedbackCues` (`lib/utils/feedback_cues.dart`),
+which plays it through `lib/utils/haptics.dart` (`Haptics.instance`) and
+`lib/utils/ui_sounds.dart` (see `docs/sounds.md`). The
 "Haptic feedback" switch in Settings > Chat (phones only, default on,
-`AppSettings.hapticFeedback`) turns it all off. Desktop and web do nothing.
+`AppSettings.hapticFeedback`) turns the haptics off; the sounds have their own
+switch. Desktop and web do nothing.
 Typing indicators and read receipts never produce a haptic.
 
 ## What iMessage does, and how well that is known
@@ -56,8 +59,10 @@ tuning, so the same call can feel different from phone to phone.
 
 ## When an incoming event is felt
 
-`Haptics.incomingCue` decides, and `ChatController._insert` asks it for each
-event that joins the open chat's timeline. An event earns a cue only when all
+`Haptics.incomingCue` decides, and `ChatController._insert` asks it, through
+`FeedbackCues.eventArrived`, for each event that joins the open chat's
+timeline. The sounds follow the same decision and the same throttle (see
+`docs/sounds.md`). An event earns a cue only when all
 of these hold:
 
 - the timeline has finished opening, and the app is in the foreground (so

@@ -312,17 +312,23 @@ Future<void> _tryPushHelper(
 
   if (PlatformInfos.isAndroid) {
     await AndroidConversationNotifications.createConversationChannel(
-      id: conversation,
+      id: AndroidConversationNotifications.channelIdOf(conversation),
       name: roomName,
       groupId: notificationGroupId,
       parentChannelId: AppConfig.pushNotificationsChannelId,
       shortcutId: conversation,
+      legacyId: AndroidConversationNotifications.legacyChannelId(conversation),
+      sound: AndroidConversationNotifications.newMessageSound,
     );
   }
 
   final androidPlatformChannelSpecifics = AndroidNotificationDetails(
-    conversation,
+    AndroidConversationNotifications.channelIdOf(conversation),
     roomName,
+    // Before Android 8 there are no channels; the sound is the notification's.
+    sound: const RawResourceAndroidNotificationSound(
+      AndroidConversationNotifications.newMessageSound,
+    ),
     number: notification.counts?.unread,
     category: AndroidNotificationCategory.message,
     shortcutId: conversation,

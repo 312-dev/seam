@@ -40,15 +40,35 @@ class AndroidConversationNotifications {
     await _channel.invokeMethod<void>('removeShortcuts', {'ids': ids});
   }
 
+  /// The id of the notification channel of the conversation [conversation].
+  ///
+  /// A channel's sound is fixed when it is created, and the first channels
+  /// were created with the system's default sound, so the channels that play
+  /// [newMessageSound] have ids of their own. The earlier id, the
+  /// conversation's own, is [legacyChannelId].
+  static String channelIdOf(String conversation) => 'seam_msg_$conversation';
+
+  /// The id the channel of [conversation] had before it played
+  /// [newMessageSound].
+  static String legacyChannelId(String conversation) => conversation;
+
+  /// The resource in `android/app/src/main/res/raw` (without extension) that
+  /// new message notifications play.
+  static const newMessageSound = 'new_message';
+
   /// Creates a per-room notification channel linked to its shortcut via
   /// setConversationId() so Android Settings shows per-conversation controls.
-  /// If the channel already exists this is a no-op.
+  /// If the channel already exists this is a no-op. A channel under
+  /// [legacyId] is replaced by the new one, which keeps its importance (see
+  /// the native side). [sound] names a `res/raw` resource it plays.
   static Future<void> createConversationChannel({
     required String id,
     required String name,
     String? groupId,
     required String parentChannelId,
     required String shortcutId,
+    String? legacyId,
+    String? sound,
   }) async {
     if (!PlatformInfos.isAndroid) return;
     await _channel.invokeMethod<void>('createConversationChannel', {
@@ -57,13 +77,19 @@ class AndroidConversationNotifications {
       'groupId': ?groupId,
       'parentChannelId': parentChannelId,
       'shortcutId': shortcutId,
+      'legacyId': ?legacyId,
+      'sound': ?sound,
     });
   }
 
+  /// Deletes the channels of [conversations], under the id they have now and
+  /// the earlier one.
   static Future<void> removeConversationChannels(List<String> ids) async {
     if (!PlatformInfos.isAndroid || ids.isEmpty) return;
     await _channel.invokeMethod<void>('removeConversationChannels', {
-      'ids': ids,
+      'ids': [
+        for (final id in ids) ...[channelIdOf(id), legacyChannelId(id)],
+      ],
     });
   }
 }

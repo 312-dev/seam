@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Referenced only by name from Dart (AndroidInitializationSettings), so the resource shrinker can't see it. -->
+<!-- Referenced only by name from Dart (AndroidInitializationSettings, the notification sound of AndroidConversationNotifications) and from the channel code, so the resource shrinker can't see them. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/notifications_icon" />
+    tools:keep="@drawable/notifications_icon,@raw/new_message" />

@@ -192,6 +192,11 @@ enum AppSettings<T> {
   /// Haptics). On phones only.
   hapticFeedback<bool>('chat.fluffy.haptic_feedback', true),
 
+  /// Whether sending, receiving and reacting to messages is heard (see
+  /// UiSounds). On phones only. New message notifications are not governed
+  /// by this: Android's channel settings decide their sound.
+  uiSounds<bool>('chat.fluffy.ui_sounds', true),
+
   benchmarksInLogs<bool>('chat.fluffy.benchmarks_in_logs', false),
   autoSendErrorReports<bool?>('chat.fluffy.auto_send_eror_reports', null),
   knownErrorHashes<List<String>>('chat.fluffy.known_crash_hashes', []),
