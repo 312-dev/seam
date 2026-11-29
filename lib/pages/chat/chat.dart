@@ -2236,21 +2236,13 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   /// Whether a failed [event] may be sent through another network: in a
-  /// merged contact with the fallback offer turned on, a plain message (not
-  /// an answer to another message) can.
-  bool canMoveToOtherNetwork(Event event) {
-    if (!isMerged || event.status != EventStatus.error) return false;
-    if (event.type != EventTypes.Message ||
-        !{
-          MessageTypes.Text,
-          MessageTypes.Emote,
-          MessageTypes.Notice,
-        }.contains(event.messageType)) {
-      return false;
-    }
-    return mergedContact?.entry.fallback == true &&
-        SendRouter.startsSomethingNew(event.content);
-  }
+  /// merged contact with the fallback offer turned on, any message that is
+  /// not an edit can (see [FailedSend.canMoveToOtherRoom]).
+  bool canMoveToOtherNetwork(Event event) =>
+      isMerged &&
+      event.status == EventStatus.error &&
+      FailedSend.canMoveToOtherRoom(event) &&
+      mergedContact?.entry.fallback == true;
 
   /// The networks a failed [event] can be sent through instead: every other
   /// network of the merged contact, or none (see [canMoveToOtherNetwork]).
@@ -2341,7 +2333,15 @@ class ChatController extends State<ChatPageWithRoom>
     if (timeline == null) return;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
-    await FailedSend.resendVia(event, target, timeline);
+    try {
+      await FailedSend.resendVia(event, target, timeline);
+    } catch (e, s) {
+      if (!mounted) return;
+      ErrorReporter(
+        context,
+        'Error while sending a failed message through another network',
+      ).onErrorCallback(e, s);
+    }
   }
 
   void sendAgainAction() {
