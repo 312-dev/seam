@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -549,6 +550,24 @@ class ZoomableMediaState extends State<ZoomableMedia>
   Offset _doubleTapAt = Offset.zero;
   bool _zoomed = false;
 
+  /// A touchpad pinch under way: the cursor, the point of the picture under
+  /// it when the pinch began, the scale then, and the scale the touchpad
+  /// reports now. Null outside a pinch.
+  ///
+  /// Windows reports a touchpad pinch as DirectManipulation sees it: the
+  /// content zoomed about the cursor, so each update's pan holds that zoom's
+  /// own translation rather than any movement of the fingers. Flutter adds
+  /// the pan to the gesture's focal point, which then runs off towards the
+  /// window's corner, and InteractiveViewer zooms around that instead of the
+  /// cursor. Chromium treats the same translation as noise while pinching.
+  /// So once a touchpad gesture changes scale, the picture is zoomed here,
+  /// by the touchpad's own scale about the cursor, and kept that way over
+  /// whatever InteractiveViewer makes of the event. A two finger pan, which
+  /// keeps the scale at 1, is left to InteractiveViewer.
+  ({Offset cursor, Offset scene, double startScale, double scale})? _pinch;
+  Offset? _panZoomAt;
+  bool _settingPinch = false;
+
   @override
   void initState() {
     super.initState();
@@ -567,12 +586,70 @@ class ZoomableMediaState extends State<ZoomableMedia>
   }
 
   void _onTransform() {
+    _holdPinch();
     final scale = transform.value.getMaxScaleOnAxis();
     widget.onScaleChanged?.call(scale);
     final zoomed = scale > 1.01;
     if (zoomed == _zoomed) return;
     _zoomed = zoomed;
     widget.onZoomChanged(zoomed);
+  }
+
+  void _onPanZoomStart(PointerPanZoomStartEvent event) {
+    _panZoomAt = event.localPosition;
+    _pinch = null;
+  }
+
+  void _onPanZoomUpdate(PointerPanZoomUpdateEvent event) {
+    final at = _panZoomAt;
+    if (at == null) return;
+    var pinch = _pinch;
+    if (pinch == null) {
+      if ((event.scale - 1).abs() < 0.01) return;
+      pinch = (
+        cursor: at,
+        scene: transform.toScene(at),
+        startScale: transform.value.getMaxScaleOnAxis(),
+        scale: 1.0,
+      );
+    }
+    _pinch = (
+      cursor: pinch.cursor,
+      scene: pinch.scene,
+      startScale: pinch.startScale,
+      scale: event.scale,
+    );
+    _holdPinch();
+  }
+
+  /// The pinch's zoom stays held after the fingers lift, over the zoom
+  /// InteractiveViewer would carry on with, until the next input.
+  void _onPanZoomEnd(PointerPanZoomEndEvent event) => _panZoomAt = null;
+
+  /// Puts the picture where the touchpad pinch under way has it: scaled by
+  /// the touchpad's scale about the cursor, within 1 and
+  /// [ZoomableMedia.maxScale].
+  void _holdPinch() {
+    final pinch = _pinch;
+    if (pinch == null || _settingPinch) return;
+    final scale = (pinch.startScale * pinch.scale).clamp(
+      1.0,
+      ZoomableMedia.maxScale,
+    );
+    final target = scale <= 1
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+            ..translateByDouble(
+              pinch.cursor.dx - pinch.scene.dx * scale,
+              pinch.cursor.dy - pinch.scene.dy * scale,
+              0,
+              1,
+            )
+            ..scaleByDouble(scale, scale, 1, 1));
+    if (transform.value == target) return;
+    _settingPinch = true;
+    transform.value = target;
+    _settingPinch = false;
   }
 
   /// Zooms in around the double tap, or back out when zoomed in.
@@ -622,6 +699,7 @@ class ZoomableMediaState extends State<ZoomableMedia>
   }
 
   void _animateToMatrix(Matrix4 target) {
+    _pinch = null;
     _tween = Matrix4Tween(begin: transform.value, end: target).animate(
       CurvedAnimation(parent: _animation, curve: FluffyThemes.animationCurve),
     );
@@ -629,21 +707,28 @@ class ZoomableMediaState extends State<ZoomableMedia>
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: widget.onTap,
-    onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
-    onDoubleTap: _onDoubleTap,
-    child: InteractiveViewer(
-      transformationController: transform,
-      minScale: 1.0,
-      maxScale: ZoomableMedia.maxScale,
-      // One notch of a mouse wheel (120) zooms about 1.2 times.
-      scaleFactor: 600,
-      panEnabled: _zoomed,
-      onInteractionStart: widget.onInteractionStart,
-      onInteractionEnd: widget.onInteractionEnd,
-      child: Center(child: widget.child),
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => _pinch = null,
+    onPointerSignal: (_) => _pinch = null,
+    onPointerPanZoomStart: _onPanZoomStart,
+    onPointerPanZoomUpdate: _onPanZoomUpdate,
+    onPointerPanZoomEnd: _onPanZoomEnd,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
+      onDoubleTap: _onDoubleTap,
+      child: InteractiveViewer(
+        transformationController: transform,
+        minScale: 1.0,
+        maxScale: ZoomableMedia.maxScale,
+        // One notch of a mouse wheel (120) zooms about 1.2 times.
+        scaleFactor: 600,
+        panEnabled: _zoomed,
+        onInteractionStart: widget.onInteractionStart,
+        onInteractionEnd: widget.onInteractionEnd,
+        child: Center(child: widget.child),
+      ),
     ),
   );
 }

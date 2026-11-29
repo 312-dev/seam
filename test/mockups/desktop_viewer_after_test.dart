@@ -6,9 +6,10 @@
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
 // Renders the built media viewer to PNG: desktop stills at 1920x1080 and
-// 1280x800, and frame by frame at 30 fps the desktop's interactions and
-// the bars hiding on their own on a phone and on the desktop, into the
-// directory given as OUT:
+// 1280x800, and frame by frame at 30 fps the desktop's interactions, the
+// bars hiding on their own on a phone and on the desktop, and a touchpad
+// pinch, pan and Ctrl+scroll zooming around the cursor, into the directory
+// given as OUT:
 //
 //   flutter test test/mockups/desktop_viewer_after_test.dart \
 //     --dart-define=OUT=<dir>
@@ -162,6 +163,9 @@ void main() {
   late FakeChatListRoom room;
   final boundary = GlobalKey();
 
+  /// Where a ring is drawn over the app, to show the pointer in a clip.
+  final cursorMark = ValueNotifier<Offset?>(null);
+
   setUpAll(() async {
     final loader = FontLoader('GoogleSansFlex');
     for (final weight in ['Regular', 'Medium']) {
@@ -309,26 +313,56 @@ void main() {
           children: [
             SizedBox.fromSize(
               size: size,
-              child: Provider<MatrixState>.value(
-                value: FakeMatrix(client, prefs),
-                child: MaterialApp(
-                  debugShowCheckedModeBanner: false,
-                  theme: ThemeData(fontFamily: 'GoogleSansFlex'),
-                  localizationsDelegates: L10n.localizationsDelegates,
-                  supportedLocales: L10n.supportedLocales,
-                  home: Builder(
-                    builder: (context) {
-                      scheduleMicrotask(
-                        () => showImageViewer(
-                          context,
-                          events[start],
-                          timeline: timeline,
+              child: Stack(
+                textDirection: TextDirection.ltr,
+                children: [
+                  Positioned.fill(
+                    child: Provider<MatrixState>.value(
+                      value: FakeMatrix(client, prefs),
+                      child: MaterialApp(
+                        debugShowCheckedModeBanner: false,
+                        theme: ThemeData(fontFamily: 'GoogleSansFlex'),
+                        localizationsDelegates: L10n.localizationsDelegates,
+                        supportedLocales: L10n.supportedLocales,
+                        home: Builder(
+                          builder: (context) {
+                            scheduleMicrotask(
+                              () => showImageViewer(
+                                context,
+                                events[start],
+                                timeline: timeline,
+                              ),
+                            );
+                            return const ColoredBox(color: Color(0xFF111318));
+                          },
                         ),
-                      );
-                      return const ColoredBox(color: Color(0xFF111318));
-                    },
+                      ),
+                    ),
                   ),
-                ),
+                  ValueListenableBuilder(
+                    valueListenable: cursorMark,
+                    builder: (context, at, _) => at == null
+                        ? const SizedBox.shrink()
+                        : Positioned(
+                            left: at.dx - 14,
+                            top: at.dy - 14,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: const Color(0x40FFFFFF),
+                                  border: Border.all(
+                                    color: const Color(0xFFFF4081),
+                                    width: 3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
             if (caption)
@@ -609,4 +643,63 @@ void main() {
     await mouse.removePointer();
     await finish(tester);
   });
+  testWidgets('touchpad zoom clip', (tester) async {
+    const size = Size(1280, 800);
+    final caption = await open(tester, size, 4, caption: true);
+    final hold = recorder(tester, '$_out/trackpad_clip');
+    addTearDown(() => cursorMark.value = null);
+
+    /// A touchpad pinch at [at] from 1 to [to] over [seconds], with the pans
+    /// Windows sends alongside the scale.
+    Future<void> pinch(Offset at, double to, double seconds) async {
+      final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+      await pad.panZoomStart(at);
+      final steps = (seconds * 30).round();
+      for (var i = 1; i <= steps; i++) {
+        final scale = 1 + (to - 1) * i / steps;
+        await pad.panZoomUpdate(at, scale: scale, pan: at * (1 - scale));
+        await hold(1 / 30);
+      }
+      await pad.panZoomEnd();
+    }
+
+    const rice = Offset(900, 230);
+    cursorMark.value = rice;
+    caption.value = 'The cursor rests on the rice beside the nori';
+    await hold(1.0);
+    caption.value = 'Touchpad pinch: it zooms around the cursor';
+    await pinch(rice, 2.5, 1.5);
+    await hold(0.8);
+    caption.value = 'Two fingers pan the zoomed photo';
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    await pad.panZoomStart(rice);
+    for (var i = 1; i <= 30; i++) {
+      await pad.panZoomUpdate(rice, pan: Offset(4.0 * i, 3.0 * i));
+      await hold(1 / 30);
+    }
+    await pad.panZoomEnd();
+    await hold(0.6);
+    caption.value = 'Pinching out goes back to the fitted photo';
+    await pinch(rice, 1 / 2.5, 1.0);
+    await hold(0.8);
+    const spam = Offset(420, 470);
+    cursorMark.value = spam;
+    caption.value = 'Ctrl+scroll on the spam zooms around the cursor too';
+    await hold(0.6);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    for (var i = 0; i < 5; i++) {
+      tester.binding.handlePointerEvent(
+        const PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: spam,
+          scrollDelta: Offset(0, -120),
+        ),
+      );
+      await hold(0.25);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await hold(1.0);
+    cursorMark.value = null;
+    await finish(tester);
+  }, timeout: const Timeout(Duration(minutes: 20)));
 }
