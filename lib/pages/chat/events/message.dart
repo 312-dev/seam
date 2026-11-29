@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
@@ -415,9 +416,15 @@ class Message extends StatelessWidget {
         threadChildren.isEmpty &&
         !displayReadMarker;
 
+    // Whether the bubble animates in (see [_AnimateIn]); the status line
+    // comes in after it.
+    final bubbleAnimatesIn =
+        animateIn && !MessageEffectBubble.ownsEntrance(event);
+
     // Whether the row has keyboard focus, which rings the bubble.
     return _RowFocus(
-      builder: (rowFocused) => Center(
+      animatesIn: bubbleAnimatesIn,
+      builder: (rowFocused, bubbleEntered) => Center(
         child: SwipeToReply(
           key: ValueKey(event.transactionId ?? event.eventId),
           rightToLeft: AppSettings.swipeRightToLeftToReply.value,
@@ -693,11 +700,8 @@ class Message extends StatelessWidget {
                                                     event.transactionId ??
                                                         event.eventId,
                                                   ),
-                                                  animateIn:
-                                                      animateIn &&
-                                                      !MessageEffectBubble.ownsEntrance(
-                                                        event,
-                                                      ),
+                                                  animateIn: bubbleAnimatesIn,
+                                                  entered: bubbleEntered,
                                                   child: ValueListenableBuilder(
                                                     valueListenable: rowFocused,
                                                     builder:
@@ -872,8 +876,17 @@ class Message extends StatelessWidget {
                                       : 0,
                                 )
                               else
-                                _SizeReveal(
-                                  child: hasStatusLine ? statusLine : null,
+                                // A message coming in shows its status line
+                                // once its bubble has: the line alone, with
+                                // its sending mark, would stand where the
+                                // media is about to open.
+                                ValueListenableBuilder(
+                                  valueListenable: bubbleEntered,
+                                  builder: (context, entered, _) => _SizeReveal(
+                                    child: entered && hasStatusLine
+                                        ? statusLine
+                                        : null,
+                                  ),
                                 ),
                               Padding(
                                 padding: EdgeInsets.only(left: bubbleIndent),
@@ -1275,8 +1288,17 @@ class _SizeRevealState extends State<_SizeReveal>
 
 class _AnimateIn extends StatefulWidget {
   final bool animateIn;
+
+  /// Set once the bubble is fully in: when the entrance has run, or at
+  /// once for a message that does not animate in.
+  final ValueNotifier<bool> entered;
   final Widget child;
-  const _AnimateIn({required this.animateIn, required this.child, super.key});
+  const _AnimateIn({
+    required this.animateIn,
+    required this.entered,
+    required this.child,
+    super.key,
+  });
 
   @override
   State<_AnimateIn> createState() => __AnimateInState();
@@ -1292,21 +1314,44 @@ class __AnimateInState extends State<_AnimateIn> {
   /// a bridge's edit brings.
   bool _animated = false;
 
+  Timer? _enteredBackstop;
+
+  /// Reports the bubble in, outside of a build.
+  void _enter() {
+    _enteredBackstop?.cancel();
+    if (mounted && !widget.entered.value) widget.entered.value = true;
+  }
+
+  @override
+  void dispose() {
+    _enteredBackstop?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.animateIn) _animated = true;
-    if (!_animated) return widget.child;
+    if (!_animated) {
+      if (!widget.entered.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _enter());
+      }
+      return widget.child;
+    }
     if (!_animationFinished) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         setState(() {
           _animationFinished = true;
         });
+        // The size animation reports its end (onEnd), but not when the
+        // bubble's size does not change; this is for that case.
+        _enteredBackstop ??= Timer(FluffyThemes.animationDuration * 2, _enter);
       });
     }
 
     return AnimatedSize(
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
+      onEnd: _enter,
       child: _animationFinished ? widget.child : const SizedBox.shrink(),
     );
   }
@@ -1414,11 +1459,18 @@ class BubbleHighlightState extends State<BubbleHighlight>
 }
 
 /// Keeps whether a message's row has keyboard focus, for [builder] to ring
-/// the bubble with while it does.
+/// the bubble with while it does, and whether its bubble has come in, for
+/// the parts of the row that wait for it. A row that [animatesIn] starts
+/// with its bubble not in.
 class _RowFocus extends StatefulWidget {
-  final Widget Function(ValueNotifier<bool> focused) builder;
+  final bool animatesIn;
+  final Widget Function(
+    ValueNotifier<bool> focused,
+    ValueNotifier<bool> bubbleEntered,
+  )
+  builder;
 
-  const _RowFocus({required this.builder});
+  const _RowFocus({required this.animatesIn, required this.builder});
 
   @override
   State<_RowFocus> createState() => _RowFocusState();
@@ -1426,13 +1478,16 @@ class _RowFocus extends StatefulWidget {
 
 class _RowFocusState extends State<_RowFocus> {
   final _focused = ValueNotifier(false);
+  late final _bubbleEntered = ValueNotifier(!widget.animatesIn);
 
   @override
   void dispose() {
     _focused.dispose();
+    _bubbleEntered.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_focused);
+  Widget build(BuildContext context) =>
+      widget.builder(_focused, _bubbleEntered);
 }
