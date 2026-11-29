@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
+
 import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/media_browser/media_browser_sources.dart';
 import 'package:fluffychat/utils/media_browser/media_index_cache.dart';
@@ -181,6 +183,48 @@ void main() {
     expect(second, isNot(same(first)));
     expect(created, 2);
     indexes.release(second);
+  });
+
+  test('a room source reads the SDK database and rebuilds events', () async {
+    final a = room('!a:x');
+    final database = (client.database as MatrixSdkDatabase).database!;
+    Future<void> store(String id, int ts, Map<String, Object?> content) =>
+        database.insert('box_events', {
+          'k': '!a:x|$id',
+          'v': jsonEncode({
+            'type': 'm.room.message',
+            'event_id': id,
+            'room_id': '!a:x',
+            'sender': '@a:x',
+            'origin_server_ts': ts,
+            'content': content,
+            'status': 2,
+          }),
+        });
+    await store(r'$image', 2, {
+      'msgtype': 'm.image',
+      'body': 'a.jpg',
+      'url': 'mxc://x/a',
+      'info': {'thumbnail_url': 'mxc://x/thumb'},
+    });
+    await store(r'$text', 1, {'msgtype': 'm.text', 'body': 'hello'});
+
+    final source = MediaBrowserSource.room(a);
+    // The client is not logged in, so the request for older events fails.
+    // What the database had is listed all the same.
+    await source.loadMore(MediaKind.image);
+    final item = source.items(MediaKind.image).value.single;
+    expect(item.eventId, r'$image');
+    expect(item.roomId, '!a:x');
+
+    final event = source.eventFor(item)!;
+    expect(event.room, same(a));
+    expect(event.eventId, r'$image');
+    expect(event.messageType, MessageTypes.Image);
+    expect(event.attachmentMxcUrl, Uri.parse('mxc://x/a'));
+    expect(event.thumbnailMxcUrl, Uri.parse('mxc://x/thumb'));
+    expect(event.originServerTs.millisecondsSinceEpoch, 2);
+    source.dispose();
   });
 
   test('the factories build sources on the client cache', () async {
