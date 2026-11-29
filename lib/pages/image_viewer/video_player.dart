@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:chewie/chewie.dart';
@@ -11,11 +12,13 @@ import 'package:fluffychat/pages/chat/events/video_player.dart'
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/video_auto_download.dart';
+import 'package:fluffychat/utils/video_file_cache.dart';
+import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../utils/error_reporter.dart';
@@ -214,27 +217,34 @@ Future<VideoPlayerController> videoControllerForEvent(
   final fileSize = event.content
       .tryGetMap<String, Object?>('info')
       ?.tryGet<int>('size');
-  final videoFile = await event.downloadAndDecryptAttachment(
-    onDownloadProgress: fileSize == null
-        ? null
-        : (progress) {
-            final fraction = progress / fileSize;
-            onProgress(fraction < 1 ? fraction : null);
-          },
-  );
-
   final VideoPlayerController controller;
   if (kIsWeb) {
+    final videoFile = await event.downloadAndDecryptAttachment(
+      onDownloadProgress: fileSize == null
+          ? null
+          : (progress) {
+              final fraction = progress / fileSize;
+              onProgress(fraction < 1 ? fraction : null);
+            },
+    );
     controller = VideoPlayerController.networkUrl(
       Uri.dataFromBytes(videoFile.bytes, mimeType: videoFile.mimeType),
     );
   } else {
-    final tempDir = await getTemporaryDirectory();
-    final fileNameStr = event.attachmentMxcUrl?.pathSegments.last ?? event.body;
-    final fileName = Uri.encodeComponent(fileNameStr);
-    final file = File('${tempDir.path}/${fileName}_${videoFile.name}');
-    if (await file.exists() == false) {
-      await file.writeAsBytes(videoFile.bytes);
+    // The file the background download left, or one downloaded now.
+    final file = await VideoFileCache.fetch(
+      event,
+      onDownloadProgress: fileSize == null
+          ? null
+          : (progress) {
+              final fraction = progress / fileSize;
+              onProgress(fraction < 1 ? fraction : null);
+            },
+    );
+    // A video that came without a thumbnail gets its still from the file it
+    // was just played from, so the tile has one the next time it shows.
+    if (VideoPoster.cached(event) == null && videoNeedsPoster(event)) {
+      unawaited(VideoPoster.fromFile(event, file.path));
     }
     controller = VideoPlayerController.file(file, viewType: eventVideoViewType);
   }

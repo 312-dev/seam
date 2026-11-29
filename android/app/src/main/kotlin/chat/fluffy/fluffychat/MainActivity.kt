@@ -96,6 +96,8 @@ class MainActivity : FlutterFragmentActivity() {
                 .setMethodCallHandler(ConversationNotifications(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, EffectHaptics.CHANNEL_NAME)
                 .setMethodCallHandler(EffectHaptics(context.applicationContext))
+            MethodChannel(eng.dartExecutor.binaryMessenger, NetworkMetering.CHANNEL_NAME)
+                .setMethodCallHandler(NetworkMetering(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, DataDetectors.CHANNEL_NAME)
                 .setMethodCallHandler(DataDetectors(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, FirmPressBridge.CHANNEL_NAME)

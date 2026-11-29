@@ -66,6 +66,11 @@ class MxcImage extends StatefulWidget {
     required Uint8List bytes,
   }) => byteCache.put(cacheName, cacheKey, bytes);
 
+  /// The bytes [prime] or an earlier load left under [cacheName] and
+  /// [cacheKey], which counts as a use of them.
+  static Uint8List? cachedBytes(String cacheName, String cacheKey) =>
+      byteCache.get(cacheName, cacheKey);
+
   /// Whether [prime] or an earlier load left bytes under [cacheName] and
   /// [cacheKey].
   static bool isCached(String cacheName, String cacheKey) =>

@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/app_config.dart';
@@ -19,7 +20,9 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:fluffychat/utils/video_auto_download.dart';
 import 'package:fluffychat/utils/video_poster.dart';
+import 'package:fluffychat/utils/video_prefetcher.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
@@ -136,6 +139,14 @@ class EventVideoPlayer extends StatefulWidget {
   /// Defaults to downloading the thumbnail; tests pass a fake.
   final Future<double?> Function(Event event)? measureThumbnail;
 
+  /// Claims this video's background download and poster. Defaults to
+  /// [VideoPrefetcher.shared]; tests pass a fake.
+  final VideoPrefetch Function(Event event)? prefetch;
+
+  /// Reads the shape of a poster frame. Defaults to reading its header;
+  /// tests pass a fake.
+  final Future<double?> Function(Uint8List poster)? measurePoster;
+
   const EventVideoPlayer(
     this.event, {
     this.timeline,
@@ -145,6 +156,8 @@ class EventVideoPlayer extends StatefulWidget {
     this.borderRadius,
     this.loadController,
     this.measureThumbnail,
+    this.prefetch,
+    this.measurePoster,
     super.key,
   });
 
@@ -169,6 +182,11 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
   bool _controlsVisible = true;
   Timer? _hideControlsTimer;
 
+  VideoPrefetch? _prefetch;
+
+  /// The still cut from the video file when the event has no thumbnail.
+  Uint8List? _poster;
+
   Event get event => widget.event;
 
   bool get _inline => widget.playInline && PlatformInfos.supportsVideoPlayer;
@@ -177,6 +195,60 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
   void initState() {
     super.initState();
     _measureThumbnail();
+    _startPrefetch();
+  }
+
+  @override
+  void didUpdateWidget(EventVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.event;
+    if (old.eventId != event.eventId ||
+        old.status.isSynced != event.status.isSynced) {
+      _prefetch?.cancel();
+      _prefetch = null;
+      _poster = null;
+      _startPrefetch();
+    }
+  }
+
+  /// Has the video downloaded in the background (per the auto-download
+  /// setting), so it plays at once, and has a still cut from it when it came
+  /// without a thumbnail. The still's shape, which is the video's shape as
+  /// shown, then replaces the guess the bubble was sized by.
+  void _startPrefetch() {
+    if (!event.status.isSynced) return;
+    final request =
+        widget.prefetch ??
+        (VideoPrefetcher.isSupported ? VideoPrefetcher.shared.request : null);
+    if (request == null) return;
+    if (videoNeedsPoster(event)) _poster = VideoPoster.cached(event);
+    final poster = _poster;
+    if (poster != null) unawaited(_adoptPoster(event, poster));
+    final prefetch = request(event);
+    _prefetch = prefetch;
+    prefetch.poster.then(
+      (bytes) async {
+        if (!mounted || _prefetch != prefetch || bytes == null) return;
+        await _adoptPoster(event, bytes);
+      },
+      onError: (Object e, StackTrace s) {
+        Logs().d('Unable to prefetch a video', e, s);
+      },
+    );
+  }
+
+  Future<void> _adoptPoster(Event forEvent, Uint8List bytes) async {
+    final ratio = await (widget.measurePoster ?? _posterAspectRatio)(bytes);
+    if (!mounted || forEvent.eventId != event.eventId) return;
+    if (ratio != null && ratio.isFinite && ratio > 0) {
+      _measuredAspectRatios[event.eventId] = ratio;
+    }
+    setState(() => _poster = bytes);
+  }
+
+  static Future<double?> _posterAspectRatio(Uint8List bytes) async {
+    final size = await encodedImageSize(bytes);
+    return size == null ? null : size.width / size.height;
   }
 
   /// Learns the shape from the thumbnail image when the event does not give
@@ -202,6 +274,7 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
 
   @override
   void dispose() {
+    _prefetch?.cancel();
     _hideControlsTimer?.cancel();
     _controller?.removeListener(_onControllerChanged);
     _controller?.dispose();
@@ -343,21 +416,32 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: _openFullScreen,
-            child: SizedBox.fromSize(
-              size: size,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Hero(
-                    tag: event.eventId,
-                    child: _VideoPoster(event: event, size: size),
-                  ),
-                  if (_controller case final controller?)
-                    _VideoFrame(controller: controller),
-                  _buildControls(context),
-                  if (!event.status.isSynced)
-                    MediaSendingIndicator(event: event),
-                ],
+            // The bubble moves to the video's real shape when that becomes
+            // known (a poster was cut, or the video was opened), not with a
+            // jump.
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              child: SizedBox.fromSize(
+                size: size,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Hero(
+                      tag: event.eventId,
+                      child: _VideoPoster(
+                        event: event,
+                        size: size,
+                        poster: _poster,
+                      ),
+                    ),
+                    if (_controller case final controller?)
+                      _VideoFrame(controller: controller),
+                    _buildControls(context),
+                    if (!event.status.isSynced)
+                      MediaSendingIndicator(event: event),
+                  ],
+                ),
               ),
             ),
           ),
@@ -503,14 +587,18 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
 }
 
 /// The still shown until the video plays: the sent thumbnail (or, while
-/// this device sends the video, the poster frame it primed), a frame taken
-/// from the file where the platform can, the picture the Google Messages
-/// bridge sent in its debug data ([bridgeMediaHint]), or the blur hash.
+/// this device sends the video, the poster frame it primed), a frame cut
+/// from the video's file (see VideoPrefetcher) once there is one, and until
+/// then the picture the Google Messages bridge sent in its debug data
+/// ([bridgeMediaHint]), blurred, or the blur hash.
 class _VideoPoster extends StatelessWidget {
   final Event event;
   final Size size;
 
-  const _VideoPoster({required this.event, required this.size});
+  /// The still cut from the video's file, once there is one.
+  final Uint8List? poster;
+
+  const _VideoPoster({required this.event, required this.size, this.poster});
 
   @override
   Widget build(BuildContext context) {
@@ -564,23 +652,27 @@ class _VideoPoster extends StatelessWidget {
         placeholder: (_) => placeholder,
       );
     }
-    if (!VideoPoster.isSupported) return placeholder;
-    return FutureBuilder(
-      future: VideoPoster.forEvent(event),
-      builder: (context, snapshot) {
-        final poster = snapshot.data;
-        if (poster == null) return placeholder;
-        return Image.memory(
-          poster,
-          width: size.width,
-          height: size.height,
-          fit: BoxFit.cover,
-          // Posters are full-size frames; decode them at the size they are
-          // shown.
-          cacheWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
-              .round(),
-        );
-      },
+    // The blur stays until the frame exists, then gives way to it.
+    final frame = poster;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: frame == null
+          ? KeyedSubtree(key: const ValueKey('placeholder'), child: placeholder)
+          : Image.memory(
+              frame,
+              key: const ValueKey('poster'),
+              width: size.width,
+              height: size.height,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              // Posters are full-size frames; decode them at the size they
+              // are shown.
+              cacheWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
+              errorBuilder: (_, _, _) => placeholder,
+            ),
     );
   }
 }

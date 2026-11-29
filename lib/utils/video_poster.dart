@@ -5,98 +5,199 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:light_compressor_v2/light_compressor_v2.dart';
 import 'package:matrix/matrix.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Makes a still image of a video's first frame: for video messages that
-/// arrive without a thumbnail, which bridges commonly send, and for a video
-/// staged in the composer. A message's video is downloaded and its frame
-/// kept as a JPEG, cached on disk by event so this happens once per video;
-/// a staged video's frame is read from its file and kept in memory.
+/// How bright a frame is on average, from 0 (black) to 255, given its
+/// [rgba] pixels.
+double meanLuma(Uint8List rgba) {
+  final pixels = rgba.length ~/ 4;
+  if (pixels == 0) return 0;
+  var sum = 0.0;
+  for (var i = 0; i < pixels * 4; i += 4) {
+    sum += 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+  }
+  return sum / pixels;
+}
+
+/// Frames darker than this on average count as black: a fade-in or a
+/// black lead-in, no use as a poster.
+const blackFrameLuma = 14.0;
+
+/// Where in a video to look for its poster frame, in milliseconds: one
+/// second in, then later, then the very first frame. A clip shorter than a
+/// position is read at its end by the platform.
+const posterPositionsMs = [1000, 3000, 0];
+
+/// The first frame from [grab] at one of [positions] that [isBlack] does not
+/// call black, or, when every one is, the first frame that could be read.
+/// [grab] answers null for a frame it cannot make.
+Future<Uint8List?> pickPosterFrame({
+  required Future<Uint8List?> Function(int positionMs) grab,
+  required Future<bool> Function(Uint8List frame) isBlack,
+  List<int> positions = posterPositionsMs,
+}) async {
+  Uint8List? fallback;
+  for (final position in positions) {
+    final frame = await grab(position);
+    if (frame == null || frame.isEmpty) continue;
+    fallback ??= frame;
+    if (!await isBlack(frame)) return frame;
+  }
+  return fallback;
+}
+
+/// Makes a still image of a video: for video messages that arrive without
+/// a thumbnail, which bridges commonly send, and for a video staged in the
+/// composer. A message's still is cut from the video's file (see
+/// VideoPrefetcher, which fetches the file) and kept as a JPEG on disk by
+/// the video's address and in the media cache by event, so this happens
+/// once per video; a staged video's still is read from its file and kept in
+/// memory.
 abstract class VideoPoster {
-  /// Larger videos are left with their placeholder rather than downloaded
-  /// just to show a preview.
-  static const maxVideoSize = 25 * 1024 * 1024;
-
-  static final Map<String, Future<Uint8List?>> _pending = {};
-
   static bool get isSupported =>
       PlatformInfos.isMobile || PlatformInfos.isWindows;
 
+  /// Replaces the frame grab in tests: the poster for the file at the path.
+  @visibleForTesting
+  static Future<Uint8List?> Function(String path)? debugExtract;
+
+  /// Replaces the directory of the stills on disk in tests.
+  @visibleForTesting
+  static Directory? debugDirectory;
+
   static final Map<String, Future<Uint8List?>> _files = {};
 
-  /// The first frame of the video file at [path], or null when none can
-  /// be made.
+  /// The still of the video file at [path], or null when none can be made.
   static Future<Uint8List?> forFile(String path) =>
-      _files[path] ??= _loadFile(path);
+      _files[path] ??= _extract(path);
 
-  static Future<Uint8List?> _loadFile(String path) async {
+  static String _memoryKey(Event event) => 'poster:${event.eventId}';
+
+  /// [event]'s still when the media cache holds it.
+  static Uint8List? cached(Event event) =>
+      MxcImage.cachedBytes(event.room.id, _memoryKey(event));
+
+  static Future<File> _diskFile(Event event) async {
+    final directory =
+        debugDirectory ??
+        Directory(
+          '${(await getTemporaryDirectory()).path}'
+          '${Platform.pathSeparator}video_posters',
+        );
+    final key = sha256
+        .convert(
+          utf8.encode(event.attachmentMxcUrl?.toString() ?? event.eventId),
+        )
+        .toString();
+    return File('${directory.path}${Platform.pathSeparator}$key.jpg');
+  }
+
+  /// [event]'s still from the media cache or the disk, never from the
+  /// network: null when none was made yet.
+  static Future<Uint8List?> stored(Event event) async {
+    final memory = cached(event);
+    if (memory != null) return memory;
+    try {
+      final file = await _diskFile(event);
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return null;
+      _remember(event, bytes);
+      return bytes;
+    } catch (e, s) {
+      Logs().d('Unable to read the poster of ${event.eventId}', e, s);
+      return null;
+    }
+  }
+
+  /// Cuts [event]'s still from its video file at [path] and stores it.
+  /// Null when none can be made.
+  static Future<Uint8List?> fromFile(Event event, String path) async {
+    final bytes = await _extract(path);
+    if (bytes == null) return null;
+    _remember(event, bytes);
+    try {
+      final file = await _diskFile(event);
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes);
+    } catch (e, s) {
+      Logs().d('Unable to keep the poster of ${event.eventId}', e, s);
+    }
+    return bytes;
+  }
+
+  static void _remember(Event event, Uint8List bytes) => MxcImage.prime(
+    cacheName: event.room.id,
+    cacheKey: _memoryKey(event),
+    bytes: bytes,
+  );
+
+  static Future<Uint8List?> _extract(String path) async {
+    final override = debugExtract;
+    if (override != null) return override(path);
     if (!isSupported || path.isEmpty) return null;
     try {
-      final bytes = PlatformInfos.isMobile
-          ? await _mobileFrame(path)
-          : await _desktopFrame(path);
+      final bytes = await pickPosterFrame(
+        grab: (position) => PlatformInfos.isMobile
+            ? _mobileFrame(path, position)
+            : _desktopFrame(path, position),
+        isBlack: _isBlack,
+      );
       return bytes == null || bytes.isEmpty ? null : bytes;
     } catch (e, s) {
-      Logs().w('Unable to make a poster for a staged video', e, s);
+      Logs().w('Unable to make a poster for a video', e, s);
       return null;
     }
   }
 
-  /// The poster for [event], or null when none can be made.
-  static Future<Uint8List?> forEvent(Event event) =>
-      _pending[event.eventId] ??= _load(event);
-
-  static Future<Uint8List?> _load(Event event) async {
-    if (!isSupported) return null;
-    final size = event.infoMap.tryGet<int>('size');
-    if (size != null && size > maxVideoSize) return null;
+  static Future<bool> _isBlack(Uint8List frame) async {
+    ui.Codec? codec;
+    ui.Image? image;
     try {
-      final directory = Directory(
-        '${(await getTemporaryDirectory()).path}'
-        '${Platform.pathSeparator}video_posters',
-      );
-      final key = sha256.convert(utf8.encode(event.eventId)).toString();
-      final poster = File('${directory.path}${Platform.pathSeparator}$key.jpg');
-      if (await poster.exists()) return await poster.readAsBytes();
-
-      final video = await event.downloadAndDecryptAttachment();
-      if (video.bytes.length > maxVideoSize) return null;
-      await directory.create(recursive: true);
-      final videoFile = File(
-        '${directory.path}${Platform.pathSeparator}$key.video',
-      );
-      await videoFile.writeAsBytes(video.bytes);
-      try {
-        final bytes = PlatformInfos.isMobile
-            ? await _mobileFrame(videoFile.path)
-            : await _desktopFrame(videoFile.path);
-        if (bytes == null || bytes.isEmpty) return null;
-        await poster.writeAsBytes(bytes);
-        return bytes;
-      } finally {
-        await videoFile.delete();
-      }
-    } catch (e, s) {
-      Logs().w('Unable to make a poster for video ${event.eventId}', e, s);
-      return null;
+      codec = await ui.instantiateImageCodec(frame, targetWidth: 16);
+      image = (await codec.getNextFrame()).image;
+      final data = await image.toByteData();
+      return data != null &&
+          meanLuma(data.buffer.asUint8List()) < blackFrameLuma;
+    } catch (_) {
+      return false;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
     }
   }
 
-  static Future<Uint8List?> _mobileFrame(String path) async {
-    final thumbnailPath = await LightCompressor().getVideoThumbnail(path);
-    return File(thumbnailPath).readAsBytes();
+  static Future<Uint8List?> _mobileFrame(String path, int positionMs) async {
+    final thumbnailPath = await LightCompressor().getVideoThumbnail(
+      path,
+      positionInMs: positionMs,
+      quality: 80,
+    );
+    final file = File(thumbnailPath);
+    try {
+      return await file.readAsBytes();
+    } finally {
+      try {
+        await file.delete();
+      } on FileSystemException {
+        // Left for the system to clear.
+      }
+    }
   }
 
-  /// Opens the video muted and paused and grabs the first frame mpv draws.
-  static Future<Uint8List?> _desktopFrame(String path) async {
+  /// Opens the video muted and paused, seeks to [positionMs] and grabs the
+  /// frame mpv draws there.
+  static Future<Uint8List?> _desktopFrame(String path, int positionMs) async {
     final player = Player();
     try {
       final controller = VideoController(player);
@@ -105,6 +206,11 @@ abstract class VideoPoster {
       await controller.waitUntilFirstFrameRendered.timeout(
         const Duration(seconds: 10),
       );
+      if (positionMs > 0) {
+        await player.seek(Duration(milliseconds: positionMs));
+        // mpv draws the frame at the new position a moment after the seek.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
       return await player.screenshot(format: 'image/jpeg');
     } finally {
       await player.dispose();

@@ -6,13 +6,18 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/pending_media.dart';
+import 'package:fluffychat/utils/video_poster.dart';
+import 'package:fluffychat/utils/video_prefetcher.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -99,6 +104,9 @@ void main() {
     // Blur hashes stand in for posters, which would need a real file.
     SharedPreferences.setMockInitialValues({
       AppSettings.showThumbnailsInTimeline.key: false,
+      // The background download is tested on its own; the bubble tests hand
+      // it a fake where they need one.
+      AppSettings.autoDownloadVideos.key: 'never',
     });
     await AppSettings.init(loadWebConfigFile: false);
     client = await createSearchTestClient();
@@ -155,6 +163,8 @@ void main() {
     WidgetTester tester,
     Event event, {
     Future<double?> Function(Event)? measureThumbnail,
+    VideoPrefetch Function(Event)? prefetch,
+    Future<double?> Function(Uint8List)? measurePoster,
   }) async {
     loads = 0;
     await tester.pumpWidget(
@@ -168,6 +178,8 @@ void main() {
               playInline: true,
               loadController: fakeLoad,
               measureThumbnail: measureThumbnail,
+              prefetch: prefetch,
+              measurePoster: measurePoster,
             ),
           ),
         ),
@@ -297,6 +309,99 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  group('a video without a thumbnail', () {
+    // A 1x1 PNG, a stand-in for a frame cut from the video.
+    final frame = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
+      'hgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+
+    Event noThumbnail(String id) => Event(
+      content: {
+        'msgtype': MessageTypes.Video,
+        'body': 'clip.mp4',
+        'url': 'mxc://example.org/$id',
+        'info': {'mimetype': 'video/mp4', 'size': 2000000},
+      },
+      type: EventTypes.Message,
+      eventId: '\$$id',
+      senderId: client.userID!,
+      originServerTs: DateTime(2026, 11, 29),
+      room: room,
+    );
+
+    setUp(() => AppSettings.showThumbnailsInTimeline.setItem(true));
+    tearDown(() => AppSettings.showThumbnailsInTimeline.setItem(false));
+
+    testWidgets('keeps the blur until its frame exists, then shows the frame '
+        'at the frame\'s own shape', (tester) async {
+      final ready = Completer<Uint8List?>();
+      var cancelled = false;
+      await pumpBubble(
+        tester,
+        noThumbnail('late'),
+        prefetch: (_) => VideoPrefetch(ready.future, () => cancelled = true),
+        measurePoster: (_) async => 9 / 16,
+      );
+      expect(find.byType(BlurHash), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      // No size, thumbnail or bridge data: the generic shape.
+      expect(bubbleSize(tester), const Size(280, 157.5));
+
+      ready.complete(frame);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('poster')), findsOneWidget);
+      expect(find.byType(BlurHash), findsNothing);
+      // The bubble took the portrait shape the frame has.
+      expect(bubbleSize(tester), const Size(180, 320));
+
+      await tester.pumpWidget(const SizedBox());
+      expect(cancelled, isTrue);
+    });
+
+    testWidgets('a frame the media cache already holds shows at once, at '
+        'its shape, with no blur', (tester) async {
+      final event = noThumbnail('cached');
+      VideoPoster.debugExtract = null;
+      MxcImage.prime(
+        cacheName: room.id,
+        cacheKey: 'poster:${event.eventId}',
+        bytes: Uint8List.fromList(frame),
+      );
+      addTearDown(() => MxcImage.clearCache(room.id));
+      await pumpBubble(
+        tester,
+        event,
+        prefetch: (_) => VideoPrefetch(Completer<Uint8List?>().future, () {}),
+        measurePoster: (_) async => 9 / 16,
+      );
+      expect(find.byKey(const ValueKey('poster')), findsOneWidget);
+      expect(find.byType(BlurHash), findsNothing);
+      expect(bubbleSize(tester), const Size(180, 320));
+    });
+
+    testWidgets('a video that has a thumbnail is not asked for a frame',
+        (tester) async {
+      var asked = false;
+      await pumpBubble(
+        tester,
+        videoEvent(
+          w: 1920,
+          h: 1080,
+          thumbnailUrl: 'mxc://example.org/thumb',
+          thumbnailInfo: {'w': 320, 'h': 180},
+        ),
+        prefetch: (_) {
+          asked = true;
+          return VideoPrefetch(Future.value(null), () {});
+        },
+      );
+      // Still claimed, for the download, but nothing replaces its thumbnail.
+      expect(asked, isTrue);
+      expect(find.byKey(const ValueKey('poster')), findsNothing);
+    });
   });
 
   testWidgets('a video with nothing to show still gets the generic blur', (
