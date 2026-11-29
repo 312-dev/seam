@@ -20,6 +20,7 @@ import 'package:fluffychat/pages/chat/effects/message_effect_picker.dart'
     as effects;
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/failed_send_sheet.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
@@ -32,6 +33,7 @@ import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
+import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
@@ -2233,29 +2235,85 @@ class ChatController extends State<ChatPageWithRoom>
     );
   }
 
-  /// The room a failed [event] can be sent through instead: in a merged
-  /// contact with the fallback offer turned on, a plain message (not an
-  /// answer to another message) goes to the next network. Null for no
-  /// offer.
-  Room? fallbackRoomFor(Event event) {
-    if (!isMerged || event.status != EventStatus.error) return null;
+  /// Whether a failed [event] may be sent through another network: in a
+  /// merged contact with the fallback offer turned on, a plain message (not
+  /// an answer to another message) can.
+  bool canMoveToOtherNetwork(Event event) {
+    if (!isMerged || event.status != EventStatus.error) return false;
     if (event.type != EventTypes.Message ||
         !{
           MessageTypes.Text,
           MessageTypes.Emote,
           MessageTypes.Notice,
         }.contains(event.messageType)) {
+      return false;
+    }
+    return mergedContact?.entry.fallback == true &&
+        SendRouter.startsSomethingNew(event.content);
+  }
+
+  /// The networks a failed [event] can be sent through instead: every other
+  /// network of the merged contact, or none (see [canMoveToOtherNetwork]).
+  List<MergedNetwork> failedSendTargets(Event event) {
+    if (!canMoveToOtherNetwork(event)) return const [];
+    return [
+      for (final network
+          in mergedNetworks(MatrixLocals(L10n.of(context))) ??
+              const <MergedNetwork>[])
+        if (network.room.id != event.roomId) network,
+    ];
+  }
+
+  /// The name of the network [event] was sent through in a chat linked
+  /// across networks, or null in a chat with one network.
+  String? networkNameOf(Event event) => mergedNetworks(
+    MatrixLocals(L10n.of(context)),
+  )?.firstWhereOrNull((network) => network.room.id == event.roomId)?.name;
+
+  /// Opens the options for a failed [event] (see [FailedSendSheet]).
+  Future<void> showFailedSendOptions(Event event) async {
+    final timeline = this.timeline;
+    if (timeline == null || !event.status.isError) return;
+    final network = networkNameOf(event);
+    final choice = await showAdaptiveBottomSheet<FailedSendChoice>(
+      context: context,
+      builder: (context) => FailedSendSheet(
+        preview: failedSendPreview(context, event),
+        network: network,
+        networkColor: NetworkColors.bubbleColorOf(event.room),
+        others: [
+          for (final other in failedSendTargets(event))
+            FailedSendTarget(
+              room: other.room,
+              name: other.name,
+              color: NetworkColors.bubbleColorOf(other.room),
+            ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case RetryFailedSend():
+        FailedSend.retry(event, timeline);
+      case ResendFailedVia(:final room):
+        await resendVia(event, room);
+      case CancelFailedSend():
+        await FailedSend.cancel(event, timeline);
+      case null:
+        break;
+    }
+  }
+
+  /// The room the selection bar and context menu offer for a failed
+  /// [event]: the next network of the merged contact, or null for no offer.
+  Room? fallbackRoomFor(Event event) {
+    final roomId = event.roomId;
+    final contact = mergedContact;
+    if (!canMoveToOtherNetwork(event) || contact == null || roomId == null) {
       return null;
     }
-    final contact = mergedContact;
-    final roomId = event.roomId;
-    if (contact == null || roomId == null) return null;
-    final target = sendRouter.fallbackRoomFor(
-      failedRoomId: roomId,
-      content: event.content,
-      enabled: contact.entry.fallback,
-    );
-    return target == null ? null : contact.roomById(target);
+    final next = sendRouter.nextRoomAfter(roomId);
+    return next == null ? null : contact.roomById(next);
   }
 
   /// The name of the network [fallbackRoomFor] offers for [event].
@@ -2273,23 +2331,22 @@ class ChatController extends State<ChatPageWithRoom>
     final target = fallbackRoomFor(event);
     if (target == null) return;
     setState(selectedEvents.clear);
+    await resendVia(event, target);
+  }
+
+  /// Sends the failed [event] through [target] and drops the failed copy,
+  /// after the check that [target]'s people are trusted.
+  Future<void> resendVia(Event event, Room target) async {
+    final timeline = this.timeline;
+    if (timeline == null) return;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
-    await target.sendEvent(event.content.copy(), type: event.type);
-    await event.cancelSend();
+    await FailedSend.resendVia(event, target, timeline);
   }
 
   void sendAgainAction() {
-    final event = selectedEvents.first;
-    if (event.status.isError) {
-      event.sendAgain();
-    }
-    final allEditEvents = event
-        .aggregatedEvents(timeline!, RelationshipTypes.edit)
-        .where((e) => e.status.isError);
-    for (final e in allEditEvents) {
-      e.sendAgain();
-    }
+    final timeline = this.timeline;
+    if (timeline != null) FailedSend.retry(selectedEvents.first, timeline);
     setState(() => selectedEvents.clear());
   }
 

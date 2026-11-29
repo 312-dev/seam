@@ -348,6 +348,12 @@ class _ChatTimelineInteraction implements TimelineInteraction {
   void onSelect(Event event) => controller.onSelectMessage(event);
 
   @override
+  void onFailedOptions(Event event) => controller.showFailedSendOptions(event);
+
+  @override
+  String? failedNetworkName(Event event) => controller.networkNameOf(event);
+
+  @override
   void onToggleTime(Event event) => controller.toggleMessageTime(event);
 
   @override

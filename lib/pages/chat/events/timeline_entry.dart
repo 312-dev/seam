@@ -74,6 +74,13 @@ abstract interface class TimelineInteraction {
 
   void onSelect(Event event);
   void onToggleTime(Event event);
+
+  /// Opens the options for an own message that failed to send.
+  void onFailedOptions(Event event);
+
+  /// The network an own message was sent through in a chat linked across
+  /// networks, or null in a chat with one network.
+  String? failedNetworkName(Event event);
   void onContextMenu(Event event, Offset position);
   void onInfo(Event event);
   void onSwipe(Event event);
@@ -154,6 +161,10 @@ class TimelineEntry extends StatelessWidget {
         highlightMarker: interaction?.highlights(event) ?? false,
         onSelect: (event) => interaction?.onSelect(event),
         onToggleTime: interaction?.onToggleTime,
+        onFailedOptions: interaction?.onFailedOptions,
+        failedNetworkName: event.status == EventStatus.error
+            ? interaction?.failedNetworkName(event)
+            : null,
         showDeliveryStatus:
             interaction != null && identical(event, entries.newestOwnEvent),
         timeRevealed: interaction?.timeRevealed(event) ?? false,
