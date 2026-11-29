@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/adaptive_photo_icon.dart';
 import 'package:fluffychat/utils/conversation_shortcut_icon.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
@@ -103,6 +104,13 @@ void main() {
     expect(requested.single.path, endsWith('/thumbnail/example.org/drew'));
     expect(icon, isNotNull);
     expect(icon, isNot(equals(await renderFallbackAvatar('Drew'))));
-    expect(icon, await client.tryDownloadNotificationAvatar(photo));
+    // The photo itself, framed for the adaptive icon (see
+    // adaptive_photo_icon_test.dart).
+    expect(
+      icon,
+      await renderAdaptivePhotoIcon(
+        (await client.tryDownloadNotificationAvatar(photo))!,
+      ),
+    );
   });
 }

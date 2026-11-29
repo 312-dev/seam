@@ -4,6 +4,7 @@
 
 import 'dart:typed_data';
 
+import 'package:fluffychat/utils/adaptive_photo_icon.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/group_members_collage.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
@@ -33,7 +34,8 @@ Future<Uint8List?> conversationShortcutIcon(
   String name,
 ) async {
   final avatar = await client.tryDownloadNotificationAvatar(room.chatAvatar);
-  if (avatar != null) return avatar;
+  // The photo, framed for the adaptive icon as the chat list frames it.
+  if (avatar != null) return await renderAdaptivePhotoIcon(avatar) ?? avatar;
   if (GroupAvatar.shows(room)) {
     final collage = await groupMembersCollage(
       client,
