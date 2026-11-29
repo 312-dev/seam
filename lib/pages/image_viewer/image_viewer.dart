@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
+import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
@@ -138,6 +139,9 @@ class ImageViewerController extends State<ImageViewer>
     pageController = PageController(initialPage: index);
     _restartIdleTimer();
     if (desktopLayout) {
+      // Plus, minus and 0 zoom the photo here, so they do not zoom the app.
+      AppZoomController.instance.suppress();
+      _suppressesAppZoom = true;
       if (PlatformInfos.isWindows) {
         // After this frame: the title bar rebuilds when told.
         SchedulerBinding.instance.addPostFrameCallback(
@@ -185,6 +189,9 @@ class ImageViewerController extends State<ImageViewer>
   bool fullScreen = false;
 
   bool _coversTitleBar = false;
+
+  /// Whether this viewer holds [AppZoomController.suppress].
+  bool _suppressesAppZoom = false;
 
   /// The players of the videos paged to, by event ID, for the controls the
   /// viewer draws.
@@ -472,6 +479,7 @@ class ImageViewerController extends State<ImageViewer>
   void dispose() {
     _idleTimer?.cancel();
     if (fullScreen) WindowFullScreen.set(false);
+    if (_suppressesAppZoom) AppZoomController.instance.releaseSuppression();
     if (_coversTitleBar) {
       // After this frame: the tree is locked while it disposes.
       SchedulerBinding.instance.addPostFrameCallback(

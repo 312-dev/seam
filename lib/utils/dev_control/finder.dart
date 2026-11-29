@@ -283,7 +283,7 @@ class Finder {
       if (spec.view != null && spec.view != viewId) continue;
       final root = view.owner?.semanticsOwner?.rootSemanticsNode;
       if (root == null) continue;
-      final dpr = view.flutterView.devicePixelRatio;
+      final dpr = view.configuration.devicePixelRatio;
       void visit(SemanticsNode node, Matrix4 toRoot) {
         if (found.length >= limit) return;
         final transform = node.transform;

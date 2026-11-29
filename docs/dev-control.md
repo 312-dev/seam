@@ -153,7 +153,8 @@ parameters. Each heading gives the client command.
 
 ### `GET /info`: `devctl.py info`
 pid, platform, build mode, current route, display refresh rate, views (id,
-logical size, pixel ratio), whether semantics is on, frames recorded and the
+logical size, pixel ratio; with the desktop app zoom on, that is the
+ratio the view is laid out with, the platform's times the zoom), whether semantics is on, frames recorded and the
 clock skew between marks and frame times.
 
 ### `GET /widgets`: `devctl.py widgets --contains "Item"`
