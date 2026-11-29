@@ -250,6 +250,9 @@ class ChatView extends StatelessWidget {
                         onChatDetails: controller.isMerged
                             ? controller.openDetails
                             : null,
+                        mergedContactId: controller.isMerged
+                            ? controller.mergedContact?.id
+                            : null,
                         onOpenInNewWindow: controller.chatWindowTarget == null
                             ? null
                             : controller.openInNewWindow,

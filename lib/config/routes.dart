@@ -21,6 +21,7 @@ import 'package:fluffychat/pages/device_settings/device_settings.dart';
 import 'package:fluffychat/pages/intro/intro_page_presenter.dart';
 import 'package:fluffychat/pages/invitation_selection/invitation_selection.dart';
 import 'package:fluffychat/pages/login/login.dart';
+import 'package:fluffychat/pages/media_browser/media_browser_page.dart';
 import 'package:fluffychat/pages/new_group/new_group.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
@@ -40,6 +41,7 @@ import 'package:fluffychat/pages/settings_style/settings_style.dart';
 import 'package:fluffychat/pages/sign_in/browser_sign_in_page.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
 import 'package:fluffychat/utils/handoff_page.dart';
+import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/share_items.dart';
@@ -52,7 +54,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/onboarding/shared_axis_page.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
+import 'package:matrix/matrix.dart' hide MediaKind;
 
 abstract class AppRoutes {
   static FutureOr<String?> loggedInRedirect(
@@ -491,6 +493,20 @@ abstract class AppRoutes {
                 handoff: true,
               ),
               redirect: loggedOutRedirect,
+              routes: [
+                GoRoute(
+                  path: 'media',
+                  pageBuilder: (context, state) => defaultPageBuilder(
+                    context,
+                    state,
+                    MediaBrowserPage(
+                      contactId: state.pathParameters['contactid'],
+                      initialKind: _mediaKindOf(state),
+                    ),
+                  ),
+                  redirect: loggedOutRedirect,
+                ),
+              ],
             ),
             GoRoute(
               path: ':roomid',
@@ -530,6 +546,18 @@ abstract class AppRoutes {
                     context,
                     state,
                     ChatSearchPage(roomId: state.pathParameters['roomid']!),
+                  ),
+                  redirect: loggedOutRedirect,
+                ),
+                GoRoute(
+                  path: 'media',
+                  pageBuilder: (context, state) => defaultPageBuilder(
+                    context,
+                    state,
+                    MediaBrowserPage(
+                      roomId: state.pathParameters['roomid'],
+                      initialKind: _mediaKindOf(state),
+                    ),
                   ),
                   redirect: loggedOutRedirect,
                 ),
@@ -631,6 +659,10 @@ abstract class AppRoutes {
       ],
     ),
   ];
+
+  /// The kind the media browser opens on, from its `kind` query parameter.
+  static MediaKind? _mediaKindOf(GoRouterState state) =>
+      MediaKind.values.asNameMap()[state.uri.queryParameters['kind']];
 
   /// The chat the chat list highlights: the room shown, or a merged
   /// contact's screen.

@@ -668,6 +668,10 @@ with a `SharedDraft` (`lib/utils/share_items.dart`) as the route's `extra`.
   row opens the manage sheet. The details page is pushed over the merged
   chat, so going back returns to the merged view with the send-via pick
   unchanged. A chat on one network opens its details directly.
+- Media: "Media, links & files" in the chat menu opens the media browser
+  over every room of the contact (`/rooms/contact/<id>/media`), each
+  picture, video, link and file marked with its network's badge. Each
+  room's details page has a media card and browser of its own room only.
 
 ### Settings
 

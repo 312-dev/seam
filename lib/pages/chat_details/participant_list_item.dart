@@ -56,7 +56,17 @@ class ParticipantListItem extends StatelessWidget {
         user.powerLevel.role == PowerLevelRole.owner;
 
     return ListTile(
+      contentPadding: const EdgeInsetsDirectional.only(start: 20, end: 8),
       onTap: () => showMemberActionsPopupMenu(context: context, user: user),
+      // The same actions from the overflow menu button, anchored to it.
+      trailing: Builder(
+        builder: (context) => IconButton(
+          tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+          icon: const Icon(Icons.more_vert_rounded),
+          onPressed: () =>
+              showMemberActionsPopupMenu(context: context, user: user),
+        ),
+      ),
       title: Row(
         children: <Widget>[
           if (user.room.client.userDeviceKeys[user.id]?.masterKey?.verified ==

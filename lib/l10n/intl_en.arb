@@ -5010,5 +5010,46 @@
       "count": {"type": "int"},
       "network": {"type": "String"}
     }
-  }
+  },
+  "mediaLinksAndFiles": "Media, links & files",
+  "@mediaLinksAndFiles": {"description": "Title of the media browser, and its entry in the chat menu"},
+  "videosLinksAndMore": "Videos, links & more",
+  "@videosLinksAndMore": {"description": "Row in a chat's details that opens the media browser"},
+  "images": "Images",
+  "videos": "Videos",
+  "links": "Links",
+  "audio": "Audio",
+  "places": "Places",
+  "seeAll": "See all",
+  "searchMedia": "Search media, links & files",
+  "noMediaYet": "Nothing shared yet",
+  "@noMediaYet": {"description": "The media browser of a chat with no pictures, videos, links or files"},
+  "noMediaMatches": "Nothing matches your search",
+  "mediaCountMore": "{count}+",
+  "@mediaCountMore": {
+    "description": "How many images a chat has when more may still load, such as '99+'",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "countOtherPeople": "{count, plural, =0{No other people} =1{1 other person} other{{count} other people}}",
+  "@countOtherPeople": {
+    "description": "Heading of a chat's member list, not counting the user",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "endToEndEncryption": "End-to-end encryption",
+  "encryptionStateOn": "On",
+  "encryptionStateOff": "Off",
+  "encryptionOnDescription": "Messages in this chat can only be read by the people in it.",
+  "encryptionOffDescription": "Messages in this chat are not end-to-end encrypted.",
+  "bridgedEncryptionDescription": "Messages are encrypted between your devices and the {network} bridge on your server, which hands them to {network}.",
+  "@bridgedEncryptionDescription": {
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "bridgedConnectionNote": "Your server connects this chat to {network}. Seam does not run that connection.",
+  "@bridgedConnectionNote": {
+    "description": "Under a bridged chat's network identity in its details",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "editName": "Edit name",
+  "media": "Media",
+  "@media": {"description": "Action button in a chat's details that opens its media, links and files"}
 }

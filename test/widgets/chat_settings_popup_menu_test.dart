@@ -72,4 +72,19 @@ void main() {
     expect(find.text('Open in new window'), findsNothing);
     expect(find.text('Search'), findsOneWidget);
   });
+
+  testWidgets('offers the media browser after Search', (tester) async {
+    await openMenu(tester, null);
+    final items = tester
+        .widgetList<PopupMenuItem<ChatPopupMenuActions>>(
+          find.byType(PopupMenuItem<ChatPopupMenuActions>),
+        )
+        .map((item) => item.value)
+        .toList();
+    expect(
+      items.indexOf(ChatPopupMenuActions.media),
+      items.indexOf(ChatPopupMenuActions.search) + 1,
+    );
+    expect(find.text('Media, links & files'), findsOneWidget);
+  });
 }

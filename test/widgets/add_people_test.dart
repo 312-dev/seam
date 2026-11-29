@@ -8,6 +8,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/add_people/add_people.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
@@ -90,10 +91,15 @@ void main() {
 
   setUp(() async {
     client = await setUpFakeChatList('add people test');
+    // The details' media card is not what is tested here.
+    ChatDetailsController.debugMediaSource = (_) => FakeMediaBrowserSource({});
     delivery = _FakeDelivery();
   });
 
-  tearDown(() => tearDownFakeChatList(client));
+  tearDown(() {
+    ChatDetailsController.debugMediaSource = null;
+    tearDownFakeChatList(client);
+  });
 
   void addMember(Room room, String id, String name) {
     room.setState(
@@ -218,7 +224,10 @@ void main() {
       room = bridgedGroup();
       await pumpApp(tester, '/rooms/!group:x/details');
       expect(find.text('Invite'), findsNothing);
-      await tester.tap(find.text('Add people'));
+      // Offered twice, as the action button under the name and on the
+      // people's card.
+      expect(find.text('Add people'), findsNWidgets(2));
+      await tester.tap(find.text('Add people').last);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Add people'), findsOneWidget);
       // The picker is limited to the group's network: its icon leads the
@@ -246,7 +255,8 @@ void main() {
       addMember(room, client.userID!, 'Gray');
       await pumpApp(tester, '/rooms/!matrix:x/details');
       expect(find.text('Add people'), findsNothing);
-      await tester.tap(find.text('Invite'));
+      expect(find.text('Invite'), findsNWidgets(2));
+      await tester.tap(find.text('Invite').last);
       await tester.pumpAndSettle();
       expect(find.text('matrix invite page'), findsOneWidget);
     });

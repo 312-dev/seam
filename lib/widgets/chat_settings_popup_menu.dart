@@ -18,6 +18,7 @@ import 'matrix.dart';
 enum ChatPopupMenuActions {
   openInNewWindow,
   details,
+  media,
   encryption,
   leave,
   search,
@@ -35,11 +36,16 @@ class ChatSettingsPopupMenu extends StatefulWidget {
   /// set.
   final VoidCallback? onOpenInNewWindow;
 
+  /// The linked chat shown, whose media, links and files the menu opens
+  /// across all of its rooms; null for [room] alone.
+  final String? mergedContactId;
+
   const ChatSettingsPopupMenu(
     this.room,
     this.displayChatDetails, {
     this.onChatDetails,
     this.onOpenInNewWindow,
+    this.mergedContactId,
     super.key,
   });
 
@@ -118,6 +124,14 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
               case ChatPopupMenuActions.search:
                 context.go('/rooms/${widget.room.id}/search');
                 break;
+              case ChatPopupMenuActions.media:
+                final contactId = widget.mergedContactId;
+                context.push(
+                  contactId != null
+                      ? '/rooms/contact/$contactId/media'
+                      : '/rooms/${widget.room.id}/media',
+                );
+                break;
               case ChatPopupMenuActions.encryption:
                 context.go('/rooms/${widget.room.id}/encryption');
                 break;
@@ -154,6 +168,19 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                     const Icon(Icons.search_outlined),
                     const SizedBox(width: 12),
                     Text(L10n.of(context).search),
+                  ],
+                ),
+              ),
+            if (widget.room.membership case .join || .leave)
+              PopupMenuItem<ChatPopupMenuActions>(
+                value: ChatPopupMenuActions.media,
+                child: Row(
+                  children: [
+                    const Icon(Icons.perm_media_outlined),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(L10n.of(context).mediaLinksAndFiles),
+                    ),
                   ],
                 ),
               ),

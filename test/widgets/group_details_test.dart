@@ -6,6 +6,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
+import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,9 +23,14 @@ void main() {
 
   setUp(() async {
     client = await setUpFakeChatList('group details test');
+    // The details' media card is not what is tested here.
+    ChatDetailsController.debugMediaSource = (_) => FakeMediaBrowserSource({});
   });
 
-  tearDown(() => tearDownFakeChatList(client));
+  tearDown(() {
+    ChatDetailsController.debugMediaSource = null;
+    tearDownFakeChatList(client);
+  });
 
   void addMember(Room room, String id, String name) => room.setState(
     StrippedStateEvent(
@@ -84,7 +90,7 @@ void main() {
 
     expect(find.byType(GroupAvatar), findsOneWidget);
     expect(find.text('iMessage group · 4 people'), findsOneWidget);
-    expect(find.text('4 members'), findsOneWidget);
+    expect(find.text('3 other people'), findsOneWidget);
     // The bridge bot is plumbing.
     expect(find.text('iMessage bridge bot'), findsNothing);
     expect(find.text('Drew Andersen'), findsOneWidget);
@@ -98,9 +104,10 @@ void main() {
     );
     expect(find.text('Notifications'), findsOneWidget);
     expect(find.text('Leave group'), findsOneWidget);
+    // Leaving comes with the settings, above the people.
     expect(
       tester.getTopLeft(find.text('Leave group')).dy,
-      greaterThan(tester.getTopLeft(you).dy),
+      lessThan(tester.getTopLeft(find.text('Drew Andersen')).dy),
     );
   });
 
