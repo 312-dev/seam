@@ -43,9 +43,9 @@ class RecipientField extends StatelessWidget {
       ),
     );
     if (controller.groupLocked) {
-      // A group chat picked from the suggestions is where the message goes
-      // and stays so: no field to type more people in, no chip to take it
-      // out. Back leaves the composer.
+      // A group chat picked from the suggestions is where the message goes:
+      // no field to type more people in. Its remove button brings back the
+      // empty To field and the suggestions; Back leaves the composer.
       final chat = recipients.single;
       return ConstrainedBox(
         key: const ValueKey('compose-to-locked'),
@@ -66,6 +66,15 @@ class RecipientField extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+              ),
+              IconButton(
+                key: const ValueKey('compose-to-locked-remove'),
+                icon: const Icon(Icons.close),
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                tooltip: l10n.remove,
+                onPressed: () =>
+                    controller.removeRecipient(groupMemberKey(chat)),
               ),
             ],
           ),

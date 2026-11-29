@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:async/async.dart';
+import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -85,21 +86,54 @@ class ClientMergedContactsBackend extends MergedContactsBackend {
   /// Fires on what can change which rooms merge: joins and leaves, the
   /// direct chat list, members, and new messages, which decide the most
   /// recently active of same-people groups.
-  Stream<void> get _onRoomsChanged => client.onSync.stream.where(
-    (sync) =>
-        (sync.rooms?.leave?.isNotEmpty ?? false) ||
-        (sync.rooms?.invite?.isNotEmpty ?? false) ||
+  ///
+  /// A sync that brings nothing but messages keeps the groups found last
+  /// (see [sameGroups]); anything else has them looked for again.
+  Stream<void> get _onRoomsChanged => client.onSync.stream.where((sync) {
+    final rooms = sync.rooms;
+    final joined = rooms?.join?.values ?? const <JoinedRoomUpdate>[];
+    final structural =
+        (rooms?.leave?.isNotEmpty ?? false) ||
+        (rooms?.invite?.isNotEmpty ?? false) ||
         (sync.accountData?.any((event) => event.type == 'm.direct') ?? false) ||
-        (sync.rooms?.join?.values.any(
-              (update) =>
-                  (update.timeline?.events?.isNotEmpty ?? false) ||
-                  (update.state?.any(
-                        (event) => event.type == EventTypes.RoomMember,
-                      ) ??
-                      false),
-            ) ??
-            false),
-  );
+        joined.any(
+          (update) =>
+              (update.state?.isNotEmpty ?? false) ||
+              update.summary != null ||
+              (update.timeline?.events?.any(
+                    (event) => event.stateKey != null,
+                  ) ??
+                  false),
+        );
+    if (structural) _forgetGroups();
+    return structural ||
+        joined.any((update) => update.timeline?.events?.isNotEmpty ?? false);
+  });
+
+  /// The rooms of each same-people group the last full look found, or null
+  /// when something that decides the groups may have changed since: a
+  /// sync with more than messages (see [_onRoomsChanged]), room state set
+  /// outside a sync, as when a chat loads its members, newly loaded member
+  /// lists, or what [MatrixFeatures] knows about bridges, its settings and
+  /// its scan of stored state both.
+  ///
+  /// Looking costs a pass over every room's members. New messages only
+  /// change which room of a group is the most recent, so a sync bringing
+  /// only those sorts the groups found last again.
+  List<List<Room>>? _groups;
+
+  StreamSubscription<void>? _roomStateSub;
+  MatrixFeatures? _features;
+
+  /// [MatrixFeatures.scannedBridgeCount] when [_groups] were found.
+  int _scannedBridges = 0;
+
+  void _forgetGroups() => _groups = null;
+
+  /// How often [sameGroups] looked through all rooms rather than sorting
+  /// the groups found last.
+  @visibleForTesting
+  int fullLooks = 0;
 
   @override
   bool isUsableRoom(String roomId) {
@@ -123,10 +157,45 @@ class ClientMergedContactsBackend extends MergedContactsBackend {
   final StreamController<void> _membersLoaded = StreamController.broadcast();
 
   @override
-  List<List<String>> sameGroups() => [
-    for (final group in findSameGroups(client, onIncomplete: requestMembers))
-      group.roomIds,
-  ];
+  List<List<String>> sameGroups() {
+    _roomStateSub ??= client.onRoomState.stream.listen((_) => _forgetGroups());
+    final features = MatrixFeatures.forClient(client);
+    if (!identical(features, _features)) {
+      _features?.removeListener(_forgetGroups);
+      _features = features..addListener(_forgetGroups);
+      _groups = null;
+    }
+    if (features.scannedBridgeCount != _scannedBridges) _groups = null;
+    final groups = _groups == null ? null : _resorted(_groups!);
+    if (groups != null) return groups;
+    fullLooks++;
+    final found = findSameGroups(client, onIncomplete: requestMembers);
+    _groups = [for (final group in found) group.rooms];
+    _scannedBridges = features.scannedBridgeCount;
+    return [for (final group in found) group.roomIds];
+  }
+
+  /// [groups] in the order [findSameGroups] would give them now: each
+  /// group's rooms taken in the order of [Client.rooms] and then sorted by
+  /// recency, and the groups in the order of their first room there. Null
+  /// when a room is no longer listed.
+  List<List<String>>? _resorted(List<List<Room>> groups) {
+    final position = <String, int>{
+      for (var i = 0; i < client.rooms.length; i++) client.rooms[i].id: i,
+    };
+    final ordered = <(int, List<Room>)>[];
+    for (final group in groups) {
+      if (group.any((room) => !position.containsKey(room.id))) return null;
+      final rooms = [...group]
+        ..sort((a, b) => position[a.id]!.compareTo(position[b.id]!));
+      ordered.add((position[rooms.first.id]!, rooms));
+    }
+    ordered.sort((a, b) => a.$1.compareTo(b.$1));
+    return [
+      for (final (_, rooms) in ordered)
+        [for (final room in sortByRecency(rooms)) room.id],
+    ];
+  }
 
   /// The groups whose members were asked for, so each is asked once.
   final Set<String> _asked = {};
@@ -157,11 +226,18 @@ class ClientMergedContactsBackend extends MergedContactsBackend {
       await _loadRoomMembers(_waiting.removeFirst());
     }
     _loading = false;
-    if (!_membersLoaded.isClosed) _membersLoaded.add(null);
+    if (!_membersLoaded.isClosed) {
+      _forgetGroups();
+      _membersLoaded.add(null);
+    }
   }
 
   @override
-  void dispose() => _membersLoaded.close();
+  void dispose() {
+    _membersLoaded.close();
+    _roomStateSub?.cancel();
+    _features?.removeListener(_forgetGroups);
+  }
 }
 
 /// Merged contacts of one account: the account data event

@@ -10,8 +10,10 @@ import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/backfill_alert.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/group_members_collage.dart';
+import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -101,6 +103,22 @@ extension LocalNotificationsExtension on MatrixState {
         return;
       }
     }
+
+    // History a bridge sends into a new room is not news; no toast for it.
+    final backfill = backfillDetector.classify(
+      roomId: roomId,
+      eventTime: event.originServerTs,
+      roomCreated: roomCreationTime(event.room),
+      fromBridge: isBridgeGhostEvent(
+        event,
+        MatrixFeatures.forClient(event.room.client).bridgeOf(event.room),
+      ),
+    );
+    if (backfill != null) {
+      Logs().i('Notification: backfill (${backfill.name}), no toast.');
+      return;
+    }
+    backfillDetector.noteNews(roomId);
 
     // A merged contact's rooms share one title and one notification.
     final conversation = notificationConversation(event.room.client, roomId);

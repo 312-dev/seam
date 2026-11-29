@@ -398,4 +398,43 @@ void main() {
     expect(style('Bo').fontWeight, FontWeight.w700);
     await finishFakeChatList(tester, client);
   });
+  testWidgets('a right-click on a pin opens the chat menu at the cursor', (
+    tester,
+  ) async {
+    chat('Ana', 2).pin(1);
+    chat('Bo', 1).pin(2);
+    await pumpFakeChatList(tester, client);
+    final pin = tester.getCenter(find.text('Ana'));
+    await tester.tapAt(pin, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatListSelectionBar), findsNothing);
+    final unpin = find.text('Unpin');
+    expect(unpin, findsOneWidget);
+    // The menu opens where the cursor is.
+    expect((tester.getTopLeft(unpin) - pin).distance, lessThan(80));
+
+    await tester.tap(unpin);
+    await tester.pumpAndSettle();
+    expect(rooms['!ana:x']!.calls, ['favourite:false']);
+    await finishFakeChatList(tester, client);
+  });
+
+  testWidgets('a right-click on a pin while selecting picks it too', (
+    tester,
+  ) async {
+    chat('Ana', 2).pin(1);
+    chat('Bo', 1).pin(2);
+    await pumpFakeChatList(tester, client);
+    await tester.longPress(find.text('Ana'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatListSelectionBar), findsOneWidget);
+    await tester.tapAt(
+      tester.getCenter(find.text('Bo')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Unpin'), findsNothing);
+    expect(find.text('2'), findsOneWidget);
+    await finishFakeChatList(tester, client);
+  });
 }

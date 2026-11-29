@@ -345,6 +345,12 @@ class MatrixFeatures extends ChangeNotifier {
   bool _scanning = false;
 
   /// The bridge [room] is a portal of, or null for a plain Matrix room.
+  /// How many rooms the stored state scan found a bridge in. Rooms are
+  /// only ever added, each once, so a change of this number says that
+  /// [bridgeOf] knows more than before, which the scan does not announce
+  /// to listeners unless the signals change too.
+  int get scannedBridgeCount => _scannedBridges.length;
+
   RoomBridge? bridgeOf(Room room) =>
       RoomBridge.fromState(room) ?? _scannedBridges[room.id];
 

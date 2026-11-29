@@ -1825,7 +1825,6 @@
         }
     },
     "fileIsTooBigForServer": "전송에 실패했습니다. 서버는 {max}가 넘는 파일을 지원하지 않습니다.",
-    "readUpToHere": "여기까지 읽음",
     "optionalRedactReason": "(선택) 이 메시지를 편집하는 이유...",
     "archiveRoomDescription": "채팅이 보관함으로 이동합니다. 다른 유저들은 당신이 떠난다는것을 볼 수 있습니다.",
     "exportEmotePack": ".zip 파일로 이모트 내보내기",

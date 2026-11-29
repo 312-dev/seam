@@ -1,6 +1,7 @@
 # Bundling a server and bridges into Seam (shelved)
 
-Status: explored on 2026-11-26 and shelved. Nothing was built. This records what was found so the
+Status: explored on 2026-11-26 and shelved; the hosted alternative is `seam-plus.md`. Nothing was
+built. This records what was found so the
 question does not have to be researched again.
 
 The idea: people who cannot self-host get the Matrix server and the network bridges inside Seam

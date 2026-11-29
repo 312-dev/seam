@@ -583,7 +583,6 @@
             }
         }
     },
-    "readUpToHere": "இங்கே படிக்கவும்",
     "chatDescriptionHasBeenChanged": "அரட்டை விளக்கம் மாற்றப்பட்டது",
     "reportMessage": "செய்தி அறிக்கை",
     "@reportMessage": {

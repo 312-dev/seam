@@ -13,6 +13,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/mxc_image_byte_cache.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lottie/lottie.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,8 +46,15 @@ class MxcImage extends StatefulWidget {
   /// huge texture. The aspect ratio is kept and nothing is upscaled.
   final int? maxDecodeDimension;
 
-  static void clearCache(String cacheName) =>
-      _MxcImageState._imageDataCaches.remove(cacheName);
+  /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
+  /// 100 MB or 3000 images at most, the least recently used let go first.
+  @visibleForTesting
+  static final byteCache = MxcImageByteCache(
+    maxBytes: 100 * 1024 * 1024,
+    maxEntries: 3000,
+  );
+
+  static void clearCache(String cacheName) => byteCache.removeName(cacheName);
 
   /// Puts [bytes] in the cache under [cacheName] and [cacheKey], so an
   /// [MxcImage] with that key draws them from its first frame instead of
@@ -56,13 +64,12 @@ class MxcImage extends StatefulWidget {
     required String cacheName,
     required String cacheKey,
     required Uint8List bytes,
-  }) => (_MxcImageState._imageDataCaches[cacheName] ??= {})[cacheKey] = bytes;
+  }) => byteCache.put(cacheName, cacheKey, bytes);
 
   /// Whether [prime] or an earlier load left bytes under [cacheName] and
   /// [cacheKey].
   static bool isCached(String cacheName, String cacheKey) =>
-      _MxcImageState._imageDataCaches[cacheName]?.containsKey(cacheKey) ??
-      false;
+      byteCache.contains(cacheName, cacheKey);
 
   const MxcImage({
     this.uri,
@@ -91,19 +98,16 @@ class MxcImage extends StatefulWidget {
 }
 
 class _MxcImageState extends State<MxcImage> {
-  static final Map<String?, Map<String, Uint8List>> _imageDataCaches = {};
-  Map<String, Uint8List> get _imageDataCache =>
-      _imageDataCaches[widget.cacheName ?? ''] ??= {};
-
   Uint8List? _imageDataNoCache;
 
   /// The bytes this image last drew, and the cache key they were drawn
   /// under. A chat page empties its room's cache when it is disposed
   /// ([MxcImage.clearCache]), which can happen while a new page for the
   /// same chat already shows this image, for one when the layout changes on
-  /// rotation. [_tryLoad] runs only once per source, so without this the
-  /// image would fall back to its placeholder on its next build and stay
-  /// there.
+  /// rotation, and [MxcImage.byteCache] lets the least recently used bytes
+  /// go once it is full. [_tryLoad] runs only once per source, so without
+  /// this the image would fall back to its placeholder on its next build
+  /// and stay there.
   Uint8List? _shownData;
   String? _shownKey;
 
@@ -115,7 +119,7 @@ class _MxcImageState extends State<MxcImage> {
   /// The bytes loaded for the current source, if any.
   Uint8List? get _storedData => widget.cacheKey == null
       ? _imageDataNoCache
-      : _imageDataCache[widget.cacheKey];
+      : MxcImage.byteCache.get(widget.cacheName ?? '', widget.cacheKey!);
 
   Uint8List? get _imageData {
     final cacheKey = widget.cacheKey;
@@ -133,9 +137,11 @@ class _MxcImageState extends State<MxcImage> {
     if (data == null) return;
     _previousData = null;
     final cacheKey = widget.cacheKey;
-    cacheKey == null
-        ? _imageDataNoCache = data
-        : _imageDataCache[cacheKey] = data;
+    if (cacheKey == null) {
+      _imageDataNoCache = data;
+    } else {
+      MxcImage.byteCache.put(widget.cacheName ?? '', cacheKey, data);
+    }
   }
 
   Future<void> _load() async {

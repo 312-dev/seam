@@ -625,9 +625,10 @@ class ChatListController extends State<ChatList>
 
   String? get activeChat => widget.activeChat;
 
-  /// Counts the changes that can alter what the header and the chat tiles
-  /// show: every setState of this controller and every room update the
-  /// list rebuilds for (see [markRoomsUpdated]).
+  /// Counts the changes that can alter what every chat tile shows: every
+  /// setState of this controller, and every sync with account data or
+  /// to-device events (see [noteRoomSync]). A sync that touches only some
+  /// rooms marks just those rooms, in [_roomSyncs].
   ///
   /// The router hands this page a new [ChatList] whenever the location
   /// changes, for example when a chat is closed, and that rebuilds the whole
@@ -644,11 +645,76 @@ class ChatListController extends State<ChatList>
     titleBarSearch?.listChanged();
   }
 
-  /// Called before the chat list rebuilds for a sync that touched the rooms,
-  /// so the tiles are built again with the new room data.
-  void markRoomsUpdated() => _viewGeneration++;
+  /// Counts the syncs that touched a room, for the header, which is built
+  /// again after each of them.
+  int _roomUpdates = 0;
 
-  (int, Widget?)? _header;
+  /// Called before the chat list rebuilds for a sync that touched the rooms,
+  /// so the header is built again with the new room data.
+  void markRoomsUpdated() => _roomUpdates++;
+
+  /// Numbers the syncs [noteRoomSync] has seen.
+  int _syncSerial = 0;
+
+  /// The serial of the last sync that could change any tile.
+  int _globalSync = 0;
+
+  /// The serial of the last sync that touched each room, by room ID.
+  final Map<String, int> _roomSyncs = {};
+
+  /// Records which rooms [sync] touched, for every sync that touches one,
+  /// so that the next rebuild builds again only the tiles showing them.
+  ///
+  /// Account data (direct chats, push rules, merged contacts) and to-device
+  /// events (room keys, which decrypt a newest message) can change any
+  /// tile, as can a change to a space, whose name and avatar tiles show in
+  /// their badges. Those count for every tile.
+  void noteRoomSync(SyncUpdate sync) {
+    if (!mounted) return;
+    final serial = ++_syncSerial;
+    if ((sync.accountData?.isNotEmpty ?? false) ||
+        (sync.toDevice?.isNotEmpty ?? false)) {
+      _globalSync = serial;
+    }
+    final rooms = sync.rooms;
+    for (final id in [
+      ...?rooms?.join?.keys,
+      ...?rooms?.invite?.keys,
+      ...?rooms?.knock?.keys,
+      ...?rooms?.leave?.keys,
+    ]) {
+      _roomSyncs[id] = serial;
+      final room = Matrix.of(context).client.getRoomById(id);
+      if (room == null || room.isSpace) _globalSync = serial;
+    }
+  }
+
+  /// The serial of the newest sync that can have changed the tile of [room]
+  /// below [space], standing for [contact] when given.
+  int _tileSync(Room room, Room? space, MergedContact? contact) {
+    var newest = _globalSync;
+    for (final id in [
+      room.id,
+      ?space?.id,
+      ...?contact?.rooms.map((room) => room.id),
+    ]) {
+      final serial = _roomSyncs[id];
+      if (serial != null && serial > newest) newest = serial;
+    }
+    return newest;
+  }
+
+  /// What a tile for [room] below [space], standing for [contact] when
+  /// given, shows beyond its own fields: the view, the syncs touching its
+  /// rooms and the merged contacts. While it stays equal, a tile built
+  /// earlier can be handed back as is.
+  Object tileRevision(Room room, Room? space, MergedContact? contact) => (
+    _viewGeneration,
+    _tileSync(room, space, contact),
+    MergedContactsStore.forClient(room.client).revision.value,
+  );
+
+  (int, int, Widget?)? _header;
 
   /// The list's app bar: the search header, or the selection bar while
   /// chats are selected. Null under the title bar, which holds the search
@@ -656,7 +722,11 @@ class ChatListController extends State<ChatList>
   /// [ChatListSelectionToolbar]).
   Widget? get header {
     final cached = _header;
-    if (cached != null && cached.$1 == _viewGeneration) return cached.$2;
+    if (cached != null &&
+        cached.$1 == _viewGeneration &&
+        cached.$2 == _roomUpdates) {
+      return cached.$3;
+    }
     final header = titleBarSearch != null
         ? null
         : selectionMode
@@ -665,16 +735,40 @@ class ChatListController extends State<ChatList>
             builder: (context) => ChatListSelectionBar(controller: this),
           )
         : ChatListHeader(controller: this);
-    _header = (_viewGeneration, header);
+    _header = (_viewGeneration, _roomUpdates, header);
     return header;
   }
 
   /// Built tiles, reused while nothing they show has changed: the view,
-  /// merged contacts, the room and its space, whether it is the open chat,
-  /// whether network badges are shown, and the search text marked in the
-  /// name.
-  final Map<String, (int, int, Room, Room?, bool, bool, String?, ChatListItem)>
+  /// the syncs touching its rooms (see [_tileSync]), merged contacts, the
+  /// room and its space, whether it is the open chat, whether network
+  /// badges are shown, and the search text marked in the name.
+  final Map<
+    String,
+    (int, int, int, Room, Room?, bool, bool, String?, ChatListItem)
+  >
   _tiles = {};
+
+  /// The rows built around tiles, by room ID, with the tile and the
+  /// localizations each was built with.
+  final Map<String, (ChatListItem, L10n, Widget)> _rows = {};
+
+  /// The list row [build] makes around [tile], the tile of [room]: handed
+  /// back as built before while the tile is the same one, as the swipe
+  /// actions a row adds show the same chat state the tile does. A change of
+  /// the swipe settings rebuilds the row from inside it.
+  Widget chatListRow(Room room, ChatListItem tile, Widget Function() build) {
+    final l10n = L10n.of(context);
+    final cached = _rows[room.id];
+    if (cached != null &&
+        identical(cached.$1, tile) &&
+        identical(cached.$2, l10n)) {
+      return cached.$3;
+    }
+    final row = build();
+    _rows[room.id] = (tile, l10n, row);
+    return row;
+  }
 
   /// The chat list tile for [room], shown below [space] when it has one.
   /// A room standing for a merged contact gets the contact's tile, with a
@@ -694,16 +788,18 @@ class ChatListController extends State<ChatList>
       room.client,
     ).revision.value;
     final badges = AppSettings.chatListNetworkBadges.value;
+    final tileSync = _tileSync(room, space, contact);
     final cached = _tiles[room.id];
     if (cached != null &&
         cached.$1 == _viewGeneration &&
-        cached.$2 == mergedRevision &&
-        identical(cached.$3, room) &&
-        identical(cached.$4, space) &&
-        cached.$5 == active &&
-        cached.$6 == badges &&
-        cached.$7 == highlight) {
-      return cached.$8;
+        cached.$2 == tileSync &&
+        cached.$3 == mergedRevision &&
+        identical(cached.$4, room) &&
+        identical(cached.$5, space) &&
+        cached.$6 == active &&
+        cached.$7 == badges &&
+        cached.$8 == highlight) {
+      return cached.$9;
     }
     final tile = ChatListItem(
       room,
@@ -734,6 +830,7 @@ class ChatListController extends State<ChatList>
     );
     _tiles[room.id] = (
       _viewGeneration,
+      tileSync,
       mergedRevision,
       room,
       space,

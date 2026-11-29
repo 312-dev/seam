@@ -13,6 +13,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/composer_attachments.dart';
 import 'package:fluffychat/pages/chat/effects/message_effect_picker.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/pages/new_private_chat/new_private_chat_view.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -23,6 +24,7 @@ import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -426,6 +428,168 @@ void main() {
     find.ancestor(of: find.text(name), matching: find.byType(ListTile)).first,
   );
 
+  group('people another network cannot reach', () {
+    const xbox = BridgeInfo(
+      name: 'xbox',
+      networkId: 'xbox',
+      displayName: 'Xbox',
+      icon: null,
+      loginId: 'login-xbox',
+    );
+
+    setUp(() {
+      delivery.bridgeList = [...delivery.bridgeList, xbox];
+      delivery.bridgeContacts = [
+        ...delivery.bridgeContacts,
+        BridgeContactInput(
+          xbox,
+          const BridgeUser(id: 'x1', name: 'Quaddrew', mxid: '@xbox_x1:x'),
+        ),
+      ];
+    });
+
+    testWidgets('are not offered once the first person fixes the network', (
+      tester,
+    ) async {
+      await pump(tester);
+      await pick(tester, 'quinn', 'Quinn Imsg');
+      expect(composerHint(tester), 'iMessage');
+      await search(tester, 'qu');
+      // An Xbox friend has nothing iMessage can look up; nor has a
+      // Matrix chat.
+      expect(find.text('Quaddrew'), findsNothing);
+      expect(find.text('Quade Matrix'), findsNothing);
+      // A phone number is still worth asking iMessage about.
+      expect(find.text('Quill Sms'), findsOneWidget);
+      final hidden = find.text("3 people aren't on iMessage");
+      expect(hidden, findsOneWidget);
+
+      // Asked for, they show, and say why they cannot be added.
+      await tester.tap(hidden);
+      await tester.pumpAndSettle();
+      expect(tileOf(tester, 'Quaddrew').enabled, isFalse);
+      expect(find.text('Not on iMessage'), findsNWidgets(3));
+      await tester.tap(find.text('Quaddrew'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(
+        find.byKey(const ValueKey('recipient-chip-@xbox_x1:x')),
+        findsNothing,
+      );
+    });
+  });
+
+  testWidgets('a contact a bridge lists shows its network\'s logo as the '
+      'chat list does: the space\'s avatar, not the bridge\'s remote icon', (
+    tester,
+  ) async {
+    // The bridge's own icon is on maunium.net, which the homeserver may
+    // not fetch; the network's space has a logo of its own.
+    final telegram = BridgeInfo(
+      name: 'telegram',
+      networkId: 'telegram',
+      displayName: 'Telegram',
+      icon: Uri.parse('mxc://maunium.net/telegram-icon'),
+      loginId: 'login-telegram',
+      spaceRoomId: '!tg-space:x',
+    );
+    final space = Room(id: '!tg-space:x', client: client);
+    for (final (type, content) in [
+      (EventTypes.RoomCreate, {'type': RoomCreationTypes.mSpace}),
+      (EventTypes.RoomName, {'name': 'Telegram'}),
+      (EventTypes.RoomAvatar, {'url': 'mxc://x/telegram-logo'}),
+    ]) {
+      space.setState(
+        StrippedStateEvent(
+          type: type,
+          content: content,
+          senderId: '@telegrambot:x',
+          stateKey: '',
+        ),
+      );
+    }
+    client.rooms.add(space);
+    delivery.bridgeList = [_imessage, _gmessages, telegram];
+    delivery.bridgeContacts = [
+      BridgeContactInput(
+        telegram,
+        const BridgeUser(id: '77', name: 'Quentin Tg', mxid: '@telegram_77:x'),
+      ),
+    ];
+    await pump(tester);
+    await search(tester, 'quentin');
+    final logos = tester.widget<NetworkLogos>(find.byType(NetworkLogos));
+    expect(logos.icons.map((icon) => icon.icon.toString()), [
+      'mxc://x/telegram-logo',
+    ]);
+  });
+
+  testWidgets('rows stay as they are when the bridges\' lists arrive', (
+    tester,
+  ) async {
+    // Drew on Telegram and on Google Messages, never linked; both
+    // bridges' lists give the two ghosts the same number.
+    addFakeChat(client, '!d-tg:x', 'Drew', partner: '@telegram_d:x');
+    addFakeChat(client, '!d-gm:x', 'Drew', partner: '@gmessages_d:x');
+    delivery
+      ..sourcesGate = Completer()
+      ..bridgeContacts = [
+        BridgeContactInput(
+          _telegram,
+          const BridgeUser(
+            id: 'd',
+            name: 'Drew',
+            identifiers: ['tel:+14045550177'],
+            mxid: '@telegram_d:x',
+          ),
+        ),
+        BridgeContactInput(
+          _gmessages,
+          const BridgeUser(
+            id: 'd',
+            name: 'Drew',
+            identifiers: ['tel:+14045550177'],
+            mxid: '@gmessages_d:x',
+          ),
+        ),
+      ];
+    await pump(tester);
+    await search(tester, 'drew');
+    List<Object?> rows() => [
+      for (final tile in tester.widgetList<NewChatPersonTile>(
+        find.byType(NewChatPersonTile),
+      ))
+        (tile.person.chat as ExistingChat?)?.room.id ?? tile.person.name,
+    ];
+    final before = rows();
+    expect(before, unorderedEquals(['!d-gm:x', '!d-tg:x']));
+
+    delivery.sourcesGate!.complete();
+    await tester.pumpAndSettle();
+    expect(rows(), before);
+  });
+
+  group('after a pick', () {
+    bool toFocused(WidgetTester tester) =>
+        tester.widget<TextField>(toField).focusNode!.hasFocus;
+
+    testWidgets('the To field keeps the keyboard for another person', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(toField);
+      await tester.pump();
+      // A person with a chat: the conversation shows under the To field.
+      await pick(tester, 'quade', 'Quade Matrix');
+      expect(chip('@quade:x'), findsOneWidget);
+      expect(toFocused(tester), isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      // A second person, with no chat yet.
+      await pick(tester, 'quinn', 'Quinn Imsg');
+      expect(toFocused(tester), isTrue);
+    });
+  });
+
   testWidgets('a tap makes a chip; backspace on the empty field removes it', (
     tester,
   ) async {
@@ -827,9 +991,13 @@ void main() {
     await pick(tester, 'quinby', 'Quinby Imsg');
 
     await search(tester, 'qu');
-    // A Telegram contact has nothing iMessage can look up.
+    // A Telegram contact has nothing iMessage can look up, and a Matrix
+    // chat is on no network: they are left out, and shown on request.
+    expect(find.text('Quentin Tg'), findsNothing);
+    expect(find.text('Quade Matrix'), findsNothing);
+    await tester.tap(find.text("2 people aren't on iMessage"));
+    await tester.pumpAndSettle();
     expect(tileOf(tester, 'Quentin Tg').enabled, isFalse);
-    // A Matrix chat is on no network.
     expect(tileOf(tester, 'Quade Matrix').enabled, isFalse);
     expect(find.text('Not on iMessage'), findsNWidgets(2));
     // A phone number is asked about on the pick.
@@ -856,13 +1024,67 @@ void main() {
         find.descendant(of: lockedTo, matching: find.text('Trip crew')),
         findsOneWidget,
       );
-      // No chip field: nobody can be typed in or added, nor the group
-      // taken out.
+      // No chip field: nobody can be typed in or added.
       expect(toField, findsNothing);
       expect(find.byType(InputChip), findsNothing);
       expect(find.text('trip plans'), findsOneWidget);
       final message = tester.widget<TextField>(messageField);
       expect(message.focusNode!.hasFocus, isTrue);
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    /// The same group on iMessage and Google Messages, merged into one
+    /// contact, as Grayson's group with Drew and Harrison is: a group row
+    /// with both networks' badges.
+    void addMergedGroup() {
+      Room group(String id, BridgeInfo bridge, String prefix) {
+        final room = Room(id: id, client: client);
+        for (final (userId, name) in [
+          (client.userID!, 'Gray'),
+          ('@${prefix}_drew:x', 'Drew Andersen'),
+          ('@${prefix}_harrison:x', 'Harrison Young'),
+        ]) {
+          member(room, userId, name);
+        }
+        addFakeBridge(room, bot: bridge.bridgeBot!);
+        room.lastEvent = text(room, 'dinner?', '@${prefix}_drew:x');
+        client.rooms.add(room);
+        delivery.history[room.id] = [
+          text(room, 'dinner?', '@${prefix}_drew:x'),
+        ];
+        return room;
+      }
+
+      group('!dh-im:x', _imessage, 'imessage');
+      group('!dh-gm:x', _gmessages, 'gmessages');
+      setMergedContacts(client, {
+        'c_dh': {
+          'rooms': ['!dh-im:x', '!dh-gm:x'],
+          'send_via': '!dh-im:x',
+          'updated': 1,
+        },
+      });
+    }
+
+    testWidgets('a group merged across networks is locked in too, with no '
+        'typing and no suggestions; its remove button brings the picker '
+        'back', (tester) async {
+      addMergedGroup();
+      await pump(tester);
+      await pick(tester, 'harrison', 'Drew Andersen, Harrison Young');
+      expect(lockedTo, findsOneWidget);
+      expect(toField, findsNothing);
+      expect(find.byType(InputChip), findsNothing);
+      expect(find.byKey(const ValueKey('compose-suggestions')), findsNothing);
+      expect(find.text('dinner?'), findsWidgets);
+
+      await tester.tap(find.byKey(const ValueKey('compose-to-locked-remove')));
+      await tester.pumpAndSettle();
+      expect(lockedTo, findsNothing);
+      expect(toField, findsOneWidget);
+      expect(tester.widget<TextField>(toField).controller!.text, isEmpty);
+      await search(tester, 'drew');
+      expect(find.text('Drew Andersen, Harrison Young'), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
     });
 
@@ -958,26 +1180,27 @@ void main() {
       );
     }
 
-    testWidgets('a person with a chat on each network starts on the most '
-        'recent one; picking another swaps the history and the hint', (
+    testWidgets('a chat on one network starts there, not on the person\'s '
+        'most recent network; picking another swaps the history and the hint', (
       tester,
     ) async {
       addQuinnOnBoth();
       await pump(tester);
+      // The iMessage chat, though the Google Messages one is newer.
       await pick(tester, 'quinn', 'Quinn Imsg');
       expect(networks, findsOneWidget);
-      expect(composerHint(tester), 'Google Messages');
-      expect(find.text('from sms'), findsOneWidget);
-      expect(find.text('from imessage'), findsNothing);
-
-      await tester.tap(network('iMessage'));
-      await tester.pumpAndSettle();
       expect(composerHint(tester), 'iMessage');
       expect(find.text('from imessage'), findsOneWidget);
       expect(find.text('from sms'), findsNothing);
 
+      await tester.tap(network('Google Messages'));
+      await tester.pumpAndSettle();
+      expect(composerHint(tester), 'Google Messages');
+      expect(find.text('from sms'), findsOneWidget);
+      expect(find.text('from imessage'), findsNothing);
+
       await sendMessage(tester, 'yo');
-      expect(delivery.sent, ['!q-im:x: yo']);
+      expect(delivery.sent, ['!q-gm:x: yo']);
       expect(delivery.started, isEmpty);
       // A bubble looks its sender up in the database, whose transaction
       // holds a ten-second timer in the test's fake time.

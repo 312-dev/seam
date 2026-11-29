@@ -1876,7 +1876,6 @@
     "noOtherDevicesFound": "لم يتم العثور على أجهزة أخرى",
     "fileIsTooBigForServer": "تعذر الإرسال! لا يدعم الخادم سوى المرفقات التي تصل إلى {max}.",
     "jumpToLastReadMessage": "الانتقال إلى آخر رسالة مقروءة",
-    "readUpToHere": "اقرأ حتى هنا",
     "importNow": "استيراد الآن",
     "importEmojis": "استيراد الرموز التعبيرية",
     "exportEmotePack": "تصدير حزمة الرموز التعبيرية بتنسيق zip",

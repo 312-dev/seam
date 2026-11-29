@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -27,7 +28,7 @@ bool _opaque(({int size, ByteData rgba}) image, double x, double y) {
 }
 
 void main() {
-  testWidgets('the person placeholder of a bare number fills the circle', (
+  testWidgets('the person placeholder of a bare number sits centred inside the circle', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -46,9 +47,12 @@ void main() {
           if (y > maxY) maxY = y;
         }
       }
-      // Google Messages' silhouette spans over half of the circle.
-      expect((maxX - minX) / image.size, greaterThan(0.5));
-      expect((maxY - minY) / image.size, greaterThan(0.5));
+      // The shape spans a little over half of the side, so it clears the
+      // circle's edge, and is centred on it.
+      final span = math.max(maxX - minX, maxY - minY) / image.size;
+      expect(span, inInclusiveRange(0.55, 0.61));
+      expect((minX + maxX) / 2 / image.size, closeTo(0.5, 0.02));
+      expect((minY + maxY) / 2 / image.size, closeTo(0.5, 0.02));
     });
   });
 

@@ -1873,7 +1873,6 @@
             }
         }
     },
-    "readUpToHere": "Honaino irakurrita",
     "fileHasBeenSavedAt": "Fitxategia {path}(e)n gorde da",
     "@fileHasBeenSavedAt": {
         "type": "String",

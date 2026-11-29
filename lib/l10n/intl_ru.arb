@@ -1819,7 +1819,6 @@
         }
     },
     "commandHint_cuddle": "Отправить объятия",
-    "readUpToHere": "Непрочитанное",
     "commandHint_hug": "Отправить обнимашки",
     "cuddleContent": "{senderName} нежно обнимает вас",
     "@cuddleContent": {

@@ -314,7 +314,6 @@ class _Suggestions extends StatelessWidget {
     final searchResponse = controller.searchResponse;
     final client = Matrix.of(context).client;
     final features = MatrixFeatures.forClient(client);
-    final groupNetwork = controller.group.network;
     if (searchResponse == null) {
       return const Center(child: CircularProgressIndicator.adaptive());
     }
@@ -346,7 +345,20 @@ class _Suggestions extends StatelessWidget {
         }
         final people = controller.suggestedPeople;
         final offer = controller.offerPhoneContacts ? 1 : 0;
-        if (result.isEmpty && people.isEmpty && offer == 0) {
+        // Matrix users and people the network a second person goes on
+        // cannot reach are left out, with a line that says how many and
+        // shows them when tapped.
+        final hidesMatrixUsers = controller.hidesMatrixUsers;
+        final profiles = hidesMatrixUsers ? const <Profile>[] : result;
+        final hidden = controller.showUnreachable
+            ? 0
+            : controller.unreachablePeople.length +
+                  (hidesMatrixUsers ? result.length : 0);
+        final hiddenLine = hidden == 0 ? 0 : 1;
+        if (profiles.isEmpty &&
+            people.isEmpty &&
+            offer == 0 &&
+            hiddenLine == 0) {
           return Column(
             mainAxisAlignment: .center,
             children: [
@@ -365,7 +377,7 @@ class _Suggestions extends StatelessWidget {
           );
         }
         return ListView.builder(
-          itemCount: offer + people.length + result.length,
+          itemCount: offer + people.length + profiles.length + hiddenLine,
           itemBuilder: (context, i) {
             if (i < offer) {
               return PhoneContactsOfferTile(controller);
@@ -380,17 +392,24 @@ class _Suggestions extends StatelessWidget {
                 blockedReason: controller.groupBlockOf(person),
               );
             }
-            final contact = result[i - people.length];
+            i -= people.length;
+            if (i == profiles.length) {
+              return _HiddenPeopleLine(
+                count: hidden,
+                network: controller.addingOn?.displayName ?? '',
+                onTap: controller.revealUnreachable,
+              );
+            }
+            final contact = profiles[i];
             final displayname =
                 contact.displayName ??
                 contact.userId.localpart ??
                 contact.userId;
             // A Matrix user is on none of the networks a group starts on.
+            final groupNetwork = controller.addingOn;
             final detail = groupNetwork == null
                 ? features.userLabel(contact.userId)
-                : L10n.of(
-                    context,
-                  ).notOnNetwork(groupNetwork.bridge.displayName);
+                : L10n.of(context).notOnNetwork(groupNetwork.displayName);
             // One stop for a screen reader, as NewChatPersonTile is.
             return Semantics(
               container: true,
@@ -416,6 +435,39 @@ class _Suggestions extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// The quiet line under New Chat's results that says how many people the
+/// network a second person goes on cannot reach were left out, and shows
+/// them when tapped.
+class _HiddenPeopleLine extends StatelessWidget {
+  final int count;
+  final String network;
+  final void Function() onTap;
+
+  const _HiddenPeopleLine({
+    required this.count,
+    required this.network,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            foregroundColor: theme.colorScheme.onSurfaceVariant,
+          ),
+          child: Text(L10n.of(context).peopleNotOnNetwork(count, network)),
+        ),
+      ),
     );
   }
 }

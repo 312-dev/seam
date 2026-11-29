@@ -5,9 +5,11 @@
 // The platform interface comes in with video_player, which this fakes.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
-// Renders the built desktop media viewer to PNG: stills at 1920x1080 and
-// 1280x800, and its interactions frame by frame at 30 fps, into the
-// directory given as OUT:
+// Renders the built media viewer to PNG: desktop stills at 1920x1080 and
+// 1280x800, and frame by frame at 30 fps the desktop's interactions, the
+// bars hiding on their own on a phone and on the desktop, and a touchpad
+// pinch, pan and Ctrl+scroll zooming around the cursor, into the directory
+// given as OUT:
 //
 //   flutter test test/mockups/desktop_viewer_after_test.dart \
 //     --dart-define=OUT=<dir>
@@ -161,6 +163,9 @@ void main() {
   late FakeChatListRoom room;
   final boundary = GlobalKey();
 
+  /// Where a ring is drawn over the app, to show the pointer in a clip.
+  final cursorMark = ValueNotifier<Offset?>(null);
+
   setUpAll(() async {
     final loader = FontLoader('GoogleSansFlex');
     for (final weight in ['Regular', 'Medium']) {
@@ -266,19 +271,24 @@ void main() {
   }
 
   /// The viewer open on the item [start] of eight, in a window [size]
-  /// large, with [caption] under it when given.
+  /// large (or, with [phone], on a phone that size in logical pixels), with
+  /// [caption] under it when given.
   Future<ValueNotifier<String>> open(
     WidgetTester tester,
     Size size,
     int start, {
     bool caption = false,
+    bool phone = false,
   }) async {
     // Keys arrive as Windows sends them.
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = caption
-        ? Size(size.width, size.height + 40)
-        : size;
+    debugDefaultTargetPlatformOverride = phone
+        ? TargetPlatform.android
+        : TargetPlatform.windows;
+    ImageViewer.debugDesktopLayout = !phone;
+    final ratio = phone ? 2.625 : 1.0;
+    tester.view.devicePixelRatio = ratio;
+    tester.view.physicalSize =
+        (caption ? Size(size.width, size.height + 40) : size) * ratio;
     addTearDown(tester.view.reset);
     final prefs = await SharedPreferences.getInstance();
     final events = [
@@ -303,26 +313,56 @@ void main() {
           children: [
             SizedBox.fromSize(
               size: size,
-              child: Provider<MatrixState>.value(
-                value: FakeMatrix(client, prefs),
-                child: MaterialApp(
-                  debugShowCheckedModeBanner: false,
-                  theme: ThemeData(fontFamily: 'GoogleSansFlex'),
-                  localizationsDelegates: L10n.localizationsDelegates,
-                  supportedLocales: L10n.supportedLocales,
-                  home: Builder(
-                    builder: (context) {
-                      scheduleMicrotask(
-                        () => showImageViewer(
-                          context,
-                          events[start],
-                          timeline: timeline,
+              child: Stack(
+                textDirection: TextDirection.ltr,
+                children: [
+                  Positioned.fill(
+                    child: Provider<MatrixState>.value(
+                      value: FakeMatrix(client, prefs),
+                      child: MaterialApp(
+                        debugShowCheckedModeBanner: false,
+                        theme: ThemeData(fontFamily: 'GoogleSansFlex'),
+                        localizationsDelegates: L10n.localizationsDelegates,
+                        supportedLocales: L10n.supportedLocales,
+                        home: Builder(
+                          builder: (context) {
+                            scheduleMicrotask(
+                              () => showImageViewer(
+                                context,
+                                events[start],
+                                timeline: timeline,
+                              ),
+                            );
+                            return const ColoredBox(color: Color(0xFF111318));
+                          },
                         ),
-                      );
-                      return const ColoredBox(color: Color(0xFF111318));
-                    },
+                      ),
+                    ),
                   ),
-                ),
+                  ValueListenableBuilder(
+                    valueListenable: cursorMark,
+                    builder: (context, at, _) => at == null
+                        ? const SizedBox.shrink()
+                        : Positioned(
+                            left: at.dx - 14,
+                            top: at.dy - 14,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: const Color(0x40FFFFFF),
+                                  border: Border.all(
+                                    color: const Color(0xFFFF4081),
+                                    width: 3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
             if (caption)
@@ -363,8 +403,121 @@ void main() {
       await player.controller.pause();
     }
     debugDefaultTargetPlatformOverride = null;
+    ImageViewer.debugDesktopLayout = null;
     await finishFakeChatList(tester, client);
   }
+
+  /// Saves a frame to [dir] every 1/30 s for [seconds].
+  Future<void> Function(double seconds) recorder(
+    WidgetTester tester,
+    String dir,
+  ) {
+    var n = 0;
+    return (seconds) async {
+      for (var i = 0; i < (seconds * 30).round(); i++) {
+        await tester.pump(_frame);
+        await save(tester, '$dir/${(++n).toString().padLeft(4, '0')}.png');
+      }
+    };
+  }
+
+  testWidgets('phone overlay clip', (tester) async {
+    const size = Size(411, 914);
+    final caption = await open(tester, size, 4, caption: true, phone: true);
+    final hold = recorder(tester, '$_out/phone_clip');
+    final viewer = tester.state<ImageViewerController>(
+      find.byType(ImageViewer),
+    );
+    const centre = Offset(205, 457);
+
+    Future<void> tap() async {
+      await tester.tapAt(centre);
+      // Past the double tap's window, so it counts as a single tap.
+      await hold(0.35);
+    }
+
+    caption.value = 'Opened: the bars show';
+    await hold(1.5);
+    caption.value = '3 s after opening they hide on their own';
+    await hold(2.2);
+    caption.value = 'A tap brings them back';
+    await tap();
+    await hold(1.0);
+    caption.value = 'Another tap hides them';
+    await tap();
+    await hold(0.8);
+    caption.value = 'A tap, then a pinch: the bars get out of the way';
+    await tap();
+    await hold(0.6);
+    final a = await tester.startGesture(centre - const Offset(20, 0));
+    final b = await tester.startGesture(centre + const Offset(20, 0));
+    for (var i = 0; i < 12; i++) {
+      await a.moveBy(const Offset(-8, 0));
+      await b.moveBy(const Offset(8, 0));
+      await hold(1 / 30);
+    }
+    await a.up();
+    await b.up();
+    await hold(1.0);
+    caption.value = 'A playing video: controls hide with the bars';
+    viewer.zoomFit();
+    // Its page turn runs on the frames [hold] pumps.
+    unawaited(viewer.nextImage());
+    await hold(0.5);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    viewer.onPointerActivity();
+    await hold(4.0);
+    caption.value = 'A tap shows them; paused, they stay';
+    await tap();
+    await viewer.currentVideo!.pause();
+    await hold(4.0);
+    await finish(tester);
+  }, timeout: const Timeout(Duration(minutes: 30)));
+
+  testWidgets('desktop overlay clip', (tester) async {
+    const size = Size(1280, 800);
+    final caption = await open(tester, size, 5, caption: true);
+    final hold = recorder(tester, '$_out/desktop_clip');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    var pointer = const Offset(640, 400);
+    await mouse.addPointer(location: pointer);
+
+    Future<void> glide(Offset to, double seconds) async {
+      final from = pointer;
+      pointer = to;
+      final steps = (seconds * 30).round();
+      for (var i = 1; i <= steps; i++) {
+        await mouse.moveTo(Offset.lerp(from, to, i / steps)!);
+        await hold(1 / 30);
+      }
+    }
+
+    caption.value = 'A video playing; the mouse moves';
+    await glide(const Offset(660, 380), 0.5);
+    caption.value = 'The mouse rests beside the controls: all hide after 2.5 s';
+    await glide(const Offset(60, 760), 0.6);
+    await hold(3.2);
+    caption.value = 'The mouse moves: they return';
+    await glide(const Offset(1240, 400), 0.8);
+    caption.value =
+        'Click next to the last photo: the arrow goes from under it';
+    await tester.tapAt(const Offset(1240, 400), kind: PointerDeviceKind.mouse);
+    await hold(0.4);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.tapAt(const Offset(1240, 400), kind: PointerDeviceKind.mouse);
+    await hold(0.4);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    caption.value = 'Resting there, everything still hides after 2.5 s';
+    await hold(3.4);
+    await mouse.removePointer();
+    await finish(tester);
+  });
 
   for (final size in const [Size(1920, 1080), Size(1280, 800)]) {
     final name = '${size.width.toInt()}';
@@ -490,4 +643,63 @@ void main() {
     await mouse.removePointer();
     await finish(tester);
   });
+  testWidgets('touchpad zoom clip', (tester) async {
+    const size = Size(1280, 800);
+    final caption = await open(tester, size, 4, caption: true);
+    final hold = recorder(tester, '$_out/trackpad_clip');
+    addTearDown(() => cursorMark.value = null);
+
+    /// A touchpad pinch at [at] from 1 to [to] over [seconds], with the pans
+    /// Windows sends alongside the scale.
+    Future<void> pinch(Offset at, double to, double seconds) async {
+      final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+      await pad.panZoomStart(at);
+      final steps = (seconds * 30).round();
+      for (var i = 1; i <= steps; i++) {
+        final scale = 1 + (to - 1) * i / steps;
+        await pad.panZoomUpdate(at, scale: scale, pan: at * (1 - scale));
+        await hold(1 / 30);
+      }
+      await pad.panZoomEnd();
+    }
+
+    const rice = Offset(900, 230);
+    cursorMark.value = rice;
+    caption.value = 'The cursor rests on the rice beside the nori';
+    await hold(1.0);
+    caption.value = 'Touchpad pinch: it zooms around the cursor';
+    await pinch(rice, 2.5, 1.5);
+    await hold(0.8);
+    caption.value = 'Two fingers pan the zoomed photo';
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    await pad.panZoomStart(rice);
+    for (var i = 1; i <= 30; i++) {
+      await pad.panZoomUpdate(rice, pan: Offset(4.0 * i, 3.0 * i));
+      await hold(1 / 30);
+    }
+    await pad.panZoomEnd();
+    await hold(0.6);
+    caption.value = 'Pinching out goes back to the fitted photo';
+    await pinch(rice, 1 / 2.5, 1.0);
+    await hold(0.8);
+    const spam = Offset(420, 470);
+    cursorMark.value = spam;
+    caption.value = 'Ctrl+scroll on the spam zooms around the cursor too';
+    await hold(0.6);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    for (var i = 0; i < 5; i++) {
+      tester.binding.handlePointerEvent(
+        const PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: spam,
+          scrollDelta: Offset(0, -120),
+        ),
+      );
+      await hold(0.25);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await hold(1.0);
+    cursorMark.value = null;
+    await finish(tester);
+  }, timeout: const Timeout(Duration(minutes: 20)));
 }

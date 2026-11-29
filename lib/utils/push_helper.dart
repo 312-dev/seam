@@ -13,9 +13,11 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/android_conversation_notifications.dart';
+import 'package:fluffychat/utils/backfill_alert.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/conversation_shortcut_icon.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
+import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
@@ -198,6 +200,24 @@ Future<void> _tryPushHelper(
     return;
   }
 
+  // A bridge filling a new room sends its history as ordinary events. Those
+  // never alert, and a rush of them leaves one silent notification.
+  final backfill = backfillDetector.classify(
+    roomId: event.room.id,
+    eventTime: event.originServerTs,
+    roomCreated: roomCreationTime(event.room),
+    fromBridge: isBridgeGhostEvent(
+      event,
+      MatrixFeatures.forClient(client).bridgeOf(event.room),
+    ),
+  );
+  if (backfill == null) {
+    backfillDetector.noteNews(event.room.id);
+  } else {
+    Logs().i('Push helper: backfill (${backfill.name}), no alert.');
+    if (!backfillDetector.firstBackfill(event.room.id)) return;
+  }
+
   final body = event.type == EventTypes.Encrypted
       ? l10n.newMessageInFluffyChat
       : notificationBodyOf(event, l10n);
@@ -320,6 +340,10 @@ Future<void> _tryPushHelper(
     ticker: event.room.isOneToOne ? body : l10n.senderMessage(senderName, body),
     importance: Importance.high,
     priority: Priority.max,
+    // Backfill posts without sound, vibration or heads-up, and a repost of
+    // the conversation never alerts again.
+    silent: backfill != null,
+    onlyAlertOnce: backfill != null,
     groupKey: client.clientName,
     actions: androidNotificationActions(event, l10n),
   );

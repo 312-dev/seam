@@ -179,18 +179,28 @@ String? _normalizeEmail(String raw) {
   return _email.hasMatch(email) ? email : null;
 }
 
-/// Merges the three sources into one row per person for [query].
+/// The rows New Chat lists for [query] from the three sources.
+///
+/// Rows are only ever one person where the user linked them: a merged
+/// contact is one chat, and so one row with all its networks. Nothing else
+/// is joined on a shared phone number, email or name, which only suggest
+/// the same person; linking them is offered in the chat list, where the
+/// user confirms it. So each other chat is a row of its own, and so is each
+/// address book entry. A bridge contact is a row of its own too, unless it
+/// is a chat's own ghost (the same Matrix ID), which gives that chat's row
+/// the ghost's number and the bridge's entry for it. That also keeps rows
+/// as they are when the bridges' lists arrive after the chats.
+///
+/// A bridge contact's network is [networkOf] its bridge.
 ///
 /// [chats] are already filtered by the caller (the chat list's search);
 /// bridge contacts and address book entries are filtered here with
-/// [matchesPersonQuery]. A bridge contact or address book entry joins the
-/// first row that shares a phone number, then an email, then (for bridge
-/// contacts) a ghost Matrix ID; otherwise it starts a row. Two chats are
-/// never merged, since each opens its own room.
+/// [matchesPersonQuery].
 ///
-/// Rows with a chat come first in [chats] order, then the rest by name. A
-/// number typed as [query] that no row has gets a row of its own on top,
-/// and so does a typed email when [typedEmail] is set.
+/// People come first, those with a chat in [chats] order, then the rest by
+/// name, then the group chats. A number typed as [query] that no row has
+/// gets a row of its own on top, and so does a typed email when
+/// [typedEmail] is set.
 List<NewChatPerson<C>> mergeNewChatPeople<C>({
   required String query,
   List<ChatPersonInput<C>> chats = const [],
@@ -198,6 +208,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   List<PhoneBookEntry> phoneBook = const [],
   String defaultRegion = 'US',
   bool typedEmail = false,
+  NetworkRef Function(BridgeInfo bridge) networkOf = NetworkRef.ofBridge,
 }) {
   final withChat = <NewChatPerson<C>>[];
   final others = <NewChatPerson<C>>[];
@@ -215,20 +226,6 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     for (final userId in person.userIds) {
       byUserId.putIfAbsent(userId, () => person);
     }
-  }
-
-  NewChatPerson<C>? find(
-    List<String> phones,
-    List<String> emails, [
-    String? userId,
-  ]) {
-    for (final phone in phones) {
-      if (byPhone[phone] case final person?) return person;
-    }
-    for (final email in emails) {
-      if (byEmail[email] case final person?) return person;
-    }
-    return userId == null ? null : byUserId[userId];
   }
 
   for (final input in chats) {
@@ -268,7 +265,9 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     )) {
       continue;
     }
-    var person = find(phones, emails, user.mxid);
+    // Only the same account joins a row: a chat with this ghost, or an
+    // entry for it on another of the bridge's lists.
+    var person = user.mxid == null ? null : byUserId[user.mxid];
     if (person == null) {
       person = NewChatPerson<C>(name)..avatar = user.avatarUrl;
       others.add(person);
@@ -278,7 +277,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     emails.forEach(person._addEmail);
     if (user.mxid case final mxid?) person.userIds.add(mxid);
     person.bridgeUsers.putIfAbsent(contact.bridge.name, () => user);
-    person._addNetwork(NetworkRef.ofBridge(contact.bridge));
+    person._addNetwork(networkOf(contact.bridge));
     index(person);
   }
 
@@ -304,14 +303,8 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     )) {
       continue;
     }
-    var person = find(phones, emails);
-    if (person == null) {
-      person = NewChatPerson<C>(name);
-      others.add(person);
-    } else if (person.chat == null && !person.inPhoneBook) {
-      // The address book name is the one the user chose.
-      person.name = name;
-    }
+    final person = NewChatPerson<C>(name);
+    others.add(person);
     person.inPhoneBook = true;
     phones.forEach(person._addPhone);
     emails.forEach(person._addEmail);
@@ -319,6 +312,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   }
 
   others.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  final rows = [...withChat, ...others];
   final typed = typedPhoneNumber(query, defaultRegion: defaultRegion);
   final email = typedEmail ? typedEmailAddress(query) : null;
   return [
@@ -330,8 +324,9 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
       NewChatPerson<C>(email)
         ..typed = true
         .._addEmail(email),
-    ...withChat,
-    ...others,
+    // People before the group chats they are in, which a name finds too.
+    ...rows.where((person) => !person.group),
+    ...rows.where((person) => person.group),
   ];
 }
 

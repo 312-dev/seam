@@ -46,9 +46,8 @@ void main() {
 
   setUp(() async => client = await fakeMergedClient());
 
-  testWidgets('a merged list shows each person once with their networks', (
-    tester,
-  ) async {
+  testWidgets('entries that only share a number stay apart, each with its '
+      'own network', (tester) async {
     final people = mergeNewChatPeople<String>(
       query: 'ali',
       bridgeContacts: [
@@ -89,14 +88,23 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(NewChatPersonTile), findsOneWidget);
-    expect(find.text('Alice Phone'), findsOneWidget);
-    expect(find.text('+1 404 555 1234'), findsOneWidget);
-    final icons = tester.widget<NetworkLogos>(find.byType(NetworkLogos));
-    expect(icons.icons.map((icon) => icon.name), [
-      'Google Messages',
-      'Telegram',
-    ]);
+    // Nobody linked them, so each is its own row, by name.
+    expect(find.byType(NewChatPersonTile), findsNWidgets(3));
+    expect(
+      tester
+          .widgetList<NewChatPersonTile>(find.byType(NewChatPersonTile))
+          .map((tile) => tile.person.name),
+      ['Alice', 'Alice Phone', 'Alice T'],
+    );
+    expect(
+      tester
+          .widgetList<NetworkLogos>(find.byType(NetworkLogos))
+          .map((logos) => logos.icons.map((icon) => icon.name).toList()),
+      [
+        ['Google Messages'],
+        ['Telegram'],
+      ],
+    );
     await tester.tap(find.text('Alice Phone'));
     expect(tapped, ['Alice Phone']);
   });

@@ -56,6 +56,7 @@ import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/scheduled_messages.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
 import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/unread_start.dart';
 import 'package:fluffychat/utils/windows_clipboard.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -395,10 +396,13 @@ class ChatController extends State<ChatPageWithRoom>
 
   Event? editEvent;
 
-  bool _scrolledUp = false;
+  /// Whether the timeline is scrolled away from the newest message. Only
+  /// the chat's Scaffold listens, for the scroll down button, so the flip
+  /// at the start of a scroll does not rebuild the timeline.
+  final ValueNotifier<bool> scrolledUp = ValueNotifier(false);
 
   bool get showScrollDownButton =>
-      _scrolledUp || timeline?.allowNewEvent == false;
+      scrolledUp.value || timeline?.allowNewEvent == false;
 
   bool get selectMode => selectedEvents.isNotEmpty;
 
@@ -640,11 +644,11 @@ class ChatController extends State<ChatPageWithRoom>
     if (!scrollController.hasClients) return;
     if (timeline?.allowNewEvent == false ||
         scrollController.position.pixels > 0) {
-      // Only rebuild when the flag actually flips; this listener runs on
-      // every scroll frame.
-      if (_scrolledUp == false) setState(() => _scrolledUp = true);
-    } else if (scrollController.position.pixels <= 0 && _scrolledUp == true) {
-      setState(() => _scrolledUp = false);
+      // A ValueNotifier only notifies when the flag actually flips; this
+      // listener runs on every scroll frame.
+      scrolledUp.value = true;
+    } else if (scrollController.position.pixels <= 0 && scrolledUp.value) {
+      scrolledUp.value = false;
       setReadMarker();
     }
   }
@@ -942,9 +946,30 @@ class ChatController extends State<ChatPageWithRoom>
             .indexWhere((e) => e.eventId == readMarkerEventId);
       }
 
+      if (readMarkerEventIndex != -1) {
+        final visible = timeline!.events.filterByVisibleInGui(
+          exceptionEventId: readMarkerEventId,
+          threadId: activeThreadId,
+        );
+        final unreadStart = unreadStartIndex(
+          visible,
+          readMarkerEventIndex,
+          room.client.userID,
+        );
+        if (unreadStart == null) {
+          // Nothing from anyone else is unread: the chat opens at the
+          // bottom, without a divider.
+          setState(() => readMarkerEventId = '');
+          readMarkerEventIndex = -1;
+        } else if (unreadStart != readMarkerEventIndex) {
+          setState(() => readMarkerEventId = visible[unreadStart].eventId);
+          readMarkerEventIndex = unreadStart;
+        }
+      }
+
       if (readMarkerEventIndex > 1) {
-        Logs().v('Scroll up to visible event', readMarkerEventId);
-        scrollToEventId(readMarkerEventId, highlightEvent: false);
+        Logs().v('Land on the read marker', readMarkerEventId);
+        _landOnReadMarker(readMarkerEventIndex);
       } else if (readMarkerEventId.isNotEmpty && readMarkerEventIndex == -1) {
         _showScrollUpMaterialBanner(readMarkerEventId);
       }
@@ -958,6 +983,113 @@ class ChatController extends State<ChatPageWithRoom>
       rethrow;
     }
   }
+
+  /// The key of the "New messages" divider, by which the chat finds it
+  /// to land on it.
+  final GlobalKey readMarkerKey = GlobalKey();
+
+  /// Whether the chat still holds the divider where it landed. Pictures,
+  /// link cards and video posters can grow once they load, and the unread
+  /// messages under the divider growing would push it up out of view, so
+  /// until the user scrolls the chat moves back by however much it shifted.
+  bool _holdingReadMarker = false;
+
+  /// The space between the top of the timeline, under the app bar, and the
+  /// divider the chat lands on.
+  static const double readMarkerGap = 8;
+
+  /// Lets the reading position go, as the user scrolling does: the chat
+  /// no longer holds the divider in place.
+  void releaseReadMarker() => _holdingReadMarker = false;
+
+  /// Opens the chat on the divider above the unread messages (the event
+  /// at [eventIndex] of the visible events) and holds it there.
+  void _landOnReadMarker(int eventIndex) {
+    _holdingReadMarker = true;
+    _framesWithoutReadMarker = 0;
+    _heldReadMarkerY = null;
+    _bringReadMarkerIntoView(eventIndex);
+    _holdReadMarker();
+  }
+
+  /// Brings the divider under the event at [eventIndex] of the visible
+  /// events into the built part of the list, from which [_holdReadMarker]
+  /// places it exactly. A jump, not an animation: the chat opens where it
+  /// lands.
+  void _bringReadMarkerIntoView(int eventIndex) =>
+      scrollController.scrollToIndex(
+        eventIndex + 1,
+        duration: const Duration(milliseconds: 1),
+        preferPosition: AutoScrollPosition.middle,
+      );
+
+  /// Frames the chat has waited for the divider to be built, after landing
+  /// or after something below it grew by more than the list builds beyond
+  /// the screen; past [_maxFramesWithoutReadMarker] it stops waiting.
+  int _framesWithoutReadMarker = 0;
+  static const _maxFramesWithoutReadMarker = 120;
+
+  /// Moves the timeline so that the divider's top sits [readMarkerGap]
+  /// under the app bar, or as near as the list's ends allow. Returns false
+  /// when the divider is not built.
+  bool _placeReadMarker() {
+    final divider = readMarkerKey.currentContext?.findRenderObject();
+    if (divider is! RenderBox || !divider.attached) return false;
+    if (!scrollController.hasClients) return false;
+    final position = scrollController.position;
+    final scrollable = position.context.notificationContext;
+    final viewport = scrollable?.findRenderObject();
+    if (scrollable == null || viewport is! RenderBox) return false;
+    final target =
+        _heldReadMarkerY ??
+        MediaQuery.paddingOf(scrollable).top + readMarkerGap;
+    final y = divider.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    // The timeline is reversed: more pixels moves its content down.
+    final wanted = position.pixels + target - y;
+    final pixels = wanted.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((pixels - position.pixels).abs() >= 0.5) {
+      position.jumpTo(pixels);
+    } else if (_heldReadMarkerY == null && wanted < position.minScrollExtent) {
+      // Too few unread messages to bring the divider up that far: the
+      // chat stays at the bottom, and the divider is held where that
+      // leaves it rather than pulled up once something below it grows.
+      _heldReadMarkerY = y;
+    }
+    return true;
+  }
+
+  /// Where the divider is held when the chat landed at the bottom short
+  /// of [readMarkerGap] under the app bar, in the timeline's coordinates.
+  double? _heldReadMarkerY;
+
+  /// Puts the divider back after every frame while [_holdingReadMarker].
+  /// Waits for frames rather than asking for them, so a settled chat
+  /// costs nothing.
+  void _holdReadMarker() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_holdingReadMarker) return;
+    if (_placeReadMarker()) {
+      _framesWithoutReadMarker = 0;
+    } else {
+      if (++_framesWithoutReadMarker > _maxFramesWithoutReadMarker) {
+        _holdingReadMarker = false;
+        return;
+      }
+      // Lost from the built part of the list: fetch it back once.
+      if (_framesWithoutReadMarker == 1) {
+        final index = timeline?.events
+            .filterByVisibleInGui(
+              exceptionEventId: readMarkerEventId,
+              threadId: activeThreadId,
+            )
+            .indexWhere((e) => e.eventId == readMarkerEventId);
+        if (index != null && index >= 0) _bringReadMarkerIntoView(index);
+      }
+    }
+    _holdReadMarker();
+  });
 
   String? scrollUpBannerEventId;
 
@@ -1066,7 +1198,7 @@ class ChatController extends State<ChatPageWithRoom>
     final setOnLatestEvent = eventId == null;
 
     // We only set read marker if we are at the bottom
-    if (_scrolledUp && setOnLatestEvent) return;
+    if (scrolledUp.value && setOnLatestEvent) return;
 
     // We do not set read marker if we offer user the scroll up banner
     if (scrollUpBannerEventId != null) return;
@@ -1135,7 +1267,7 @@ class ChatController extends State<ChatPageWithRoom>
   /// for one room: at the bottom, no jump banner, only rooms with something
   /// unread.
   void _setMergedReadMarkers(MergedTimeline timeline, String? eventId) {
-    if (eventId == null && _scrolledUp) return;
+    if (eventId == null && scrolledUp.value) return;
     if (scrollUpBannerEventId != null) return;
     final targets = <Timeline, Event>{};
     if (eventId != null) {
@@ -1193,6 +1325,7 @@ class ChatController extends State<ChatPageWithRoom>
     _emojiPanelWatcher?.cancel();
     _displayChatDetailsColumn.dispose();
     inputBarHeight.dispose();
+    scrolledUp.dispose();
     inputTextIsEmpty.dispose();
     web.window.removeEventListener('paste', _handleClipboardFilePasteWeb);
     HardwareKeyboard.instance.removeHandler(_escapeClearsSelection);
@@ -2133,6 +2266,7 @@ class ChatController extends State<ChatPageWithRoom>
     bool timelineReloaded = false,
     bool openThread = false,
   }) async {
+    releaseReadMarker();
     final foundEvent = timeline!.events.firstWhereOrNull(
       (event) => event.eventId == eventId,
     );
@@ -2165,7 +2299,7 @@ class ChatController extends State<ChatPageWithRoom>
       if (foundEvent != null || timelineReloaded) return;
       setState(() {
         timeline = null;
-        _scrolledUp = false;
+        scrolledUp.value = false;
         loadTimelineFuture = _getTimeline(eventContextId: eventId).onError(
           ErrorReporter(
             context,
@@ -2232,6 +2366,7 @@ class ChatController extends State<ChatPageWithRoom>
   /// history.
   Future<void> _revealOwnSend() async {
     if (!mounted || timeline == null) return;
+    releaseReadMarker();
     if (timeline?.allowNewEvent == false) {
       await scrollDown();
       return;
@@ -2247,10 +2382,11 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> scrollDown() async {
+    releaseReadMarker();
     if (!timeline!.allowNewEvent) {
       setState(() {
         timeline = null;
-        _scrolledUp = false;
+        scrolledUp.value = false;
         loadTimelineFuture = _getTimeline().onError(
           ErrorReporter(
             context,

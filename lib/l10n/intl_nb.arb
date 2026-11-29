@@ -1854,7 +1854,6 @@
         }
     },
     "disableEncryptionWarning": "Av sikkerhetshensyn kan du ikke deaktivere kryptering i en chat der det har vært aktivert tidligere.",
-    "readUpToHere": "Lest frem til her",
     "jump": "Hopp",
     "reportErrorDescription": "😭 Å nei. Noe gikk galt. Hvis du ønsker det, kan du rapportere denne feilen til utviklerne.",
     "invalidInput": "Ugyldig inndata!",

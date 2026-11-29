@@ -1773,7 +1773,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "readUpToHere": "Olvasás idáig",
     "optionalRedactReason": "(Választható) A szerkesztés oka...",
     "sendAsText": "Küldés szövegként",
     "@sendAsText": {

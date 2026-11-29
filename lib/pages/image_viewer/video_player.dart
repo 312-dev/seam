@@ -22,11 +22,9 @@ import '../../../utils/error_reporter.dart';
 import '../../widgets/mxc_image.dart';
 
 /// A video in the image viewer, looping, at its upright shape (see
-/// [uprightVideoAspectRatio]).
-///
-/// On a phone it fills the viewer's height under Chewie's controls. With
-/// [desktop] it fits the space it gets, letterboxed, with no controls of its
-/// own: the viewer draws those, and gets the player from [onController].
+/// [uprightVideoAspectRatio]), fitted to the space it gets with
+/// letterboxing. It has no controls of its own: the viewer draws those with
+/// its bars, from the player it gets through [onController].
 class EventVideoPlayer extends StatefulWidget {
   final Event event;
 
@@ -34,15 +32,12 @@ class EventVideoPlayer extends StatefulWidget {
   /// message. Without it the video starts at the beginning.
   final Duration? startAt;
 
-  final bool desktop;
-
   /// Told the player once it is ready, and null when it goes.
   final void Function(VideoPlayerController? controller)? onController;
 
   const EventVideoPlayer(
     this.event, {
     this.startAt,
-    this.desktop = false,
     this.onController,
     super.key,
   });
@@ -61,7 +56,6 @@ class EventVideoPlayer extends StatefulWidget {
 }
 
 class EventVideoPlayerState extends State<EventVideoPlayer> {
-  ChewieController? _chewieController;
   VideoPlayerController? _videoPlayerController;
 
   double? _downloadProgress;
@@ -93,26 +87,11 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
       if (startAt != null) await videoPlayerController.seekTo(startAt);
       if (!mounted) return;
 
-      if (widget.desktop) {
-        await videoPlayerController.setLooping(true);
-        await videoPlayerController.play();
-        if (!mounted) return;
-        setState(() {});
-        widget.onController?.call(videoPlayerController);
-        return;
-      }
-
-      // Create a ChewieController on top.
-      setState(() {
-        _chewieController = videoChewieController(
-          videoPlayerController,
-          looping: true,
-          aspectRatio: uprightVideoAspectRatio(
-            widget.event,
-            videoPlayerController.value,
-          ),
-        );
-      });
+      await videoPlayerController.setLooping(true);
+      await videoPlayerController.play();
+      if (!mounted) return;
+      setState(() {});
+      widget.onController?.call(videoPlayerController);
     } on IOException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -125,9 +104,7 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
   }
 
   void _disposeControllers() {
-    _chewieController?.dispose();
     _videoPlayerController?.dispose();
-    _chewieController = null;
     _videoPlayerController = null;
   }
 
@@ -191,36 +168,20 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
         uprightVideoAspectRatio(widget.event, _videoPlayerController?.value) ??
         4 / 3;
 
-    if (widget.desktop) {
-      final controller = _videoPlayerController;
-      return Center(
-        child: AspectRatio(
-          aspectRatio: aspectRatio,
-          child: controller != null
-              ? VideoPlayer(controller)
-              : LayoutBuilder(
-                  builder: (context, constraints) => _poster(
-                    width: constraints.maxWidth,
-                    height: constraints.maxHeight,
-                  ),
+    final controller = _videoPlayerController;
+    return Center(
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: controller != null
+            ? VideoPlayer(controller)
+            : LayoutBuilder(
+                builder: (context, constraints) => _poster(
+                  width: constraints.maxWidth,
+                  height: constraints.maxHeight,
                 ),
-        ),
-      );
-    }
-
-    final height = MediaQuery.sizeOf(context).height - 52;
-    final width = aspectRatio * height;
-
-    final chewieController = _chewieController;
-    return chewieController != null
-        ? Center(
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: Chewie(controller: chewieController),
-            ),
-          )
-        : _poster(width: width, height: height);
+              ),
+      ),
+    );
   }
 }
 
@@ -294,20 +255,17 @@ VideoViewType get eventVideoViewType => PlatformInfos.isAndroid
 
 /// The playback controls on top of [controller], an initialized video:
 /// playing at once with its controls hidden until a tap, looping when
-/// [looping], shaped [aspectRatio] (the player's own frame size without
-/// one). The phone's image viewer and a video staged in the composer use
-/// it.
+/// [looping]. A video staged in the composer uses it.
 ChewieController videoChewieController(
   VideoPlayerController controller, {
   required bool looping,
-  double? aspectRatio,
 }) => ChewieController(
   videoPlayerController: controller,
   showControlsOnInitialize: false,
   autoPlay: true,
   autoInitialize: true,
   looping: looping,
-  aspectRatio: aspectRatio ?? controller.value.aspectRatio,
+  aspectRatio: controller.value.aspectRatio,
   // Chewie's options open as a bottom sheet, which suits phones but spans
   // the whole window on desktop. Desktop gets a speed menu on the control
   // bar instead, opening next to its button.

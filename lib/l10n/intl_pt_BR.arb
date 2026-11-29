@@ -1888,7 +1888,6 @@
         }
     },
     "fileIsTooBigForServer": "Não foi possível enviar! O servidor suporta anexos somente até {max}.",
-    "readUpToHere": "Lido até aqui",
     "optionalRedactReason": "(Opcional) Motivo para apagar esta mensagem.",
     "archiveRoomDescription": "A conversa será movida para o arquivo. Outros usuários verão que você deixou a conversa.",
     "redactedByBecause": "Apagado por {username}, pois: \"{reason}\"",

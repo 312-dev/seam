@@ -217,7 +217,11 @@ conversation without the user doing anything (`findSameGroups`):
 - The store adds an automatic contact for each such set (ID prefix
   `auto_`, `MergedContactEntry.automatic`) next to the stored ones. It
   lives in memory only and is made again on every reindex, which also runs
-  on new messages. A room in a contact the user made is left out of it.
+  on new messages. A sync with nothing but messages only sorts the groups
+  found last again; room state, members, joins, leaves, `m.direct` and
+  what `MatrixFeatures` knows of bridges have them looked for again
+  (`ClientMergedContactsBackend.sameGroups`). A room in a contact the user
+  made is left out of it.
 - Its rooms are ordered most recently active first, and new messages go to
   the first (`send_via`). Replies, edits and reactions go to their
   message's room, as for every merged contact.
@@ -489,8 +493,13 @@ search found for them, else a direct room a bridge named for them, one
 with their Matrix ID or ghost, or one whose number is theirs), the room of
 a merged contact on that network, or the direct chat the bridge named.
 Otherwise it is empty ("Your first message starts the chat"). History is
-drawn read-only with the chat's bubbles (`ComposeConversation`,
-`lib/pages/chat/events/message.dart`).
+drawn read-only with the chat's bubbles, runs of system events folded
+and date separators placed as in the chat (`ComposeConversation`,
+`lib/widgets/read_only_conversation.dart`). Both lists build each event
+with the chat's `TimelineEntry` (`lib/pages/chat/events/timeline_entry.dart`),
+the chat passing its controller's actions and the read-only lists none,
+so nothing in them selects, replies or marks the chat read. A tap unfolds
+a run there; in the peek a tap opens the chat instead.
 
 Sending the first message with a chat sends it there and opens the
 person's conversation (the merged contact, for one). Without one, it goes
