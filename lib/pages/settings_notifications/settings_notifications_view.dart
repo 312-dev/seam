@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/settings_notifications/push_route_section.dart';
 import 'package:fluffychat/pages/settings_notifications/push_rule_extensions.dart';
 import 'package:fluffychat/utils/background_push.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -50,6 +51,32 @@ class SettingsNotificationsView extends StatelessWidget {
           child: SettingsPage(
             title: l10n.notifications,
             children: [
+              if (PlatformInfos.isAndroid)
+                FutureBuilder(
+                  future: Future.wait([
+                    controller.unifiedPushDistributors,
+                    controller.chosenDistributorFuture,
+                  ]),
+                  builder: (context, snapshot) {
+                    final data = snapshot.data;
+                    final distributors = data?[0] as List<String>?;
+                    final distributor = data?[1] as String?;
+                    if (distributor == null ||
+                        !showsPushRouteChoice(
+                          firebaseLinked: pushService?.firebaseEnabled == true,
+                          distributors: distributors,
+                        )) {
+                      return const SizedBox.shrink();
+                    }
+                    return PushRouteSection(
+                      distributor: distributor,
+                      preference: controller.pushPreference,
+                      onChanged: controller.isLoading
+                          ? null
+                          : controller.setPushPreference,
+                    );
+                  },
+                ),
               if ((kDebugMode && lastReceivedPush != null) || kIsWeb)
                 SettingsGroup(
                   children: [
