@@ -5,6 +5,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -179,6 +180,7 @@ Future<void> showMessageContextMenu(
   switch (picked) {
     case _React(:final emoji):
       controller.clearSelectedEvents();
+      Haptics.instance.reactionChosen();
       await room.sendReaction(event.eventId, emoji);
     case _MessageAction.reply:
       controller.replyAction(replyTo: event);

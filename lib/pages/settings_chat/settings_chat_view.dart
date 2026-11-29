@@ -102,6 +102,12 @@ class SettingsChatView extends StatelessWidget {
         SettingsSectionHeader(l10n.settingsGestures),
         SettingsGroup(
           children: [
+            if (PlatformInfos.isMobile)
+              SettingsSwitchListTile.adaptive(
+                title: l10n.hapticFeedback,
+                subtitle: l10n.hapticFeedbackDescription,
+                setting: AppSettings.hapticFeedback,
+              ),
             SettingsSwitchListTile.adaptive(
               title: l10n.swipeRightToLeftToReply,
               setting: AppSettings.swipeRightToLeftToReply,

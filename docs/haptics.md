@@ -1,0 +1,83 @@
+# Haptics for messages
+
+Seam feels sending, receiving and reacting to messages, modelled on iMessage.
+All of it goes through `lib/utils/haptics.dart` (`Haptics.instance`), and the
+"Haptic feedback" switch in Settings > Chat (phones only, default on,
+`AppSettings.hapticFeedback`) turns it all off. Desktop and web do nothing.
+Typing indicators and read receipts never produce a haptic.
+
+## What iMessage does, and how well that is known
+
+Apple publishes no per-event list of Messages haptics. Its guidance is
+general: haptics should reinforce an action the user took or a meaningful
+state change, and not be overused
+([HIG, Playing haptics](https://developer.apple.com/design/human-interface-guidelines/playing-haptics)).
+Everything below about Messages is therefore observation or user reports, and
+the confidence is stated per row. Nothing here could be checked on an iPhone
+from this machine.
+
+| Event | What iMessage does | Confidence and source | Flutter call | iOS (Flutter) | Android (Flutter engine) |
+|---|---|---|---|---|---|
+| You send a message | A light tap as the bubble leaves. | Observed behaviour, no Apple source. | `lightImpact` | `UIImpactFeedbackGenerator` light | `VIRTUAL_KEY` |
+| A message arrives while that chat is open | A soft tick with the in-app receive sound. A message arriving in another chat is the notification path, with the per-app text-tone haptic. | In-chat tick: observed, no Apple source. Notification haptic: documented as a Messages notification setting ([Apple Community](https://discussions.apple.com/thread/255116618), [iOS Hacker](https://ioshacker.com/how-to/enable-vibrations-for-messages-on-iphone)). | `selectionClick` | `UISelectionFeedbackGenerator` | `CLOCK_TICK` |
+| Long press opens the Tapback menu | A firm tap as the menu opens. | Observed, no Apple source. Already in Seam before this change (`heavyImpact`). | `heavyImpact` | `UIImpactFeedbackGenerator` heavy | `CONTEXT_CLICK` |
+| You choose a Tapback | A tap as the Tapback lands on the bubble. | Observed, no Apple source. | `mediumImpact` | `UIImpactFeedbackGenerator` medium | `KEYBOARD_TAP` |
+| Someone Tapbacks your message | A haptic tap with the notification. | [Macworld](https://www.macworld.com/article/2482686) says a new Tapback generates a notification and a haptic tap. In an open chat: assumed, same as a message. | `selectionClick`, same throttle as a received message | as above | `CLOCK_TICK` |
+| Swipe to reply passes its threshold | A light tap at the point where letting go replies. | Observed, no Apple source. Already in Seam (`lightImpact`). | `lightImpact` | light | `VIRTUAL_KEY` |
+| Typing indicator | Nothing. | The user asked for none; no source reports one. | none | none | none |
+| Read receipt, edit, redaction | Nothing. | No source reports one. | none | none | none |
+| Message effects (slam, loud, invisible ink) | Their own haptic patterns. | Out of scope here: Seam's `EffectHaptics` plays these. | `EffectHaptics` | Core Haptics | vibrator compositions |
+| Pull to refresh | Not used by Seam's chat. | Out of scope. | none | none | none |
+
+The Flutter-to-Android mapping is in the engine's `PlatformPlugin.java`
+([source](https://raw.githubusercontent.com/flutter/flutter/stable/engine/src/flutter/shell/platform/android/io/flutter/plugin/platform/PlatformPlugin.java)):
+each call is one `view.performHapticFeedback(constant)` on the activity's
+decor view, with no flags. The constants are documented in
+[`HapticFeedbackConstants`](https://developer.android.com/reference/android/view/HapticFeedbackConstants).
+The plain `HapticFeedback.vibrate` is `LONG_PRESS` and is not used. The
+`successNotification`, `warningNotification` and `errorNotification` calls
+need Android 11 (API 30) and are not used either.
+
+## Android and the touch feedback setting
+
+`performHapticFeedback` follows the system "touch feedback" switch
+(`Settings.System.HAPTIC_FEEDBACK_ENABLED`) unless the caller passes
+`FLAG_IGNORE_GLOBAL_SETTING`. Flutter passes no flags, and that flag is
+deprecated since API 33 and honoured only for privileged apps from Android 13
+([`HapticFeedbackConstants`](https://developer.android.com/reference/android/view/HapticFeedbackConstants)).
+So on a phone with touch haptics turned off system-wide, `Haptics` is silent
+even with Seam's own switch on, and Seam does not try to get around that. That
+the default call honours the setting is inferred from the flag's documented
+meaning and from how the framework treats it, not from a page that says so in
+one sentence, and has not been tried on a device.
+
+How each constant feels is up to the phone's vibrator and its vendor
+tuning, so the same call can feel different from phone to phone.
+
+## When an incoming event is felt
+
+`Haptics.incomingCue` decides, and `ChatController._insert` asks it for each
+event that joins the open chat's timeline. An event earns a cue only when all
+of these hold:
+
+- the timeline has finished opening, and the app is in the foreground (so
+  neither the first load nor backfill buzzes);
+- the sender is not the signed-in user (no echo of your own send);
+- the event is synced, not redacted, and not an edit;
+- its server timestamp is within `Haptics.freshness` (30 s), so history and a
+  catch-up after the app was away stay quiet;
+- it is a message or sticker, or a reaction whose target message is in the
+  loaded timeline and is the user's own.
+
+Messages and reactions then share one throttle, `Haptics.incomingInterval`
+(1 s), so a busy group is felt once a second at most. Sends are not
+throttled. A send is felt once per `send()` (text, or the files and caption
+together) and once per voice message, at the moment the message is handed to
+the send queue.
+
+## Not covered
+
+Sends from the share sheet, the location dialog, the file dialog and the
+keyboard's inserted content do not play the send haptic yet. Messages in a
+different chat than the open one are the notification's business, not this
+service's.
