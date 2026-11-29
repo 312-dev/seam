@@ -182,6 +182,10 @@ enum AppSettings<T> {
   // JSON object from MatrixFeature name to MatrixFeatureOverride name.
   matrixFeatureOverrides<String>('chat.fluffy.matrix_features.overrides', '{}'),
   showThumbnailsInTimeline<bool>('chat.fluffy.showThumbnailsInTimeline', true),
+
+  /// Whether the videos of an open chat download in the background: `always`,
+  /// `wifi` (not on a metered connection) or `never`. See VideoAutoDownload.
+  autoDownloadVideos<String>('chat.fluffy.autoDownloadVideos', 'always'),
   // Off on every platform. A tap on a bubble shows its time, so two quick
   // taps would otherwise send a reaction by accident. The key is new so a
   // value stored by the earlier phone default (on) no longer applies.

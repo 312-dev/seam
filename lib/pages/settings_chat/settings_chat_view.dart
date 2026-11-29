@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/video_auto_download.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
@@ -48,6 +49,32 @@ class SettingsChatView extends StatelessWidget {
             SettingsSwitchListTile.adaptive(
               title: l10n.showThumbnailsInTimeline,
               setting: AppSettings.showThumbnailsInTimeline,
+            ),
+            SettingsTile(
+              title: Text(l10n.autoDownloadVideos),
+              subtitle: Text(l10n.autoDownloadVideosDescription),
+              trailing: DropdownButton<VideoAutoDownload>(
+                value: VideoAutoDownload.parse(
+                  AppSettings.autoDownloadVideos.value,
+                ),
+                underline: const SizedBox.shrink(),
+                items: [
+                  for (final choice in VideoAutoDownload.values)
+                    DropdownMenuItem(
+                      value: choice,
+                      child: Text(switch (choice) {
+                        VideoAutoDownload.always => l10n.autoDownloadAlways,
+                        VideoAutoDownload.wifi => l10n.autoDownloadWifiOnly,
+                        VideoAutoDownload.never => l10n.autoDownloadNever,
+                      }),
+                    ),
+                ],
+                onChanged: (choice) async {
+                  if (choice == null) return;
+                  await AppSettings.autoDownloadVideos.setItem(choice.name);
+                  controller.updateState();
+                },
+              ),
             ),
             if (PlatformInfos.isMobile)
               SettingsSwitchListTile.adaptive(

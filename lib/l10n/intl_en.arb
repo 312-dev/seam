@@ -227,6 +227,31 @@
       }
     }
   },
+  "autoDownloadVideos": "Download videos automatically",
+  "@autoDownloadVideos": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadVideosDescription": "Videos in the chat you are reading download in the background, so they play at once and show a picture.",
+  "@autoDownloadVideosDescription": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadAlways": "Always",
+  "@autoDownloadAlways": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadWifiOnly": "On Wi-Fi only",
+  "@autoDownloadWifiOnly": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadNever": "Never",
+  "@autoDownloadNever": {
+    "type": "String",
+    "placeholders": {}
+  },
   "autoplayImages": "Automatically play animated stickers and emotes",
   "@autoplayImages": {
     "type": "String",

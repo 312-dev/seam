@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:typed_data';
+
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/pages/media_browser/media_channels.dart';
@@ -10,6 +12,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/media_browser/media_tile_picture.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide MediaKind;
@@ -181,7 +184,17 @@ class MediaThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (item.tilePicture) {
       case MediaTilePicture.none:
-        return _placeholder(context);
+        // A video without a thumbnail shows the still cut from it when the
+        // chat made one. Nothing is downloaded for a tile.
+        final event = item.kind == MediaKind.video
+            ? scope.source.eventFor(item)
+            : null;
+        if (event == null) return _placeholder(context);
+        return _StoredPoster(
+          event: event,
+          extent: extent,
+          placeholder: _placeholder,
+        );
       case MediaTilePicture.byEvent:
         final event = scope.source.eventFor(item);
         if (event == null) return _placeholder(context);
@@ -220,6 +233,38 @@ class MediaThumbnail extends StatelessWidget {
       MediaKind.link => Icons.link_rounded,
       _ => Icons.image_outlined,
     }, color: Theme.of(context).colorScheme.onSurfaceVariant),
+  );
+}
+
+/// The still cut from [event]'s video, when one is already stored, over
+/// [placeholder]; it never makes one.
+class _StoredPoster extends StatelessWidget {
+  final Event event;
+  final double extent;
+  final Widget Function(BuildContext context) placeholder;
+
+  const _StoredPoster({
+    required this.event,
+    required this.extent,
+    required this.placeholder,
+  });
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    future: VideoPoster.stored(event),
+    initialData: VideoPoster.cached(event),
+    builder: (context, snapshot) {
+      final bytes = snapshot.data;
+      if (bytes == null) return placeholder(context);
+      return Image.memory(
+        bytes,
+        width: extent,
+        height: extent,
+        fit: BoxFit.cover,
+        cacheWidth: (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+        errorBuilder: (context, _, _) => placeholder(context),
+      );
+    },
   );
 }
 
