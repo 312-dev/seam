@@ -269,6 +269,8 @@ void main() {
       final gesture = await tester.startGesture(at);
       await tester.pump(const Duration(milliseconds: 100));
       await sendFirmPress(tester, at);
+      // Held until 900 ms after touch-down.
+      await tester.pump(const Duration(milliseconds: 810));
       await tester.pumpAndSettle();
       return gesture;
     }
@@ -336,6 +338,193 @@ void main() {
       await tester.pumpAndSettle();
       expect(card, findsNothing);
       expect(find.byType(SelectedChatMark), findsOneWidget);
+      await finishFakeChatList(tester, client);
+    });
+
+    group('with pressure', () {
+      late FakeChatListRoom bea;
+
+      Future<PressingFinger> pumpPins(WidgetTester tester) async {
+        chat('Ada', 3)
+          ..pin(0.25)
+          ..setMessages(['Hi Ada']);
+        bea = chat('Bea', 2)
+          ..pin(0.5)
+          ..setMessages(['Hi Bea']);
+        await setUpFirmPress(tester);
+        await pumpFakeChatList(tester, client);
+        return PressingFinger(tester, tester.getCenter(find.text('Bea')));
+      }
+
+      /// Exactly the peek, or exactly the hold's selection, or neither.
+      void expectOnly({bool peek = false, bool select = false}) {
+        expect(card, peek ? findsOneWidget : findsNothing);
+        expect(
+          find.byType(SelectedChatMark),
+          select ? findsOneWidget : findsNothing,
+        );
+        expect(bea.calls, isNot(contains(startsWith('tag:'))));
+      }
+
+      Offset slotLeft(WidgetTester tester) =>
+          Offset(-120 * pinSlot(tester) / 112, 0);
+
+      Future<void> end(WidgetTester tester, PressingFinger finger) async {
+        await finger.lift();
+        await finishFakeChatList(tester, client);
+      }
+
+      testWidgets('opens at 900 ms, and not before', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(firmCurve);
+        await finger.waitUntil(899);
+        expectOnly();
+        await finger.waitUntil(900);
+        await tester.pumpAndSettle();
+        expectOnly(peek: true);
+        await finger.lift();
+        expectOnly(peek: true);
+        await finishFakeChatList(tester, client);
+      });
+
+      testWidgets('held with jitter opens, and does not lift the pin after', (
+        tester,
+      ) async {
+        final finger = await pumpPins(tester);
+        await finger.play([(0, 60), (150, 180), (400, 161), (850, 162)]);
+        await finger.waitUntil(899);
+        expectOnly();
+        await finger.waitUntil(900);
+        await tester.pumpAndSettle();
+        expectOnly(peek: true);
+        await finger.drag(const Offset(-40, 0), pressure: 210);
+        expectOnly(peek: true);
+        await end(tester, finger);
+      });
+
+      testWidgets('eased off at 600 ms holds, then drags', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(easedCurve.sublist(0, 4));
+        await finger.waitUntil(599);
+        expectOnly();
+        await finger.press(600, 120);
+        expectOnly(select: true);
+        await finger.waitUntil(1500);
+        expectOnly(select: true);
+        await finger.drag(slotLeft(tester));
+        await finger.lift();
+        expect(bea.calls, ['tag:m.favourite:0.125']);
+        expect(rowOrder(tester, ['Ada', 'Bea']), ['Bea', 'Ada']);
+        expect(find.byType(ChatListSelectionBar), findsNothing);
+        expect(card, findsNothing);
+        await finishFakeChatList(tester, client);
+      });
+
+      testWidgets('moved after the hold time drags at once', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(firmCurve.sublist(0, 5));
+        expectOnly();
+        await finger.drag(slotLeft(tester), pressure: 210);
+        await finger.lift();
+        expect(bea.calls, ['tag:m.favourite:0.125']);
+        expect(find.byType(ChatListSelectionBar), findsNothing);
+        expect(card, findsNothing);
+        await finishFakeChatList(tester, client);
+      });
+
+      testWidgets('moved after arming scrolls', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play([(0, 60), (150, 180)]);
+        await finger.drag(slotLeft(tester), pressure: 210);
+        await finger.waitUntil(2000);
+        expectOnly();
+        await end(tester, finger);
+      });
+
+      testWidgets('lifted at 800 ms selects', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(firmCurve);
+        expectOnly();
+        await finger.lift();
+        expectOnly(select: true);
+        await finishFakeChatList(tester, client);
+      });
+
+      testWidgets('lifted at 200 ms taps', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play([(0, 60), (100, 190), (200, 210)]);
+        await finger.lift();
+        expectOnly();
+        expect(find.text('Bea'), findsNothing);
+        await finishFakeChatList(tester, client);
+      });
+
+      testWidgets('a normal hold selects at 500 ms', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(normalCurve.sublist(0, 3));
+        await finger.waitUntil(499);
+        expectOnly();
+        await finger.waitUntil(500);
+        expectOnly(select: true);
+        await finger.play(normalCurve.sublist(3));
+        await finger.waitUntil(2500);
+        expectOnly(select: true);
+        await end(tester, finger);
+      });
+
+      testWidgets('a second finger makes it a hold', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(firmCurve.sublist(0, 5));
+        final other = await tester.startGesture(const Offset(400, 550));
+        await tester.pump();
+        expectOnly(select: true);
+        await other.up();
+        await finger.waitUntil(1500);
+        expectOnly(select: true);
+        await end(tester, finger);
+      });
+
+      testWidgets('a cancelled touch does nothing', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play(firmCurve);
+        await finger.cancel();
+        await tester.pump(const Duration(seconds: 2));
+        expectOnly();
+        await finishFakeChatList(tester, client);
+      });
+
+      testWidgets('a deep press arms, and easing off holds', (tester) async {
+        final finger = await pumpPins(tester);
+        await finger.play([(0, 60), (150, 165)]);
+        await sendFirmPress(tester, finger.position);
+        await finger.waitUntil(650);
+        expectOnly();
+        await finger.press(700, 150);
+        expectOnly(select: true);
+        await end(tester, finger);
+      });
+    });
+
+    testWidgets('without usable pressure a deep press is held for 900 ms', (
+      tester,
+    ) async {
+      chat('Ada', 3)
+        ..pin(0.25)
+        ..setMessages(['Hi Ada']);
+      await setUpFirmPress(tester);
+      await pumpFakeChatList(tester, client);
+      final at = tester.getCenter(find.text('Ada'));
+      final gesture = await tester.startGesture(at);
+      await tester.pump(const Duration(milliseconds: 150));
+      await sendFirmPress(tester, at);
+      await tester.pump(const Duration(milliseconds: 749));
+      expect(card, findsNothing);
+      expect(find.byType(SelectedChatMark), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
       await finishFakeChatList(tester, client);
     });
 

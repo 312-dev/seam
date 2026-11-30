@@ -93,6 +93,11 @@ void main() {
     late List<(int, Offset, bool)> peeks;
     late bool enabled;
 
+    /// Lets an armed touch, whose finger has just gone down on the test
+    /// clock, be held until it peeks.
+    Future<void> hold(WidgetTester tester) =>
+        tester.pump(const Duration(milliseconds: 900));
+
     FirmPressGate gate({FirmPress? on}) => FirmPressGate(
       service: on ?? press,
       enabled: () => enabled,
@@ -140,6 +145,11 @@ void main() {
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       await deepPress(104, 203);
       await deepPress(104, 203);
+      await tester.pump(const Duration(milliseconds: 899));
+      expect(peeks, isEmpty);
+      expect(g.firmFired, isFalse);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(seconds: 2));
       expect(peeks, [(1, const Offset(100, 200), false)]);
       expect(g.firmFired, isTrue);
       g.dispose();
@@ -151,6 +161,7 @@ void main() {
         const PointerMoveEvent(pointer: 1, position: Offset(110, 205)),
       );
       await deepPress(110, 205);
+      await hold(tester);
       expect(peeks.single.$2, const Offset(110, 205));
       g.dispose();
     });
@@ -165,6 +176,7 @@ void main() {
       )..pointerDown(down(const Offset(300, 600), pointer: 2));
       final near = gate()..pointerDown(down(const Offset(100, 200)));
       await deepPress(298, 598);
+      await hold(tester);
       expect(other, [2]);
       expect(peeks, isEmpty);
       near.dispose();
@@ -174,6 +186,7 @@ void main() {
     testWidgets('ignores a deep press far from every finger', (tester) async {
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       await deepPress(100 + FirmPress.maxDistance + 10, 200);
+      await hold(tester);
       expect(peeks, isEmpty);
       expect(g.firmFired, isFalse);
       g.dispose();
@@ -195,8 +208,14 @@ void main() {
           down(const Offset(100, 200), timeStamp: const Duration(seconds: 5)),
         );
       await deepPress(100, 200, t: 4000);
-      expect(peeks, isEmpty);
-      await deepPress(100, 200, t: 5100);
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(g.claimLongPress(), isTrue);
+      g.pointerUp(const PointerUpEvent(pointer: 1));
+      g.pointerDown(
+        down(const Offset(100, 200), timeStamp: const Duration(seconds: 6)),
+      );
+      await deepPress(100, 200, t: 6100);
+      await hold(tester);
       expect(peeks, hasLength(1));
       g.dispose();
     });
@@ -207,6 +226,7 @@ void main() {
           down(const Offset(100, 200), kind: PointerDeviceKind.mouse),
         );
       await deepPress(100, 200);
+      await hold(tester);
       expect(peeks, isEmpty);
       g.dispose();
     });
@@ -216,14 +236,16 @@ void main() {
       enabled = false;
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       await deepPress(100, 200);
-      expect(peeks, isEmpty);
+      await tester.pump(const Duration(milliseconds: 450));
       expect(g.claimLongPress(), isTrue);
+      expect(peeks, isEmpty);
       g.dispose();
     });
 
     testWidgets('a firm press first takes the long press away', (tester) async {
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       await deepPress(100, 200);
+      await hold(tester);
       expect(g.claimLongPress(), isFalse);
       // Lifting the finger keeps it, so the tap that follows is dropped too.
       g.pointerUp(const PointerUpEvent(pointer: 1, position: Offset(100, 200)));
@@ -239,6 +261,8 @@ void main() {
       final g = gate()..pointerDown(down(const Offset(100, 200)));
       expect(g.claimLongPress(), isTrue);
       await deepPress(100, 200);
+      // Short of the 600 ms the fallback takes.
+      await tester.pump(const Duration(milliseconds: 599));
       expect(peeks, isEmpty);
       expect(g.firmFired, isFalse);
       g.dispose();
@@ -291,14 +315,17 @@ void main() {
       testWidgets('a normal long press, which peaks after 0.65 s, never '
           'peeks', (tester) async {
         final g = touch([(0, 0.3), (150, 0.51), (300, 0.62), (650, 0.70)]);
+        await hold(tester);
         expect(g.firmFired, isFalse);
         expect(peeks, isEmpty);
         g.dispose();
       });
 
-      testWidgets('a firm press peeks as its pressure crosses the '
-          'threshold, once', (tester) async {
+      testWidgets('a firm press peeks once its pressure has been '
+          'held, once', (tester) async {
         final g = touch([(0, 0.4), (150, 0.62), (300, 0.75), (350, 0.8)]);
+        expect(peeks, isEmpty);
+        await hold(tester);
         expect(peeks, [(1, at, false)]);
         expect(g.firmFired, isTrue);
         // It took the touch from the long press.
@@ -308,6 +335,7 @@ void main() {
 
       testWidgets('the threshold is 175 of 255', (tester) async {
         final g = touch([(0, 0.4), (100, 174 / 255), (200, 176 / 255)]);
+        await hold(tester);
         expect(peeks, hasLength(1));
         expect(peeks.single.$3, isFalse);
         g.dispose();
@@ -317,6 +345,7 @@ void main() {
         tester,
       ) async {
         final g = touch([(0, 0.3), (300, 0.5), (450, 0.9), (500, 0.95)]);
+        await hold(tester);
         expect(peeks, isEmpty);
         g.dispose();
       });
@@ -332,6 +361,7 @@ void main() {
           move(at + Offset(kTouchSlop + 5, 0), pressure: 0.9, ms: 200),
         );
         g.pointerMove(move(at, pressure: 0.95, ms: 250));
+        await hold(tester);
         expect(peeks, isEmpty);
         g.dispose();
       });
@@ -340,6 +370,7 @@ void main() {
         tester,
       ) async {
         final g = touch([(0, 1), (100, 1), (200, 1)]);
+        await hold(tester);
         expect(peeks, isEmpty);
         g.dispose();
       });
@@ -367,6 +398,7 @@ void main() {
               timeStamp: Duration(milliseconds: 100),
             ),
           );
+        await hold(tester);
         expect(peeks, isEmpty);
         g.dispose();
       });
@@ -394,7 +426,7 @@ void main() {
               timeStamp: Duration(milliseconds: 100),
             ),
           );
-        expect(peeks, isEmpty);
+        expect(g.armed, isFalse);
         g.pointerMove(
           const PointerMoveEvent(
             pointer: 1,
@@ -405,6 +437,8 @@ void main() {
             timeStamp: Duration(milliseconds: 200),
           ),
         );
+        expect(g.armed, isTrue);
+        await hold(tester);
         expect(peeks, hasLength(1));
         g.dispose();
       });
@@ -415,6 +449,7 @@ void main() {
         final g = touch([(0, 0.3), (100, 0.4)]);
         expect(g.claimLongPress(), isTrue);
         g.pointerMove(move(at, pressure: 0.9, ms: 300));
+        await hold(tester);
         expect(peeks, isEmpty);
         g.dispose();
       });
@@ -422,6 +457,95 @@ void main() {
       testWidgets('a disabled gate ignores pressure', (tester) async {
         enabled = false;
         final g = touch([(0, 0.3), (100, 0.9)]);
+        await hold(tester);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('an event past 900 ms peeks without waiting for the timer', (
+        tester,
+      ) async {
+        final g = touch([(0, 0.3), (150, 0.8), (899, 0.8)]);
+        expect(peeks, isEmpty);
+        g.pointerMove(move(at, pressure: 0.8, ms: 900));
+        expect(peeks, hasLength(1));
+        g.dispose();
+      });
+
+      testWidgets('160 of 255 still holds an armed touch, less releases it', (
+        tester,
+      ) async {
+        final g = touch([(0, 0.3), (150, 0.8), (300, 160 / 255)]);
+        expect(g.armed, isTrue);
+        g.pointerMove(move(at, pressure: 159 / 255, ms: 350));
+        expect(g.armed, isFalse);
+        await hold(tester);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a long press of an armed touch waits for its release, and '
+          'runs once', (tester) async {
+        var pressed = 0;
+        final g = touch([(0, 0.3), (150, 0.8)]);
+        expect(g.claimLongPress(() => pressed++), isFalse);
+        expect(pressed, 0);
+        g.pointerMove(move(at, pressure: 0.3, ms: 600));
+        expect(pressed, 1);
+        g.pointerUp(const PointerUpEvent(pointer: 1, position: at));
+        await hold(tester);
+        expect(pressed, 1);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a long press that waited is dropped once it peeks', (
+        tester,
+      ) async {
+        var pressed = 0;
+        final g = touch([(0, 0.3), (150, 0.8)]);
+        g.claimLongPress(() => pressed++);
+        await hold(tester);
+        expect(peeks, [(1, at, false)]);
+        g.pointerMove(move(at, pressure: 0.3, ms: 950));
+        g.pointerUp(const PointerUpEvent(pointer: 1, position: at));
+        expect(pressed, 0);
+        g.dispose();
+      });
+
+      testWidgets('a gate that becomes disabled gives the touch to the long '
+          'press', (tester) async {
+        var pressed = 0;
+        final g = touch([(0, 0.3), (150, 0.8)]);
+        g.claimLongPress(() => pressed++);
+        enabled = false;
+        await hold(tester);
+        expect(peeks, isEmpty);
+        expect(pressed, 1);
+        g.dispose();
+      });
+
+      testWidgets('a touch that begins beside another finger\'s does not arm', (
+        tester,
+      ) async {
+        final first = gate()
+          ..pointerDown(down(const Offset(100, 600), pointer: 2));
+        final g = touch([(0, 0.3), (150, 0.8)]);
+        expect(g.armed, isFalse);
+        g.dispose();
+        first.dispose();
+      });
+
+      testWidgets('a second finger on the same widget does not arm, and '
+          'leaves the first its long press', (tester) async {
+        var pressed = 0;
+        final g = touch([(0, 0.3), (150, 0.8)]);
+        g.claimLongPress(() => pressed++);
+        g.pointerDown(down(at, pointer: 2, pressure: 0.3));
+        expect(pressed, 1);
+        g.pointerMove(move(at, pointer: 2, pressure: 0.9, ms: 100));
+        expect(g.armed, isFalse);
+        await hold(tester);
         expect(peeks, isEmpty);
         g.dispose();
       });

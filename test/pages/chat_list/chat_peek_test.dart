@@ -4,6 +4,8 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'dart:ui' show GestureSettings;
+
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
@@ -20,6 +22,9 @@ import 'chat_list_fakes.dart';
 /// (Android's deep press, mocked here over its channel) peeks at the chat, a
 /// long press selects it, and a tap opens it. Where there is no deep press,
 /// a long press held on for another 600 ms peeks instead.
+///
+/// A firm press peeks once it has been held for 900 ms, which is spelled out
+/// here rather than read from the code under test.
 void main() {
   late FakeChatListClient client;
   late FakeChatListRoom harrison;
@@ -78,13 +83,14 @@ void main() {
         '${call.method}:${call.arguments}',
   ];
 
-  /// Puts a finger on [target] and sends the deep press it turns into,
-  /// leaving the finger down.
+  /// Puts a finger on [target], sends the deep press it turns into and holds
+  /// it until the peek opens, leaving the finger down.
   Future<TestGesture> pressFirmly(WidgetTester tester, Finder target) async {
     final at = tester.getCenter(target);
     final gesture = await tester.startGesture(at);
     await tester.pump(const Duration(milliseconds: 150));
     await sendFirmPress(tester, at);
+    await tester.pump(const Duration(milliseconds: 760));
     await tester.pumpAndSettle();
     return gesture;
   }
@@ -115,78 +121,330 @@ void main() {
   });
 
   group('pressure', () {
-    /// A touch on the row of [name] whose pressure goes through [samples],
-    /// (time in ms, pressure), the first being the finger going down. Time
-    /// in the events only; the test clock does not run.
-    Future<void> touch(
-      WidgetTester tester,
-      String name,
-      List<(int, double)> samples,
-    ) async {
-      final at = tester.getCenter(find.text(name));
-      for (final (i, (ms, pressure)) in samples.indexed) {
-        final time = Duration(milliseconds: ms);
-        await tester.sendEventToBinding(
-          i == 0
-              ? PointerDownEvent(
-                  pointer: 9,
-                  position: at,
-                  timeStamp: time,
-                  pressure: pressure,
-                  pressureMin: 0,
-                )
-              : PointerMoveEvent(
-                  pointer: 9,
-                  position: at,
-                  timeStamp: time,
-                  pressure: pressure,
-                  pressureMin: 0,
-                ),
-        );
-        await tester.pump();
-      }
-    }
+    final row = find.text('Harrison Young');
+    const heavy = 'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact';
+    const longPress = 'HapticFeedback.vibrate:null';
 
-    Future<void> lift(WidgetTester tester) async {
-      await tester.sendEventToBinding(
-        PointerUpEvent(
-          pointer: 9,
-          position: tester.getCenter(find.byType(Scaffold).first),
-        ),
+    /// Exactly the peek, or exactly the long press's selection, has happened
+    /// (or neither), each with its own haptic and no other.
+    void expectOnly(
+      WidgetTester tester, {
+      bool peek = false,
+      bool select = false,
+    }) {
+      expect(card, peek ? findsOneWidget : findsNothing);
+      expect(
+        find.byType(SelectedChatMark),
+        select ? findsOneWidget : findsNothing,
       );
-      await tester.pumpAndSettle();
+      expect(haptics(), [if (peek) heavy, if (select) longPress]);
+      expect(router.state.uri.path, '/rooms');
     }
 
-    testWidgets('a touch whose pressure rises past 175/255 peeks, even '
-        'where the deep press never fires', (tester) async {
+    /// A finger on each target a row has: its text and its avatar.
+    final targets = {
+      'the row': () => row,
+      'the avatar': () => chatRowAvatar('Harrison Young'),
+    };
+
+    for (final MapEntry(key: name, value: target) in targets.entries) {
+      PressingFinger fingerOn(WidgetTester tester) =>
+          PressingFinger(tester, tester.getCenter(target()));
+
+      group('on $name', () {
+        testWidgets('a firm press opens at 900 ms, and not before', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve);
+          await finger.waitUntil(899);
+          expectOnly(tester);
+          await finger.waitUntil(900);
+          await tester.pumpAndSettle();
+          expectOnly(tester, peek: true);
+          await finger.lift();
+          expectOnly(tester, peek: true);
+          await finish(tester);
+        });
+
+        testWidgets('one that jitters between the two levels still opens', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([
+            (0, 60),
+            (150, 180),
+            (250, 168),
+            (400, 161),
+            (600, 178),
+            (850, 162),
+          ]);
+          expectOnly(tester);
+          await finger.waitUntil(900);
+          await tester.pumpAndSettle();
+          expectOnly(tester, peek: true);
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('one eased off at 600 ms becomes a long press there and '
+            'then', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(easedCurve.sublist(0, 4));
+          await finger.waitUntil(599);
+          expectOnly(tester);
+          await finger.press(600, 120);
+          expectOnly(tester, select: true);
+          await finger.press(700, 230);
+          await finger.waitUntil(2000);
+          expectOnly(tester, select: true);
+          await finger.lift();
+          expectOnly(tester, select: true);
+          await finish(tester);
+        });
+
+        testWidgets('one eased off at 400 ms is a long press at the usual '
+            'time', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (150, 180), (400, 120)]);
+          await finger.waitUntil(499);
+          expectOnly(tester);
+          await finger.waitUntil(500);
+          expectOnly(tester, select: true);
+          await finger.lift();
+          expectOnly(tester, select: true);
+          await finish(tester);
+        });
+
+        testWidgets('one lifted at 800 ms is a long press, not a tap', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve);
+          expectOnly(tester);
+          await finger.lift();
+          expectOnly(tester, select: true);
+          await finish(tester);
+        });
+
+        testWidgets('a brief hard tap is a tap', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (100, 190), (200, 210)]);
+          await finger.lift();
+          expect(card, findsNothing);
+          expect(find.byType(SelectedChatMark), findsNothing);
+          expect(router.state.uri.path, '/rooms/!imsg:x');
+          expect(haptics(), isEmpty);
+          await finish(tester);
+        });
+
+        testWidgets('a normal long press fires at 500 ms and never opens', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(normalCurve.sublist(0, 3));
+          await finger.waitUntil(499);
+          expectOnly(tester);
+          await finger.waitUntil(500);
+          expectOnly(tester, select: true);
+          await finger.play(normalCurve.sublist(3));
+          await finger.waitUntil(2500);
+          expectOnly(tester, select: true);
+          await finger.lift();
+          expectOnly(tester, select: true);
+          await finish(tester);
+        });
+
+        testWidgets('a finger that moves after arming, before the long press, '
+            'does neither', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (150, 180)]);
+          await finger.drag(const Offset(0, -60), pressure: 200);
+          await finger.waitUntil(2000);
+          expectOnly(tester);
+          await finger.lift();
+          expectOnly(tester);
+          await finish(tester);
+        });
+
+        testWidgets('one that moves after the long press time is a long '
+            'press', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve.sublist(0, 5));
+          expectOnly(tester);
+          await finger.drag(const Offset(0, 40), pressure: 210);
+          expectOnly(tester, select: true);
+          await finger.waitUntil(2000);
+          await finger.lift();
+          expectOnly(tester, select: true);
+          await finish(tester);
+        });
+
+        testWidgets('a second finger elsewhere turns it into a long press', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve.sublist(0, 5));
+          final other = await tester.startGesture(const Offset(400, 550));
+          await tester.pump();
+          expectOnly(tester, select: true);
+          await finger.waitUntil(2000);
+          expectOnly(tester, select: true);
+          await other.up();
+          await finger.lift();
+          expectOnly(tester, select: true);
+          await finish(tester);
+        });
+
+        testWidgets('a second finger before the long press leaves the first '
+            'an ordinary hold', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (150, 180)]);
+          final other = await tester.startGesture(const Offset(400, 550));
+          await finger.press(300, 200);
+          await finger.waitUntil(499);
+          expectOnly(tester);
+          await finger.waitUntil(500);
+          expectOnly(tester, select: true);
+          await finger.waitUntil(1500);
+          expectOnly(tester, select: true);
+          await other.up();
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('a cancelled touch does nothing', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve);
+          await finger.cancel();
+          await tester.pump(const Duration(seconds: 2));
+          expectOnly(tester);
+          await finish(tester);
+        });
+
+        testWidgets('a row that goes away drops it', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 2));
+          expect(haptics(), isEmpty);
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('a deep press only arms, and needs the pressure held '
+            'where it is known', (tester) async {
+          await pump(tester);
+          // Too light for the threshold, so only the deep press arms it.
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (150, 165)]);
+          await sendFirmPress(tester, finger.position);
+          await finger.waitUntil(899);
+          expectOnly(tester);
+          await finger.waitUntil(900);
+          await tester.pumpAndSettle();
+          expectOnly(tester, peek: true);
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('a deep press that is eased off becomes a long press', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (150, 165)]);
+          await sendFirmPress(tester, finger.position);
+          await finger.waitUntil(600);
+          expectOnly(tester);
+          await finger.press(700, 150);
+          expectOnly(tester, select: true);
+          await finger.waitUntil(1500);
+          expectOnly(tester, select: true);
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('a deep press below the release level does not arm', (
+          tester,
+        ) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play([(0, 60), (150, 150)]);
+          await sendFirmPress(tester, finger.position);
+          await finger.waitUntil(500);
+          expectOnly(tester, select: true);
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('a deep press without usable pressure is held for 900 '
+            'ms', (tester) async {
+          await pump(tester);
+          final at = tester.getCenter(target());
+          final gesture = await tester.startGesture(at);
+          await tester.pump(const Duration(milliseconds: 150));
+          await sendFirmPress(tester, at);
+          await tester.pump(const Duration(milliseconds: 749));
+          expectOnly(tester);
+          await tester.pump(const Duration(milliseconds: 1));
+          await tester.pumpAndSettle();
+          expectOnly(tester, peek: true);
+          await gesture.up();
+          await finish(tester);
+        });
+      });
+    }
+
+    testWidgets('a drift past the device\'s own touch slop ends it, as the '
+        'list takes the touch to scroll', (tester) async {
+      tester.view.gestureSettings = GestureSettings(
+        physicalTouchSlop: 8 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetGestureSettings);
       await pump(tester);
-      await touch(tester, 'Harrison Young', [
-        (0, 0.3),
-        (150, 0.55),
-        (250, 0.75),
-      ]);
-      await tester.pumpAndSettle();
-      expect(card, findsOneWidget);
-      expect(find.byType(SelectedChatMark), findsNothing);
-      await lift(tester);
-      expect(card, findsOneWidget);
-      expect(router.state.uri.path, '/rooms');
-      expect(haptics(), [
-        'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact',
-      ]);
+      final finger = PressingFinger(tester, tester.getCenter(row));
+      await finger.play([(0, 60), (150, 180)]);
+      await finger.drag(const Offset(0, -12), pressure: 200);
+      await finger.waitUntil(2000);
+      expectOnly(tester);
+      await finger.lift();
       await finish(tester);
     });
 
-    testWidgets('a touch that stays under it peeks nothing', (tester) async {
+    testWidgets('a swipe after arming stays a swipe', (tester) async {
       await pump(tester);
-      await touch(tester, 'Harrison Young', [
-        (0, 0.3),
-        (150, 0.5),
-        (300, 0.62),
-      ]);
-      await tester.pumpAndSettle();
+      final finger = PressingFinger(tester, tester.getCenter(row));
+      await finger.play([(0, 60), (150, 180)]);
+      await finger.drag(const Offset(60, 0), pressure: 200);
+      await finger.waitUntil(2000);
       expect(card, findsNothing);
-      await lift(tester);
+      expect(find.byType(SelectedChatMark), findsNothing);
+      await finger.lift();
+      await finish(tester);
+    });
+
+    testWidgets('a tap keeps its sound', (tester) async {
+      await pump(tester);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(
+        platformCalls.where((c) => c.method == 'SystemSound.play'),
+        hasLength(1),
+      );
       await finish(tester);
     });
   });

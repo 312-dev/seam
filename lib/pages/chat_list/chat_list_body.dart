@@ -926,9 +926,11 @@ class _PinnedRowState extends State<_PinnedRow> {
 /// a hold selects it, after which moving the finger lifts the chat to drag
 /// it to a new place in the row, with the selection put back as it was.
 ///
-/// Whichever of the firm press and the hold comes first takes the touch
-/// (see [FirmPressGate]): a firm press drops the hold, so the chat is neither
-/// selected nor lifted, and a hold that has begun drops a later firm press.
+/// Only one of the two takes the touch (see [FirmPressGate]): the hold of a
+/// finger that presses firmly waits, and is dropped when the press is kept up
+/// and peeks, so the chat is neither selected nor lifted. Let up before that,
+/// the press becomes a hold after all. A hold that has begun drops a later
+/// firm press.
 /// Where the phone cannot tell a firm press, holding a few moments longer
 /// without moving peeks, and puts the selection back.
 class _PinPress extends StatefulWidget {
@@ -957,6 +959,7 @@ class _PinPress extends StatefulWidget {
 class _PinPressState extends State<_PinPress> {
   late final FirmPressGate _gate = FirmPressGate(
     enabled: () => !widget.controller.selectionMode,
+    touchSlop: () => MediaQuery.maybeGestureSettingsOf(context)?.touchSlop,
     onPeek: _peek,
   );
 
@@ -973,12 +976,15 @@ class _PinPressState extends State<_PinPress> {
     _gate.pointerDown(event);
     final list = SliverReorderableList.maybeOf(context);
     if (list == null) return;
+    void select() {
+      Feedback.forLongPress(context);
+      widget.controller.toggleSelection(widget.room);
+    }
+
     final recognizer = HoldThenDragGestureRecognizer(
       debugOwner: this,
       onHold: () {
-        if (!_gate.claimLongPress()) return;
-        Feedback.forLongPress(context);
-        widget.controller.toggleSelection(widget.room);
+        if (_gate.claimLongPress(select)) select();
       },
       onLift: () {
         widget.controller.toggleSelection(widget.room);
