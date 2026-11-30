@@ -41,10 +41,15 @@ extension LocalizedBody on Event {
   /// control that asked for it instead of in a dialog: that control watches
   /// [DownloadProgressHub.saveKey]. A call while this file is already being
   /// saved does nothing. A download that fails ends with a snack bar.
+  ///
+  /// The save and its snack bar go through the app's [ScaffoldMessenger],
+  /// taken before the download, so they finish when the control, its page or
+  /// the viewer is gone by then (the user left, or a list recycled the row).
   Future<void> saveFileWithProgress(BuildContext context) async {
     final hub = DownloadProgressHub.shared;
     final key = DownloadProgressHub.saveKey(this);
     if (hub.isActive(key)) return;
+    final messenger = ScaffoldMessenger.of(context);
     final MatrixFile file;
     try {
       file = await hub.track(
@@ -55,14 +60,14 @@ extension LocalizedBody on Event {
         ),
       );
     } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
+      if (!messenger.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(e.toLocalizedString(messenger.context))),
+      );
       return;
     }
-    if (!context.mounted) return;
-    file.save(context);
+    if (!messenger.mounted) return;
+    await file.saveWith(messenger);
   }
 
   /// Whether the message's own bubble has a control that shows the progress

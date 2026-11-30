@@ -142,11 +142,15 @@ class _CompressingLabel extends StatelessWidget {
 /// on any picture. The pending tile of an incoming attachment shows it too,
 /// and so does a file message while it downloads.
 ///
-/// With a [progress] (0 to 1) the ring is determinate and shows the
-/// percentage inside; [size] is its diameter.
+/// With a [progress] (0 to 1) the ring is determinate; from [percentMinSize]
+/// up it shows the percentage inside, and a smaller ring shows none, since
+/// the figure would touch the ring. [size] is its diameter.
 class MediaProgressDisc extends StatelessWidget {
   final double? progress;
   final double size;
+
+  /// The smallest diameter that has room for the percentage.
+  static const double percentMinSize = 48;
 
   const MediaProgressDisc({
     this.progress,
@@ -176,7 +180,7 @@ class MediaProgressDisc extends StatelessWidget {
               backgroundColor: Colors.white24,
             ),
           ),
-          if (progress != null)
+          if (progress != null && size >= percentMinSize)
             Text(
               '${(progress * 100).round()}%',
               style: const TextStyle(

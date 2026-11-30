@@ -9,7 +9,9 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/message_download_content.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/download_progress.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/widgets/download_progress_builder.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -131,7 +133,8 @@ void main() {
       event.emit(4000);
       await tester.pump();
 
-      expect(find.text('40%'), findsOneWidget);
+      // The 40 px ring has no room for the figure; screen readers get it.
+      expect(find.textContaining('%'), findsNothing);
       final indicator = tester.widget<CircularProgressIndicator>(
         find.descendant(
           of: ring,
@@ -246,11 +249,182 @@ void main() {
 
       await pumpFile(tester, event);
       expect(ring, findsOneWidget);
-      expect(find.text('60%'), findsOneWidget);
+      double? value() => tester
+          .widget<CircularProgressIndicator>(
+            find.descendant(
+              of: ring,
+              matching: find.byType(CircularProgressIndicator),
+            ),
+          )
+          .value;
+      expect(value(), closeTo(0.6, 0.001));
       event.emit(9000);
       await tester.pump();
-      expect(find.text('90%'), findsOneWidget);
+      expect(value(), closeTo(0.9, 0.001));
     });
+  });
+
+  group('a save outlives its control', () {
+    Future<void> pumpHome(WidgetTester tester, Widget home) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(body: Center(child: home)),
+        ),
+      );
+      await settle(tester);
+    }
+
+    Widget fileRow(Event event) => MessageDownloadContent(
+      event,
+      textColor: Colors.white,
+      linkColor: Colors.blue,
+    );
+
+    for (final fails in [false, true]) {
+      testWidgets(
+        'the file message is removed (the list recycled the row) and the '
+        'download ${fails ? 'fails' : 'completes'}',
+        (tester) async {
+          final event = gated();
+          await pumpHome(tester, fileRow(event));
+          await tester.tap(find.byType(InkWell).first);
+          await tester.pump();
+          await tester.runAsync(event.started);
+          event.emit(3000);
+
+          await pumpHome(tester, const SizedBox());
+          expect(find.byType(MessageDownloadContent), findsNothing);
+          if (fails) {
+            event.fail(Exception('offline'));
+          } else {
+            event.finish();
+          }
+          await settle(tester);
+
+          expect(picker.saved, fails ? isEmpty : ['report.pdf']);
+          expect(
+            find.byType(SnackBar),
+            findsOneWidget,
+            reason: fails ? 'the error' : 'the saved-at notice',
+          );
+          if (fails) expect(find.textContaining('offline'), findsOneWidget);
+        },
+      );
+    }
+
+    for (final fails in [false, true]) {
+      testWidgets(
+        'the page is popped and the download ${fails ? 'fails' : 'completes'}',
+        (tester) async {
+          final event = gated();
+          await pumpHome(
+            tester,
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(body: fileRow(event)),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          );
+          await tester.tap(find.text('open'));
+          await settle(tester);
+          await tester.tap(find.byType(InkWell).last);
+          await tester.pump();
+          await tester.runAsync(event.started);
+
+          Navigator.of(tester.element(find.byType(MessageDownloadContent)))
+              .pop();
+          await tester.pumpAndSettle();
+          expect(find.byType(MessageDownloadContent), findsNothing);
+          if (fails) {
+            event.fail(Exception('offline'));
+          } else {
+            event.finish();
+          }
+          await settle(tester);
+
+          expect(picker.saved, fails ? isEmpty : ['report.pdf']);
+          expect(find.byType(SnackBar), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('a menu save (saveFileFromMenu on a file) completes after '
+        'the caller is gone', (tester) async {
+      final event = gated();
+      await pumpHome(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => event.saveFileFromMenu(context),
+            child: const Text('save'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('save'));
+      await tester.pump();
+      await tester.runAsync(event.started);
+      await pumpHome(tester, const SizedBox());
+      event.finish();
+      await settle(tester);
+      expect(picker.saved, ['report.pdf']);
+    });
+  });
+
+  group('saveFileFromMenu keeps each type\'s earlier behaviour', () {
+    for (final entry in {
+      MessageTypes.Image: true,
+      MessageTypes.Audio: true,
+      MessageTypes.Sticker: true,
+      MessageTypes.File: false,
+      MessageTypes.Video: false,
+    }.entries) {
+      testWidgets(
+        '${entry.key} ${entry.value ? 'keeps the dialog' : 'shows progress'}',
+        (tester) async {
+          final event = gated(msgtype: entry.key);
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => event.saveFileFromMenu(context),
+                    child: const Text('save'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await settle(tester);
+          await tester.tap(find.text('save'));
+          await tester.pump();
+          // The dialog waits 300 ms before it shows.
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(
+            find.byWidgetPredicate((widget) => widget is LoadingDialog),
+            entry.value ? findsOneWidget : findsNothing,
+          );
+          expect(
+            DownloadProgressHub.shared.isActive(
+              DownloadProgressHub.saveKey(event),
+            ),
+            !entry.value,
+          );
+          event.finish();
+          await settle(tester);
+        },
+      );
+    }
   });
 
   group('the image viewer', () {
@@ -353,6 +527,33 @@ void main() {
           expect(find.byType(DownloadProgressRing), findsNothing);
           expect(find.byIcon(Icons.download_outlined), findsWidgets);
         });
+
+        for (final fails in [false, true]) {
+          testWidgets('closing the viewer mid-download, then the download '
+              '${fails ? 'fails' : 'completes'}', (tester) async {
+            await open(tester, desktop: desktop);
+            final viewer = tester.state<ImageViewerController>(
+              find.byType(ImageViewer),
+            );
+            final event = viewer.currentEvent as GatedDownloadEvent;
+            await tester.tap(saveButton());
+            await tester.pump();
+            await tester.runAsync(event.started);
+
+            Navigator.of(tester.element(find.byType(ImageViewer))).pop();
+            await settle(tester);
+            expect(find.byType(ImageViewer), findsNothing);
+            if (fails) {
+              event.fail(Exception('offline'));
+            } else {
+              event.finish();
+            }
+            await settle(tester);
+
+            expect(picker.saved, fails ? isEmpty : ['IMG_2.jpg']);
+            expect(find.byType(SnackBar), findsOneWidget);
+          });
+        }
       });
     }
   });

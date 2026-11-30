@@ -71,11 +71,11 @@ class _DownloadProgressBuilderState extends State<DownloadProgressBuilder> {
 }
 
 /// The ring a download control shows while it downloads, in the footprint of
-/// the icon it replaces: [size] square. From 36 up it is the dark disc with
-/// the percentage inside that [MediaSendingIndicator] uses; smaller, a bare
-/// ring in the icon color, since a percentage would not fit. Indeterminate
-/// while [progress] is null. The percentage is announced to screen readers
-/// as the value of [label].
+/// the icon it replaces: [size] square. From 36 up it is the dark disc that
+/// [MediaSendingIndicator] uses, with the percentage inside only from
+/// [MediaProgressDisc.percentMinSize]; smaller, a bare ring in the icon
+/// color. Indeterminate while [progress] is null. The percentage is
+/// announced to screen readers as the value of [label], whatever the size.
 class DownloadProgressRing extends StatelessWidget {
   final double? progress;
   final double size;
