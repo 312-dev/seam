@@ -41,7 +41,7 @@ class FirmPress {
 
   /// The pressure, as a fraction of the device's range (see
   /// [FirmPressGate.normalizedPressure]), at which a touch becomes armed as
-  /// a firm press: 175 of 255, which is 0.686.
+  /// a firm press: 185 of 255, which is 0.725.
   ///
   /// Measured with `getevent` on a Pixel 10 Pro (`synaptics_tcm_touch`,
   /// `ABS_MT_PRESSURE` 0 to 255), three touches each:
@@ -51,22 +51,29 @@ class FirmPress {
   /// | normal long press | 131, 108, 118 | 157, 129, 132 | 178, 152, 154, only at 0.65 to 0.70 s |
   /// | firm press | 159, 170, 168 | 192, 190, 185 | 218, 210, 200 |
   ///
-  /// 175 lies above every normal touch within its first 400 ms (the highest
-  /// is 157) and below every firm one by 300 ms (the lowest is 185), and a
-  /// normal press only reaches it after the 400 ms window, see
+  /// 185 is the lowest firm press at 300 ms, so every firm press measured
+  /// arms by then, and it lies 28 above the hardest normal touch within its
+  /// first 400 ms (157), where 175 lay 18 above: a touch that is only
+  /// firm-ish (up to 184 in that time) no longer arms. A normal press
+  /// reaches 178 at most, and only after the 400 ms window, see
   /// [FirmPressGate.pressureWindow].
-  static const double pressureThreshold = 175 / 255;
+  static const double pressureThreshold = 185 / 255;
 
-  /// The pressure below which an armed touch is no longer held firmly: 160 of
-  /// 255, which is 0.627.
+  /// The pressure below which an armed touch is no longer held firmly, and
+  /// its progress towards the peek drains (see [FirmPressGate.rateFor]):
+  /// 160 of 255, which is 0.627.
   ///
-  /// It lies 15 under [pressureThreshold], so that a touch that has just
-  /// crossed that is not released by the sensor's jitter, and 25 under the
-  /// lowest firm press at 300 ms (185). It lies just above the hardest normal
-  /// touch at that time (157), so that easing a firm press off to a normal
-  /// one's pressure does release it. The figures are the table's on
-  /// [pressureThreshold].
+  /// It lies 25 under [pressureThreshold], so that a touch that has just
+  /// crossed that is not let go by the sensor's jitter. It lies just above
+  /// the hardest normal touch at 300 ms (157), so that easing a firm press
+  /// off to a normal one's pressure does let it go. The figures are the
+  /// table's on [pressureThreshold].
   static const double releaseThreshold = 160 / 255;
+
+  /// The hardest press measured, 218 of 255 (the table's on
+  /// [pressureThreshold]), at and above which a press opens its peek
+  /// fastest, see [FirmPressGate.fastestOpen].
+  static const double hardestPressure = 218 / 255;
 
   /// How far, in logical pixels, a deep press may be from the finger that
   /// caused it and still be matched to it. The two positions are the same
@@ -166,12 +173,19 @@ typedef FirmPressPeek =
 /// ([FirmPress.pressureReliable]), and a deep press. A normal touch whose
 /// pressure builds up later does not count.
 ///
-/// An armed touch that is held until [peekHold] after the finger went down
-/// calls [onPeek], plays the heavy haptic and sets [firmFired]. While it is
-/// armed a haptic builds towards that one ([Haptics.chatPeekRise]), and it
-/// stops the moment the touch is no longer armed. [changes] notifies as a touch goes down, is armed, released,
-/// taken by a long press or a scroll, peeks and lifts, which a
-/// `FirmPressCircle` follows to show the press. The widget
+/// An armed touch builds up [progress] towards its peek, at a [rate] set by
+/// how hard it is pressed ([rateFor]): from [slowestOpen] just above
+/// [FirmPress.releaseThreshold] to [fastestOpen] at
+/// [FirmPress.hardestPressure]. Below the release level the progress drains
+/// over [drainTime], and pressing harder again rises on from what is left.
+/// Where the screen reports no usable pressure (a deep press alone arms it)
+/// the progress rises at the one rate that reaches the top [peekHold] after
+/// the finger went down. A touch whose progress reaches 1 calls [onPeek],
+/// plays the heavy haptic and sets [firmFired]. While the progress rises a
+/// haptic builds with it ([Haptics.chatPeekRamp]), stopped the moment it
+/// does not. [changes] notifies as a touch goes down, is armed, changes
+/// pace, is released, taken by a long press or a scroll, peeks and lifts,
+/// which a `FirmPressCircle` follows to show the press. The widget
 /// then has to take its long press and tap away for the rest of the touch (a
 /// rebuild that leaves out those handlers removes their recognizers, and a
 /// lift must not open the chat).
@@ -181,7 +195,7 @@ typedef FirmPressPeek =
 /// gesture arena by then, so neither a scroll nor a tap can take the touch.
 /// The touch stops being armed, and an action that waits runs at once, when
 ///
-/// - the pressure falls below [FirmPress.releaseThreshold],
+/// - its progress has drained, under [FirmPress.releaseThreshold],
 /// - the finger moves past the touch slop or lifts,
 /// - another finger goes down, or
 /// - the gate becomes disabled.
@@ -202,12 +216,57 @@ class FirmPressGate {
   /// [FirmPress.pressureThreshold] and arm the touch.
   static const pressureWindow = Duration(milliseconds: 400);
 
-  /// How long after the finger goes down an armed touch peeks: three times
-  /// the 300 ms by which every firm press measured on a Pixel 10 Pro had
-  /// crossed [FirmPress.pressureThreshold] (see the table there), so that
-  /// only a press that is kept up peeks. Every armed touch peeks at this
-  /// time, whenever it was armed.
+  /// How long after the finger goes down an armed touch peeks where the
+  /// screen reports no usable pressure: three times the 300 ms by which
+  /// every firm press measured on a Pixel 10 Pro had crossed
+  /// [FirmPress.pressureThreshold] (see the table there), so that only a
+  /// press that is kept up peeks.
   static const peekHold = Duration(milliseconds: 900);
+
+  /// How long a press held just above [FirmPress.releaseThreshold] takes to
+  /// open its peek once armed: long enough that a press which is firm but
+  /// light (just over [FirmPress.pressureThreshold], about 0.94 s from
+  /// arming) opens no sooner than about 1.2 s after touch-down.
+  static const slowestOpen = Duration(milliseconds: 1300);
+
+  /// How long a press at [FirmPress.hardestPressure] or more takes to open
+  /// its peek once armed. The measured firm press (190 at 300 ms rising to
+  /// 218) then opens at about 0.86 s, close to [peekHold], which it was
+  /// tuned on.
+  static const fastestOpen = Duration(milliseconds: 450);
+
+  /// How long full progress takes to drain under
+  /// [FirmPress.releaseThreshold]; a long press that waits takes the touch
+  /// once it has.
+  static const drainTime = Duration(milliseconds: 300);
+
+  /// How fast, in progress per second, a touch at [pressure] (a fraction
+  /// of the screen's range) moves towards its peek: negative under
+  /// [FirmPress.releaseThreshold] (draining over [drainTime]), and above it
+  /// rising from 1 / [slowestOpen] to 1 / [fastestOpen] at
+  /// [FirmPress.hardestPressure] with the square of how far between the two
+  /// the pressure lies. The square keeps presses just over the arming
+  /// level slow and gives the speed to the top of the range, where only
+  /// presses meant to be firm go; it starts flat, so the sensor's jitter
+  /// near the release level barely changes the pace.
+  static double rateFor(double pressure) {
+    if (pressure < FirmPress.releaseThreshold) {
+      return -1e6 / drainTime.inMicroseconds;
+    }
+    final x =
+        ((pressure - FirmPress.releaseThreshold) /
+                (FirmPress.hardestPressure - FirmPress.releaseThreshold))
+            .clamp(0.0, 1.0);
+    final slowest = 1e6 / slowestOpen.inMicroseconds;
+    final fastest = 1e6 / fastestOpen.inMicroseconds;
+    return slowest + (fastest - slowest) * x * x;
+  }
+
+  /// How far the predicted end of the progress may move before the haptic
+  /// is sent again (see [Haptics.chatPeekRamp]) or a `FirmPressCircle`
+  /// sets out anew: each restart replaces what is playing, so neither
+  /// follows the sensor's small changes, which come with every frame.
+  static const rampTolerance = Duration(milliseconds: 40);
 
   final FirmPress _service;
   final bool Function() _enabled;
@@ -234,14 +293,24 @@ class FirmPressGate {
   bool _firm = false;
   Timer? _holdTimer;
 
-  /// Runs until [peekHold] after the finger went down.
-  Timer? _peekTimer;
+  /// Runs until the progress reaches 1, or drains to 0, at its [rate].
+  Timer? _progressTimer;
+
+  double _progress = 0;
+  double _rate = 0;
+
+  /// When, by the clock of the touch's events, [_progress] was last brought
+  /// up to date.
+  Duration _progressTime = Duration.zero;
+
+  /// When, by the clock of the touch's events, the haptic that was sent
+  /// last ends; null while none plays.
+  Duration? _rampEnd;
 
   /// The time stamp of the touch's latest event.
   Duration _lastTime = Duration.zero;
 
   /// How long after touch-down the touch was last armed.
-  Duration _armedAt = Duration.zero;
 
   final _changes = _Changes();
 
@@ -265,6 +334,18 @@ class FirmPressGate {
   /// Whether the current or last touch was taken as a firm press. It stays
   /// set after the finger lifts, until the next one goes down.
   bool get firmFired => _firm;
+
+  /// How far the armed touch has come towards its peek, from 0 to 1, as of
+  /// its latest event or timer. [rate] tells how it goes on from there.
+  double get progress => _progress;
+
+  /// How fast [progress] moves while armed, per second: positive while it
+  /// rises, negative while it drains.
+  double get rate => _rate;
+
+  /// When, by the clock of the touch's events, [progress] was last brought
+  /// up to date.
+  Duration get progressTime => _progressTime;
 
   /// Whether the finger of the current touch is still down.
   bool get touching => _pointer != null;
@@ -301,23 +382,9 @@ class FirmPressGate {
   bool get cancelled => _cancelled;
   bool _cancelled = false;
 
-  /// How long after the finger went down the touch was armed, by the clock
-  /// of the touch's events, between zero and [peekHold]. Read while
-  /// [armed]; a touch armed again keeps the latest.
-  Duration get armedAt => _armedAt;
-
   /// Where, in global coordinates, the finger of the current or last touch
   /// went down.
   Offset get downPosition => _downPosition;
-
-  /// How far an armed touch is towards its peek at [sinceDown] after the
-  /// finger went down: 0 when it was armed, 1 at [peekHold].
-  double progressAt(Duration sinceDown) {
-    final span = peekHold - _armedAt;
-    if (span <= Duration.zero) return 1;
-    final done = sinceDown - _armedAt;
-    return (done.inMicroseconds / span.inMicroseconds).clamp(0.0, 1.0);
-  }
 
   void _notify() => _changes.notify();
 
@@ -341,7 +408,6 @@ class FirmPressGate {
     _barred = second || _service._touched.isNotEmpty;
     _service._touched.add(this);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_anyPointer);
-    _peekTimer = Timer(peekHold, _peekDue);
     _pointer = event.pointer;
     _downPosition = _position = event.position;
     _downTime = _lastTime = event.timeStamp;
@@ -367,7 +433,6 @@ class FirmPressGate {
     }
     if (_armed && !_enabled()) _release();
     _checkPressure(event);
-    if (_armed && event.timeStamp - _downTime >= peekHold) _fire();
   }
 
   /// [event]'s pressure as a fraction of the screen's range, or null where
@@ -387,13 +452,16 @@ class FirmPressGate {
       _service._pressureVaries = true;
     }
     _lastPressure = pressure;
-    if (!_held) _release();
+    if (_armed) {
+      _advance(event.timeStamp, pressure);
+      return;
+    }
     if (!_service._pressureVaries ||
         pressure < FirmPress.pressureThreshold ||
         event.timeStamp - _downTime > pressureWindow) {
       return;
     }
-    _arm(event.timeStamp - _downTime);
+    _arm(event.timeStamp);
   }
 
   void pointerUp(PointerUpEvent event) {
@@ -447,16 +515,12 @@ class FirmPressGate {
     _pointer = null;
     _holdTimer?.cancel();
     _holdTimer = null;
-    _peekTimer?.cancel();
-    _peekTimer = null;
+    _stopProgress();
     _armed = false;
     _waiting = null;
     _service._gates.remove(this);
     _service._touched.remove(this);
-    if (wasArmed) {
-      Haptics.instance.chatPeekRiseStop();
-      _notify();
-    }
+    if (wasArmed) _notify();
   }
 
   /// Sees every pointer of the app while a finger is down here.
@@ -473,19 +537,92 @@ class FirmPressGate {
     if (!was) _notify();
   }
 
-  /// Arms the touch, [at] after the finger went down.
-  void _arm(Duration at) {
+  /// Arms the touch at [time], by the clock of its events, with its
+  /// progress from nothing.
+  void _arm(Duration time) {
     if (_armed || _barred || _longPress || _firm || !_enabled()) return;
-    // Past [peekHold] nothing would end the arming.
-    if (_peekTimer == null) return;
     _armed = true;
-    _armedAt = at < Duration.zero
-        ? Duration.zero
-        : at > peekHold
-        ? peekHold
-        : at;
-    Haptics.instance.chatPeekRise(peekHold - _armedAt);
+    _progress = 0;
+    _progressTime = time;
+    final pressure = _lastPressure;
+    if (_service._pressureVaries && pressure != null) {
+      _setRate(rateFor(pressure));
+    } else {
+      // No usable pressure: the top [peekHold] after touch-down.
+      final left = peekHold - (time - _downTime);
+      if (left <= Duration.zero) return _fire();
+      _setRate(1e6 / left.inMicroseconds);
+    }
+  }
+
+  /// Brings the progress up to [time] at the rate it had, then sets the
+  /// rate of [pressure].
+  void _advance(Duration time, double pressure) {
+    final seconds = (time - _progressTime).inMicroseconds / 1e6;
+    if (seconds > 0) {
+      _progress = (_progress + _rate * seconds).clamp(0.0, 1.0);
+      _progressTime = time;
+    }
+    if (_progress >= 1) return _progressDue();
+    if (_progress <= 0 && _rate < 0) return _release();
+    _setRate(rateFor(pressure));
+  }
+
+  /// Sets [rate] from [_progressTime] on: times the progress's end, sends
+  /// or stops the haptic, and tells the listeners.
+  void _setRate(double rate) {
+    _rate = rate;
+    _progressTimer?.cancel();
+    if (rate > 0) {
+      final left = Duration(
+        microseconds: ((1 - _progress) / rate * 1e6).round(),
+      );
+      _progressTimer = Timer(left, () {
+        _progressTime += left;
+        _progress = 1;
+        _progressDue();
+      });
+      final end = _progressTime + left;
+      final sent = _rampEnd;
+      if (sent == null || (end - sent).abs() > rampTolerance) {
+        _rampEnd = end;
+        Haptics.instance.chatPeekRamp(_progress, left);
+      }
+    } else {
+      final left = Duration(microseconds: (_progress / -rate * 1e6).round());
+      _progressTimer = Timer(left, () {
+        _progressTime += left;
+        _progress = 0;
+        _release();
+      });
+      _stopRamp();
+    }
     _notify();
+  }
+
+  void _stopRamp() {
+    if (_rampEnd == null) return;
+    _rampEnd = null;
+    Haptics.instance.chatPeekRampStop();
+  }
+
+  void _stopProgress() {
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _stopRamp();
+  }
+
+  /// The progress has reached 1: the peek, unless the gate was disabled.
+  void _progressDue() {
+    // Reached by an event as well as by the timer, which is then still due.
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    if (!_armed) return;
+    if (_enabled()) {
+      _fire();
+    } else {
+      _release();
+    }
   }
 
   /// Ends the arming without a peek. A long press that waited takes the
@@ -493,7 +630,7 @@ class FirmPressGate {
   void _release() {
     if (!_armed) return;
     _armed = false;
-    Haptics.instance.chatPeekRiseStop();
+    _stopProgress();
     final waiting = _waiting;
     _waiting = null;
     _notify();
@@ -501,16 +638,6 @@ class FirmPressGate {
     _longPress = true;
     _notify();
     waiting();
-  }
-
-  void _peekDue() {
-    _peekTimer = null;
-    if (!_armed) return;
-    if (_enabled()) {
-      _fire();
-    } else {
-      _release();
-    }
   }
 
   double? _distanceTo(Offset position) =>
@@ -527,7 +654,7 @@ class FirmPressGate {
     }
     // The deep press's own time where it has one, else the latest event's.
     final at = time != null && time >= _downTime ? time : _lastTime;
-    if (_held) _arm(at - _downTime);
+    if (_held) _arm(at);
   }
 
   /// Takes the armed touch as a firm press.
@@ -537,15 +664,14 @@ class FirmPressGate {
     _firm = true;
     _armed = false;
     _waiting = null;
-    _peekTimer?.cancel();
-    _peekTimer = null;
+    _progress = 1;
     _service._gates.remove(this);
     _holdTimer?.cancel();
     _holdTimer = null;
     _notify();
-    // The rise ends now; whatever is left of it gives way to the heavy
+    // The ramp ends now; whatever is left of it gives way to the heavy
     // click.
-    Haptics.instance.chatPeekRiseStop();
+    _stopProgress();
     Haptics.instance.chatPeeked();
     onPeek(pointer, _position, afterLongPress: false);
   }

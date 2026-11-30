@@ -383,29 +383,36 @@ pass.
   finger that opened the peek can slide onto an entry and lift to pick it. A right-click
   opens the menu itself. While chats are selected, a long press anywhere on
   a row picks it and a firm press is not told apart from it.
-  A firm press peeks 900 ms after the finger went down. A touch is armed for
-  it when its pressure reaches 175/255 of the screen's
+  A touch is armed for a firm press when its pressure reaches 185/255 of the
+  screen's
   range within 400 ms of going down without the finger moving (read from
   Flutter's pointer events; the threshold and the Pixel 10 Pro measurements
   behind it are on `FirmPress.pressureThreshold`), or by Android's deep press
   (API 29 and later), which `android/.../FirmPressBridge.kt` reports over the
   `chat.fluffy.fluffychat/firm_press` channel; either one counts.
   `lib/utils/firm_press.dart` matches the deep press to the finger that is
-  down. The pressure has to stay at 160/255 or more until then. A long press
-  that falls due while the touch is armed waits: if the press is kept up the
-  peek opens and the chat stays unselected and unopened (the row's tap and
-  long press are dropped until the finger lifts); if it is let up, moved,
-  lifted or joined by another finger first, the touch becomes that long press
-  at once, from which the finger can drag. A long press of a touch that is
+  down. Armed, it builds up progress towards the peek, faster the harder it
+  is pressed: about 1.3 s just over 160/255, 0.45 s at 218/255 (the hardest
+  press measured), rising with the square of the pressure between the two,
+  so the measured firm press opens at about 0.86 s and a light firm one no
+  sooner than about 1.2 s. Under 160/255 the progress drains (in 0.3 s from
+  full), and pressing harder again rises on from what is left. Where the
+  screen reports no usable pressure, a deep press opens 900 ms after the
+  finger went down. A long press that falls due while the touch is armed
+  waits: if the press is kept up the peek opens and the chat stays
+  unselected and unopened (the row's tap and long press are dropped until
+  the finger lifts); if its progress drains, or it is moved, lifted or
+  joined by another finger first, the touch becomes that long press, from
+  which the finger can drag. A long press of a touch that is
   not armed fires at the usual 500 ms and ignores a later firm press. On
   touch, rows and pins draw none of Material's ink; their only press effect
   is a hard-edged circle in the primary colour at 16%, clipped to the row or
   pin (`lib/widgets/firm_press_circle.dart`). It shows at 18 dp under the
   finger as it goes down. A tap spreads it to the far corner and fades it
-  in about 300 ms. While the touch is armed it grows to reach the far
-  corner as the peek opens, with a haptic that builds with it (Android);
-  released first, it
-  shrinks back and fades in 150 ms. A scroll or an ordinary long press fades
+  in about 300 ms. While the touch is armed it follows the progress,
+  reaching the far corner as the peek opens and shrinking back while the
+  progress drains, with a vibration whose strength follows it (Android);
+  released, it shrinks back and fades in 150 ms. A scroll or an ordinary long press fades
   it at once. A mouse, a trackpad and the keyboard keep Material's ink.
   With animations off an armed touch only tints the row, and a tap flashes
   the tint. Until the

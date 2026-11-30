@@ -333,9 +333,10 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('the threshold is 175 of 255', (tester) async {
-        final g = touch([(0, 0.4), (100, 174 / 255), (200, 176 / 255)]);
-        await hold(tester);
+      testWidgets('the threshold is 185 of 255', (tester) async {
+        final g = touch([(0, 0.4), (100, 184 / 255), (200, 186 / 255)]);
+        // 186 opens 0.94 s after arming.
+        await tester.pump(const Duration(milliseconds: 950));
         expect(peeks, hasLength(1));
         expect(peeks.single.$3, isFalse);
         g.dispose();
@@ -431,7 +432,7 @@ void main() {
           const PointerMoveEvent(
             pointer: 1,
             position: at,
-            pressure: 180,
+            pressure: 190,
             pressureMin: 0,
             pressureMax: 255,
             timeStamp: Duration(milliseconds: 200),
@@ -462,24 +463,26 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('an event past 900 ms peeks without waiting for the timer', (
-        tester,
-      ) async {
-        final g = touch([(0, 0.3), (150, 0.8), (899, 0.8)]);
+      testWidgets('an event past the progress\'s end peeks without waiting '
+          'for the timer', (tester) async {
+        // 204 of 255 from 150 ms opens about 623 ms later.
+        final g = touch([(0, 0.3), (150, 0.8), (765, 0.8)]);
         expect(peeks, isEmpty);
-        g.pointerMove(move(at, pressure: 0.8, ms: 900));
+        g.pointerMove(move(at, pressure: 0.8, ms: 780));
         expect(peeks, hasLength(1));
         g.dispose();
       });
 
-      testWidgets('160 of 255 still holds an armed touch, less releases it', (
-        tester,
-      ) async {
+      testWidgets('160 of 255 still raises an armed touch, less drains it '
+          'until it is let go', (tester) async {
         final g = touch([(0, 0.3), (150, 0.8), (300, 160 / 255)]);
         expect(g.armed, isTrue);
+        expect(g.rate, greaterThan(0));
         g.pointerMove(move(at, pressure: 159 / 255, ms: 350));
-        expect(g.armed, isFalse);
+        expect(g.armed, isTrue);
+        expect(g.rate, lessThan(0));
         await hold(tester);
+        expect(g.armed, isFalse);
         expect(peeks, isEmpty);
         g.dispose();
       });
@@ -490,7 +493,11 @@ void main() {
         final g = touch([(0, 0.3), (150, 0.8)]);
         expect(g.claimLongPress(() => pressed++), isFalse);
         expect(pressed, 0);
+        // Eased off at 600 ms, with 0.72 of the progress to drain.
         g.pointerMove(move(at, pressure: 0.3, ms: 600));
+        await tester.pump(const Duration(milliseconds: 210));
+        expect(pressed, 0);
+        await tester.pump(const Duration(milliseconds: 10));
         expect(pressed, 1);
         g.pointerUp(const PointerUpEvent(pointer: 1, position: at));
         await hold(tester);
@@ -547,6 +554,71 @@ void main() {
         expect(g.armed, isFalse);
         await hold(tester);
         expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('180 of 255 does not arm, 185 does', (tester) async {
+        final light = touch([(0, 0.3), (200, 180 / 255)]);
+        expect(light.armed, isFalse);
+        light.dispose();
+        final firm = touch([(0, 0.3), (200, 185 / 255)]);
+        expect(firm.armed, isTrue);
+        firm.dispose();
+      });
+
+      testWidgets('at 218 of 255 it opens 450 ms after arming', (tester) async {
+        final g = touch([(0, 0.3), (100, 218 / 255)]);
+        await tester.pump(const Duration(milliseconds: 449));
+        expect(peeks, isEmpty);
+        await tester.pump(const Duration(milliseconds: 2));
+        expect(peeks, hasLength(1));
+        g.dispose();
+      });
+
+      testWidgets('at 186 of 255 it opens about 942 ms after arming', (
+        tester,
+      ) async {
+        final g = touch([(0, 0.3), (100, 186 / 255)]);
+        await tester.pump(const Duration(milliseconds: 935));
+        expect(peeks, isEmpty);
+        await tester.pump(const Duration(milliseconds: 15));
+        expect(peeks, hasLength(1));
+        g.dispose();
+      });
+
+      testWidgets('below 160 of 255 the progress drains, and a long press '
+          'that waited runs once it is empty', (tester) async {
+        var pressed = 0;
+        // Half way at 325 ms, after 225 ms at 218.
+        final g = touch([(0, 0.3), (100, 218 / 255), (325, 0.5)]);
+        expect(g.claimLongPress(() => pressed++), isFalse);
+        expect(g.progress, closeTo(0.5, 0.01));
+        // It drains in 0.3 s from full, so 150 ms from half.
+        await tester.pump(const Duration(milliseconds: 149));
+        expect(pressed, 0);
+        expect(g.armed, isTrue);
+        await tester.pump(const Duration(milliseconds: 2));
+        expect(pressed, 1);
+        expect(g.armed, isFalse);
+        await tester.pump(const Duration(seconds: 2));
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('pressed again while draining, it rises on from what is '
+          'left', (tester) async {
+        final g = touch([
+          (0, 0.3),
+          (100, 218 / 255),
+          (325, 0.5),
+          (400, 218 / 255),
+        ]);
+        // 0.5 less 75 ms of draining.
+        expect(g.progress, closeTo(0.25, 0.01));
+        await tester.pump(const Duration(milliseconds: 335));
+        expect(peeks, isEmpty);
+        await tester.pump(const Duration(milliseconds: 5));
+        expect(peeks, hasLength(1));
         g.dispose();
       });
 

@@ -374,12 +374,14 @@ void main() {
         await finishFakeChatList(tester, client);
       }
 
-      testWidgets('opens at 900 ms, and not before', (tester) async {
+      testWidgets('the measured firm press opens at about 864 ms, and not '
+          'before', (tester) async {
         final finger = await pumpPins(tester);
         await finger.play(firmCurve);
-        await finger.waitUntil(899);
+        await finger.waitUntil(860);
         expectOnly();
-        await finger.waitUntil(900);
+        await finger.waitUntil(868);
+        expectOnly(peek: true);
         await tester.pumpAndSettle();
         expectOnly(peek: true);
         await finger.lift();
@@ -391,23 +393,30 @@ void main() {
         tester,
       ) async {
         final finger = await pumpPins(tester);
-        await finger.play([(0, 60), (150, 180), (400, 161), (850, 162)]);
-        await finger.waitUntil(899);
+        // Armed at 190, then just over 160: slow, open at about 1322 ms.
+        await finger.play([(0, 60), (150, 190), (400, 161), (850, 162)]);
+        await finger.waitUntil(1315);
         expectOnly();
-        await finger.waitUntil(900);
-        await tester.pumpAndSettle();
+        await finger.waitUntil(1330);
         expectOnly(peek: true);
+        await tester.pumpAndSettle();
         await finger.drag(const Offset(-40, 0), pressure: 210);
         expectOnly(peek: true);
         await end(tester, finger);
       });
 
-      testWidgets('eased off at 600 ms holds, then drags', (tester) async {
+      testWidgets('eased off at 600 ms holds once drained, then drags', (
+        tester,
+      ) async {
         final finger = await pumpPins(tester);
         await finger.play(easedCurve.sublist(0, 4));
         await finger.waitUntil(599);
         expectOnly();
+        // 0.39 of the progress drains in about 118 ms.
         await finger.press(600, 120);
+        await finger.waitUntil(710);
+        expectOnly();
+        await finger.waitUntil(725);
         expectOnly(select: true);
         await finger.waitUntil(1500);
         expectOnly(select: true);
@@ -434,7 +443,7 @@ void main() {
 
       testWidgets('moved after arming scrolls', (tester) async {
         final finger = await pumpPins(tester);
-        await finger.play([(0, 60), (150, 180)]);
+        await finger.play([(0, 60), (150, 190)]);
         await finger.drag(slotLeft(tester), pressure: 210);
         await finger.waitUntil(2000);
         expectOnly();
@@ -499,7 +508,10 @@ void main() {
         await sendFirmPress(tester, finger.position);
         await finger.waitUntil(650);
         expectOnly();
+        // 0.43 of the progress drains in about 129 ms.
         await finger.press(700, 150);
+        expectOnly();
+        await finger.waitUntil(835);
         expectOnly(select: true);
         await end(tester, finger);
       });

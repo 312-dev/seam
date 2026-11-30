@@ -91,24 +91,31 @@ class Haptics {
     if (_active) HapticFeedback.heavyImpact();
   }
 
-  /// A firm press in the chat list was armed, [remaining] before its peek
-  /// opens: on Android, ticks that build in strength and pace until then,
-  /// where [chatPeeked] takes over (`PeekRise.kt`, played through the
-  /// effect haptics channel). Other platforms feel nothing until the peek.
-  void chatPeekRise(Duration remaining) {
+  /// A firm press in the chat list rises towards its peek, now at
+  /// [progress] (0 to 1) and [remaining] from it at its current pace: on
+  /// Android, one continuous vibration whose strength follows the progress,
+  /// from barely felt to moderate, until [chatPeeked] takes over
+  /// (`PeekRamp.kt`, played through the effect haptics channel). Sent again
+  /// when the pace changes, it replaces the one playing. Only on a vibrator
+  /// with amplitude control; other phones and platforms feel nothing until
+  /// the peek.
+  void chatPeekRamp(double progress, Duration remaining) {
     if (!_active || !_android() || remaining <= Duration.zero) return;
     _rising = true;
-    _invoke('peekRise', {'durationMs': remaining.inMilliseconds});
+    _invoke('peekRamp', {
+      'from': progress,
+      'durationMs': remaining.inMilliseconds,
+    });
   }
 
-  /// Stops the haptic of [chatPeekRise] at once, if one was started.
-  void chatPeekRiseStop() {
+  /// Stops the vibration of [chatPeekRamp] at once, if one was started.
+  void chatPeekRampStop() {
     if (!_rising) return;
     _rising = false;
-    _invoke('peekRiseStop');
+    _invoke('peekRampStop');
   }
 
-  /// Whether a [chatPeekRise] may still be playing.
+  /// Whether a [chatPeekRamp] may still be playing.
   bool _rising = false;
 
   static bool _onAndroid() =>
