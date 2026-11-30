@@ -129,6 +129,12 @@ class Message extends StatelessWidget {
   /// the sender's name and avatar stay with the current message.
   final String? versionLabel;
 
+  /// Whether the message above this one (the older [nextEvent]) shows a line
+  /// under its bubble. In a run from one sender the two bubbles then stand
+  /// apart: the gap between them is the full one and their facing corners
+  /// round, as between senders. See [showsStatusLine].
+  final bool upperShowsStatusLine;
+
   const Message(
     this.event, {
     this.nextEvent,
@@ -162,11 +168,84 @@ class Message extends StatelessWidget {
     this.editHistoryOpen = false,
     this.onEditHistory,
     this.versionLabel,
+    this.upperShowsStatusLine = false,
     super.key,
   });
 
+  /// Whether [event] has a line under its bubble: its time, network, edit
+  /// mark, delivery state or earlier-version label, or the Replay link of an
+  /// effect message. [timeRevealed], [selected], [showDeliveryStatus],
+  /// [hasNetworkBadge], [editHistoryOpen] and [versionLabel] are the
+  /// message's own, as [Message] takes them. The timeline asks this of a
+  /// message's older neighbour to set [upperShowsStatusLine].
+  static bool showsStatusLine({
+    required Event event,
+    required Timeline timeline,
+    required bool ownMessage,
+    required bool reduceMotion,
+    bool selected = false,
+    bool timeRevealed = false,
+    bool showDeliveryStatus = false,
+    bool hasNetworkBadge = false,
+    bool editHistoryOpen = false,
+    String? versionLabel,
+  }) {
+    if (versionLabel != null) return true;
+    final sending = event.status == EventStatus.sending;
+    // A photo or video says it is sending with the ring over its media.
+    final mediaShowsSending =
+        sending &&
+        const {
+          MessageTypes.Image,
+          MessageTypes.Video,
+        }.contains(event.messageType);
+    return (!editHistoryOpen &&
+            event.status.isSent &&
+            (selected || timeRevealed)) ||
+        (ownMessage && showDeliveryStatus && event.status.isSent) ||
+        hasNetworkBadge ||
+        event.showsEditedMarkIn(timeline) ||
+        event.status == EventStatus.error ||
+        (sending && !mediaShowsSending) ||
+        MessageEffectReplayLink.showsLink(event, reduceMotion: reduceMotion);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final type = event.type;
+    if (!{
+      EventTypes.Message,
+      EventTypes.Sticker,
+      PollEventContent.startType,
+    }.contains(type)) {
+      return _buildMessage(context, 1, 1);
+    }
+    final ownMessage = event.senderId == Matrix.of(context).client.userID;
+    final ownLine = showsStatusLine(
+      event: event,
+      timeline: timeline,
+      ownMessage: ownMessage,
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+      selected: selected,
+      timeRevealed: timeRevealed,
+      showDeliveryStatus: showDeliveryStatus,
+      hasNetworkBadge: networkBadge != null,
+      editHistoryOpen: editHistoryOpen,
+      versionLabel: versionLabel,
+    );
+    // The gap, the corners and the line open and close together.
+    return _LineOpen(
+      open: ownLine,
+      builder: (context, own) => _LineOpen(
+        open: upperShowsStatusLine,
+        builder: (context, upper) => _buildMessage(context, own, upper),
+      ),
+    );
+  }
+
+  /// The message with the line under its bubble [ownOpen] open (0 to 1) and
+  /// the line under the message above [upperOpen] open.
+  Widget _buildMessage(BuildContext context, double ownOpen, double upperOpen) {
     final theme = Theme.of(context);
 
     if (!{
@@ -239,8 +318,14 @@ class Message extends StatelessWidget {
     // corners facing a neighbor in the run are tight, the rest fully round.
     const hardCorner = Radius.circular(4);
     const roundedCorner = Radius.circular(20);
-    final joinAbove = nextEventSameSender ? hardCorner : roundedCorner;
-    final joinBelow = previousEventSameSender ? hardCorner : roundedCorner;
+    // A line under a bubble keeps the next bubble apart: the corners facing
+    // each other across it round, by how far the line is open.
+    final joinAbove = nextEventSameSender
+        ? Radius.lerp(hardCorner, roundedCorner, upperOpen)!
+        : roundedCorner;
+    final joinBelow = previousEventSameSender
+        ? Radius.lerp(hardCorner, roundedCorner, ownOpen)!
+        : roundedCorner;
     final borderRadius = BorderRadius.only(
       topLeft: ownMessage ? roundedCorner : joinAbove,
       topRight: ownMessage ? joinAbove : roundedCorner,
@@ -373,14 +458,18 @@ class Message extends StatelessWidget {
         : () => onFailedOptions!(event);
     // The line under the bubble: its time, network, edit mark and delivery
     // state, each only when there is something to say.
-    final hasStatusLine =
-        versionLabel != null ||
-        showTime ||
-        showSentMark ||
-        networkBadge != null ||
-        isEdited ||
-        event.status == EventStatus.error ||
-        (event.status == EventStatus.sending && !mediaShowsSending);
+    final hasStatusLine = showsStatusLine(
+      event: event,
+      timeline: timeline,
+      ownMessage: ownMessage,
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+      selected: selected,
+      timeRevealed: timeRevealed,
+      showDeliveryStatus: showDeliveryStatus,
+      hasNetworkBadge: networkBadge != null,
+      editHistoryOpen: editHistoryOpen,
+      versionLabel: versionLabel,
+    );
 
     // The status line's parts, apart, so that under an effect message the
     // Replay link can carry them on its own line (MessageEffectReplayLink).
@@ -395,8 +484,19 @@ class Message extends StatelessWidget {
       shadows: wallpaperTextShadow,
     );
     final failedNetworkName = this.failedNetworkName;
-    final statusItems = <Widget>[
-      if (failed)
+    // The line starts at the text of the bubble, so no item opens with a
+    // space; the gap between items is one a space wide.
+    const itemGap = SizedBox(width: 4);
+    final statusItems = <Widget>[];
+    void addItem(Widget item, {bool gap = false}) {
+      if (gap && (shownTime != null || statusItems.isNotEmpty)) {
+        statusItems.add(itemGap);
+      }
+      statusItems.add(item);
+    }
+
+    if (failed) {
+      addItem(
         GestureDetector(
           key: const ValueKey('failed-send-status'),
           behavior: HitTestBehavior.opaque,
@@ -412,15 +512,20 @@ class Message extends StatelessWidget {
             ),
           ),
         ),
-      if (!failed) ?networkBadge,
-      if (versionLabel != null)
-        Text(versionLabel, style: timeStyle)
-      else if (isEdited && !failed && editHistoryOpen) ...[
+      );
+    }
+    if (!failed && networkBadge != null) addItem(networkBadge!);
+    if (versionLabel != null) {
+      addItem(Text(versionLabel, style: timeStyle));
+    } else if (isEdited && !failed && editHistoryOpen) {
+      addItem(
         Text(
           '${L10n.of(context).editHistoryCurrent} · '
           '${cachedEditHistory(event, timeline).currentTime.localizedTimeOfDay(context)} · ',
           style: timeStyle,
         ),
+      );
+      addItem(
         GestureDetector(
           key: const ValueKey('hide-edits'),
           behavior: HitTestBehavior.opaque,
@@ -430,9 +535,10 @@ class Message extends StatelessWidget {
             style: timeStyle.copyWith(color: theme.colorScheme.primary),
           ),
         ),
-      ] else if (isEdited && !failed) ...[
-        Text(' ', style: TextStyle(fontSize: 12)),
-        // Tapping the mark unfolds the earlier versions of the message.
+      );
+    } else if (isEdited && !failed) {
+      // Tapping the mark unfolds the earlier versions of the message.
+      addItem(
         GestureDetector(
           key: const ValueKey('edited-mark'),
           behavior: HitTestBehavior.opaque,
@@ -450,11 +556,14 @@ class Message extends StatelessWidget {
             ),
           ),
         ),
-      ],
-      // A photo or video says it is sending with its ring over the media
-      // alone (MediaSendingIndicator); other messages spell it out beside
-      // the mark.
-      if (event.status == EventStatus.sending && !mediaShowsSending) ...[
+        gap: true,
+      );
+    }
+    // A photo or video says it is sending with its ring over the media
+    // alone (MediaSendingIndicator); other messages spell it out beside
+    // the mark.
+    if (event.status == EventStatus.sending && !mediaShowsSending) {
+      addItem(
         Text(
           switch (event.fileSendingStatus) {
             null => L10n.of(context).sending,
@@ -470,25 +579,38 @@ class Message extends StatelessWidget {
             shadows: wallpaperTextShadow,
           ),
         ),
-      ],
-      if (showStatusMark) ...[
-        Text(' ', style: TextStyle(fontSize: 12)),
+      );
+    }
+    if (showStatusMark) {
+      addItem(
         ReadStatusMark(
           event: event,
           timeline: timeline,
           color: eventStateTextColor,
         ),
-      ],
-    ];
+        gap: true,
+      );
+    }
+    // The line sits 4dp under the bubble, its text in line with the
+    // bubble's own (16dp in from its edge).
+    // The bubbles sit on the left or the right of the screen whatever the
+    // text direction, so the line does too; the avatar's room is on the
+    // bubble's start side.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final statusLine = Padding(
-      padding: EdgeInsets.only(top: 4, left: 8 + bubbleIndent, right: 8),
+      padding: EdgeInsets.only(
+        top: 4,
+        left: 16 + (rtl ? 0 : bubbleIndent),
+        right: 16 + (rtl ? bubbleIndent : 0),
+      ),
       child: Row(
+        textDirection: TextDirection.ltr,
         mainAxisAlignment: ownMessage ? .end : .start,
         children: [
           // The time of a message shows on demand, when it is selected or
           // its bubble was tapped; the timeline's separators carry the time
           // otherwise.
-          if (shownTime != null) Text(' $shownTime', style: timeStyle),
+          if (shownTime != null) Text(shownTime, style: timeStyle),
           ...statusItems,
         ],
       ),
@@ -496,15 +618,22 @@ class Message extends StatelessWidget {
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    final rowPaddingTop = nextEventSameSender ? 1.0 : 8.0;
-    final rowPaddingBottom =
-        versionLabel == null &&
-            (previousEventSameSender || previousEvent == null)
+    // Bubbles of one sender sit a pixel apart on each side, and a line under
+    // a bubble takes the full 8dp row padding back on both sides of it, so
+    // the line has 16dp to the next bubble, as between senders. The newest
+    // message keeps its pixel above the composer.
+    final rowPaddingTop = nextEventSameSender ? 1 + 7 * upperOpen : 8.0;
+    final rowPaddingBottom = versionLabel != null
+        ? 8.0
+        : previousEvent == null
         ? 1.0
+        : previousEventSameSender
+        ? 1 + 7 * ownOpen
         : 8.0;
     // The hover and selection highlight reaches into the row's padding so it
     // does not end flush against the avatar and bubbles. Next to a message
-    // from the same sender there is only a pixel of padding to reach into.
+    // from the same sender, with no line between them, there is only a pixel
+    // of padding to reach into.
     const highlightInsetX = 6.0;
     final highlightInsetTop = min(rowPaddingTop, 4.0);
     final highlightInsetBottom = min(rowPaddingBottom, 4.0);
@@ -1371,6 +1500,27 @@ const Duration _selectionDuration = Durations.short4;
 /// way when the message is selected or its time revealed, so the timeline
 /// moves smoothly instead of jumping. A child present when this is first
 /// built shows at once, as when a message scrolls into view.
+/// Builds with how far a line under a bubble is open, from 0 to 1, moving
+/// to the new value over [FluffyThemes.animationDuration] when [open]
+/// changes (at once under reduced motion). It starts at its value, so a
+/// message scrolled into view does not animate.
+class _LineOpen extends StatelessWidget {
+  final bool open;
+  final Widget Function(BuildContext context, double amount) builder;
+
+  const _LineOpen({required this.open, required this.builder});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: open ? 1 : 0),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : FluffyThemes.animationDuration,
+    curve: FluffyThemes.animationCurve,
+    builder: (context, amount, _) => builder(context, amount),
+  );
+}
+
 class _SizeReveal extends StatefulWidget {
   final Widget? child;
 
@@ -1398,10 +1548,13 @@ class _SizeRevealState extends State<_SizeReveal>
     // didUpdateWidget with the next child already in place.
     _controller = AnimationController(
       vsync: this,
-      duration: _selectionDuration,
+      duration: FluffyThemes.animationDuration,
       value: widget.child == null ? 0 : 1,
     )..addStatusListener(_onStatus);
-    _animation = CurvedAnimation(parent: _controller, curve: Easing.standard);
+    _animation = CurvedAnimation(
+      parent: _controller,
+      curve: FluffyThemes.animationCurve,
+    );
   }
 
   void _onStatus(AnimationStatus status) {

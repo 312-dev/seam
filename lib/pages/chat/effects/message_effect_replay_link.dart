@@ -86,6 +86,16 @@ class MessageEffectReplayLink extends StatefulWidget {
   /// How long the time takes to come in or go.
   static const duration = Duration(milliseconds: 220);
 
+  /// Whether [event] shows the Replay link under its bubble, rather than
+  /// its plain status line.
+  static bool showsLink(Event event, {required bool reduceMotion}) {
+    final effect = effectOf(event);
+    return effect != null &&
+        effect != MessageEffect.invisibleInk &&
+        !reduceMotion &&
+        !PlayedMessageEffects.shouldAutoPlay(event);
+  }
+
   @override
   State<MessageEffectReplayLink> createState() =>
       _MessageEffectReplayLinkState();
@@ -142,9 +152,10 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
   Widget build(BuildContext context) {
     final effect = effectOf(widget.event);
     if (effect == null ||
-        effect == MessageEffect.invisibleInk ||
-        MediaQuery.disableAnimationsOf(context) ||
-        PlayedMessageEffects.shouldAutoPlay(widget.event)) {
+        !MessageEffectReplayLink.showsLink(
+          widget.event,
+          reduceMotion: MediaQuery.disableAnimationsOf(context),
+        )) {
       final statusLine = widget.statusLine;
       if (widget.bottomPadding == 0) {
         return statusLine ?? const SizedBox.shrink();
@@ -158,6 +169,7 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
     final l10n = L10n.of(context);
     final color = theme.colorScheme.primary;
     final own = widget.ownMessage;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     if (widget.time case final time?) _lastTime = time;
     void replay() => replayMessageEffect(widget.event);
 
@@ -237,6 +249,9 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // The pill's padding puts the arrow 4dp in; the time starts as
+              // far in as the arrow does.
+              const SizedBox(width: 4),
               Text(_lastTime ?? '', style: widget.timeStyle),
               const SizedBox(width: MessageEffectReplayLink.dotGap),
               Text(
@@ -256,8 +271,8 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
       child: Padding(
         // The arrow lines up with the text inside the bubble, just under it.
         padding: EdgeInsets.only(
-          left: 12 + widget.indent,
-          right: 12,
+          left: 12 + (rtl ? 0 : widget.indent),
+          right: 12 + (rtl ? widget.indent : 0),
           top: _top,
           bottom: widget.bottomPadding,
         ),
@@ -269,6 +284,7 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
           // target can reach past the arrow on either side.
           builder: (context, shown, _) => Row(
             key: const ValueKey('message_effect_replay_line'),
+            textDirection: TextDirection.ltr,
             mainAxisAlignment: own
                 ? MainAxisAlignment.end
                 : MainAxisAlignment.start,
@@ -278,6 +294,9 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
               KeyedSubtree(key: const ValueKey('link'), child: link(shown)),
               if (widget.status.isNotEmpty) const SizedBox(width: 2),
               ...widget.status,
+              // The status ends 16dp in on the user's own side, as the arrow
+              // and the time do.
+              if (own && widget.status.isNotEmpty) const SizedBox(width: 4),
             ],
           ),
         ),
@@ -285,8 +304,9 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
     );
   }
 
-  /// The space between the bubble and the line.
-  static const _top = 2.0;
+  /// The space between the bubble and the line: the pill's own 1dp of
+  /// padding puts the label 4dp under the bubble, as under any status line.
+  static const _top = 3.0;
 }
 
 /// The line's box, which takes taps over all of it, the space above and
