@@ -77,7 +77,7 @@ class ChatListItem extends StatefulWidget {
   onLongPress;
 
   /// Called when a finger or stylus presses the row firmly (see
-  /// [FirmPressGate]), with the tile's [context], the [pointer] still down
+  /// [FirmPressGate]) for long enough, with the tile's [context], the [pointer] still down
   /// and its global [position]. Where the phone cannot tell a firm press,
   /// a long press held on for another 600 ms calls it, after the tile has
   /// called [onLongPress] again to put the selection back. A mouse never
@@ -164,6 +164,7 @@ class _ChatListItemState extends State<ChatListItem> {
   /// Decides whether a touch on the row is a firm press or a long press.
   late final FirmPressGate _gate = FirmPressGate(
     enabled: () => widget.onPeek != null && (widget.canPeek?.call() ?? true),
+    touchSlop: () => MediaQuery.maybeGestureSettingsOf(context)?.touchSlop,
     onPeek: _peek,
   );
 
@@ -200,15 +201,20 @@ class _ChatListItemState extends State<ChatListItem> {
     widget.onPeek?.call(context, pointer, position);
   }
 
+  /// A long press of the row or of its avatar selects the chat, with the
+  /// feedback given here because the gate may make it wait.
   void _longPress(BuildContext context) {
-    if (_gate.claimLongPress()) widget.onLongPress?.call(context);
+    void select() {
+      Feedback.forLongPress(context);
+      widget.onLongPress?.call(context);
+    }
+
+    if (_gate.claimLongPress(select)) select();
   }
 
-  /// A long press of the avatar selects the chat as the row's does.
-  void _avatarLongPress(BuildContext context) {
-    if (!_gate.claimLongPress()) return;
-    Feedback.forLongPress(context);
-    widget.onLongPress?.call(context);
+  void _tap(BuildContext context) {
+    Feedback.forTap(context);
+    widget.onTap();
   }
 
   @override
@@ -304,6 +310,8 @@ class _ChatListItemState extends State<ChatListItem> {
               // With the tile's own 8dp margin the avatar starts 16dp from the
               // edge, as in Google Messages.
               contentPadding: const EdgeInsets.only(left: 8, right: 8),
+              // See [_longPress].
+              enableFeedback: false,
               onLongPress: firmTouch ? null : () => _longPress(context),
               // The avatars show a picture or initials of the chat named in
               // the title and of its space, plus a presence dot. A tap on
@@ -313,9 +321,7 @@ class _ChatListItemState extends State<ChatListItem> {
               leading: ExcludeSemantics(
                 child: GestureDetector(
                   onTap: firmTouch ? null : widget.onTap,
-                  onLongPress: firmTouch
-                      ? null
-                      : () => _avatarLongPress(context),
+                  onLongPress: firmTouch ? null : () => _longPress(context),
                   child: HoverBuilder(
                     builder: (context, hovered) => AnimatedScale(
                       duration: FluffyThemes.animationDuration,
@@ -679,7 +685,7 @@ class _ChatListItemState extends State<ChatListItem> {
                   if (oneTimeCode != null) _CopyCodeButton(oneTimeCode),
                 ],
               ),
-              onTap: firmTouch ? null : widget.onTap,
+              onTap: firmTouch ? null : () => _tap(context),
               trailing: onForget == null
                   ? null
                   : IconButton(

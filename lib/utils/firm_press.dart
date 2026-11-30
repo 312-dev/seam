@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:flutter/foundation.dart';
@@ -39,8 +40,8 @@ class FirmPress {
   static const channelName = 'chat.fluffy.fluffychat/firm_press';
 
   /// The pressure, as a fraction of the device's range (see
-  /// [FirmPressGate.normalizedPressure]), at which a touch counts as a firm
-  /// press: 175 of 255, which is 0.686.
+  /// [FirmPressGate.normalizedPressure]), at which a touch becomes armed as
+  /// a firm press: 175 of 255, which is 0.686.
   ///
   /// Measured with `getevent` on a Pixel 10 Pro (`synaptics_tcm_touch`,
   /// `ABS_MT_PRESSURE` 0 to 255), three touches each:
@@ -56,6 +57,17 @@ class FirmPress {
   /// [FirmPressGate.pressureWindow].
   static const double pressureThreshold = 175 / 255;
 
+  /// The pressure below which an armed touch is no longer held firmly: 160 of
+  /// 255, which is 0.627.
+  ///
+  /// It lies 15 under [pressureThreshold], so that a touch that has just
+  /// crossed that is not released by the sensor's jitter, and 25 under the
+  /// lowest firm press at 300 ms (185). It lies just above the hardest normal
+  /// touch at that time (157), so that easing a firm press off to a normal
+  /// one's pressure does release it. The figures are the table's on
+  /// [pressureThreshold].
+  static const double releaseThreshold = 160 / 255;
+
   /// How far, in logical pixels, a deep press may be from the finger that
   /// caused it and still be matched to it. The two positions are the same
   /// point in two coordinate spaces, the window's and the Flutter view's, and
@@ -66,6 +78,9 @@ class FirmPress {
   final MethodChannel _channel;
   final bool Function() _eligible;
   final Set<FirmPressGate> _gates = {};
+
+  /// The gates a finger is down on.
+  final Set<FirmPressGate> _touched = {};
   Future<void>? _initialized;
   bool _supported = false;
 
@@ -142,48 +157,70 @@ typedef FirmPressPeek =
 /// of them happens.
 ///
 /// The widget feeds it the raw pointer events of its `Listener` and asks
-/// [claimLongPress] when its own long press recognizer fires. Whichever of a
-/// deep press and a long press comes first wins the touch:
+/// [claimLongPress] when its own long press recognizer fires.
 ///
-/// - A deep press first calls [onPeek], plays the heavy haptic and sets
-///   [firmFired]; [claimLongPress] then answers false. The widget has to
-///   take its long press and tap away for the rest of the touch (a rebuild
-///   that leaves out those handlers removes their recognizers, and a lift
-///   must not open the chat).
-/// - A long press first makes a later deep press of the same touch do
-///   nothing.
+/// Two things make a touch [armed], as long as the long press has not claimed
+/// it and the finger has not moved past the touch slop: its pressure reaching
+/// [FirmPress.pressureThreshold] within [pressureWindow] of going down, which
+/// counts only where the screen reports a real pressure range that varies
+/// ([FirmPress.pressureReliable]), and a deep press. A normal touch whose
+/// pressure builds up later does not count.
 ///
-/// A touch is also a firm press when its pressure reaches
-/// [FirmPress.pressureThreshold] within [pressureWindow] of going down
-/// without the finger moving past the touch slop. That window ends before a
-/// long press fires, so it wins the touch as a deep press does, and a normal
-/// touch whose pressure builds up later does not count. It applies only
-/// where the screen reports a real pressure range that varies
-/// ([FirmPress.pressureReliable]).
+/// An armed touch that is held until [peekHold] after the finger went down
+/// calls [onPeek], plays the heavy haptic and sets [firmFired]. The widget
+/// then has to take its long press and tap away for the rest of the touch (a
+/// rebuild that leaves out those handlers removes their recognizers, and a
+/// lift must not open the chat).
 ///
-/// Where it does not, a long press that is then held still for
-/// [extendedHold] more calls [onPeek] with `afterLongPress`, so a peek stays
-/// reachable. A mouse never peeks this way; its right-click menu is the way
-/// there.
+/// Its long press falls due earlier than that, and waits: [claimLongPress]
+/// answers false and keeps the action it is given. The recognizer has won the
+/// gesture arena by then, so neither a scroll nor a tap can take the touch.
+/// The touch stops being armed, and an action that waits runs at once, when
+///
+/// - the pressure falls below [FirmPress.releaseThreshold],
+/// - the finger moves past the touch slop or lifts,
+/// - another finger goes down, or
+/// - the gate becomes disabled.
+///
+/// So the touch goes on as an ordinary long press, from which the same finger
+/// can drag. A cancelled touch and a widget that goes away drop the action.
+///
+/// Where the screen reports no usable pressure, a long press that was never
+/// armed and is then held still for [extendedHold] more calls [onPeek] with
+/// `afterLongPress`, so a peek stays reachable. A mouse never peeks this way;
+/// its right-click menu is the way there.
 class FirmPressGate {
   /// How long after a long press the finger must stay put to peek, where
   /// the screen reports no usable pressure.
   static const extendedHold = Duration(milliseconds: 600);
 
   /// How long after the finger goes down its pressure may reach
-  /// [FirmPress.pressureThreshold] and count as firm.
+  /// [FirmPress.pressureThreshold] and arm the touch.
   static const pressureWindow = Duration(milliseconds: 400);
+
+  /// How long after the finger goes down an armed touch peeks: three times
+  /// the 300 ms by which every firm press measured on a Pixel 10 Pro had
+  /// crossed [FirmPress.pressureThreshold] (see the table there), so that
+  /// only a press that is kept up peeks. Every armed touch peeks at this
+  /// time, whenever it was armed.
+  static const peekHold = Duration(milliseconds: 900);
 
   final FirmPress _service;
   final bool Function() _enabled;
+  final double? Function() _touchSlop;
   final FirmPressPeek onPeek;
+
+  /// [touchSlop] answers the device's touch slop, past which a list scrolls
+  /// with the finger (`MediaQuery.gestureSettingsOf`).
 
   FirmPressGate({
     required this.onPeek,
     bool Function()? enabled,
+    double? Function()? touchSlop,
     FirmPress? service,
   }) : _service = service ?? FirmPress.instance,
-       _enabled = enabled ?? (() => true);
+       _enabled = enabled ?? (() => true),
+       _touchSlop = touchSlop ?? (() => null);
 
   int? _pointer;
   Offset _downPosition = Offset.zero;
@@ -193,10 +230,25 @@ class FirmPressGate {
   bool _firm = false;
   Timer? _holdTimer;
 
-  /// The touch's last pressure, to see whether it varies, and whether it
-  /// has moved past the touch slop (after which pressure no longer counts).
+  /// Runs until [peekHold] after the finger went down.
+  Timer? _peekTimer;
+
+  /// The touch's last pressure, to see whether it varies and whether it is
+  /// firm.
   double? _lastPressure;
-  bool _moved = false;
+
+  /// Whether the touch can no longer become armed: it has moved past the
+  /// touch slop, or another finger is or was down.
+  bool _barred = false;
+
+  bool _armed = false;
+
+  /// The long press that waits for an armed touch to peek or be released.
+  VoidCallback? _waiting;
+
+  /// Whether the current touch counts as pressed firmly and has yet to be
+  /// held long enough to peek.
+  bool get armed => _armed;
 
   /// Whether the current or last touch was taken as a firm press. It stays
   /// set after the finger lifts, until the next one goes down.
@@ -206,15 +258,21 @@ class FirmPressGate {
   bool get touching => _pointer != null;
 
   void pointerDown(PointerDownEvent event) {
+    // A second finger on the same widget.
+    if (event.pointer != _pointer) _release();
+    final second = _pointer != null && event.pointer != _pointer;
     _end();
     _firm = false;
     _longPress = false;
     _lastPressure = null;
-    _moved = false;
     if (event.kind == PointerDeviceKind.mouse ||
         event.kind == PointerDeviceKind.trackpad) {
       return;
     }
+    _barred = second || _service._touched.isNotEmpty;
+    _service._touched.add(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_anyPointer);
+    _peekTimer = Timer(peekHold, _peekDue);
     _pointer = event.pointer;
     _downPosition = _position = event.position;
     _downTime = event.timeStamp;
@@ -225,12 +283,21 @@ class FirmPressGate {
   void pointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
     _position = event.position;
-    if ((_position - _downPosition).distance > kTouchSlop) {
+    final distance = (_position - _downPosition).distance;
+    if (distance > kTouchSlop) {
       _holdTimer?.cancel();
       _holdTimer = null;
-      _moved = true;
     }
+    // Never above the slop of the recognizers that share the touch, which is
+    // the device's or [kTouchSlop]: none of them may start a drag while the
+    // long press it follows is still waiting.
+    if (distance > math.min(_touchSlop() ?? kTouchSlop, kTouchSlop)) {
+      _barred = true;
+      _release();
+    }
+    if (_armed && !_enabled()) _release();
     _checkPressure(event);
+    if (_armed && event.timeStamp - _downTime >= peekHold) _fire();
   }
 
   /// [event]'s pressure as a fraction of the screen's range, or null where
@@ -250,27 +317,43 @@ class FirmPressGate {
       _service._pressureVaries = true;
     }
     _lastPressure = pressure;
-    if (_moved ||
-        !_service._pressureVaries ||
+    if (!_held) _release();
+    if (!_service._pressureVaries ||
         pressure < FirmPress.pressureThreshold ||
         event.timeStamp - _downTime > pressureWindow) {
       return;
     }
-    _fire();
+    _arm();
   }
 
   void pointerUp(PointerUpEvent event) {
-    if (event.pointer == _pointer) _end();
+    if (event.pointer != _pointer) return;
+    _release();
+    _end();
   }
 
   void pointerCancel(PointerCancelEvent event) {
     if (event.pointer == _pointer) _end();
   }
 
-  /// Called when the widget's long press fires. Answers whether it may
-  /// go on: false when a firm press took the touch first.
-  bool claimLongPress() {
+  /// Whether nothing says that the touch has eased off.
+  bool get _held {
+    final pressure = _lastPressure;
+    return !_service._pressureVaries ||
+        pressure == null ||
+        pressure >= FirmPress.releaseThreshold;
+  }
+
+  /// Called when the widget's long press fires. Answers whether it may go on:
+  /// false when a firm press took the touch first, or while the touch is
+  /// [armed], in which case [later] runs in its place if the touch is
+  /// released before it peeks.
+  bool claimLongPress([VoidCallback? later]) {
     if (_firm) return false;
+    if (_armed) {
+      _waiting = later ?? () {};
+      return false;
+    }
     _longPress = true;
     if (_pointer != null && !_service.pressureReliable && _enabled()) {
       _holdTimer?.cancel();
@@ -282,18 +365,61 @@ class FirmPressGate {
   void dispose() => _end();
 
   void _end() {
+    if (_pointer != null) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_anyPointer);
+    }
     _pointer = null;
     _holdTimer?.cancel();
     _holdTimer = null;
+    _peekTimer?.cancel();
+    _peekTimer = null;
+    _armed = false;
+    _waiting = null;
     _service._gates.remove(this);
+    _service._touched.remove(this);
+  }
+
+  /// Sees every pointer of the app while a finger is down here.
+  void _anyPointer(PointerEvent event) {
+    if (event is! PointerDownEvent || event.pointer == _pointer) return;
+    _barred = true;
+    _release();
+  }
+
+  void _arm() {
+    if (_armed || _barred || _longPress || _firm || !_enabled()) return;
+    // Past [peekHold] nothing would end the arming.
+    if (_peekTimer == null) return;
+    _armed = true;
+  }
+
+  /// Ends the arming without a peek. A long press that waited takes the
+  /// touch.
+  void _release() {
+    if (!_armed) return;
+    _armed = false;
+    final waiting = _waiting;
+    _waiting = null;
+    if (waiting == null) return;
+    _longPress = true;
+    waiting();
+  }
+
+  void _peekDue() {
+    _peekTimer = null;
+    if (!_armed) return;
+    if (_enabled()) {
+      _fire();
+    } else {
+      _release();
+    }
   }
 
   double? _distanceTo(Offset position) =>
       _pointer == null ? null : (_position - position).distance;
 
   void _deepPress(Duration? time) {
-    final pointer = _pointer;
-    if (pointer == null || _longPress || _firm || !_enabled()) return;
+    if (_pointer == null) return;
     // A deep press from before this finger went down belongs to an earlier
     // touch.
     if (time != null &&
@@ -301,14 +427,18 @@ class FirmPressGate {
         time + const Duration(milliseconds: 50) < _downTime) {
       return;
     }
-    _fire();
+    if (_held) _arm();
   }
 
-  /// Takes the touch as a firm press, unless something has taken it.
+  /// Takes the armed touch as a firm press.
   void _fire() {
     final pointer = _pointer;
-    if (pointer == null || _longPress || _firm || !_enabled()) return;
+    if (pointer == null) return;
     _firm = true;
+    _armed = false;
+    _waiting = null;
+    _peekTimer?.cancel();
+    _peekTimer = null;
     _service._gates.remove(this);
     _holdTimer?.cancel();
     _holdTimer = null;

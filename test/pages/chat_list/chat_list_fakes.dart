@@ -568,3 +568,106 @@ Future<void> sendFirmPress(WidgetTester tester, Offset at) async {
   );
   await tester.pump();
 }
+
+/// Pressures of 255 at (ms after touch-down) as a Pixel 10 Pro reported
+/// them: a firm press held on, one eased off at 600 ms, and a normal long
+/// press (the hardest of the three measured).
+const firmCurve = [
+  (0, 60),
+  (150, 170),
+  (300, 190),
+  (450, 210),
+  (600, 218),
+  (800, 205),
+];
+const easedCurve = [(0, 60), (150, 170), (300, 190), (450, 200), (600, 120)];
+const normalCurve = [(0, 50), (150, 131), (300, 157), (500, 165), (675, 178)];
+
+/// A finger whose touches carry a pressure, moving the test clock along
+/// with the events' own.
+class PressingFinger {
+  PressingFinger(this.tester, this.position, {this.pointer = 900});
+
+  final WidgetTester tester;
+  final int pointer;
+  Offset position;
+  int _now = 0;
+  bool _down = false;
+
+  /// Lets time pass, without an event, until [ms] after touch-down.
+  Future<void> waitUntil(int ms) async {
+    await tester.pump(Duration(milliseconds: ms - _now));
+    _now = ms;
+    await tester.pump();
+  }
+
+  /// Reports [pressure], of 255, at [ms].
+  Future<void> press(int ms, int pressure) async {
+    await waitUntil(ms);
+    final time = Duration(milliseconds: ms);
+    await tester.sendEventToBinding(
+      _down
+          ? PointerMoveEvent(
+              pointer: pointer,
+              position: position,
+              timeStamp: time,
+              pressure: pressure / 255,
+              pressureMin: 0,
+            )
+          : PointerDownEvent(
+              pointer: pointer,
+              position: position,
+              timeStamp: time,
+              pressure: pressure / 255,
+              pressureMin: 0,
+            ),
+    );
+    _down = true;
+    await tester.pump();
+  }
+
+  Future<void> play(List<(int, int)> curve) async {
+    for (final (ms, pressure) in curve) {
+      await press(ms, pressure);
+    }
+  }
+
+  /// Moves by [delta] in ten steps 16 ms apart, at [pressure].
+  Future<void> drag(Offset delta, {int pressure = 120}) async {
+    for (var i = 0; i < 10; i++) {
+      position += delta / 10;
+      await tester.sendEventToBinding(
+        PointerMoveEvent(
+          pointer: pointer,
+          position: position,
+          delta: delta / 10,
+          timeStamp: Duration(milliseconds: _now),
+          pressure: pressure / 255,
+          pressureMin: 0,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      _now += 16;
+    }
+  }
+
+  Future<void> lift() async {
+    await tester.sendEventToBinding(
+      PointerUpEvent(
+        pointer: pointer,
+        position: position,
+        timeStamp: Duration(milliseconds: _now),
+      ),
+    );
+    _down = false;
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> cancel() async {
+    await tester.sendEventToBinding(
+      PointerCancelEvent(pointer: pointer, position: position),
+    );
+    _down = false;
+    await tester.pumpAndSettle();
+  }
+}

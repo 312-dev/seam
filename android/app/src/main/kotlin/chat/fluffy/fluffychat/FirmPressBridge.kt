@@ -10,8 +10,8 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Reports Android's deep press to lib/utils/firm_press.dart, which turns it
- * into the chat list's firm press (a peek at a chat).
+ * Reports Android's deep press to lib/utils/firm_press.dart, where it starts
+ * the chat list's firm press (a peek at a chat, once the press is kept up).
  *
  * A phone without a force sensor still classifies a touch that is pressed in
  * firmly as `MotionEvent.CLASSIFICATION_DEEP_PRESS` (API 29 and later).
