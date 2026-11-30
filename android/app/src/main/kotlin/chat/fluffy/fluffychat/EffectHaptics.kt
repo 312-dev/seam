@@ -7,6 +7,7 @@ package chat.fluffy.fluffychat
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -27,6 +28,11 @@ import io.flutter.plugin.common.MethodChannel
  * - `waveform` plays `timings` (milliseconds) with `amplitudes` (0 to 255)
  *   one for one, or without them as off and on times in turn, off first.
  * - `predefined` plays `click`, `heavyClick` or `tick`.
+ * - `peekRise` plays the haptic that builds while a firm press in the chat
+ *   list is armed, over `durationMs`, the time left until its peek (see
+ *   [PeekRise]): low ticks where the vibrator has them, else pulses of
+ *   rising strength where it controls amplitude, else nothing.
+ *   `peekRiseStop` stops it at once, if it is still playing.
  *
  * Each effect goes to the vibrator as one vibration, so its beats keep time
  * with the animation. The vibration is touch feedback, so it follows the
@@ -44,6 +50,9 @@ class EffectHaptics(private val context: Context) : MethodChannel.MethodCallHand
         }
     }
 
+    /** When the rise playing now ends, on [SystemClock.uptimeMillis]; 0 when none plays. */
+    private var riseEnd = 0L
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "capabilities" -> result.success(capabilities())
@@ -56,6 +65,13 @@ class EffectHaptics(private val context: Context) : MethodChannel.MethodCallHand
                 result.success(vibrate(waveform(timings, amplitudes)))
             }
             "predefined" -> result.success(vibrate(predefined(call.arguments as? String)))
+            "peekRise" -> result.success(
+                peekRise(call.argument<Number>("durationMs")?.toInt() ?: 0),
+            )
+            "peekRiseStop" -> {
+                stopRise()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -107,6 +123,49 @@ class EffectHaptics(private val context: Context) : MethodChannel.MethodCallHand
             return false
         }
         return true
+    }
+
+    private fun peekRise(durationMs: Int): Boolean {
+        stopRise()
+        val vibrator = vibrator ?: return false
+        if (!vibrator.hasVibrator()) return false
+        val effect = riseComposition(vibrator, durationMs) ?: riseWaveform(vibrator, durationMs)
+        if (!vibrate(effect)) return false
+        riseEnd = SystemClock.uptimeMillis() + durationMs
+        return true
+    }
+
+    /**
+     * Cancels a rise that is still playing. [Vibrator.cancel] only stops
+     * what this app's vibrator plays; the peek's heavy click goes through
+     * the view's haptic feedback, which it leaves alone, and a rise that has
+     * ended is not cancelled at all.
+     */
+    private fun stopRise() {
+        val end = riseEnd
+        riseEnd = 0
+        if (end > SystemClock.uptimeMillis()) vibrator?.cancel()
+    }
+
+    private fun riseComposition(vibrator: Vibrator, durationMs: Int): VibrationEffect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        if (!vibrator.areAllPrimitivesSupported(lowTick)) return null
+        val tickMs = vibrator.getPrimitiveDurations(lowTick)[0].takeIf { it > 0 } ?: 12
+        val ticks = PeekRise.schedule(durationMs, tickMs)
+        if (ticks.isEmpty()) return null
+        val composition = VibrationEffect.startComposition()
+        for (tick in ticks) composition.addPrimitive(lowTick, tick.scale, tick.delayMs)
+        return composition.compose()
+    }
+
+    private fun riseWaveform(vibrator: Vibrator, durationMs: Int): VibrationEffect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !vibrator.hasAmplitudeControl()) {
+            return null
+        }
+        val (timings, amplitudes) = PeekRise.waveform(durationMs)
+        if (timings.isEmpty()) return null
+        return VibrationEffect.createWaveform(timings, amplitudes, -1)
     }
 
     private fun composition(steps: List<*>): VibrationEffect? {

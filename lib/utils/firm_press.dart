@@ -167,9 +167,9 @@ typedef FirmPressPeek =
 /// pressure builds up later does not count.
 ///
 /// An armed touch that is held until [peekHold] after the finger went down
-/// calls [onPeek], plays the heavy haptic and sets [firmFired]. One that is
-/// still armed at [peekNear] plays a light tick first, to say the peek is
-/// coming. [changes] notifies as a touch goes down, is armed, released,
+/// calls [onPeek], plays the heavy haptic and sets [firmFired]. While it is
+/// armed a haptic builds towards that one ([Haptics.chatPeekRise]), and it
+/// stops the moment the touch is no longer armed. [changes] notifies as a touch goes down, is armed, released,
 /// taken by a long press or a scroll, peeks and lifts, which a
 /// `FirmPressCircle` follows to show the press. The widget
 /// then has to take its long press and tap away for the rest of the touch (a
@@ -209,10 +209,6 @@ class FirmPressGate {
   /// time, whenever it was armed.
   static const peekHold = Duration(milliseconds: 900);
 
-  /// When, after the finger goes down, an armed touch feels a light tick
-  /// that warns of the peek at [peekHold].
-  static const peekNear = Duration(milliseconds: 800);
-
   final FirmPress _service;
   final bool Function() _enabled;
   final double? Function() _touchSlop;
@@ -240,9 +236,6 @@ class FirmPressGate {
 
   /// Runs until [peekHold] after the finger went down.
   Timer? _peekTimer;
-
-  /// Runs until [peekNear] after the finger went down.
-  Timer? _nearTimer;
 
   /// The time stamp of the touch's latest event.
   Duration _lastTime = Duration.zero;
@@ -349,7 +342,6 @@ class FirmPressGate {
     _service._touched.add(this);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_anyPointer);
     _peekTimer = Timer(peekHold, _peekDue);
-    _nearTimer = Timer(peekNear, _near);
     _pointer = event.pointer;
     _downPosition = _position = event.position;
     _downTime = _lastTime = event.timeStamp;
@@ -457,13 +449,14 @@ class FirmPressGate {
     _holdTimer = null;
     _peekTimer?.cancel();
     _peekTimer = null;
-    _nearTimer?.cancel();
-    _nearTimer = null;
     _armed = false;
     _waiting = null;
     _service._gates.remove(this);
     _service._touched.remove(this);
-    if (wasArmed) _notify();
+    if (wasArmed) {
+      Haptics.instance.chatPeekRiseStop();
+      _notify();
+    }
   }
 
   /// Sees every pointer of the app while a finger is down here.
@@ -491,6 +484,7 @@ class FirmPressGate {
         : at > peekHold
         ? peekHold
         : at;
+    Haptics.instance.chatPeekRise(peekHold - _armedAt);
     _notify();
   }
 
@@ -499,6 +493,7 @@ class FirmPressGate {
   void _release() {
     if (!_armed) return;
     _armed = false;
+    Haptics.instance.chatPeekRiseStop();
     final waiting = _waiting;
     _waiting = null;
     _notify();
@@ -506,11 +501,6 @@ class FirmPressGate {
     _longPress = true;
     _notify();
     waiting();
-  }
-
-  void _near() {
-    _nearTimer = null;
-    if (_armed && _enabled()) Haptics.instance.chatPeekNear();
   }
 
   void _peekDue() {
@@ -549,12 +539,13 @@ class FirmPressGate {
     _waiting = null;
     _peekTimer?.cancel();
     _peekTimer = null;
-    _nearTimer?.cancel();
-    _nearTimer = null;
     _service._gates.remove(this);
     _holdTimer?.cancel();
     _holdTimer = null;
     _notify();
+    // The rise ends now; whatever is left of it gives way to the heavy
+    // click.
+    Haptics.instance.chatPeekRiseStop();
     Haptics.instance.chatPeeked();
     onPeek(pointer, _position, afterLongPress: false);
   }

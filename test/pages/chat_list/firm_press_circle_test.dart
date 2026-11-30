@@ -21,15 +21,13 @@ import 'chat_list_fakes.dart';
 /// by a firm press, and faded by a scroll or an ordinary long press. The
 /// figures are spelled out here rather than read from the code under test:
 /// arming at 300 ms (the firm curve's first sample over 175 of 255), opening
-/// at 900 ms, a light tick at 800 ms, and 16% of the primary colour.
+/// at 900 ms, and 16% of the primary colour.
 void main() {
   late FakeChatListClient client;
   late List<MethodCall> platformCalls;
   late GoRouter router;
 
   final card = find.byKey(const ValueKey('chat-peek-card'));
-  const light = 'HapticFeedback.vibrate:HapticFeedbackType.lightImpact';
-  const heavy = 'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact';
   const longPress = 'HapticFeedback.vibrate:null';
 
   setUp(() async {
@@ -406,35 +404,6 @@ void main() {
           )
           ..circle(x: state.center.dx, y: state.center.dy, radius: r),
       );
-      await finger.lift();
-      await finishFakeChatList(tester, client);
-    });
-
-    testWidgets('ticks lightly once at 800 ms, then the heavy peek', (
-      tester,
-    ) async {
-      await pump(tester);
-      final finger = fingerOn(tester);
-      await finger.play(firmCurve.sublist(0, 5));
-      await finger.waitUntil(799);
-      expect(haptics(), isEmpty);
-      await finger.waitUntil(800);
-      expect(haptics(), [light]);
-      await finger.waitUntil(899);
-      expect(haptics(), [light]);
-      await finger.waitUntil(900);
-      await tester.pumpAndSettle();
-      expect(haptics(), [light, heavy]);
-      await finger.lift();
-      await finishFakeChatList(tester, client);
-    });
-
-    testWidgets('eased off before 800 ms, never ticks', (tester) async {
-      await pump(tester);
-      final finger = fingerOn(tester);
-      await finger.play(easedCurve);
-      await finger.waitUntil(1500);
-      expect(haptics(), [longPress]);
       await finger.lift();
       await finishFakeChatList(tester, client);
     });
