@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dar
 import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
+import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/resize_video.dart';
@@ -102,6 +103,8 @@ Future<void> sendAttachments({
   Uint8List? Function(XFile file) composerFrame = stagedFrameOf,
 }) async {
   if (files.isEmpty) return;
+  // From here the send owns the copies of picked files.
+  files.forEach(markStagedSending);
 
   void report(String message, Object error, StackTrace stackTrace) {
     Logs().w(message, error, stackTrace);
@@ -245,7 +248,7 @@ Future<({bool caption})> _sendOne({
 }) async {
   var handedOver = false;
   try {
-    return await _sendOneBody(
+    final sent = await _sendOneBody(
       room: room,
       features: features,
       xfile: xfile,
@@ -262,6 +265,9 @@ Future<({bool caption})> _sendOne({
       videoPoster: videoPoster,
       onHandOver: () => handedOver = true,
     );
+    // Sent: nothing needs the picked file's copy any more.
+    releaseStaged(xfile);
+    return sent;
   } catch (_) {
     // A file that fails before it is read for sending leaves no bubble
     // behind; after that prepareMediaForRoom, or the SDK's failed message,
@@ -295,6 +301,9 @@ Future<({bool caption})> _sendOneBody({
   required Future<Uint8List?> Function(String path)? videoPoster,
   required void Function() onHandOver,
 }) async {
+  // A picked file still being copied is waited for here, not in the
+  // composer: sending does not block and nothing staged is lost.
+  xfile = await resolveStaged(xfile);
   final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
   Logs().w(
     '[media] send: picked mime ${xfile.mimeType} (guessed from the path: '

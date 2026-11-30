@@ -32,6 +32,7 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
+import 'package:fluffychat/utils/early_media_picker.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/failed_send.dart';
@@ -52,6 +53,7 @@ import 'package:fluffychat/utils/native_emoji_picker.dart';
 import 'package:fluffychat/utils/ogg_opus_remuxer.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pasted_file_type.dart';
+import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/read_up_to.dart';
 import 'package:fluffychat/utils/room_features.dart';
@@ -449,8 +451,40 @@ class ChatController extends State<ChatPageWithRoom>
     );
   }
 
-  void removePendingAttachment(XFile file) =>
-      setState(() => pendingAttachments.remove(file));
+  void removePendingAttachment(XFile file) {
+    // A picked file still copying stops, and its partial copy goes.
+    cancelStaged(file);
+    setState(() => pendingAttachments.remove(file));
+  }
+
+  /// The account and chat a gallery pick opened here belongs to.
+  String get _pickOwner => pickOwnerKey(
+    userId: widget.room.client.userID,
+    contactId: widget.contactId,
+    roomId: widget.room.id,
+  );
+
+  /// Stages what the gallery picker returned, each as a tile that shows its
+  /// thumbnail while the file is copied. A file that cannot be read leaves
+  /// its tile with a notice.
+  void stagePicked(List<PickedMedia> picked, EarlyMediaPicker picker) {
+    if (picked.isEmpty) return;
+    final files = [for (final media in picked) PendingPickFile(media, picker)];
+    addPendingAttachments(files);
+    for (final file in files) {
+      file.start();
+      file.ready.then<void>(
+        (_) {},
+        onError: (Object e) {
+          if (e is PickCancelled || !mounted) return;
+          if (pendingAttachments.remove(file)) setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(L10n.of(context).couldntReadPickedMedia)),
+          );
+        },
+      );
+    }
+  }
 
   void toggleAttachmentPanel() {
     if (showAttachmentPanel) {
@@ -883,6 +917,15 @@ class ChatController extends State<ChatPageWithRoom>
   @override
   void initState() {
     inputFocus = FocusNode(onKeyEvent: _customEnterKeyHandling);
+
+    // A gallery pick the activity received while it was being recreated.
+    final early = EarlyMediaPicker.instance;
+    if (early != null) {
+      final owner = _pickOwner;
+      early.takeLost(owner: owner).then((lost) {
+        if (mounted && owner == _pickOwner) stagePicked(lost, early);
+      });
+    }
 
     scrollController.addListener(_updateScrollController);
     inputFocus.addListener(_inputFocusListener);
@@ -1374,6 +1417,9 @@ class ChatController extends State<ChatPageWithRoom>
     HardwareKeyboard.instance.removeHandler(_escapeClearsSelection);
     undoController.dispose();
     if (currentlyTyping) _typingRoom?.setTyping(false);
+    // Files still copying for staged tiles the chat leaves behind stop;
+    // those already sent are waited for by their send.
+    pendingAttachments.forEach(cancelStaged);
     MxcImage.clearCache(widget.room.id);
     super.dispose();
   }
@@ -1700,6 +1746,19 @@ class ChatController extends State<ChatPageWithRoom>
   /// the system Photo Picker, which needs no media permission.
   Future<void> openGalleryAction() async {
     inputFocus.unfocus();
+    // Android answers as soon as the choice is made, and the files copy
+    // while their tiles show (see EarlyMediaPicker).
+    final early = EarlyMediaPicker.instance;
+    if (early != null) {
+      final owner = _pickOwner;
+      final picked = await early.pick(owner: owner);
+      if (picked != null) {
+        // Only the chat that opened the picker gets its choice, not one
+        // this page has since come to show.
+        if (mounted && owner == _pickOwner) stagePicked(picked, early);
+        return;
+      }
+    }
     // Without this flag image_picker opens the generic document picker on
     // Android rather than the Photo Picker.
     final platform = ImagePickerPlatform.instance;

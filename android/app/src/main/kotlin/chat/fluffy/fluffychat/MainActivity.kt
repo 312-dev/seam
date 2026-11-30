@@ -11,6 +11,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : FlutterFragmentActivity() {
 
@@ -21,6 +23,20 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         return provideEngine(getApplicationContext())
+    }
+
+    /**
+     * The system Photo Picker, registered before the activity starts so a
+     * pick made before the activity is recreated is still delivered.
+     */
+    private val photoPicker = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris -> MediaPickerBridge.instance?.onPicked(uris) }
+
+    fun launchPhotoPicker() {
+        photoPicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +82,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // The window is gone for good: a Dart call still waiting on the
+        // picker would otherwise wait for ever.
+        if (isFinishing) MediaPickerBridge.instance?.abandon()
         EngineHandoff.ownership.destroyed(this)
     }
 
@@ -113,6 +132,10 @@ class MainActivity : FlutterFragmentActivity() {
                 .setMethodCallHandler(DataDetectors(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, FirmPressBridge.CHANNEL_NAME)
                 .setMethodCallHandler(FirmPressBridge())
+            val mediaPicker = MediaPickerBridge(context.applicationContext)
+            MethodChannel(eng.dartExecutor.binaryMessenger, MediaPickerBridge.CHANNEL_NAME)
+                .also { mediaPicker.channel = it }
+                .setMethodCallHandler(mediaPicker)
             MethodChannel(eng.dartExecutor.binaryMessenger, SpellCheckBridge.CHANNEL_NAME)
                 .setMethodCallHandler(SpellCheckBridge(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
