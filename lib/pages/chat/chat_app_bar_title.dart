@@ -15,6 +15,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/shown_sync_status.dart';
 import 'package:fluffychat/utils/sync_status_localization.dart';
@@ -22,6 +23,7 @@ import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
+import 'package:fluffychat/widgets/presence_dot.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -63,6 +65,45 @@ class ChatAppBarTitle extends StatelessWidget {
         ),
       );
     }
+    // The network buttons show the room being answered while replying, so
+    // the status follows the composer rather than [room].
+    final source = OnlineStatus.sourceFor(
+      contact != null && controller.isMerged ? controller.composerRoom : room,
+      contact,
+    );
+    return PresenceBuilder(
+      client: room.client,
+      userId: source?.userId,
+      builder: (context, presence) => _title(
+        context,
+        title: title,
+        contact: contact,
+        networkSpaces: networkSpaces,
+        statusColor: OnlineStatus.colorOf(presence),
+        statusLine: OnlineStatus.lineFor(
+          L10n.of(context),
+          presence,
+          network: source != null && source.elsewhere
+              ? networkName(
+                  source.room,
+                  spacesByChild(room.client)[source.room.id],
+                  MatrixLocals(L10n.of(context)),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _title(
+    BuildContext context, {
+    required String title,
+    required MergedContact? contact,
+    required List<Room?> networkSpaces,
+    required Color? statusColor,
+    required String? statusLine,
+  }) {
+    final room = controller.room;
     return InkWell(
       hoverColor: Colors.transparent,
       splashColor: Colors.transparent,
@@ -72,18 +113,16 @@ class ChatAppBarTitle extends StatelessWidget {
           : controller.openDetails,
       child: Row(
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Hero(
-                tag: 'content_banner',
-                child: ChatHeaderAvatar(
-                  room: room,
-                  contact: contact,
-                  name: title,
-                ),
+          PresenceDot(
+            color: statusColor,
+            child: Hero(
+              tag: 'content_banner',
+              child: ChatHeaderAvatar(
+                room: room,
+                contact: contact,
+                name: title,
               ),
-            ],
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -111,13 +150,13 @@ class ChatAppBarTitle extends StatelessWidget {
                   ],
                 ),
                 if (contact != null && controller.isMerged)
-                  const SizedBox.shrink()
+                  OnlineStatusLine(statusLine)
                 else if (contact != null)
                   _MergedRoomSwitcher(room: room, contact: contact)
                 else if (room.isGroupChat)
                   GroupMembersLine(room: room)
                 else if (networkSpaces.isNotEmpty)
-                  const SizedBox.shrink()
+                  OnlineStatusLine(statusLine)
                 else
                   // The status as the app shows it, without a failure
                   // from while the app was away (see ShownSyncStatus).
@@ -218,6 +257,36 @@ class ChatAppBarTitle extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Under a bridged one-to-one chat's title: its online status on one line.
+/// Takes no room without a [text], and makes it as the status comes and goes.
+class OnlineStatusLine extends StatelessWidget {
+  final String? text;
+
+  const OnlineStatusLine(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = this.text;
+    return AnimatedSize(
+      duration: FluffyThemes.animationDuration,
+      curve: FluffyThemes.animationCurve,
+      alignment: Alignment.topLeft,
+      // Full width, so only the height animates.
+      child: SizedBox(
+        width: double.infinity,
+        child: text == null
+            ? null
+            : Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11),
+              ),
       ),
     );
   }

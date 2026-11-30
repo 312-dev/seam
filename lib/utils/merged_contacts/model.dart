@@ -70,6 +70,15 @@ class MergedContactEntry {
   /// message meant for an encrypted network.
   final bool fallback;
 
+  /// Where the chat's header gets the online status from: null for the
+  /// network being viewed, a room ID for always that room, or
+  /// [onlineStatusHidden]. Read through [onlineStatusIn].
+  final String? onlineStatus;
+
+  /// The [onlineStatus] that never shows one. Room IDs start with `!`, so
+  /// none is spelled like it.
+  static const onlineStatusHidden = 'hidden';
+
   const MergedContactEntry({
     required this.id,
     required this.rooms,
@@ -81,6 +90,7 @@ class MergedContactEntry {
     this.removed = false,
     this.identifier,
     this.fallback = false,
+    this.onlineStatus,
   });
 
   /// The prefix of the ID of a contact the app made by itself for group
@@ -99,6 +109,13 @@ class MergedContactEntry {
     return usableRooms.isEmpty ? null : usableRooms.first;
   }
 
+  /// [onlineStatus], except that a room not in [usableRooms] goes back to
+  /// the network being viewed.
+  String? onlineStatusIn(List<String> usableRooms) =>
+      onlineStatus == onlineStatusHidden || usableRooms.contains(onlineStatus)
+      ? onlineStatus
+      : null;
+
   MergedContactEntry copyWith({
     List<String>? rooms,
     String? Function()? name,
@@ -109,6 +126,7 @@ class MergedContactEntry {
     bool? removed,
     Map<String, Object?>? Function()? identifier,
     bool? fallback,
+    String? Function()? onlineStatus,
   }) => MergedContactEntry(
     id: id,
     rooms: rooms ?? this.rooms,
@@ -120,6 +138,7 @@ class MergedContactEntry {
     removed: removed ?? this.removed,
     identifier: identifier == null ? this.identifier : identifier(),
     fallback: fallback ?? this.fallback,
+    onlineStatus: onlineStatus == null ? this.onlineStatus : onlineStatus(),
   );
 
   /// Parses one contact, or returns null for an entry too malformed to use.
@@ -138,6 +157,7 @@ class MergedContactEntry {
     final name = json['name'];
     final sendVia = json['send_via'];
     final identifier = json['identifier'];
+    final onlineStatus = json['online_status'];
     return MergedContactEntry(
       id: id,
       rooms: roomIds,
@@ -151,6 +171,12 @@ class MergedContactEntry {
           ? Map<String, Object?>.from(identifier.cast<String, Object?>())
           : null,
       fallback: json['fallback'] == true,
+      onlineStatus:
+          onlineStatus is String &&
+              (onlineStatus == onlineStatusHidden ||
+                  onlineStatus.startsWith('!'))
+          ? onlineStatus
+          : null,
     );
   }
 
@@ -165,6 +191,7 @@ class MergedContactEntry {
           'updated': updated,
           'identifier': ?identifier,
           if (fallback) 'fallback': true,
+          'online_status': ?onlineStatus,
         };
 }
 
@@ -311,7 +338,11 @@ class MergedContactsData {
       if (rooms.length < 2) continue;
       claimed.addAll(rooms);
       result.add(
-        contact.copyWith(rooms: rooms, sendVia: () => contact.sendViaIn(rooms)),
+        contact.copyWith(
+          rooms: rooms,
+          sendVia: () => contact.sendViaIn(rooms),
+          onlineStatus: () => contact.onlineStatusIn(rooms),
+        ),
       );
     }
     result.sort((a, b) => a.id.compareTo(b.id));

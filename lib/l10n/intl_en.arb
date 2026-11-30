@@ -5153,5 +5153,42 @@
   },
   "editName": "Edit name",
   "media": "Media",
-  "@media": {"description": "Action button in a chat's details that opens its media, links and files"}
+  "@media": {"description": "Action button in a chat's details that opens its media, links and files"},
+  "onlineStatusOnline": "Online",
+  "@onlineStatusOnline": {"description": "Under a chat's title: the other person is online"},
+  "onlineStatusAway": "Away",
+  "@onlineStatusAway": {"description": "Under a chat's title: the other person is signed in but away"},
+  "onlineStatusOnlineOnNetwork": "Online on {network}",
+  "@onlineStatusOnlineOnNetwork": {
+    "description": "Under a chat's title: the other person is online on a network other than the one being viewed",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "onlineStatusAwayOnNetwork": "Away on {network}",
+  "@onlineStatusAwayOnNetwork": {
+    "description": "Under a chat's title: the other person is away on a network other than the one being viewed",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "playingGame": "Playing {game}",
+  "@playingGame": {
+    "description": "Under a chat's title: the game the other person is playing",
+    "placeholders": {"game": {"type": "String"}}
+  },
+  "playingGameOnNetwork": "Playing {game} on {network}",
+  "@playingGameOnNetwork": {
+    "description": "Under a chat's title: the game the other person is playing on a network other than the one being viewed",
+    "placeholders": {
+      "game": {"type": "String"},
+      "network": {"type": "String"}
+    }
+  },
+  "onlineStatus": "Online status",
+  "@onlineStatus": {"description": "Section of a merged contact's settings: which network's online status its chat shows"},
+  "onlineStatusViewedNetwork": "Network I'm viewing",
+  "@onlineStatusViewedNetwork": {"description": "Choice under Online status: the status of the network selected in the chat"},
+  "onlineStatusViewedNetworkDescription": "Blank when it has no online status",
+  "@onlineStatusViewedNetworkDescription": {"description": "Under Network I'm viewing"},
+  "noOnlineStatus": "No online status",
+  "@noOnlineStatus": {"description": "Under a network that cannot be chosen because it does not say who is online"},
+  "dontShowOnlineStatus": "Don't show",
+  "@dontShowOnlineStatus": {"description": "Choice under Online status: never show it for this person"}
 }
