@@ -455,10 +455,104 @@ void main() {
       expect(fix.client.fetched, isEmpty);
     });
 
-    Finder item() => find.ancestor(
-      of: find.text('Online status'),
+    Finder item(String label) => find.ancestor(
+      of: find.text(label),
       matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
     );
+
+    /// The menu row's label, and its icon.
+    (String, IconData, Color?) status(WidgetTester tester) {
+      final row = find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == '_MemberStatus',
+      );
+      final icon = tester.widget<Icon>(
+        find.descendant(of: row, matching: find.byType(Icon)),
+      );
+      return (
+        tester
+            .widget<Text>(find.descendant(of: row, matching: find.byType(Text)))
+            .data!,
+        icon.icon!,
+        icon.color,
+      );
+    }
+
+    testWidgets('the menu says the status, live', (tester) async {
+      fill();
+      sam(online);
+      await openDetails(tester);
+      final scheme = Theme.of(tester.element(rows.first)).colorScheme;
+      final none = (Icons.circle_outlined, scheme.onSurfaceVariant);
+      void expectStatus(String label, (IconData, Color) icon) =>
+          expect(status(tester), (label, icon.$1, icon.$2));
+      await tester.tap(row('Sam'));
+      await fix.settle(tester);
+      expectStatus('Online on Xbox', (Icons.circle, Colors.green));
+      sam(away, game: 'Halo');
+      await fix.settle(tester);
+      expectStatus('Away on Xbox', (Icons.circle, Colors.orange));
+      sam(online, game: 'Halo');
+      await fix.settle(tester);
+      expectStatus('Playing Halo on Xbox', (Icons.circle, Colors.green));
+      sam(PresenceType.offline);
+      await fix.settle(tester);
+      expectStatus('Offline', none);
+      sam(online, game: 'Halo ' * 40);
+      await fix.settle(tester);
+      final text = find.textContaining('Playing Halo').last;
+      expect(tester.getSize(text).width, lessThanOrEqualTo(200));
+      expect(tester.getSize(text).height, lessThan(30));
+      expect(tester.takeException(), isNull);
+      // Hidden from here on, also while the menu is open.
+      final store = MergedContactsStore.forClient(fix.client);
+      await tester.runAsync(() => store.setOnlineStatus('c_sam', 'hidden'));
+      await fix.settle(tester);
+      expectStatus('Online status', none);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('the menu shows what is known at once', (tester) async {
+      fill();
+      sam(online);
+      await openDetails(tester);
+      await tester.tap(row('Sam'));
+      await tester.pump();
+      expect(status(tester).$1, 'Online on Xbox');
+      await fix.settle(tester);
+    });
+
+    testWidgets('the menu names no network that is the group\'s', (
+      tester,
+    ) async {
+      group = fix.addGroup('!xgrp:x', network: 'Xbox');
+      fix.linkAll({'c_sam': fix.person('0187', 'Sam')});
+      fix.addMember(group, '@xbox_0187:x', 'Sam');
+      group.summary.mJoinedMemberCount = 3;
+      sam(online, game: 'Halo');
+      await openDetails(tester);
+      await tester.tap(row('Sam'));
+      await fix.settle(tester);
+      expect(status(tester).$1, 'Playing Halo');
+    });
+
+    testWidgets('the members page has the same menu', (tester) async {
+      fill();
+      fix.client.serverMembers[group.id] = [
+        MatrixEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': 'Sam'},
+          senderId: ghost('0187'),
+          stateKey: ghost('0187'),
+          eventId: r'$sam',
+          originServerTs: DateTime(2026),
+        ),
+      ];
+      sam(away);
+      await fix.show(tester, ChatMembersPage(roomId: group.id));
+      await tester.tap(row('Sam'));
+      await fix.settle(tester);
+      expect(status(tester).$1, 'Away on Xbox');
+    });
 
     testWidgets('the menu offers the choice, which saves', (tester) async {
       fill();
@@ -466,8 +560,8 @@ void main() {
       await openDetails(tester);
       await tester.tap(row('Sam'));
       await fix.settle(tester);
-      expect(item(), findsOneWidget);
-      await tester.tap(item());
+      expect(item('Online on Xbox'), findsOneWidget);
+      await tester.tap(item('Online on Xbox'));
       await fix.settle(tester);
       expect(find.text('Online status'), findsOneWidget);
       expect(find.text('Automatic'), findsOneWidget);
@@ -509,7 +603,9 @@ void main() {
           find.byWidgetPredicate((widget) => widget is PopupMenuItem),
           findsWidgets,
         );
-        expect(item(), findsNothing);
+        for (final label in ['Online status', 'Offline']) {
+          expect(item(label), findsNothing);
+        }
         await tester.tapAt(const Offset(2, 2));
         await fix.settle(tester);
       }

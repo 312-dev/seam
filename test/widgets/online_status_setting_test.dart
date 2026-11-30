@@ -184,7 +184,14 @@ void main() {
         has(find.byWidgetPredicate((widget) => widget is PopupMenuItem)),
         isTrue,
       );
-      expect(has(find.text('Online status')), on);
+      expect(
+        has(
+          find.byWidgetPredicate(
+            (widget) => widget.runtimeType.toString() == '_MemberStatus',
+          ),
+        ),
+        on,
+      );
       await tester.tapAt(const Offset(2, 2));
       await fix.settle(tester);
     }

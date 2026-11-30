@@ -5219,6 +5219,8 @@
   "@media": {"description": "Action button in a chat's details that opens its media, links and files"},
   "onlineStatusOnline": "Online",
   "@onlineStatusOnline": {"description": "Under a chat's title: the other person is online"},
+  "onlineStatusOffline": "Offline",
+  "@onlineStatusOffline": {"description": "In a group member's menu: the person is not online, or it is not known"},
   "onlineStatusAway": "Away",
   "@onlineStatusAway": {"description": "Under a chat's title: the other person is signed in but away"},
   "onlineStatusOnlineOnNetwork": "Online on {network}",
