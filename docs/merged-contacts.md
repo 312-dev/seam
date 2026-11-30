@@ -397,7 +397,13 @@ pass.
   long press are dropped until the finger lifts); if it is let up, moved,
   lifted or joined by another finger first, the touch becomes that long press
   at once, from which the finger can drag. A long press of a touch that is
-  not armed fires at the usual 500 ms and ignores a later firm press. Until the
+  not armed fires at the usual 500 ms and ignores a later firm press. While a
+  touch is armed, a hard-edged circle in the pressed state layer (primary at
+  10%) grows from the finger inside the row or pin, clipped to its shape, and
+  reaches the far corner as the peek opens; a light tick at 800 ms warns of
+  it. Released first, the circle shrinks back and fades in 150 ms
+  (`lib/widgets/firm_press_circle.dart`); with animations off an armed touch
+  only tints the row. Until the
   screen has reported pressures that vary (an older Android, iOS, desktop),
   holding a long
   press on for another 600 ms peeks and puts the selection back. In the

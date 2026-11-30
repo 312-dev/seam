@@ -88,6 +88,12 @@ class Haptics {
     if (_active) HapticFeedback.heavyImpact();
   }
 
+  /// A firm press in the chat list has been held long enough that its peek
+  /// opens a moment later: a light tick before [chatPeeked].
+  void chatPeekNear() {
+    if (_active) HapticFeedback.lightImpact();
+  }
+
   /// A swipe on a message or a chat crossed the point where letting go
   /// commits it, as iMessage's swipe to reply does.
   void thresholdCrossed() {

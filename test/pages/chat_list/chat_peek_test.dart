@@ -113,8 +113,10 @@ void main() {
     expect(find.byType(ChatListSelectionBar), findsNothing);
     expect(find.byType(SelectedChatMark), findsNothing);
     expect(router.state.uri.path, '/rooms');
-    // The firm tap iMessage gives as its menu opens.
+    // A light tick as the peek nears, then the firm tap iMessage gives as
+    // its menu opens.
     expect(haptics(), [
+      'HapticFeedback.vibrate:HapticFeedbackType.lightImpact',
       'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact',
     ]);
     await finish(tester);
@@ -124,20 +126,27 @@ void main() {
     final row = find.text('Harrison Young');
     const heavy = 'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact';
     const longPress = 'HapticFeedback.vibrate:null';
+    const near = 'HapticFeedback.vibrate:HapticFeedbackType.lightImpact';
 
     /// Exactly the peek, or exactly the long press's selection, has happened
-    /// (or neither), each with its own haptic and no other.
+    /// (or neither), each with its own haptic and no other. [tick] is the
+    /// light tick of a touch still armed at 800 ms, which comes first.
     void expectOnly(
       WidgetTester tester, {
       bool peek = false,
       bool select = false,
+      bool tick = false,
     }) {
       expect(card, peek ? findsOneWidget : findsNothing);
       expect(
         find.byType(SelectedChatMark),
         select ? findsOneWidget : findsNothing,
       );
-      expect(haptics(), [if (peek) heavy, if (select) longPress]);
+      expect(haptics(), [
+        if (tick) near,
+        if (peek) heavy,
+        if (select) longPress,
+      ]);
       expect(router.state.uri.path, '/rooms');
     }
 
@@ -159,12 +168,12 @@ void main() {
           final finger = fingerOn(tester);
           await finger.play(firmCurve);
           await finger.waitUntil(899);
-          expectOnly(tester);
+          expectOnly(tester, tick: true);
           await finger.waitUntil(900);
           await tester.pumpAndSettle();
-          expectOnly(tester, peek: true);
+          expectOnly(tester, tick: true, peek: true);
           await finger.lift();
-          expectOnly(tester, peek: true);
+          expectOnly(tester, tick: true, peek: true);
           await finish(tester);
         });
 
@@ -181,10 +190,10 @@ void main() {
             (600, 178),
             (850, 162),
           ]);
-          expectOnly(tester);
+          expectOnly(tester, tick: true);
           await finger.waitUntil(900);
           await tester.pumpAndSettle();
-          expectOnly(tester, peek: true);
+          expectOnly(tester, tick: true, peek: true);
           await finger.lift();
           await finish(tester);
         });
@@ -226,9 +235,9 @@ void main() {
           await pump(tester);
           final finger = fingerOn(tester);
           await finger.play(firmCurve);
-          expectOnly(tester);
+          expectOnly(tester, tick: true);
           await finger.lift();
-          expectOnly(tester, select: true);
+          expectOnly(tester, tick: true, select: true);
           await finish(tester);
         });
 
@@ -330,7 +339,7 @@ void main() {
           await finger.play(firmCurve);
           await finger.cancel();
           await tester.pump(const Duration(seconds: 2));
-          expectOnly(tester);
+          expectOnly(tester, tick: true);
           await finish(tester);
         });
 
@@ -340,7 +349,8 @@ void main() {
           await finger.play(firmCurve);
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 2));
-          expect(haptics(), isEmpty);
+          // Only the tick it had at 800 ms.
+          expect(haptics(), [near]);
           await finger.lift();
           await finish(tester);
         });
@@ -353,10 +363,10 @@ void main() {
           await finger.play([(0, 60), (150, 165)]);
           await sendFirmPress(tester, finger.position);
           await finger.waitUntil(899);
-          expectOnly(tester);
+          expectOnly(tester, tick: true);
           await finger.waitUntil(900);
           await tester.pumpAndSettle();
-          expectOnly(tester, peek: true);
+          expectOnly(tester, tick: true, peek: true);
           await finger.lift();
           await finish(tester);
         });
@@ -399,10 +409,10 @@ void main() {
           await tester.pump(const Duration(milliseconds: 150));
           await sendFirmPress(tester, at);
           await tester.pump(const Duration(milliseconds: 749));
-          expectOnly(tester);
+          expectOnly(tester, tick: true);
           await tester.pump(const Duration(milliseconds: 1));
           await tester.pumpAndSettle();
-          expectOnly(tester, peek: true);
+          expectOnly(tester, tick: true, peek: true);
           await gesture.up();
           await finish(tester);
         });
@@ -479,6 +489,7 @@ void main() {
     expect(find.byType(SelectedChatMark), findsNothing);
     expect(router.state.uri.path, '/rooms');
     expect(haptics(), [
+      'HapticFeedback.vibrate:HapticFeedbackType.lightImpact',
       'HapticFeedback.vibrate:HapticFeedbackType.heavyImpact',
     ]);
     await finish(tester);
@@ -785,8 +796,10 @@ void main() {
   group('dragging the card down', () {
     final handle = find.byKey(const ValueKey('chat-peek-handle'));
 
+    /// The light ticks since the peek opened (it has one of its own at
+    /// 800 ms).
     List<String> ticks() =>
-        haptics().where((h) => h.endsWith('lightImpact')).toList();
+        haptics().where((h) => h.endsWith('lightImpact')).skip(1).toList();
 
     testWidgets('a short drag stretches the card and springs back', (
       tester,
