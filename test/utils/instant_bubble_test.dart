@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -122,5 +123,53 @@ void main() {
     final removed = log.where((l) => l.startsWith('remove|')).toList();
     expect(removed, ['remove|${shows.first.split('|')[1]}']);
     expect(log.where((l) => l.startsWith('send|')), hasLength(1));
+  });
+
+  testWidgets('the caption is on the last bubble from the start, so the row '
+      'has its final shape and nothing is added when the file event '
+      'replaces it', (tester) async {
+    final room = _RecordingRoom(client, log);
+    await tester.runAsync(
+      () => sendAttachments(
+        room: room,
+        files: [file('a.jpg', 'image/jpeg'), file('b.jpg', 'image/jpeg')],
+        caption: 'A caption for the photo',
+        videoPoster: (_) async => null,
+      ),
+    );
+    final bodies = shown.values.map((p) => p.content['body']).toList();
+    expect(bodies.first, endsWith('a.jpg'), reason: 'only the last carries it');
+    expect(bodies.last, 'A caption for the photo');
+    // Still a photo with its own file name, so it reads as caption below.
+    expect(shown.values.last.content['filename'], endsWith('b.jpg'));
+  });
+
+  testWidgets('a room that takes no caption on a photo gets none in the '
+      'bubble: the text follows as its own message', (tester) async {
+    final room = _RecordingRoom(client, log)
+      ..setState(
+        StrippedStateEvent(
+          type: RoomFeatures.eventType,
+          content: {
+            'file': {
+              'm.image': {
+                'mime_types': {'image/jpeg': 2},
+                'caption': CapabilityLevel.dropped,
+              },
+            },
+          },
+          senderId: '@bridge:x',
+          stateKey: 'bridge',
+        ),
+      );
+    await tester.runAsync(
+      () => sendAttachments(
+        room: room,
+        files: [file('c.jpg', 'image/jpeg')],
+        caption: 'A caption for the photo',
+        videoPoster: (_) async => null,
+      ),
+    );
+    expect(shown.values.single.content['body'], endsWith('c.jpg'));
   });
 }
