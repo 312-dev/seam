@@ -427,8 +427,36 @@ class ChatController extends State<ChatPageWithRoom>
 
   /// Whether the staged files were picked to send at full quality.
 
-  void addPendingAttachments(Iterable<XFile> files) =>
-      setState(() => pendingAttachments.addAll(files));
+  void addPendingAttachments(Iterable<XFile> files) {
+    setState(() => pendingAttachments.addAll(files));
+    _returnToKeyboard();
+  }
+
+  /// Takes the composer back to keyboard mode once media is staged: the
+  /// attachment panel closes and the text field is focused, its cursor at
+  /// the end of what is typed. Left alone while the emoji panel is open
+  /// (it keeps its own behaviour), once another page is on top of the chat
+  /// and while the app is in the background, where focus is not the
+  /// chat's to take.
+  void _returnToKeyboard() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || showEmojiPicker) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      if (showAttachmentPanel) setState(() => showAttachmentPanel = false);
+      sendController.selection = TextSelection.collapsed(
+        offset: sendController.text.length,
+      );
+      inputFocus.requestFocus();
+    });
+  }
+
+  /// Gives the text field its focus back after a pick that came back with
+  /// nothing, when it had it before the picker opened.
+  void _restoreFocus(bool hadFocus) {
+    if (hadFocus && mounted) inputFocus.requestFocus();
+  }
 
   /// Sends [file], a GIF or image the keyboard inserted, at once and on its
   /// own, as keyboards do in other messengers: the text typed in the
@@ -502,13 +530,20 @@ class ChatController extends State<ChatPageWithRoom>
   /// and gives the text field its focus back, whether the picker returned
   /// files or was cancelled. What was picked is staged in the composer,
   /// above the text, ready for a caption.
-  Future<void> attachFromPanel(Future<void> Function() pick) async {
+  ///
+  /// With [media] set, staged files take the composer back to the keyboard
+  /// (see [addPendingAttachments]) and a pick that returned nothing closes
+  /// the panel without raising the keyboard.
+  Future<void> attachFromPanel(
+    Future<void> Function() pick, {
+    bool media = false,
+  }) async {
     try {
       await pick();
     } finally {
       if (mounted) {
         if (showAttachmentPanel) setState(() => showAttachmentPanel = false);
-        inputFocus.requestFocus();
+        if (!media) inputFocus.requestFocus();
       }
     }
   }
@@ -754,6 +789,7 @@ class ChatController extends State<ChatPageWithRoom>
         inputTextIsEmpty.value = false;
       }
     });
+    if (share.files.isNotEmpty) _returnToKeyboard();
   }
 
   /// After the staged share went out: a share from the share sheet puts
@@ -1745,6 +1781,7 @@ class ChatController extends State<ChatPageWithRoom>
   /// Picks photos and videos to stage in the composer. On Android this is
   /// the system Photo Picker, which needs no media permission.
   Future<void> openGalleryAction() async {
+    final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
     // Android answers as soon as the choice is made, and the files copy
     // while their tiles show (see EarlyMediaPicker).
@@ -1756,6 +1793,7 @@ class ChatController extends State<ChatPageWithRoom>
         // Only the chat that opened the picker gets its choice, not one
         // this page has since come to show.
         if (mounted && owner == _pickOwner) stagePicked(picked, early);
+        if (picked.isEmpty) _restoreFocus(hadFocus);
         return;
       }
     }
@@ -1766,16 +1804,17 @@ class ChatController extends State<ChatPageWithRoom>
     final files = await ImagePicker().pickMultipleMedia(
       requestFullMetadata: false,
     );
-    if (files.isEmpty) return;
+    if (files.isEmpty) return _restoreFocus(hadFocus);
     if (!mounted) return;
 
     addPendingAttachments(files);
   }
 
   Future<void> openCameraAction() async {
+    final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
     final file = await ImagePicker().pickImage(source: ImageSource.camera);
-    if (file == null) return;
+    if (file == null) return _restoreFocus(hadFocus);
     if (!mounted) return;
 
     addPendingAttachments([file]);
@@ -1887,12 +1926,13 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> openVideoCameraAction() async {
+    final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
     final file = await ImagePicker().pickVideo(
       source: ImageSource.camera,
       maxDuration: const Duration(minutes: 1),
     );
-    if (file == null) return;
+    if (file == null) return _restoreFocus(hadFocus);
     if (!mounted) return;
 
     addPendingAttachments([file]);
