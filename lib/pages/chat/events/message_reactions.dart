@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -340,17 +341,25 @@ const double reactionChipOverlap = 8;
 /// reaction chips leave free. When the bubble is too narrow for both side
 /// by side, it drops to its own line [assistGap] under the reaction chips.
 /// It opens and closes the way the reaction row does.
+///
+/// [overhang] is told, on every layout, how far everything under the bubble
+/// reaches below the bubble's bottom edge (the chips and the assist row, as
+/// they open and close). A sibling that should stand on the bubble's bottom
+/// edge rather than on the bottom of this widget lifts itself by it with
+/// [RaisedByOverhang].
 class BubbleWithReactions extends StatefulWidget {
   final Widget bubble;
   final Widget? reactions;
   final bool reactionsAtEnd;
   final Widget? assist;
+  final ValueNotifier<double>? overhang;
 
   const BubbleWithReactions({
     required this.bubble,
     required this.reactions,
     required this.reactionsAtEnd,
     this.assist,
+    this.overhang,
     super.key,
   });
 
@@ -474,6 +483,7 @@ class _BubbleWithReactionsState extends State<BubbleWithReactions>
       reactionsAtEnd: widget.reactionsAtEnd,
       reveal: _reveal,
       assistReveal: _assistReveal,
+      overhang: widget.overhang,
       children: [
         widget.bubble,
         reactions == null
@@ -494,17 +504,24 @@ class _BubbleWithReactionsLayout extends MultiChildRenderObjectWidget {
   final bool reactionsAtEnd;
   final Animation<double> reveal;
   final Animation<double> assistReveal;
+  final ValueNotifier<double>? overhang;
 
   const _BubbleWithReactionsLayout({
     required this.reactionsAtEnd,
     required this.reveal,
     required this.assistReveal,
+    required this.overhang,
     required super.children,
   });
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderBubbleWithReactions(reactionsAtEnd, reveal, assistReveal);
+      _RenderBubbleWithReactions(
+        reactionsAtEnd,
+        reveal,
+        assistReveal,
+        overhang,
+      );
 
   @override
   void updateRenderObject(
@@ -513,7 +530,8 @@ class _BubbleWithReactionsLayout extends MultiChildRenderObjectWidget {
   ) => renderObject
     ..reactionsAtEnd = reactionsAtEnd
     ..reveal = reveal
-    ..assistReveal = assistReveal;
+    ..assistReveal = assistReveal
+    ..overhang = overhang;
 }
 
 class _BubbleWithReactionsParentData
@@ -530,7 +548,11 @@ class _RenderBubbleWithReactions extends RenderBox
     this._reactionsAtEnd,
     this._reveal,
     this._assistReveal,
+    this.overhang,
   );
+
+  /// Receives how far the layout reaches below the bubble.
+  ValueNotifier<double>? overhang;
 
   bool _reactionsAtEnd;
   set reactionsAtEnd(bool value) {
@@ -704,6 +726,7 @@ class _RenderBubbleWithReactions extends RenderBox
       assistX,
       _assistPlace(bubble.size, reactions.size, assist.size).$1,
     );
+    overhang?.value = size.height - bubble.size.height;
   }
 
   @override
@@ -737,4 +760,88 @@ class _RenderBubbleWithReactions extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// [child] lifted by what [overhang] reports, so that a sibling of a
+/// [BubbleWithReactions] in a bottom-aligned row stands on the bubble's
+/// bottom edge instead of on the bottom of the chips under it. The lift is a
+/// paint offset: layout, and so the row's height, is the child's own.
+class RaisedByOverhang extends SingleChildRenderObjectWidget {
+  final ValueListenable<double> overhang;
+
+  const RaisedByOverhang({
+    required this.overhang,
+    required super.child,
+    super.key,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderRaisedByOverhang(overhang);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderRaisedByOverhang).overhang = overhang;
+}
+
+class _RenderRaisedByOverhang extends RenderShiftedBox {
+  _RenderRaisedByOverhang(this._overhang) : super(null);
+
+  ValueListenable<double> _overhang;
+  set overhang(ValueListenable<double> value) {
+    if (value == _overhang) return;
+    if (attached) {
+      _overhang.removeListener(_lift);
+      value.addListener(_lift);
+    }
+    _overhang = value;
+    _lift();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _overhang.addListener(_lift);
+  }
+
+  @override
+  void detach() {
+    _overhang.removeListener(_lift);
+    super.detach();
+  }
+
+  /// Moves the child to where the overhang puts it; paint, hit testing and
+  /// semantics all read the child's offset.
+  void _lift() {
+    final child = this.child;
+    if (child == null) return;
+    final data = child.parentData! as BoxParentData;
+    final offset = Offset(0, -_overhang.value);
+    if (data.offset == offset) return;
+    data.offset = offset;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = child.size;
+    _lift();
+  }
+
+  /// The lifted child lies above this box's own bounds, so a hit is not
+  /// limited to them. Put this widget outside any box that sizes the child,
+  /// as those test their own bounds before their child.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      hitTestChildren(result, position: position);
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) => null;
 }
