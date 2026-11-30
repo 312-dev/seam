@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -87,24 +88,42 @@ abstract class VideoFileCache {
   /// [event]'s video file: the stored one, or one downloaded, decrypted and
   /// stored now. A second call for a video already on its way waits for that
   /// download rather than starting another, so pressing play on a video the
-  /// background is fetching does not fetch it twice. [onDownloadProgress]
-  /// hears the bytes received only by the call that starts the download.
+  /// background is fetching does not fetch it twice.
+  ///
+  /// [onDownloadProgress] hears the bytes received by the download, whichever
+  /// call started it and whenever this one joined: the current count at once
+  /// if it is under way, then each whole percent, until this call's result
+  /// is ready or has failed. A callback that throws does not disturb the
+  /// download.
   static Future<File> fetch(
     Event event, {
     void Function(int received)? onDownloadProgress,
-  }) => _fetching[event.eventId] ??= _fetch(
-    event,
-    onDownloadProgress,
-  ).whenComplete(() => _fetching.remove(event.eventId));
+  }) {
+    final hub = DownloadProgressHub.shared;
+    final stopListening = onDownloadProgress == null
+        ? null
+        : hub.listen(DownloadProgressHub.fetchKey(event), (progress) {
+            if (progress != null) onDownloadProgress(progress.received);
+          });
+    // A block, not an arrow: `whenComplete` waits for a future its callback
+    // returns, and `remove` returns this very future.
+    final result = _fetching[event.eventId] ??= _fetch(event).whenComplete(() {
+      _fetching.remove(event.eventId);
+    });
+    if (stopListening != null) {
+      result.then((_) => stopListening(), onError: (_) => stopListening());
+    }
+    return result;
+  }
 
-  static Future<File> _fetch(
-    Event event,
-    void Function(int received)? onDownloadProgress,
-  ) async {
+  static Future<File> _fetch(Event event) async {
     final stored = await existing(event);
     if (stored != null) return stored;
-    final file = await event.downloadAndDecryptAttachment(
-      onDownloadProgress: onDownloadProgress,
+    final file = await DownloadProgressHub.shared.track(
+      DownloadProgressHub.fetchKey(event),
+      total: event.infoMap.tryGet<int>('size'),
+      body: (report) =>
+          event.downloadAndDecryptAttachment(onDownloadProgress: report),
     );
     return store(event, file.bytes);
   }
