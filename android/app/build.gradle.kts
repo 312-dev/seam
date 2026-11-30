@@ -15,6 +15,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") // For flutter_local_notifications // Workaround for: https://github.com/MaikuB/flutter_local_notifications/issues/2286
     implementation("androidx.core:core-ktx:1.17.0") // For Android Auto
     implementation("androidx.car.app:app:1.7.0") // Android Auto conversation list
+    testImplementation("junit:junit:4.13.2") // EngineOwnershipTest
 }
 
 

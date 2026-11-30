@@ -26,7 +26,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         rememberShareTarget(intent)
         super.onCreate(savedInstanceState)
-        EngineHandoff.holder = this
+        EngineHandoff.ownership.attached(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -52,10 +52,21 @@ class MainActivity : FlutterFragmentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onRestart() {
-        super.onRestart()
-        // A chat bubble took the shared engine; recreate to take it back.
-        if (EngineHandoff.holder !== this) recreate()
+    override fun onStart() {
+        super.onStart()
+        // A chat bubble took the shared engine, or a destroyed one detached
+        // it; recreate to take it back (see EngineOwnership).
+        if (EngineHandoff.ownership.started(this)) recreate()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        EngineHandoff.ownership.stopped(this)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        EngineHandoff.ownership.destroyed(this)
     }
 
     override fun onResume() {

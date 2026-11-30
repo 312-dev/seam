@@ -8,6 +8,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -20,7 +22,7 @@ import io.flutter.plugin.common.MethodChannel
  * It runs on the app's single shared Flutter engine, so the bubble and the
  * main window share one Matrix client and database. An engine can only be
  * attached to one activity at a time, so whichever activity comes back to the
- * front recreates itself to take the engine over (see [EngineHandoff]).
+ * front recreates itself to take the engine over (see [EngineOwnership]).
  * Dart keeps the bubble to its one conversation (`AndroidBubble`).
  */
 class BubbleActivity : FlutterFragmentActivity() {
@@ -40,7 +42,7 @@ class BubbleActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingRoomId = intent.getStringExtra("shortcutId")
         super.onCreate(savedInstanceState)
-        EngineHandoff.holder = this
+        EngineHandoff.ownership.attached(this)
     }
 
     // Lets the firm press bridge see each touch (see FirmPressBridge); the
@@ -50,9 +52,19 @@ class BubbleActivity : FlutterFragmentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onRestart() {
-        super.onRestart()
-        if (EngineHandoff.holder !== this) recreate()
+    override fun onStart() {
+        super.onStart()
+        if (EngineHandoff.ownership.started(this)) recreate()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        EngineHandoff.ownership.stopped(this)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        EngineHandoff.ownership.destroyed(this)
     }
 
     override fun onResume() {
@@ -85,5 +97,12 @@ class BubbleActivity : FlutterFragmentActivity() {
 
 /** Which activity the shared Flutter engine is attached to. */
 object EngineHandoff {
-    var holder: Activity? = null
+    val ownership = EngineOwnership<Activity> { activity ->
+        // After the destroying activity's teardown has finished.
+        Handler(Looper.getMainLooper()).post {
+            if (!activity.isFinishing && !activity.isDestroyed) activity.recreate()
+        }
+    }
+
+    val holder: Activity? get() = ownership.owner
 }
