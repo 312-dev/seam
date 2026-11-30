@@ -39,15 +39,18 @@ class Haptics {
   final DateTime Function() _now;
   final bool Function() _enabled;
   final bool Function() _supported;
+  final bool Function() _android;
   DateTime? _lastIncoming;
 
   Haptics({
     DateTime Function()? now,
     bool Function()? enabled,
     bool Function()? supported,
+    bool Function()? android,
   }) : _now = now ?? DateTime.now,
        _enabled = enabled ?? (() => AppSettings.hapticFeedback.value),
-       _supported = supported ?? _onPhone;
+       _supported = supported ?? _onPhone,
+       _android = android ?? _onAndroid;
 
   static bool _onPhone() =>
       !kIsWeb &&
@@ -88,10 +91,40 @@ class Haptics {
     if (_active) HapticFeedback.heavyImpact();
   }
 
-  /// A firm press in the chat list has been held long enough that its peek
-  /// opens a moment later: a light tick before [chatPeeked].
-  void chatPeekNear() {
-    if (_active) HapticFeedback.lightImpact();
+  /// A firm press in the chat list was armed, [remaining] before its peek
+  /// opens: on Android, ticks that build in strength and pace until then,
+  /// where [chatPeeked] takes over (`PeekRise.kt`, played through the
+  /// effect haptics channel). Other platforms feel nothing until the peek.
+  void chatPeekRise(Duration remaining) {
+    if (!_active || !_android() || remaining <= Duration.zero) return;
+    _rising = true;
+    _invoke('peekRise', {'durationMs': remaining.inMilliseconds});
+  }
+
+  /// Stops the haptic of [chatPeekRise] at once, if one was started.
+  void chatPeekRiseStop() {
+    if (!_rising) return;
+    _rising = false;
+    _invoke('peekRiseStop');
+  }
+
+  /// Whether a [chatPeekRise] may still be playing.
+  bool _rising = false;
+
+  static bool _onAndroid() =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static const _channel = MethodChannel('chat.fluffy.fluffychat/haptics');
+
+  void _invoke(String method, [Object? arguments]) {
+    _channel.invokeMethod(method, arguments).catchError((Object e) {
+      // An engine without the native side, such as a test's, has no
+      // handler; the press goes on without the haptic.
+      if (e is! MissingPluginException) {
+        Logs().w('Unable to play the peek haptic', e);
+      }
+      return null;
+    });
   }
 
   /// A swipe on a message or a chat crossed the point where letting go

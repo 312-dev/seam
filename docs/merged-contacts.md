@@ -403,7 +403,8 @@ pass.
   pin (`lib/widgets/firm_press_circle.dart`). It shows at 18 dp under the
   finger as it goes down. A tap spreads it to the far corner and fades it
   in about 300 ms. While the touch is armed it grows to reach the far
-  corner as the peek opens, with a light tick at 800 ms; released first, it
+  corner as the peek opens, with a haptic that builds with it (Android);
+  released first, it
   shrinks back and fades in 150 ms. A scroll or an ordinary long press fades
   it at once. A mouse, a trackpad and the keyboard keep Material's ink.
   With animations off an armed touch only tints the row, and a tap flashes
