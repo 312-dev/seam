@@ -6,6 +6,7 @@
 library;
 
 import 'package:cross_file/cross_file.dart';
+import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
@@ -17,7 +18,16 @@ class IncomingMedia {
   /// (see third_party/receive_sharing_intent/FLUFFYCHAT.md).
   final bool hadUnreadable;
 
-  const IncomingMedia(this.items, {required this.hadUnreadable});
+  /// The matrix.to links among the incoming items. The plugin reports the
+  /// address of every VIEW intent as a shared URL, so a link the app was
+  /// opened with arrives here; it is something to open, not to share.
+  final List<String> matrixLinks;
+
+  const IncomingMedia(
+    this.items, {
+    required this.hadUnreadable,
+    this.matrixLinks = const [],
+  });
 }
 
 /// Maps [files] to share items, dropping the entries the plugin marked
@@ -25,10 +35,13 @@ class IncomingMedia {
 IncomingMedia incomingMediaItems(List<SharedMediaFile> files) {
   var hadUnreadable = false;
   final items = <ShareItem>[];
+  final matrixLinks = <String>[];
   for (final file in files) {
     switch (file.type) {
       case SharedMediaType.error:
         hadUnreadable = true;
+      case SharedMediaType.url when isMatrixToLink(file.path):
+        matrixLinks.add(file.path);
       case SharedMediaType.text || SharedMediaType.url:
         items.add(TextShareItem(file.path));
       case SharedMediaType.image ||
@@ -44,5 +57,9 @@ IncomingMedia incomingMediaItems(List<SharedMediaFile> files) {
         );
     }
   }
-  return IncomingMedia(items, hadUnreadable: hadUnreadable);
+  return IncomingMedia(
+    items,
+    hadUnreadable: hadUnreadable,
+    matrixLinks: matrixLinks,
+  );
 }

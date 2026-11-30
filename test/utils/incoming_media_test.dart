@@ -46,4 +46,17 @@ void main() {
     expect(media.hadUnreadable, isFalse);
     expect(media.items, hasLength(1));
   });
+
+  test('a matrix.to link the app was opened with is not shared text', () {
+    final media = incomingMediaItems([
+      SharedMediaFile(
+        path: 'https://matrix.to/#/!riGcyRPPlKFYoQekMq:d.graysons.network',
+        type: SharedMediaType.url,
+      ),
+    ]);
+    expect(media.items, isEmpty);
+    expect(media.matrixLinks, [
+      'https://matrix.to/#/!riGcyRPPlKFYoQekMq:d.graysons.network',
+    ]);
+  });
 }

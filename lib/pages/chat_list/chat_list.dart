@@ -29,6 +29,7 @@ import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/incoming_media.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -843,9 +844,30 @@ class ChatListController extends State<ChatList>
     return tile;
   }
 
+  /// Opens the target of a matrix.to link the app was started with: the chat
+  /// of a joined room or of a user, else the join, profile and lookup flows
+  /// that tapping the link in a message opens.
+  Future<void> _openMatrixToLink(String link) async {
+    final client = Matrix.of(context).client;
+    final route = matrixToRoute(
+      link,
+      roomIdOf: (id) =>
+          (id.startsWith('#')
+                  ? client.getRoomByAlias(id)
+                  : client.getRoomById(id))
+              ?.id,
+      directChatOf: client.getDirectChatFromUserId,
+    );
+    if (route != null) {
+      context.go(route);
+      return;
+    }
+    await UrlLauncher(context, link).launchUrl();
+  }
+
   Future<void> _processIncomingSharedMedia(List<SharedMediaFile> files) async {
     // Links the app opens itself are not shared content: deep links, matrix:
-    // links, and the address a notification bubble starts with (one per
+    // links (matrix.to ones are opened below), and the address a notification bubble starts with (one per
     // conversation, see bubbleActivity in third_party/flutter_local_notifications),
     // which the plugin reports as shared text because it reads every VIEW
     // intent's data.
@@ -864,6 +886,10 @@ class ChatListController extends State<ChatList>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(L10n.of(context).couldntOpenSharedFile)),
       );
+    }
+    if (incoming.matrixLinks.isNotEmpty) {
+      await _openMatrixToLink(incoming.matrixLinks.first);
+      if (!mounted) return;
     }
     final items = incoming.items;
     if (items.isEmpty) return;
