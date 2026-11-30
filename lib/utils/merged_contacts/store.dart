@@ -506,6 +506,7 @@ class MergedContactsStore {
               : other.copyWith(
                   rooms: left,
                   sendVia: () => other.sendViaIn(left),
+                  onlineStatus: () => other.onlineStatusIn(left),
                   updated: now,
                 ),
         );
@@ -582,6 +583,7 @@ class MergedContactsStore {
             : contact.copyWith(
                 rooms: left,
                 sendVia: () => contact.sendViaIn(left),
+                onlineStatus: () => contact.onlineStatusIn(left),
                 updated: now,
               ),
       );
@@ -607,6 +609,14 @@ class MergedContactsStore {
   Future<void> setSendMode(String contactId, SendMode mode) => _edit(
     contactId,
     (contact, now) => contact.copyWith(sendMode: mode, updated: now),
+  );
+
+  /// Sets where the header gets the online status from, as
+  /// [MergedContactEntry.onlineStatus] stores it.
+  Future<void> setOnlineStatus(String contactId, String? onlineStatus) => _edit(
+    contactId,
+    (contact, now) =>
+        contact.copyWith(onlineStatus: () => onlineStatus, updated: now),
   );
 
   /// Sets the contact's name, marked as set by the user (see
