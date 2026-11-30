@@ -5190,5 +5190,21 @@
   "noOnlineStatus": "No online status",
   "@noOnlineStatus": {"description": "Under a network that cannot be chosen because it does not say who is online"},
   "dontShowOnlineStatus": "Don't show",
-  "@dontShowOnlineStatus": {"description": "Choice under Online status: never show it for this person"}
+  "@dontShowOnlineStatus": {"description": "Choice under Online status: never show it for this person"},
+  "reactorsAll": "All {count}",
+  "@reactorsAll": {
+    "description": "First tab of the sheet that lists who reacted to a message: every reaction, with their number",
+    "type": "String",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "tapToRemove": "Tap to remove",
+  "@tapToRemove": {"description": "Under the user's own name in the sheet that lists who reacted: tapping the row removes their reaction"},
+  "customEmoji": "Custom emoji",
+  "@customEmoji": {"description": "Spoken name of a reaction that is an image instead of an emoji"},
+  "reactionChipLabel": "{reaction}, {count, plural, =1{1 reaction} other{{count} reactions}}. Tap to show who reacted",
+  "@reactionChipLabel": {
+    "description": "Spoken label of a reaction under a message",
+    "type": "String",
+    "placeholders": {"reaction": {"type": "String"}, "count": {"type": "int"}}
+  }
 }

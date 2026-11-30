@@ -144,6 +144,33 @@ class TimelineEntry extends StatelessWidget {
     final interaction = this.interaction;
     final nextEvent = i + 1 < events.length ? events[i + 1] : null;
     final previousEvent = i > 0 ? events[i - 1] : null;
+    // Whether the message above shows a line under its bubble, which keeps
+    // the two bubbles apart when one sender wrote both. Worked out from the
+    // same state that message is built from.
+    final upperShowsStatusLine =
+        nextEvent != null &&
+        nextEvent.senderId == event.senderId &&
+        {EventTypes.Message, EventTypes.Sticker}.contains(nextEvent.type) &&
+        Message.showsStatusLine(
+          event: nextEvent,
+          timeline: entries.timeline,
+          ownMessage: nextEvent.senderId == event.room.client.userID,
+          reduceMotion: MediaQuery.disableAnimationsOf(context),
+          selected: interaction?.isSelected(nextEvent) ?? false,
+          timeRevealed: interaction?.timeRevealed(nextEvent) ?? false,
+          showDeliveryStatus:
+              interaction != null &&
+              identical(nextEvent, entries.newestOwnEvent),
+          hasNetworkBadge:
+              networkBadge?.call(
+                nextEvent,
+                i + 2 < events.length ? events[i + 2] : null,
+              ) !=
+              null,
+          editHistoryOpen:
+              interaction != null &&
+              interaction.editHistoryEventId == nextEvent.eventId,
+        );
     final stateRun = slot.stateRun;
     final Widget body;
     if (stateRun != null) {
@@ -194,6 +221,7 @@ class TimelineEntry extends StatelessWidget {
         readMarkerKey: interaction?.readMarkerKey,
         nextEvent: nextEvent,
         previousEvent: previousEvent,
+        upperShowsStatusLine: upperShowsStatusLine,
         wallpaperMode: wallpaperMode,
         networkBadge: networkBadge?.call(event, nextEvent),
         networkColor: NetworkColors.bubbleColorOf(event.room),

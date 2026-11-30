@@ -70,8 +70,8 @@ class Haptics {
   /// Shares the throttle of [messageReceivedInOpenChat].
   void reactionReceived() => _incoming();
 
-  /// The user picked a reaction, by double tap, the reaction bar, the
-  /// context menu or a tap on an existing reaction.
+  /// The user picked a reaction, by double tap, the reaction bar or the
+  /// context menu.
   void reactionChosen() {
     if (_active) HapticFeedback.mediumImpact();
   }

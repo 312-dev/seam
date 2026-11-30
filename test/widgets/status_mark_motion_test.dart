@@ -377,21 +377,17 @@ void main() {
       expect(_level(tester), 1);
     });
 
-    testWidgets('a failed message keeps its label beside the mark', (
+    testWidgets('a failed message says so under its bubble, and has no mark', (
       tester,
     ) async {
       final room = direct();
       await pump(tester, mine(room, EventStatus.error));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Could not be sent'), findsOneWidget);
-      expect(
-        tester.widget<StatusMark>(find.byType(StatusMark)).state,
-        StatusMarkState.failed,
-      );
-      expect(
-        tester.getTopRight(find.text('Could not be sent')).dx,
-        lessThanOrEqualTo(tester.getTopLeft(find.byType(StatusMark)).dx),
-      );
+      // The label, and the outlined circle beside the bubble, stand in for
+      // the status mark.
+      expect(find.text('Not sent. Tap for options'), findsOneWidget);
+      expect(find.byKey(const ValueKey('failed-send-marker')), findsOneWidget);
+      expect(find.byType(StatusMark), findsNothing);
     });
   });
 }
