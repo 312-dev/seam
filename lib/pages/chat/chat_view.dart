@@ -142,7 +142,17 @@ class ChatView extends StatelessWidget {
                             ChatWindowScope.isChatWindow(context)
                       ? null
                       : const Center(child: BackButton()),
-                  titleSpacing: FluffyThemes.isColumnMode(context) ? 24 : 0,
+                  // Without a leading button (a chat bubble or a chat
+                  // window) the title keeps the bar's usual 16 dp inset
+                  // rather than touching its edge.
+                  titleSpacing: FluffyThemes.isColumnMode(context)
+                      ? 24
+                      : !controller.selectMode &&
+                            activeThreadId == null &&
+                            (AndroidBubble.isActive.value ||
+                                ChatWindowScope.isChatWindow(context))
+                      ? 16
+                      : 0,
                   title: ChatAppBarTitle(controller),
                   actions: [
                     if (controller.selectMode) ...[
