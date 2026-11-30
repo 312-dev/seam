@@ -18,9 +18,12 @@ import 'package:material_ui/material_ui.dart';
 ///   once.
 /// - Lifted as a tap, the circle spreads to the area's far corner over
 ///   [tapSpread] and fades over [tapFade], as Material's ripple does.
-/// - Armed by [gate], it grows on to reach the far corner as the peek opens
-///   at [FirmPressGate.peekHold], then completes and fades under the card.
-/// - Released from arming (eased off, moved, lifted, a second finger), it
+/// - Armed by [gate], it follows the press's [FirmPressGate.progress]: it
+///   grows at the pace the pressure sets, reaching the far corner as the
+///   peek opens, then completes and fades under the card. While the
+///   progress drains, under the release level, it shrinks back towards the
+///   finger, and pressing again grows it on from there.
+/// - Released from arming (drained, moved, lifted, a second finger), it
 ///   shrinks back to the finger and fades over [releaseDuration]; arming it
 ///   again grows on from where it is.
 /// - Taken by a scroll or an ordinary long press, it fades over
@@ -102,6 +105,14 @@ class FirmPressCircleState extends State<FirmPressCircle>
   /// The gate's [FirmPressGate.touches] that [_center] is from.
   int _touch = 0;
 
+  /// The circle's size as the finger goes down, as a fraction of the
+  /// distance to the far corner.
+  double _base = 0;
+
+  /// Where the circle's run under way, while armed, is heading and when it
+  /// gets there by the clock of the touch's events.
+  ({bool rising, Duration end})? _heading;
+
   /// Whether the current touch has been armed.
   bool _armedThisTouch = false;
 
@@ -164,15 +175,15 @@ class FirmPressCircleState extends State<FirmPressCircle>
     if (gate.touches != _touch) {
       // A new touch: its circle starts small at the finger, at once.
       _touch = gate.touches;
+      _heading = null;
       _armedThisTouch = false;
       _done = false;
       _flash.stop();
       if (box is RenderBox && box.hasSize) {
         _center = box.globalToLocal(gate.downPosition);
         final far = FirmPressCirclePainter.farCorner(_center, box.size);
-        _size.value = still || far <= 0
-            ? 0
-            : math.min(1, FirmPressCircle.touchRadius / far);
+        _base = far <= 0 ? 0 : math.min(1, FirmPressCircle.touchRadius / far);
+        _size.value = still ? 0 : _base;
         _fade.value = still ? 0 : 1;
       }
     }
@@ -180,17 +191,36 @@ class FirmPressCircleState extends State<FirmPressCircle>
       _armedThisTouch = true;
       _done = false;
       if (still) return _setStill(true);
-      final remaining = FirmPressGate.peekHold - gate.armedAt;
       _animate(_fade, 1, const Duration(milliseconds: 50), Curves.linear);
-      // The circle reaches the far corner as the peek opens. Re-armed, it
-      // grows on from the size it has.
-      if (remaining <= Duration.zero) {
-        _size.value = 1;
-      } else {
-        _animate(_size, 1, remaining, Curves.linear);
+      // The gate's progress moves at its rate until the next change: the
+      // circle heads, from the size it has, for where that pace ends (the
+      // far corner as the peek opens, or the finger's size as the progress
+      // drains) and gets there when the progress does.
+      final rate = gate.rate;
+      final progress = gate.progress;
+      if (rate == 0) return;
+      final left = Duration(
+        microseconds:
+            ((rate > 0 ? (1 - progress) / rate : progress / -rate) * 1e6)
+                .round(),
+      );
+      // A restart starts counting at the next frame, and the pressure
+      // changes with nearly every frame: the run under way is kept unless
+      // the end moves by more than the gate's tolerance or turns round.
+      final end = gate.progressTime + left;
+      final heading = _heading;
+      if (_size.isAnimating &&
+          heading != null &&
+          heading.rising == rate > 0 &&
+          (end - heading.end).abs() <= FirmPressGate.rampTolerance) {
+        return;
       }
+      _heading = (rising: rate > 0, end: end);
+      _animate(_size, rate > 0 ? 1 : _base, left, Curves.linear);
       return;
     }
+    // What follows sets the circle off elsewhere.
+    _heading = null;
     if (still && !_flash.isAnimating) _setStill(false);
     if (gate.firmFired) {
       if (still) return;

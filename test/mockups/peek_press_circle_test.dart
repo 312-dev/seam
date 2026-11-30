@@ -6,9 +6,13 @@
 
 // Renders the press circle of a chat list row, frame by frame at 30 fps in
 // the dark theme on a phone-sized window, to PNG files under
-// build/peek_press_circle/<scene>/: "tap", a light tap that opens the chat,
-// "hold", pressed firmly until the peek opens, and "ease", eased off at
-// 600 ms so that the long press takes the touch:
+// build/peek_press_circle/<scene>/: "tap", a light tap that opens the chat;
+// "hold", the measured firm press held until the peek opens; "ease", eased
+// off at 600 ms so that the long press takes the touch once the progress has
+// drained; and the same at two pressures, "hold-light" (186 of 255, just
+// over the arming level, about 1.24 s) and "hold-hard" (218, 0.45 s from
+// arming), "ease-light" (190, eased off for good) and "ease-hard" (218,
+// eased off, then pressed on again from what was left):
 //
 //   flutter test test/mockups/peek_press_circle_test.dart
 //   ffmpeg -framerate 30 -i build/peek_press_circle/hold/%04d.png \
@@ -17,7 +21,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,12 +29,24 @@ import '../pages/chat_list/chat_list_fakes.dart';
 
 const _frame = Duration(microseconds: 33333);
 
-/// Pressure, of 255, at ms after touch-down: a light tap (down for four
-/// frames), [firmCurve] held on, or eased off at 600 ms.
+/// Pressure, of 255, at ms after touch-down, for each scene above. The tap
+/// is down for four frames, the rest for 48.
 const _scenes = {
   'tap': [(0, 60), (100, 80)],
   'hold': [(0, 60), (150, 170), (300, 190), (450, 210), (600, 218), (800, 205)],
   'ease': [(0, 60), (150, 170), (300, 190), (450, 200), (580, 200), (620, 120)],
+  'hold-light': [(0, 60), (150, 170), (300, 186)],
+  'hold-hard': [(0, 60), (150, 180), (250, 218)],
+  'ease-light': [(0, 60), (150, 170), (300, 190), (680, 190), (720, 120)],
+  'ease-hard': [
+    (0, 60),
+    (150, 180),
+    (250, 218),
+    (430, 218),
+    (470, 120),
+    (530, 120),
+    (570, 218),
+  ],
 };
 
 double _pressureAt(List<(int, int)> curve, double ms) {
@@ -76,8 +91,7 @@ void main() {
       partner: '@parla:x',
       lastMessageTime: DateTime(2026, 1, 5),
     ).setMessages([
-      'We will be watching the masterpiece that is Howl\'s Moving Castle '
-          'tonight',
+      'We will be watching the masterpiece that is Howl\'s Moving Castle tonight',
     ], partner: '@parla:x');
     addFakeChat(
       client,

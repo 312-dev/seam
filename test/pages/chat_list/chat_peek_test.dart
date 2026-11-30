@@ -23,8 +23,11 @@ import 'chat_list_fakes.dart';
 /// long press selects it, and a tap opens it. Where there is no deep press,
 /// a long press held on for another 600 ms peeks instead.
 ///
-/// A firm press peeks once it has been held for 900 ms, which is spelled out
-/// here rather than read from the code under test.
+/// A firm press peeks once its progress, which rises faster the harder it is
+/// pressed, reaches the top; where the screen reports no usable pressure,
+/// 900 ms after touch-down. The times are worked out from the pressures and
+/// spelled out here rather than read from the code under test (see
+/// peek_pressure_speed_test.dart for the curve).
 void main() {
   late FakeChatListClient client;
   late FakeChatListRoom harrison;
@@ -152,15 +155,15 @@ void main() {
           PressingFinger(tester, tester.getCenter(target()));
 
       group('on $name', () {
-        testWidgets('a firm press opens at 900 ms, and not before', (
-          tester,
-        ) async {
+        testWidgets('the measured firm press opens at about 864 ms, and not '
+            'before', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
           await finger.play(firmCurve);
-          await finger.waitUntil(899);
+          await finger.waitUntil(860);
           expectOnly(tester);
-          await finger.waitUntil(900);
+          await finger.waitUntil(868);
+          expectOnly(tester, peek: true);
           await tester.pumpAndSettle();
           expectOnly(tester, peek: true);
           await finger.lift();
@@ -173,32 +176,40 @@ void main() {
         ) async {
           await pump(tester);
           final finger = fingerOn(tester);
+          // Armed at 190, then never under 160: slow, but it opens, at
+          // about 1347 ms.
           await finger.play([
             (0, 60),
-            (150, 180),
+            (150, 190),
             (250, 168),
             (400, 161),
             (600, 178),
             (850, 162),
           ]);
+          await finger.waitUntil(1340);
           expectOnly(tester);
-          await finger.waitUntil(900);
-          await tester.pumpAndSettle();
+          await finger.waitUntil(1355);
           expectOnly(tester, peek: true);
+          await tester.pumpAndSettle();
           await finger.lift();
           await finish(tester);
         });
 
-        testWidgets('one eased off at 600 ms becomes a long press there and '
-            'then', (tester) async {
+        testWidgets('one eased off at 600 ms becomes a long press once its '
+            'progress has drained', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
           await finger.play(easedCurve.sublist(0, 4));
           await finger.waitUntil(599);
           expectOnly(tester);
+          // 0.39 of the progress drains in about 118 ms.
           await finger.press(600, 120);
+          await finger.waitUntil(710);
+          expectOnly(tester);
+          await finger.waitUntil(725);
           expectOnly(tester, select: true);
-          await finger.press(700, 230);
+          // Too late to press on: the long press has the touch.
+          await finger.press(800, 230);
           await finger.waitUntil(2000);
           expectOnly(tester, select: true);
           await finger.lift();
@@ -350,13 +361,14 @@ void main() {
           await pump(tester);
           // Too light for the threshold, so only the deep press arms it.
           final finger = fingerOn(tester);
+          // At 165 it opens slowly, about 1432 ms after touch-down.
           await finger.play([(0, 60), (150, 165)]);
           await sendFirmPress(tester, finger.position);
-          await finger.waitUntil(899);
+          await finger.waitUntil(1425);
           expectOnly(tester);
-          await finger.waitUntil(900);
-          await tester.pumpAndSettle();
+          await finger.waitUntil(1440);
           expectOnly(tester, peek: true);
+          await tester.pumpAndSettle();
           await finger.lift();
           await finish(tester);
         });
@@ -370,7 +382,11 @@ void main() {
           await sendFirmPress(tester, finger.position);
           await finger.waitUntil(600);
           expectOnly(tester);
+          // 0.43 of the progress drains in about 129 ms.
           await finger.press(700, 150);
+          await finger.waitUntil(820);
+          expectOnly(tester);
+          await finger.waitUntil(835);
           expectOnly(tester, select: true);
           await finger.waitUntil(1500);
           expectOnly(tester, select: true);
