@@ -93,6 +93,33 @@ class PlatformMediaCompressor extends MediaCompressor {
     });
   }
 
+  @override
+  Future<double?> probeFrameRate(MatrixFile file, String? sourcePath) async {
+    if (kIsWeb) return null;
+    return _withSourcePath(file, sourcePath, (path) async {
+      try {
+        if (_nativeVideo) {
+          return (await LightCompressor().getMediaInfo(path)).frameRate;
+        }
+        final ffprobe = await _findTool('ffprobe');
+        if (ffprobe == null) return null;
+        final out = await Process.run(ffprobe, [
+          '-v', 'error', '-select_streams', 'v:0', '-show_entries', //
+          'stream=avg_frame_rate', '-of', 'default=nw=1:nk=1', path,
+        ]);
+        final parts = out.stdout.toString().trim().split('/');
+        final top = double.tryParse(parts.first);
+        final bottom = parts.length > 1 ? double.tryParse(parts[1]) : 1;
+        return top == null || bottom == null || bottom == 0
+            ? null
+            : top / bottom;
+      } catch (e, s) {
+        Logs().w('Unable to read the frame rate', e, s);
+        return null;
+      }
+    });
+  }
+
   /// A frame size with the rotation (degrees) applied.
   @visibleForTesting
   static (int?, int?) displayedSize(int? width, int? height, int? rotation) =>
@@ -176,6 +203,9 @@ class PlatformMediaCompressor extends MediaCompressor {
           videoBitrateInMbps: plan.videoBitrate / 1000000,
           videoHeight: plan.scaled ? plan.height : null,
           videoWidth: plan.scaled ? plan.width : null,
+          // Drops frames evenly when the source runs faster, and never
+          // duplicates them; the pictures keep their pace.
+          videoFps: plan.fps,
         ),
         audio: AudioConfig(bitrate: plan.audioBitrate),
         // The source may be under the plugin's own 2 Mbps floor and still
@@ -188,6 +218,21 @@ class PlatformMediaCompressor extends MediaCompressor {
     } finally {
       await subscription.cancel();
     }
+  }
+
+  /// The `-vf` option of the ffmpeg run for [plan]: the scale and, only when
+  /// the source runs faster than the plan's rate, the frame drop. Empty when
+  /// there is nothing to do.
+  @visibleForTesting
+  static List<String> videoFilter(VideoCompressionPlan plan) {
+    final filters = [
+      if (plan.scaled) 'scale=${plan.width}:${plan.height}',
+      // Only ever fewer frames, spread evenly, at the same speed.
+      if (plan.fps != null &&
+          (plan.sourceFps == null || plan.sourceFps! > plan.fps! + 0.5))
+        'fps=${plan.fps}',
+    ];
+    return filters.isEmpty ? const [] : ['-vf', filters.join(',')];
   }
 
   Future<String?> _compressFfmpeg(
@@ -208,7 +253,8 @@ class PlatformMediaCompressor extends MediaCompressor {
       '-c:v', 'libx264', '-preset', 'medium', //
       '-b:v', '${plan.videoBitrate}', '-maxrate', '${plan.videoBitrate}',
       '-bufsize', '${plan.videoBitrate * 2}', //
-      if (plan.scaled) ...['-vf', 'scale=${plan.width}:${plan.height}'],
+      ...videoFilter(plan),
+      '-profile:v', 'high', '-level', '4.1', //
       '-c:a', 'aac', '-b:a', '${plan.audioBitrate}', //
       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', //
       '-progress', 'pipe:1', '-nostats', output,

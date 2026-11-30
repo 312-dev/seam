@@ -17,6 +17,7 @@ class FakeMediaCompressor extends MediaCompressor {
     this.supportsVideoCompression = true,
     this.supportsImageCompression = true,
     this.fails = false,
+    this.sourceFps,
   });
 
   final List<int> videoSizes;
@@ -27,6 +28,9 @@ class FakeMediaCompressor extends MediaCompressor {
   /// Whether every compression returns null, as a failed encode does.
   final bool fails;
 
+  /// The frame rate every probe reports; none when null.
+  final double? sourceFps;
+
   final videoRequests = <VideoCompressionRequest>[];
   final imageRequests = <ImageCompressionRequest>[];
 
@@ -35,6 +39,10 @@ class FakeMediaCompressor extends MediaCompressor {
 
   @override
   Future<bool> supportsImage() async => supportsImageCompression;
+
+  @override
+  Future<double?> probeFrameRate(MatrixFile file, String? sourcePath) async =>
+      sourceFps;
 
   @override
   Future<VideoProbe?> probeVideo(MatrixFile file, String? sourcePath) async =>

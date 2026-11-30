@@ -17,6 +17,9 @@ const int compressionAudioBitrate = 96000;
 /// second. A clip that needs less than this to fit is refused instead.
 const int minimumVideoBitrate = 100000;
 
+/// The video bitrate ceiling of a 1080p, 30 fps picture, in bits per second.
+const int maxVideoBitrate1080p30 = 8000000;
+
 /// Frame heights a video steps down through, from the tallest. The side a
 /// rung names is the short one, so a portrait clip is as wide as a landscape
 /// one is tall.
@@ -41,18 +44,27 @@ class VideoCompressionPlan {
   /// Whether the output is smaller than the source frame.
   final bool scaled;
 
+  /// The most frames a second the output keeps; null leaves the source's.
+  final int? fps;
+
+  /// The source's frame rate when it is known.
+  final double? sourceFps;
+
   const VideoCompressionPlan({
     required this.videoBitrate,
     required this.audioBitrate,
     required this.width,
     required this.height,
     required this.scaled,
+    this.fps,
+    this.sourceFps,
   });
 
   @override
   String toString() =>
       'VideoCompressionPlan(${videoBitrate}bps + ${audioBitrate}bps audio, '
-      '${width}x$height${scaled ? ', scaled' : ''})';
+      '${width}x$height${fps == null ? '' : ' @${fps}fps'}'
+      '${scaled ? ', scaled' : ''})';
 }
 
 int _even(num value) {
@@ -60,20 +72,53 @@ int _even(num value) {
   return max(2, rounded.isEven ? rounded : rounded - 1);
 }
 
-/// The first rung of [resolutionLadder] not above [maxShortSide] and the
-/// source's own short side that [videoBitrate] pays for; the lowest rung
-/// when none does. Returns null when [videoBitrate] is below
-/// [minimumVideoBitrate].
+/// A compressed video is no larger than this on its short side, in pixels:
+/// 1080p, with its long side at most [maxLongSide].
+const int maxShortSide = 1080;
+const int maxLongSide = 1920;
+
+/// A compressed video keeps at most this many frames a second. A source
+/// with fewer keeps its own rate; one with more drops frames evenly, with no
+/// change of speed.
+const int maxFrameRate = 30;
+
+/// What a pixel of one frame is worth at most, in bits: [maxVideoBitrate1080p30]
+/// spread over a 1920x1080 picture at 30 frames a second, about 0.13. A
+/// short clip gets this rather than the whole budget of a big limit.
+const double _maxBitsPerPixel = maxVideoBitrate1080p30 / (1920 * 1080 * 30);
+
+/// The frame rate a video of [sourceFps] is compressed at: its own up to
+/// [maxFrameRate], and [maxFrameRate] when it is not known.
+int outputFrameRate(double? sourceFps) =>
+    sourceFps == null || !sourceFps.isFinite || sourceFps <= 0
+    ? maxFrameRate
+    : min(maxFrameRate, max(1, sourceFps.round()));
+
+/// The first size, from the cap and then each rung of [resolutionLadder]
+/// under it, that [videoBitrate] pays for; the lowest when none does. The
+/// short side is at most [maxShortSide] (and, to keep the long side within
+/// [maxLongSide], less for a very wide frame), never more than the source's,
+/// and at most [shortSideLimit] when given. The bitrate is [videoBitrate]
+/// held to the ceiling of the size at [fps]. Returns null when
+/// [videoBitrate] is below [minimumVideoBitrate].
 VideoCompressionPlan? _planAtBitrate({
   required int videoBitrate,
   required int audioBitrate,
   required int width,
   required int height,
-  int? maxShortSide,
+  required int fps,
+  double? sourceFps,
+  int? shortSideLimit,
 }) {
   if (videoBitrate < minimumVideoBitrate) return null;
   final short = min(width, height);
-  final ceiling = min(short, maxShortSide ?? short);
+  final long = max(width, height);
+  final ceiling = [
+    short,
+    maxShortSide,
+    (maxLongSide * short / long).floor(),
+    ?shortSideLimit,
+  ].reduce(min);
 
   (int, int) sizeAt(int shortSide) => shortSide >= short
       ? (width, height)
@@ -81,34 +126,30 @@ VideoCompressionPlan? _planAtBitrate({
       ? (_even(shortSide), _even(height * shortSide / width))
       : (_even(width * shortSide / height), _even(shortSide));
 
-  // The source's own size first (when it is within the ceiling), then each
-  // rung under it.
+  VideoCompressionPlan planAt(int shortSide) {
+    final (w, h) = sizeAt(shortSide);
+    return VideoCompressionPlan(
+      videoBitrate: min(videoBitrate, (w * h * fps * _maxBitsPerPixel).floor()),
+      audioBitrate: audioBitrate,
+      width: w,
+      height: h,
+      scaled: w != width || h != height,
+      fps: fps,
+      sourceFps: sourceFps,
+    );
+  }
+
+  // The largest size within the cap first, then each rung under it.
   final candidates = <int>[
-    if (short <= ceiling) short,
+    ceiling,
     for (final rung in resolutionLadder)
-      if (rung < short && rung <= ceiling) rung,
+      if (rung < ceiling) rung,
   ];
-  if (candidates.isEmpty) candidates.add(ceiling);
   for (final candidate in candidates) {
     final (w, h) = sizeAt(candidate);
-    if (videoBitrate >= w * h * 30 * _bitsPerPixel) {
-      return VideoCompressionPlan(
-        videoBitrate: videoBitrate,
-        audioBitrate: audioBitrate,
-        width: w,
-        height: h,
-        scaled: w != width || h != height,
-      );
-    }
+    if (videoBitrate >= w * h * 30 * _bitsPerPixel) return planAt(candidate);
   }
-  final (w, h) = sizeAt(candidates.last);
-  return VideoCompressionPlan(
-    videoBitrate: videoBitrate,
-    audioBitrate: audioBitrate,
-    width: w,
-    height: h,
-    scaled: w != width || h != height,
-  );
+  return planAt(candidates.last);
 }
 
 /// Plans re-encoding a [width] x [height] video of [durationMs] into
@@ -122,6 +163,7 @@ VideoCompressionPlan? planVideoCompression({
   required int width,
   required int height,
   int audioBitrate = compressionAudioBitrate,
+  double? sourceFps,
 }) {
   if (maxBytes <= 0 || durationMs <= 0 || width <= 0 || height <= 0) {
     return null;
@@ -133,6 +175,8 @@ VideoCompressionPlan? planVideoCompression({
     audioBitrate: audioBitrate,
     width: width,
     height: height,
+    fps: outputFrameRate(sourceFps),
+    sourceFps: sourceFps,
   );
 }
 
@@ -155,7 +199,9 @@ VideoCompressionPlan? planVideoRetry(
     audioBitrate: previous.audioBitrate,
     width: sourceWidth,
     height: sourceHeight,
-    maxShortSide: min(previous.width, previous.height),
+    fps: previous.fps ?? maxFrameRate,
+    sourceFps: previous.sourceFps,
+    shortSideLimit: min(previous.width, previous.height),
   );
 }
 
@@ -208,6 +254,10 @@ abstract class MediaCompressor {
 
   /// The duration and frame size of [file], when it does not carry them.
   Future<VideoProbe?> probeVideo(MatrixFile file, String? sourcePath) async =>
+      null;
+
+  /// The frame rate of [file]'s video, or null when it cannot be read.
+  Future<double?> probeFrameRate(MatrixFile file, String? sourcePath) async =>
       null;
 
   /// Encodes the video as MP4 per the request's plan, or returns null when
@@ -297,9 +347,16 @@ Future<MatrixFile?> _compressVideoToFit(
     width ??= probe?.width;
     height ??= probe?.height;
   }
+  double? sourceFps;
+  try {
+    sourceFps = await compressor.probeFrameRate(file, sourcePath);
+  } catch (e) {
+    Logs().w('[media] compress: no frame rate (${e.runtimeType})');
+  }
   Logs().w(
-    '[media] compress: video ${width}x$height, ${durationMs}ms '
-    '(from the file: ${file.duration != null})',
+    '[media] compress: source video ${width}x$height at '
+    '${sourceFps == null ? 'unknown' : sourceFps.toStringAsFixed(2)} fps, '
+    '${durationMs}ms (size from the file: ${file.duration != null})',
   );
   if (durationMs == null || width == null || height == null) {
     Logs().w('[media] compress: no duration or frame size, cannot plan');
@@ -311,6 +368,7 @@ Future<MatrixFile?> _compressVideoToFit(
     durationMs: durationMs,
     width: width,
     height: height,
+    sourceFps: sourceFps,
   );
   if (plan == null) {
     Logs().w(
@@ -319,7 +377,11 @@ Future<MatrixFile?> _compressVideoToFit(
     );
     return null;
   }
-  Logs().w('[media] compress: plan $plan');
+  Logs().w(
+    '[media] compress: output ${plan.width}x${plan.height} at ${plan.fps} fps, '
+    '${plan.videoBitrate} bps video + ${plan.audioBitrate} bps audio '
+    '(cap ${maxShortSide}p$maxFrameRate; $plan)',
+  );
 
   onStart?.call();
   var floor = 0.0;
@@ -358,7 +420,10 @@ Future<MatrixFile?> _compressVideoToFit(
       Logs().w('[media] compress: no retry plan, still over the limit');
       return null;
     }
-    Logs().w('[media] compress: retry plan $plan');
+    Logs().w(
+      '[media] compress: retry output ${plan.width}x${plan.height} at '
+      '${plan.fps} fps, ${plan.videoBitrate} bps video',
+    );
   }
   Logs().w('[media] compress: still over the limit after the retry');
   return null;

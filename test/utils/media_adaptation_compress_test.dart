@@ -5,6 +5,8 @@
 import 'dart:typed_data';
 
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/media_compression.dart';
+import 'package:fluffychat/utils/platform_media_compressor.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -298,6 +300,71 @@ void main() {
         throwsA(isA<FileTooBigForChatException>()),
       );
       expect(compressor.videoRequests, isEmpty);
+    });
+  });
+
+  group('the 1080p 30 fps cap', () {
+    MatrixVideoFile fourK(int size) => MatrixVideoFile(
+      bytes: Uint8List(size),
+      name: 'clip.mp4',
+      mimeType: 'video/mp4',
+      width: 2160,
+      height: 3840,
+      duration: 1000,
+    );
+
+    test('a 4K 60 fps clip over the limit is asked for at 1080p30', () async {
+      final compressor = FakeMediaCompressor(
+        videoSizes: [900000],
+        sourceFps: 59.68,
+      );
+      await adaptMediaForRoom(
+        features: _limited,
+        file: fourK(5000000),
+        compressor: compressor,
+      );
+      final plan = compressor.videoRequests.single.plan;
+      expect((plan.width, plan.height), (1080, 1920));
+      expect(plan.fps, 30);
+      expect(plan.sourceFps, 59.68);
+    });
+
+    test('a 4K 60 fps clip under the limit is sent untouched', () async {
+      final compressor = FakeMediaCompressor(sourceFps: 60);
+      final file = fourK(500000);
+      final adapted = await adaptMediaForRoom(
+        features: _limited,
+        file: file,
+        compressor: compressor,
+      );
+      expect(compressor.videoRequests, isEmpty);
+      expect(adapted.file, same(file));
+    });
+
+    test('the ffmpeg run drops frames only when the source is faster', () {
+      const fast = VideoCompressionPlan(
+        videoBitrate: 8000000,
+        audioBitrate: 96000,
+        width: 1080,
+        height: 1920,
+        scaled: true,
+        fps: 30,
+        sourceFps: 59.7,
+      );
+      expect(PlatformMediaCompressor.videoFilter(fast), [
+        '-vf',
+        'scale=1080:1920,fps=30',
+      ]);
+      const slow = VideoCompressionPlan(
+        videoBitrate: 6000000,
+        audioBitrate: 96000,
+        width: 1920,
+        height: 1080,
+        scaled: false,
+        fps: 24,
+        sourceFps: 24,
+      );
+      expect(PlatformMediaCompressor.videoFilter(slow), isEmpty);
     });
   });
 }
