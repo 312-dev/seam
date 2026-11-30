@@ -173,7 +173,7 @@ class DesktopImageViewerView extends StatelessWidget {
         child: Hero(
           tag: event.eventId,
           child: MxcImage(
-            key: ValueKey(event.eventId),
+            key: controller.pictureKey(event),
             event: event,
             fit: BoxFit.contain,
             isThumbnail: false,

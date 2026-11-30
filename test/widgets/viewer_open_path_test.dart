@@ -65,6 +65,9 @@ class _Media extends Event {
   final Uint8List bytes;
   final Duration delay;
 
+  /// How often the file itself was asked for.
+  int downloads = 0;
+
   _Media(
     this.bytes,
     this.delay, {
@@ -82,6 +85,7 @@ class _Media extends Event {
     bool skipScanner = false,
     void Function(int)? onDownloadProgress,
   }) async {
+    if (!getThumbnail) downloads++;
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     return MatrixImageFile(bytes: bytes, name: 'a', mimeType: 'image/jpeg');
   }
@@ -131,7 +135,7 @@ Uint8List _gif() {
 
 /// Where a picture was painted in one frame, and the box it flew in or was
 /// laid out in.
-typedef _Seen = ({int ms, bool flying, Rect picture, Rect box});
+typedef _Seen = ({int ms, bool flying, double opacity, Rect picture, Rect box});
 
 /// Plays a 16 s landscape clip whose frame is a solid box.
 class _Platform extends VideoPlayerPlatform {
@@ -367,6 +371,7 @@ void main() {
       yield (
         ms: ms,
         flying: !inViewer,
+        opacity: opacity,
         // What spills over the box it flies in is clipped.
         picture: global(box, painted).intersect(middleOf),
         box: middleOf,
@@ -374,17 +379,22 @@ void main() {
     }
   }
 
-  /// Clicks [target] and records every frame for a second and a half, 16 ms
-  /// apart, letting files decode in real time between them.
+  /// Clicks [target], or does [act], and records every frame from then on,
+  /// 16 ms apart, letting files decode in real time between them.
   Future<List<_Seen>> record(
     WidgetTester tester,
     Finder target, {
+    void Function()? act,
     void Function(int ms)? onFrame,
     int frames = 90,
   }) async {
     final all = <_Seen>[];
-    // Beside the play button of a video.
-    await tester.tapAt(tester.getTopLeft(target) + const Offset(24, 24));
+    if (act != null) {
+      act();
+    } else {
+      // Beside the play button of a video.
+      await tester.tapAt(tester.getTopLeft(target) + const Offset(24, 24));
+    }
     for (var i = 0; i < frames; i++) {
       await tester.pump(
         i == 0 ? Duration.zero : const Duration(milliseconds: 16),
@@ -588,6 +598,29 @@ void main() {
     );
     await finishFakeChatList(tester, client);
   });
+
+  for (final delay in [0, 60, 180, 300]) {
+    testWidgets('a photo whose file takes $delay ms is fetched once and does '
+        'not blink as it lands', (tester) async {
+      final photo = media(file('dog_on_deck'), 576, 1024, delay);
+      await pumpChat(tester, [photo]);
+      photo.downloads = 0;
+      final all = await record(tester, bubble);
+      expectCentred(all, flies: delay < 200);
+      // One frame after another from the first it shows in, never fainter.
+      for (var i = 1; i < all.length; i++) {
+        expect(all[i].ms - all[i - 1].ms, 16, reason: 'shown throughout');
+        expect(
+          all[i].opacity,
+          greaterThanOrEqualTo(all[i - 1].opacity - 0.001),
+          reason: 'at ${all[i].ms} ms',
+        );
+      }
+      expect(photo.downloads, 1);
+      expect(all.first.ms, lessThan(delay + 100));
+      await finishFakeChatList(tester, client);
+    });
+  }
 
   testWidgets('film strip', skip: _out.isEmpty, (tester) async {
     await tester.runAsync(() async {

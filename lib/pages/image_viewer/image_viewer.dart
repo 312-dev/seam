@@ -198,6 +198,7 @@ class ImageViewerController extends State<ImageViewer>
   final _videos = <String, VideoPlayerController>{};
 
   final _zoomKeys = <String, GlobalKey<ZoomableMediaState>>{};
+  final _pictureKeys = <String, GlobalKey>{};
 
   /// How long the mouse rests before the desktop's bars hide.
   static const idleDelay = Duration(milliseconds: 2500);
@@ -338,6 +339,12 @@ class ImageViewerController extends State<ImageViewer>
   /// [zoomFit] work through.
   GlobalKey<ZoomableMediaState> zoomKey(Event event) =>
       _zoomKeys.putIfAbsent(event.eventId, GlobalKey.new);
+
+  /// Keeps one element for [event]'s picture as it moves from its page into
+  /// the flight from its bubble and back, so it is fetched, decoded and faded
+  /// in once.
+  GlobalKey pictureKey(Event event) =>
+      _pictureKeys.putIfAbsent(event.eventId, GlobalKey.new);
 
   ZoomableMediaState? get _zoom =>
       _zoomKeys[currentEvent.eventId]?.currentState;
