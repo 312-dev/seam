@@ -18,6 +18,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dar
 import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/size_string.dart';
@@ -158,13 +159,15 @@ class SendFileDialogState extends State<SendFileDialog> {
           ).detectFileType;
         }
 
-        final AdaptedMedia adapted;
+        final PreparedMedia prepared;
         try {
-          adapted = await adaptMediaForRoom(
+          prepared = await prepareMediaForRoom(
+            room: widget.room,
             features: features,
             file: file,
             thumbnail: thumbnail,
             hasCaption: label.isNotEmpty,
+            sourcePath: PlatformInfos.isWeb ? null : xfile.path,
             convertVideo: canTranscodeVideo ? () => transcode(true) : null,
           );
         } on MediaTypeNotAcceptedException catch (e) {
@@ -178,6 +181,7 @@ class SendFileDialogState extends State<SendFileDialog> {
           }
           continue;
         }
+        final adapted = prepared.adapted;
         file = adapted.file;
         thumbnail = adapted.thumbnail;
         if (adapted.captionSeparately) sendLabelSeparately = true;
@@ -186,12 +190,14 @@ class SendFileDialogState extends State<SendFileDialog> {
         );
 
         if (file.bytes.length > maxUploadSize) {
+          await prepared.discard(widget.room);
           throw FileTooBigMatrixException(file.bytes.length, maxUploadSize);
         }
 
         try {
           await widget.room.sendFileEvent(
             file,
+            txid: prepared.txid,
             thumbnail: thumbnail,
             extraContent: extraContent,
             threadRootEventId: widget.threadRootEventId,
@@ -210,6 +216,7 @@ class SendFileDialogState extends State<SendFileDialog> {
 
           await widget.room.sendFileEvent(
             file,
+            txid: prepared.txid,
             thumbnail: thumbnail,
             extraContent: extraContent,
           );

@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/media_send_progress.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
@@ -485,14 +486,17 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
       return Stack(
         children: [
           Center(
-            child: _RoundButton(
-              icon: PlatformInfos.supportsVideoPlayer
-                  ? Icons.play_arrow_rounded
-                  : Icons.file_download_outlined,
-              tooltip: PlatformInfos.supportsVideoPlayer
-                  ? l10n.playVideo
-                  : l10n.downloadFile,
-              onPressed: _openFullScreen,
+            child: _HiddenWhileCompressing(
+              event: event,
+              child: _RoundButton(
+                icon: PlatformInfos.supportsVideoPlayer
+                    ? Icons.play_arrow_rounded
+                    : Icons.file_download_outlined,
+                tooltip: PlatformInfos.supportsVideoPlayer
+                    ? l10n.playVideo
+                    : l10n.downloadFile,
+                onPressed: _openFullScreen,
+              ),
             ),
           ),
           if (sentDuration != null)
@@ -536,16 +540,19 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
     return Stack(
       children: [
         Center(
-          child: AnimatedOpacity(
-            opacity: showControls ? 1 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: _loading
-                ? _LoadingButton(progress: _downloadProgress)
-                : _RoundButton(
-                    icon: icon,
-                    tooltip: tooltip,
-                    onPressed: _togglePlay,
-                  ),
+          child: _HiddenWhileCompressing(
+            event: event,
+            child: AnimatedOpacity(
+              opacity: showControls ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: _loading
+                  ? _LoadingButton(progress: _downloadProgress)
+                  : _RoundButton(
+                      icon: icon,
+                      tooltip: tooltip,
+                      onPressed: _togglePlay,
+                    ),
+            ),
           ),
         ),
         Positioned(
@@ -584,6 +591,26 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
       ],
     );
   }
+}
+
+/// Hides [child], the play button, while [event]'s video is compressed
+/// before it sends: the sending ring ([MediaSendingIndicator]) sits in the
+/// middle of the picture then.
+class _HiddenWhileCompressing extends StatelessWidget {
+  final Event event;
+  final Widget child;
+
+  const _HiddenWhileCompressing({required this.event, required this.child});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: MediaSendProgress.changes,
+    builder: (context, _) =>
+        MediaSendProgress.progressOf(event.transactionId ?? event.eventId) ==
+            null
+        ? child
+        : const SizedBox.shrink(),
+  );
 }
 
 /// The still shown until the video plays: the sent thumbnail (or, while

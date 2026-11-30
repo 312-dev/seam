@@ -1552,6 +1552,10 @@
   },
   "roomVersion": "Room version",
   "compressingVideo": "Compressing video...",
+  "compressingMedia": "Compressing",
+  "@compressingMedia": {
+    "description": "Label on the sending ring of a photo or video that is being made smaller to fit the chat's size limit."
+  },
   "@roomVersion": {
     "type": "String",
     "placeholders": {}
