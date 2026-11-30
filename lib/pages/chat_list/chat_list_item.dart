@@ -174,7 +174,20 @@ class _ChatListItemState extends State<ChatListItem> {
   /// recognizers go with them, and lifting the finger opens no chat.
   bool get _firmTouch => _gate.firmFired && _gate.touching;
 
-  void _pointerDown(PointerDownEvent event) => _gate.pointerDown(event);
+  void _pointerDown(PointerDownEvent event) {
+    final touch = _gate.touchInput;
+    _gate.pointerDown(event);
+    // The tile's ink follows the kind of pointer, see [_tileTheme].
+    if (touch != _gate.touchInput) setState(() {});
+  }
+
+  /// The theme of the tile itself. A touch's press is shown by the
+  /// [FirmPressCircle] alone, so the tile's ink and pressed highlight are
+  /// left out for it; a mouse, a trackpad and the keyboard keep the theme's.
+  ThemeData _tileTheme(ThemeData theme) => theme.copyWith(
+    splashFactory: FirmPressInk(_gate, theme.splashFactory),
+    highlightColor: _gate.touchInput ? Colors.transparent : null,
+  );
 
   void _pointerMove(PointerMoveEvent event) {
     _gate.pointerMove(event);
@@ -292,7 +305,7 @@ class _ChatListItemState extends State<ChatListItem> {
         borderRadius: BorderRadius.circular(AppConfig.borderRadius),
         clipBehavior: Clip.hardEdge,
         color: backgroundColor,
-        // A firm press grows a circle towards its peek, in the row's shape.
+        // The press circle of a touch, in the row's shape.
         child: FirmPressCircle(
           gate: _gate,
           shape: RoundedRectangleBorder(
@@ -303,409 +316,432 @@ class _ChatListItemState extends State<ChatListItem> {
             builder: (context, _) => _mergeSemantics(
               hasOwnActions: oneTimeCode != null,
               selected: selected,
-              ListTile(
-                minVerticalPadding: 9,
-                // The padding sets the height. Material's 72dp floor for two
-                // lines would swallow part of it, and part of the one-time
-                // code button.
-                minTileHeight: 0,
-                // A row up to 72dp tall centres its avatar. A taller one (a
-                // two-line preview or the copy code button) holds it 16dp from
-                // its top, beside the name, as Material places leading
-                // elements in three-line items.
-                titleAlignment: ListTileTitleAlignment.titleHeight,
-                // With the tile's own 8dp margin the avatar starts 16dp from the
-                // edge, as in Google Messages.
-                contentPadding: const EdgeInsets.only(left: 8, right: 8),
-                // See [_longPress].
-                enableFeedback: false,
-                onLongPress: firmTouch ? null : () => _longPress(context),
-                // The avatars show a picture or initials of the chat named in
-                // the title and of its space, plus a presence dot. A tap on
-                // them opens the chat as the row's does, and a long press
-                // selects it. Left in the tree each would become a separate
-                // screen reader stop that announces bare initials.
-                leading: ExcludeSemantics(
-                  child: GestureDetector(
-                    onTap: firmTouch ? null : widget.onTap,
-                    onLongPress: firmTouch ? null : () => _longPress(context),
-                    child: HoverBuilder(
-                      builder: (context, hovered) => AnimatedScale(
-                        duration: FluffyThemes.animationDuration,
-                        curve: FluffyThemes.animationCurve,
-                        scale: hovered ? 1.1 : 1.0,
-                        child: SizedBox(
-                          width: Avatar.defaultSize,
-                          height: Avatar.defaultSize,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              // The chat itself gets the full-size avatar; the
-                              // space it belongs to (for bridges, the network) is
-                              // a small badge in the corner, outlined in the
-                              // tile's background so it reads as separate. A
-                              // group without a picture shows its members. A
-                              // selected chat shows a check instead of both.
-                              SelectableAvatar(
-                                selected: selected,
-                                size: Avatar.defaultSize,
-                                child:
-                                    GroupAvatar.shows(
-                                      contact?.sendViaRoom ?? room,
-                                    )
-                                    ? GroupAvatar(
-                                        room: contact?.sendViaRoom ?? room,
-                                        name: displayname,
+              Theme(
+                data: _tileTheme(theme),
+                child: ListTile(
+                  minVerticalPadding: 9,
+                  // The padding sets the height. Material's 72dp floor for two
+                  // lines would swallow part of it, and part of the one-time
+                  // code button.
+                  minTileHeight: 0,
+                  // A row up to 72dp tall centres its avatar. A taller one (a
+                  // two-line preview or the copy code button) holds it 16dp from
+                  // its top, beside the name, as Material places leading
+                  // elements in three-line items.
+                  titleAlignment: ListTileTitleAlignment.titleHeight,
+                  // With the tile's own 8dp margin the avatar starts 16dp from the
+                  // edge, as in Google Messages.
+                  contentPadding: const EdgeInsets.only(left: 8, right: 8),
+                  // See [_longPress].
+                  enableFeedback: false,
+                  onLongPress: firmTouch ? null : () => _longPress(context),
+                  // The avatars show a picture or initials of the chat named in
+                  // the title and of its space, plus a presence dot. A tap on
+                  // them opens the chat as the row's does, and a long press
+                  // selects it. Left in the tree each would become a separate
+                  // screen reader stop that announces bare initials.
+                  leading: ExcludeSemantics(
+                    child: GestureDetector(
+                      onTap: firmTouch ? null : widget.onTap,
+                      onLongPress: firmTouch ? null : () => _longPress(context),
+                      child: HoverBuilder(
+                        builder: (context, hovered) => AnimatedScale(
+                          duration: FluffyThemes.animationDuration,
+                          curve: FluffyThemes.animationCurve,
+                          scale: hovered ? 1.1 : 1.0,
+                          child: SizedBox(
+                            width: Avatar.defaultSize,
+                            height: Avatar.defaultSize,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                // The chat itself gets the full-size avatar; the
+                                // space it belongs to (for bridges, the network) is
+                                // a small badge in the corner, outlined in the
+                                // tile's background so it reads as separate. A
+                                // group without a picture shows its members. A
+                                // selected chat shows a check instead of both.
+                                SelectableAvatar(
+                                  selected: selected,
+                                  size: Avatar.defaultSize,
+                                  child:
+                                      GroupAvatar.shows(
+                                        contact?.sendViaRoom ?? room,
                                       )
-                                    : Avatar(
-                                        shapeBorder: room.isSpace
-                                            ? RoundedSuperellipseBorder(
-                                                side: BorderSide(
-                                                  width: 1,
-                                                  color: theme.dividerColor,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                      AppConfig
-                                                          .spaceBorderRadius,
-                                                    ),
-                                              )
-                                            : null,
-                                        borderRadius: room.isSpace
-                                            ? BorderRadius.circular(
-                                                AppConfig.spaceBorderRadius,
-                                              )
-                                            : null,
-                                        mxContent:
-                                            contact?.avatar ?? room.chatAvatar,
-                                        size: Avatar.defaultSize,
-                                        name: displayname,
-                                        presenceUserId:
-                                            contact
-                                                ?.sendViaRoom
-                                                .directChatMatrixID ??
-                                            room.directChatMatrixID,
-                                        presenceBackgroundColor:
-                                            backgroundColor,
-                                      ),
-                              ),
-                              if (selected ||
-                                  !AppSettings.chatListNetworkBadges.value)
-                                const SizedBox.shrink()
-                              else if (contact != null && contact.spansNetworks)
-                                Positioned(
-                                  right: -4,
-                                  bottom: -4,
-                                  child: MergedBadge(
-                                    contact: contact,
-                                    size: Avatar.defaultSize * 0.42,
-                                    outlineColor:
-                                        backgroundColor ??
-                                        theme.colorScheme.surface,
-                                  ),
-                                )
-                              else if (space != null)
-                                Positioned(
-                                  right: -4,
-                                  bottom: -4,
-                                  child: Avatar(
-                                    shapeBorder: RoundedSuperellipseBorder(
-                                      side: BorderSide(
-                                        width: 2,
-                                        color:
-                                            backgroundColor ??
-                                            theme.colorScheme.surface,
+                                      ? GroupAvatar(
+                                          room: contact?.sendViaRoom ?? room,
+                                          name: displayname,
+                                        )
+                                      : Avatar(
+                                          shapeBorder: room.isSpace
+                                              ? RoundedSuperellipseBorder(
+                                                  side: BorderSide(
+                                                    width: 1,
+                                                    color: theme.dividerColor,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        AppConfig
+                                                            .spaceBorderRadius,
+                                                      ),
+                                                )
+                                              : null,
+                                          borderRadius: room.isSpace
+                                              ? BorderRadius.circular(
+                                                  AppConfig.spaceBorderRadius,
+                                                )
+                                              : null,
+                                          mxContent:
+                                              contact?.avatar ??
+                                              room.chatAvatar,
+                                          size: Avatar.defaultSize,
+                                          name: displayname,
+                                          presenceUserId:
+                                              contact
+                                                  ?.sendViaRoom
+                                                  .directChatMatrixID ??
+                                              room.directChatMatrixID,
+                                          presenceBackgroundColor:
+                                              backgroundColor,
+                                        ),
+                                ),
+                                if (selected ||
+                                    !AppSettings.chatListNetworkBadges.value)
+                                  const SizedBox.shrink()
+                                else if (contact != null &&
+                                    contact.spansNetworks)
+                                  Positioned(
+                                    right: -4,
+                                    bottom: -4,
+                                    child: MergedBadge(
+                                      contact: contact,
+                                      size: Avatar.defaultSize * 0.42,
+                                      outlineColor:
+                                          backgroundColor ??
+                                          theme.colorScheme.surface,
+                                    ),
+                                  )
+                                else if (space != null)
+                                  Positioned(
+                                    right: -4,
+                                    bottom: -4,
+                                    child: Avatar(
+                                      shapeBorder: RoundedSuperellipseBorder(
+                                        side: BorderSide(
+                                          width: 2,
+                                          color:
+                                              backgroundColor ??
+                                              theme.colorScheme.surface,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          AppConfig.spaceBorderRadius * 0.5,
+                                        ),
                                       ),
                                       borderRadius: BorderRadius.circular(
                                         AppConfig.spaceBorderRadius * 0.5,
                                       ),
+                                      mxContent: space.avatar,
+                                      size: Avatar.defaultSize * 0.42,
+                                      name: space.chatDisplayname(),
                                     ),
-                                    borderRadius: BorderRadius.circular(
-                                      AppConfig.spaceBorderRadius * 0.5,
-                                    ),
-                                    mxContent: space.avatar,
-                                    size: Avatar.defaultSize * 0.42,
-                                    name: space.chatDisplayname(),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                title: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text.rich(
-                        highlight == null
-                            ? TextSpan(text: displayname)
-                            : TextSpan(
-                                children: highlightMatches(
-                                  displayname,
-                                  highlight,
-                                  searchMatchStyle(theme),
+                  title: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text.rich(
+                          highlight == null
+                              ? TextSpan(text: displayname)
+                              : TextSpan(
+                                  children: highlightMatches(
+                                    displayname,
+                                    highlight,
+                                    searchMatchStyle(theme),
+                                  ),
                                 ),
-                              ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        // Unread chats stand out in bold on surface; read
-                        // ones recede to the lower emphasis on surface
-                        // variant, as their preview and time do.
-                        style: TextStyle(
-                          fontWeight: isUnread ? FontWeight.w700 : null,
-                          color: isUnread
-                              ? theme.colorScheme.onSurface
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (isMuted)
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4.0),
-                        child: Icon(Icons.notifications_off_outlined, size: 16),
-                      ),
-                    if (isLowPriority)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right: hasNotifications ? 4.0 : 0.0,
-                        ),
-                        child: Icon(
-                          Icons.low_priority,
-                          size: 16,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    if (isFavourite)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right: hasNotifications ? 4.0 : 0.0,
-                        ),
-                        child: Icon(
-                          Icons.push_pin,
-                          size: 16,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    if (!room.isSpace && room.membership != Membership.invite)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4.0),
-                        child: Text(
-                          (contact?.latestEventReceivedTime ??
-                                  room.latestEventReceivedTime)
-                              .localizedTimeShort(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: false,
+                          // Unread chats stand out in bold on surface; read
+                          // ones recede to the lower emphasis on surface
+                          // variant, as their preview and time do.
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: hasNewMessages ? FontWeight.bold : null,
-                            color: highlightCount >= 1
-                                ? theme.colorScheme.error
-                                : hasNewMessages
-                                ? theme.colorScheme.primary
+                            fontWeight: isUnread ? FontWeight.w700 : null,
+                            color: isUnread
+                                ? theme.colorScheme.onSurface
                                 : theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
-                  ],
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        AnimatedSize(
-                          clipBehavior: Clip.hardEdge,
-                          duration: FluffyThemes.animationDuration,
-                          curve: FluffyThemes.animationCurve,
-                          child: typingText.isNotEmpty
-                              ? Padding(
-                                  padding: const EdgeInsets.only(right: 4.0),
-                                  child: TypingAnimation(size: 4.0),
-                                )
-                              : lastEvent?.relationshipType ==
-                                    RelationshipTypes.thread
-                              ? Container(
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: theme.colorScheme.outline,
-                                    ),
-                                    borderRadius: BorderRadius.circular(
-                                      AppConfig.borderRadius,
-                                    ),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8.0,
-                                  ),
-                                  margin: const EdgeInsets.only(right: 4.0),
-                                  child: Row(
-                                    mainAxisSize: .min,
-                                    children: [
-                                      Icon(
-                                        Icons.message_outlined,
-                                        size: 12,
+                      if (isMuted)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4.0),
+                          child: Icon(
+                            Icons.notifications_off_outlined,
+                            size: 16,
+                          ),
+                        ),
+                      if (isLowPriority)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            right: hasNotifications ? 4.0 : 0.0,
+                          ),
+                          child: Icon(
+                            Icons.low_priority,
+                            size: 16,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      if (isFavourite)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            right: hasNotifications ? 4.0 : 0.0,
+                          ),
+                          child: Icon(
+                            Icons.push_pin,
+                            size: 16,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      if (!room.isSpace && room.membership != Membership.invite)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4.0),
+                          child: Text(
+                            (contact?.latestEventReceivedTime ??
+                                    room.latestEventReceivedTime)
+                                .localizedTimeShort(context),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: hasNewMessages
+                                  ? FontWeight.bold
+                                  : null,
+                              color: highlightCount >= 1
+                                  ? theme.colorScheme.error
+                                  : hasNewMessages
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          AnimatedSize(
+                            clipBehavior: Clip.hardEdge,
+                            duration: FluffyThemes.animationDuration,
+                            curve: FluffyThemes.animationCurve,
+                            child: typingText.isNotEmpty
+                                ? Padding(
+                                    padding: const EdgeInsets.only(right: 4.0),
+                                    child: TypingAnimation(size: 4.0),
+                                  )
+                                : lastEvent?.relationshipType ==
+                                      RelationshipTypes.thread
+                                ? Container(
+                                    decoration: BoxDecoration(
+                                      border: Border.all(
                                         color: theme.colorScheme.outline,
                                       ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        L10n.of(context).thread,
-                                        style: TextStyle(fontSize: 11),
+                                      borderRadius: BorderRadius.circular(
+                                        AppConfig.borderRadius,
                                       ),
-                                    ],
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                        Expanded(
-                          child:
-                              room.isSpace && room.membership == Membership.join
-                              ? Text(
-                                  L10n.of(
-                                    context,
-                                  ).countChats(room.spaceChildren.length),
-                                )
-                              : typingText.isNotEmpty
-                              ? Text(
-                                  typingText,
-                                  style: TextStyle(
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                  maxLines: 1,
-                                  softWrap: false,
-                                )
-                              : FutureBuilder(
-                                  key: ValueKey(
-                                    '${lastEvent?.eventId}_${lastEvent?.type}_${lastEvent?.redacted}',
-                                  ),
-                                  future: _sender(
-                                    lastEvent,
-                                    needLastEventSender,
-                                  ),
-                                  builder: (context, snapshot) {
-                                    final l10n = L10n.of(context);
-                                    // An invite shows its reason instead of the
-                                    // last message, so the body is not needed.
-                                    final preview =
-                                        lastEvent == null ||
-                                            room.membership == Membership.invite
-                                        ? null
-                                        : MessagePreviewCache.preview(
-                                            lastEvent,
-                                            l10n,
-                                            previewLocals,
-                                          );
-                                    final sender =
-                                        lastEvent == null ||
-                                            preview == null ||
-                                            (isDirectChat &&
-                                                directChatMatrixId ==
-                                                    lastEvent.senderId)
-                                        ? null
-                                        : lastEvent.senderId ==
-                                              room.client.userID
-                                        ? l10n.you
-                                        : snapshot.data?.calcDisplayname() ??
-                                              lastEvent
-                                                  .senderFromMemoryOrFallback
-                                                  .calcDisplayname();
-                                    final textColor = isUnread
-                                        ? theme.colorScheme.onSurface
-                                        : theme.colorScheme.onSurfaceVariant;
-                                    String plain(MessagePreview preview) {
-                                      final text = preview.text
-                                          .trim()
-                                          .replaceAll('\n', ' ');
-                                      return sender == null
-                                          ? text
-                                          : l10n.senderMessage(sender, text);
-                                    }
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8.0,
+                                    ),
+                                    margin: const EdgeInsets.only(right: 4.0),
+                                    child: Row(
+                                      mainAxisSize: .min,
+                                      children: [
+                                        Icon(
+                                          Icons.message_outlined,
+                                          size: 12,
+                                          color: theme.colorScheme.outline,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          L10n.of(context).thread,
+                                          style: TextStyle(fontSize: 11),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                          Expanded(
+                            child:
+                                room.isSpace &&
+                                    room.membership == Membership.join
+                                ? Text(
+                                    L10n.of(
+                                      context,
+                                    ).countChats(room.spaceChildren.length),
+                                  )
+                                : typingText.isNotEmpty
+                                ? Text(
+                                    typingText,
+                                    style: TextStyle(
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                  )
+                                : FutureBuilder(
+                                    key: ValueKey(
+                                      '${lastEvent?.eventId}_${lastEvent?.type}_${lastEvent?.redacted}',
+                                    ),
+                                    future: _sender(
+                                      lastEvent,
+                                      needLastEventSender,
+                                    ),
+                                    builder: (context, snapshot) {
+                                      final l10n = L10n.of(context);
+                                      // An invite shows its reason instead of the
+                                      // last message, so the body is not needed.
+                                      final preview =
+                                          lastEvent == null ||
+                                              room.membership ==
+                                                  Membership.invite
+                                          ? null
+                                          : MessagePreviewCache.preview(
+                                              lastEvent,
+                                              l10n,
+                                              previewLocals,
+                                            );
+                                      final sender =
+                                          lastEvent == null ||
+                                              preview == null ||
+                                              (isDirectChat &&
+                                                  directChatMatrixId ==
+                                                      lastEvent.senderId)
+                                          ? null
+                                          : lastEvent.senderId ==
+                                                room.client.userID
+                                          ? l10n.you
+                                          : snapshot.data?.calcDisplayname() ??
+                                                lastEvent
+                                                    .senderFromMemoryOrFallback
+                                                    .calcDisplayname();
+                                      final textColor = isUnread
+                                          ? theme.colorScheme.onSurface
+                                          : theme.colorScheme.onSurfaceVariant;
+                                      String plain(MessagePreview preview) {
+                                        final text = preview.text
+                                            .trim()
+                                            .replaceAll('\n', ' ');
+                                        return sender == null
+                                            ? text
+                                            : l10n.senderMessage(sender, text);
+                                      }
 
-                                    final span =
-                                        room.membership == Membership.invite
-                                        ? TextSpan(
-                                            text:
-                                                room
-                                                    .getState(
-                                                      EventTypes.RoomMember,
-                                                      room.client.userID!,
-                                                    )
-                                                    ?.content
-                                                    .tryGet<String>('reason') ??
-                                                (isDirectChat
-                                                    ? l10n.newChatRequest
-                                                    : l10n.inviteGroupChat),
-                                          )
-                                        : preview == null
-                                        ? TextSpan(text: l10n.noMessagesYet)
-                                        // Media and a lone link show an icon
-                                        // before a word or the address.
-                                        : preview.icon != null
-                                        ? messagePreviewSpan(
-                                            l10n,
-                                            preview,
-                                            sender: sender,
-                                            color: textColor,
-                                          )
-                                        : TextSpan(text: plain(preview));
-                                    // The user's own message shows how far it
-                                    // has got before "You:".
-                                    final ownStatus =
-                                        lastEvent != null &&
-                                        preview != null &&
-                                        room.membership != Membership.invite &&
-                                        ownMessage;
-                                    return Text.rich(
-                                      ownStatus
+                                      final span =
+                                          room.membership == Membership.invite
                                           ? TextSpan(
-                                              children: [
-                                                WidgetSpan(
-                                                  alignment:
-                                                      PlaceholderAlignment
-                                                          .middle,
-                                                  child: OwnMessageStatusIcon(
-                                                    lastEvent,
-                                                    color: textColor,
-                                                  ),
-                                                ),
-                                                span,
-                                              ],
+                                              text:
+                                                  room
+                                                      .getState(
+                                                        EventTypes.RoomMember,
+                                                        room.client.userID!,
+                                                      )
+                                                      ?.content
+                                                      .tryGet<String>(
+                                                        'reason',
+                                                      ) ??
+                                                  (isDirectChat
+                                                      ? l10n.newChatRequest
+                                                      : l10n.inviteGroupChat),
                                             )
-                                          : span,
-                                      softWrap: false,
-                                      maxLines: notificationCount >= 1 ? 2 : 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        decoration: lastEvent?.redacted == true
-                                            ? TextDecoration.lineThrough
-                                            : null,
-                                        fontWeight: isUnread
-                                            ? FontWeight.w600
-                                            : null,
-                                        color: textColor,
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
-                        // Unread chats show how many messages are unread, in
-                        // red when one mentions the user.
-                        if (isUnread) ...[
-                          const SizedBox(width: 8),
-                          UnreadBubble(room: room, contact: contact),
+                                          : preview == null
+                                          ? TextSpan(text: l10n.noMessagesYet)
+                                          // Media and a lone link show an icon
+                                          // before a word or the address.
+                                          : preview.icon != null
+                                          ? messagePreviewSpan(
+                                              l10n,
+                                              preview,
+                                              sender: sender,
+                                              color: textColor,
+                                            )
+                                          : TextSpan(text: plain(preview));
+                                      // The user's own message shows how far it
+                                      // has got before "You:".
+                                      final ownStatus =
+                                          lastEvent != null &&
+                                          preview != null &&
+                                          room.membership !=
+                                              Membership.invite &&
+                                          ownMessage;
+                                      return Text.rich(
+                                        ownStatus
+                                            ? TextSpan(
+                                                children: [
+                                                  WidgetSpan(
+                                                    alignment:
+                                                        PlaceholderAlignment
+                                                            .middle,
+                                                    child: OwnMessageStatusIcon(
+                                                      lastEvent,
+                                                      color: textColor,
+                                                    ),
+                                                  ),
+                                                  span,
+                                                ],
+                                              )
+                                            : span,
+                                        softWrap: false,
+                                        maxLines: notificationCount >= 1
+                                            ? 2
+                                            : 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          decoration:
+                                              lastEvent?.redacted == true
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                          fontWeight: isUnread
+                                              ? FontWeight.w600
+                                              : null,
+                                          color: textColor,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                          // Unread chats show how many messages are unread, in
+                          // red when one mentions the user.
+                          if (isUnread) ...[
+                            const SizedBox(width: 8),
+                            UnreadBubble(room: room, contact: contact),
+                          ],
                         ],
-                      ],
-                    ),
-                    if (oneTimeCode != null) _CopyCodeButton(oneTimeCode),
-                  ],
-                ),
-                onTap: firmTouch ? null : () => _tap(context),
-                trailing: onForget == null
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.delete_outlined),
-                        onPressed: onForget,
                       ),
+                      // The buttons in the tile keep the theme's ink.
+                      if (oneTimeCode != null)
+                        Theme(data: theme, child: _CopyCodeButton(oneTimeCode)),
+                    ],
+                  ),
+                  onTap: firmTouch ? null : () => _tap(context),
+                  trailing: onForget == null
+                      ? null
+                      : Theme(
+                          data: theme,
+                          child: IconButton(
+                            icon: const Icon(Icons.delete_outlined),
+                            onPressed: onForget,
+                          ),
+                        ),
+                ),
               ),
             ),
           ),

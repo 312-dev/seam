@@ -941,8 +941,8 @@ class _PinPress extends StatefulWidget {
   /// The chat's position in the row, for dragging it.
   final int index;
 
-  /// Builds the pin; [gate] is the press's, for the pin to show it building
-  /// up (see [FirmPressCircle]), and [firmTouch] is true while a firm press
+  /// Builds the pin; [gate] is the press's, for the pin to show it (see
+  /// [FirmPressCircle] and [FirmPressInk]), and [firmTouch] is true while a firm press
   /// has the touch, when the pin must leave out its tap so that lifting the
   /// finger does not open the chat.
   final Widget Function(
@@ -1157,6 +1157,16 @@ class _PinnedChat extends StatelessWidget {
             builder: (context, gate, firmTouch) => InkWell(
               key: const ValueKey('pinned_chat_ink'),
               customBorder: _shape,
+              // A touch's press is shown by the [FirmPressCircle] alone; a
+              // mouse, a trackpad and the keyboard keep the theme's ink and
+              // pressed highlight.
+              splashFactory: FirmPressInk(gate, theme.splashFactory),
+              overlayColor: WidgetStateProperty.resolveWith(
+                (states) =>
+                    gate.touchInput && states.contains(WidgetState.pressed)
+                    ? Colors.transparent
+                    : null,
+              ),
               onTap: firmTouch ? null : () => controller.onListedChatTap(room),
               // A right-click opens the chat's menu at the cursor, as on a
               // row in the list, unless chats are being selected, when it
@@ -1168,8 +1178,7 @@ class _PinnedChat extends StatelessWidget {
                       room,
                       details.globalPosition,
                     ),
-              // A firm press grows a circle towards its peek, in the
-              // state layer's shape.
+              // The press circle of a touch, in the state layer's shape.
               child: FirmPressCircle(
                 gate: gate,
                 shape: _shape,

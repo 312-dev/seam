@@ -10,18 +10,22 @@ import 'package:fluffychat/widgets/firm_press_circle.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_list_fakes.dart';
 
-/// The circle a firm press grows on a chat list row (and on a pin) towards
-/// its peek at 900 ms after touch-down. The times are spelled out here
-/// rather than read from the code under test: arming at 300 ms (the
-/// firm curve's first sample over 175 of 255), opening at 900 ms, and a
-/// light tick at 800 ms.
+/// The press circle of a chat list row (and of a pin), which is the only
+/// press effect there on touch: 18 dp at the finger on touch-down, spread
+/// and faded within about 300 ms by a tap, grown towards the peek at 900 ms
+/// by a firm press, and faded by a scroll or an ordinary long press. The
+/// figures are spelled out here rather than read from the code under test:
+/// arming at 300 ms (the firm curve's first sample over 175 of 255), opening
+/// at 900 ms, a light tick at 800 ms, and 16% of the primary colour.
 void main() {
   late FakeChatListClient client;
   late List<MethodCall> platformCalls;
+  late GoRouter router;
 
   final card = find.byKey(const ValueKey('chat-peek-card'));
   const light = 'HapticFeedback.vibrate:HapticFeedbackType.lightImpact';
@@ -56,7 +60,7 @@ void main() {
 
   tearDown(() => tearDownFakeChatList(client));
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {Brightness? brightness}) async {
     await setUpFirmPress(tester);
     platformCalls = [];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -66,7 +70,7 @@ void main() {
         return null;
       },
     );
-    await pumpFakeChatList(tester, client);
+    router = await pumpFakeChatList(tester, client, brightness: brightness);
   }
 
   List<String> haptics() => [
@@ -78,14 +82,21 @@ void main() {
   /// The circle of the row that shows [name].
   Finder rowCircle(String name) => find.descendant(
     of: find
-        .ancestor(of: find.text(name), matching: find.byType(ChatListItem))
+        .ancestor(
+          of: find.text(name, skipOffstage: false),
+          matching: find.byType(ChatListItem, skipOffstage: false),
+        )
         .first,
-    matching: find.byType(FirmPressCircle),
+    matching: find.byType(FirmPressCircle, skipOffstage: false),
+    skipOffstage: false,
   );
 
   /// The circle of the pin named [name] (the pinned row has no tiles).
   Finder pinCircle(String name) => find
-      .ancestor(of: find.text(name), matching: find.byType(FirmPressCircle))
+      .ancestor(
+        of: find.text(name, skipOffstage: false),
+        matching: find.byType(FirmPressCircle, skipOffstage: false),
+      )
       .first;
 
   FirmPressCircleState circle(WidgetTester tester, Finder finder) =>
@@ -96,6 +107,31 @@ void main() {
     final state = circle(tester, finder);
     return state.progress *
         FirmPressCirclePainter.farCorner(state.center, tester.getSize(finder));
+  }
+
+  /// The ink Material draws for the area of [finder]'s circle that shows
+  /// a colour: highlights and splashes that are not transparent.
+  List<InkFeature> visibleInk(WidgetTester tester, Finder finder) {
+    // A row's ink well is inside its circle, a pin's around it.
+    final inside = find.descendant(of: finder, matching: find.byType(InkWell));
+    final material = Material.of(
+      tester.element(
+        inside.evaluate().isNotEmpty
+            ? inside.first
+            : find.ancestor(of: finder, matching: find.byType(InkWell)).first,
+      ),
+    );
+    // ignore: avoid_dynamic_calls
+    final features = (material as dynamic).debugInkFeatures as List?;
+    return [
+      for (final feature in features ?? const [])
+        if (feature is InkHighlight
+            ? feature.color.a > 0
+            : feature is InkSplash || feature is InkRipple
+            ? feature.color.a > 0
+            : feature is InkSparkle)
+          feature as InkFeature,
+    ];
   }
 
   /// Whether anything of the circle shows.
@@ -110,30 +146,88 @@ void main() {
     PressingFinger fingerOn(WidgetTester tester) =>
         PressingFinger(tester, tester.getCenter(find.text('Harrison Young')));
 
-    testWidgets('a tap shows no circle', (tester) async {
+    testWidgets('a touch shows an 18 dp circle at the finger at once', (
+      tester,
+    ) async {
+      await pump(tester);
+      final at = tester.getCenter(find.text('Harrison Young'));
+      final gesture = await tester.startGesture(at);
+      await tester.pump();
+      expect(
+        circle(tester, row).center,
+        tester.firstRenderObject<RenderBox>(row).globalToLocal(at),
+      );
+      expect(radius(tester, row), closeTo(18, 0.5));
+      expect(circle(tester, row).opacity, 1);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(radius(tester, row), closeTo(18, 0.5));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('a tap spreads it to the far corner and fades it within '
+        'about 300 ms, and opens the chat', (tester) async {
       await pump(tester);
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('Harrison Young')),
       );
-      for (var i = 0; i < 5; i++) {
-        await tester.pump(const Duration(milliseconds: 20));
-        expect(shows(tester, row), isFalse);
-      }
+      await tester.pump(const Duration(milliseconds: 60));
       await gesture.up();
       await tester.pump();
+      final far = FirmPressCirclePainter.farCorner(
+        circle(tester, row).center,
+        tester.getSize(row),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(radius(tester, row), inExclusiveRange(18, far));
+      expect(circle(tester, row).opacity, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(radius(tester, row), closeTo(far, 1));
+      await tester.pump(const Duration(milliseconds: 60));
       expect(shows(tester, row), isFalse);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/rooms/!imsg:x');
       await finishFakeChatList(tester, client);
     });
 
-    testWidgets('a normal long press shows no circle and no tick', (
+    testWidgets('a touch draws none of Material\'s ink, a mouse keeps it', (
       tester,
     ) async {
       await pump(tester);
+      final at = tester.getCenter(find.text('Harrison Young'));
+      final touch = await tester.startGesture(at);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(visibleInk(tester, row), isEmpty);
+      await touch.up();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(visibleInk(tester, row), isEmpty);
+      await tester.pumpAndSettle();
+      router.go('/rooms');
+      await tester.pumpAndSettle();
+      final mouse = await tester.startGesture(
+        at,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(visibleInk(tester, row), isNotEmpty);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('a normal long press fades the circle at 500 ms, with no '
+        'tick', (tester) async {
+      await pump(tester);
       final finger = fingerOn(tester);
-      for (final sample in normalCurve) {
-        await finger.play([sample]);
-        expect(shows(tester, row), isFalse);
-      }
+      await finger.play(normalCurve.sublist(0, 3));
+      expect(radius(tester, row), closeTo(18, 0.5));
+      await finger.waitUntil(499);
+      expect(shows(tester, row), isTrue);
+      await finger.play([normalCurve[3]]);
+      await finger.waitUntil(601);
+      expect(shows(tester, row), isFalse);
+      await finger.play(normalCurve.sublist(4));
       await finger.waitUntil(1500);
       expect(shows(tester, row), isFalse);
       expect(find.byType(SelectedChatMark), findsOneWidget);
@@ -146,7 +240,9 @@ void main() {
       await pump(tester);
       final finger = fingerOn(tester);
       await finger.play([(0, 60)]);
+      expect(shows(tester, row), isTrue);
       await finger.drag(const Offset(0, -80), pressure: 120);
+      await tester.pump(const Duration(milliseconds: 101));
       expect(shows(tester, row), isFalse);
       await finger.lift();
       expect(shows(tester, row), isFalse);
@@ -173,7 +269,8 @@ void main() {
       await pump(tester);
       final finger = fingerOn(tester);
       await finger.play(firmCurve.sublist(0, 2));
-      expect(shows(tester, row), isFalse);
+      // Only the touch's own small circle before arming.
+      expect(radius(tester, row), closeTo(18, 0.5));
       await finger.press(300, 190);
       // Armed: centred on the finger.
       expect(
@@ -190,7 +287,11 @@ void main() {
         await finger.waitUntil(ms);
         final now = radius(tester, row);
         expect(now, greaterThan(last), reason: 'at $ms ms');
-        expect(now, closeTo(far * (ms - 300) / 600, 1), reason: 'at $ms ms');
+        expect(
+          now,
+          closeTo(18 + (far - 18) * (ms - 300) / 600, 1),
+          reason: 'at $ms ms',
+        );
         expect(card, findsNothing);
         last = now;
       }
@@ -372,16 +473,73 @@ void main() {
     });
   });
 
+  group('the colour', () {
+    for (final brightness in Brightness.values) {
+      testWidgets('is 16% of the primary colour, ${brightness.name}', (
+        tester,
+      ) async {
+        await pump(tester, brightness: brightness);
+        final row = rowCircle('Harrison Young');
+        final finger = PressingFinger(
+          tester,
+          tester.getCenter(find.text('Harrison Young')),
+        );
+        await finger.play(firmCurve.sublist(0, 4));
+        final primary = Theme.of(tester.element(row)).colorScheme.primary;
+        final state = circle(tester, row);
+        expect(
+          tester.renderObject(
+            find.descendant(
+              of: row,
+              matching: find.byKey(const ValueKey('firm-press-circle')),
+            ),
+          ),
+          paints
+            ..rect(
+              color: primary.withValues(alpha: 0.16 * 0.4 * state.progress),
+            )
+            ..circle(color: primary.withValues(alpha: 0.16)),
+        );
+        await finger.lift();
+        await finishFakeChatList(tester, client);
+      });
+    }
+  });
+
+  testWidgets('with animations off, a tap flashes the tint and grows '
+      'nothing', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pump(tester);
+    final row = rowCircle('Harrison Young');
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Harrison Young')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shows(tester, row), isFalse);
+    await gesture.up();
+    await tester.pump();
+    expect(circle(tester, row).still, isTrue);
+    expect(circle(tester, row).progress, 0);
+    await tester.pump(const Duration(milliseconds: 101));
+    expect(circle(tester, row).still, isFalse);
+    await tester.pumpAndSettle();
+    await finishFakeChatList(tester, client);
+  });
+
   group('on a pin', () {
     final pin = pinCircle('Bea');
 
     PressingFinger fingerOn(WidgetTester tester) =>
         PressingFinger(tester, tester.getCenter(find.text('Bea')));
 
-    testWidgets('a hold shows no circle', (tester) async {
+    testWidgets('a hold fades the circle', (tester) async {
       await pump(tester);
       final finger = fingerOn(tester);
-      await finger.play(normalCurve);
+      await finger.play(normalCurve.sublist(0, 2));
+      expect(radius(tester, pin), closeTo(18, 0.5));
+      await finger.play(normalCurve.sublist(2));
       await finger.waitUntil(1000);
       expect(shows(tester, pin), isFalse);
       await finger.lift();
@@ -400,7 +558,8 @@ void main() {
         size,
       );
       await finger.waitUntil(600);
-      expect(radius(tester, pin), closeTo(far / 2, 1));
+      // Halfway from the touch's 18 dp to the far corner.
+      expect(radius(tester, pin), closeTo(18 + (far - 18) / 2, 1));
       final state = circle(tester, pin);
       expect(
         tester.renderObject(
@@ -434,6 +593,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(card, findsOneWidget);
       await finger.lift();
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('a touch draws none of Material\'s ink, and a tap spreads '
+        'and fades the circle', (tester) async {
+      await pump(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Bea')),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(radius(tester, pin), closeTo(18, 0.5));
+      expect(visibleInk(tester, pin), isEmpty);
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(visibleInk(tester, pin), isEmpty);
+      expect(radius(tester, pin), greaterThan(18));
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(shows(tester, pin), isFalse);
+      await tester.pumpAndSettle();
       await finishFakeChatList(tester, client);
     });
 

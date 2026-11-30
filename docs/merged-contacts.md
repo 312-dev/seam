@@ -397,13 +397,17 @@ pass.
   long press are dropped until the finger lifts); if it is let up, moved,
   lifted or joined by another finger first, the touch becomes that long press
   at once, from which the finger can drag. A long press of a touch that is
-  not armed fires at the usual 500 ms and ignores a later firm press. While a
-  touch is armed, a hard-edged circle in the pressed state layer (primary at
-  10%) grows from the finger inside the row or pin, clipped to its shape, and
-  reaches the far corner as the peek opens; a light tick at 800 ms warns of
-  it. Released first, the circle shrinks back and fades in 150 ms
-  (`lib/widgets/firm_press_circle.dart`); with animations off an armed touch
-  only tints the row. Until the
+  not armed fires at the usual 500 ms and ignores a later firm press. On
+  touch, rows and pins draw none of Material's ink; their only press effect
+  is a hard-edged circle in the primary colour at 16%, clipped to the row or
+  pin (`lib/widgets/firm_press_circle.dart`). It shows at 18 dp under the
+  finger as it goes down. A tap spreads it to the far corner and fades it
+  in about 300 ms. While the touch is armed it grows to reach the far
+  corner as the peek opens, with a light tick at 800 ms; released first, it
+  shrinks back and fades in 150 ms. A scroll or an ordinary long press fades
+  it at once. A mouse, a trackpad and the keyboard keep Material's ink.
+  With animations off an armed touch only tints the row, and a tap flashes
+  the tint. Until the
   screen has reported pressures that vary (an older Android, iOS, desktop),
   holding a long
   press on for another 600 ms peeks and puts the selection back. In the

@@ -8,36 +8,61 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Shows a firm press building up to its peek: while [gate] is armed, a
-/// hard-edged circle in the pressed state layer's colour grows from where
-/// the finger went down, clipped to [shape] over the area of [child], and
-/// reaches the area's far corner as the peek opens at
-/// [FirmPressGate.peekHold]. The area tints slightly under it.
+/// The press effect of a chat list row or pin, which stands in for
+/// Material's ink there on touch: a hard-edged circle in the theme's
+/// primary colour at [pressedOpacity], clipped to [shape] over the area of [child], with the
+/// area tinted under it at [tintShare] of that, both scaled with the
+/// circle.
 ///
-/// A touch that is no longer armed before then shrinks the circle back to
-/// the finger and fades it over [releaseDuration]; arming it again grows on
-/// from where it is. When the peek opens the circle completes and fades,
-/// under the card. A touch that never arms (a tap, a scroll, an ordinary
-/// long press, a mouse, a screen without usable pressure) shows nothing.
+/// - A touch going down shows a circle of [touchRadius] at the finger at
+///   once.
+/// - Lifted as a tap, the circle spreads to the area's far corner over
+///   [tapSpread] and fades over [tapFade], as Material's ripple does.
+/// - Armed by [gate], it grows on to reach the far corner as the peek opens
+///   at [FirmPressGate.peekHold], then completes and fades under the card.
+/// - Released from arming (eased off, moved, lifted, a second finger), it
+///   shrinks back to the finger and fades over [releaseDuration]; arming it
+///   again grows on from where it is.
+/// - Taken by a scroll or an ordinary long press, it fades over
+///   [dismissDuration], and that touch shows nothing more.
 ///
-/// With animations turned off ([MediaQuery.disableAnimationsOf]) an armed
-/// touch shows the state layer over the whole area, still, and nothing else.
+/// A mouse or trackpad shows nothing here; their ink is the area's own.
+/// With animations turned off ([MediaQuery.disableAnimationsOf]) nothing
+/// grows: an armed touch shows the state layer over the whole area, still,
+/// and a tap flashes it for [flashDuration].
 ///
 /// The circle is painted over the area's background and under [child], as
 /// Material's own ink is.
 class FirmPressCircle extends StatefulWidget {
-  /// The opacity of Material 3's pressed state layer,
-  /// `md.sys.state.pressed.state-layer-opacity`
-  /// (https://m3.material.io/foundations/interaction/states/state-layers).
-  static const double pressedOpacity = 0.10;
+  /// The circle's opacity: 16% of the accent, brighter than Material 3's
+  /// pressed state layer (`md.sys.state.pressed.state-layer-opacity`, 0.1,
+  /// https://m3.material.io/foundations/interaction/states/state-layers)
+  /// so that it reads on both themes.
+  static const double pressedOpacity = 0.16;
 
   /// How much of [pressedOpacity] the area takes as its tint under a full
   /// circle.
   static const double tintShare = 0.4;
 
+  /// The circle's radius as a finger goes down.
+  static const double touchRadius = 18;
+
+  /// How long a tap's circle takes to reach the far corner.
+  static const tapSpread = Duration(milliseconds: 225);
+
+  /// How long a tap's circle takes to fade.
+  static const tapFade = Duration(milliseconds: 300);
+
   /// How long the circle takes to shrink and fade once the touch is no
   /// longer armed, or to fade once the peek opens.
   static const releaseDuration = Duration(milliseconds: 150);
+
+  /// How long the circle takes to fade once a scroll or a long press takes
+  /// the touch.
+  static const dismissDuration = Duration(milliseconds: 100);
+
+  /// How long a tap shows the still tint with animations off.
+  static const flashDuration = Duration(milliseconds: 100);
 
   final FirmPressGate gate;
   final ShapeBorder shape;
@@ -62,12 +87,26 @@ class FirmPressCircleState extends State<FirmPressCircle>
   /// The circle's and the tint's opacity, as a fraction of theirs.
   late final AnimationController _fade = AnimationController(vsync: this);
 
+  /// Times the flash of a tap with animations off.
+  late final AnimationController _flash =
+      AnimationController(vsync: this, duration: FirmPressCircle.flashDuration)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _still = widget.gate.armed);
+          }
+        });
+
   /// Where the finger went down, in this widget's coordinates.
   Offset _center = Offset.zero;
 
-  /// Where, in global coordinates, the finger that [_center] is from went
-  /// down.
-  Offset? _down;
+  /// The gate's [FirmPressGate.touches] that [_center] is from.
+  int _touch = 0;
+
+  /// Whether the current touch has been armed.
+  bool _armedThisTouch = false;
+
+  /// Whether the circle of the current touch has been sent away.
+  bool _done = false;
 
   bool _still = false;
 
@@ -87,6 +126,7 @@ class FirmPressCircleState extends State<FirmPressCircle>
   @override
   void initState() {
     super.initState();
+    _touch = widget.gate.touches;
     widget.gate.changes.addListener(_changed);
   }
 
@@ -96,6 +136,7 @@ class FirmPressCircleState extends State<FirmPressCircle>
     if (oldWidget.gate != widget.gate) {
       oldWidget.gate.changes.removeListener(_changed);
       widget.gate.changes.addListener(_changed);
+      _touch = widget.gate.touches;
     }
   }
 
@@ -104,67 +145,91 @@ class FirmPressCircleState extends State<FirmPressCircle>
     widget.gate.changes.removeListener(_changed);
     _size.dispose();
     _fade.dispose();
+    _flash.dispose();
     super.dispose();
   }
+
+  void _animate(
+    AnimationController controller,
+    double target,
+    Duration duration, [
+    Curve curve = FluffyThemes.animationCurve,
+  ]) => controller.animateTo(target, duration: duration, curve: curve);
 
   void _changed() {
     if (!mounted) return;
     final gate = widget.gate;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _size.value = 0;
-      if (gate.armed != _still) setState(() => _still = gate.armed);
-      return;
-    }
-    if (_still) setState(() => _still = false);
-    if (gate.armed) {
-      // A new touch starts from its own finger; the same touch armed again
-      // keeps its centre.
-      final box = context.findRenderObject();
-      if (box is RenderBox && gate.downPosition != _down) {
-        final down = _down = gate.downPosition;
-        _center = box.globalToLocal(down);
-        _size.value = 0;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final box = context.findRenderObject();
+    if (gate.touches != _touch) {
+      // A new touch: its circle starts small at the finger, at once.
+      _touch = gate.touches;
+      _armedThisTouch = false;
+      _done = false;
+      _flash.stop();
+      if (box is RenderBox && box.hasSize) {
+        _center = box.globalToLocal(gate.downPosition);
+        final far = FirmPressCirclePainter.farCorner(_center, box.size);
+        _size.value = still || far <= 0
+            ? 0
+            : math.min(1, FirmPressCircle.touchRadius / far);
+        _fade.value = still ? 0 : 1;
       }
+    }
+    if (gate.armed) {
+      _armedThisTouch = true;
+      _done = false;
+      if (still) return _setStill(true);
       final remaining = FirmPressGate.peekHold - gate.armedAt;
-      _fade.animateTo(
-        1,
-        duration: const Duration(milliseconds: 50),
-        curve: Curves.linear,
-      );
+      _animate(_fade, 1, const Duration(milliseconds: 50), Curves.linear);
       // The circle reaches the far corner as the peek opens. Re-armed, it
       // grows on from the size it has.
       if (remaining <= Duration.zero) {
         _size.value = 1;
       } else {
-        _size.animateTo(1, duration: remaining, curve: Curves.linear);
+        _animate(_size, 1, remaining, Curves.linear);
       }
-    } else if (gate.firmFired) {
+      return;
+    }
+    if (still && !_flash.isAnimating) _setStill(false);
+    if (gate.firmFired) {
+      if (still) return;
       // The growth, timed to end now, is left to finish; a circle that was
       // shrinking fills the area as it fades.
       if (!_size.isAnimating || _size.status != AnimationStatus.forward) {
-        _size.animateTo(
-          1,
-          duration: FirmPressCircle.releaseDuration,
-          curve: FluffyThemes.animationCurve,
-        );
+        _animate(_size, 1, FirmPressCircle.releaseDuration);
       }
-      _fade.animateTo(
-        0,
-        duration: FirmPressCircle.releaseDuration,
-        curve: FluffyThemes.animationCurve,
-      );
-    } else {
-      _size.animateTo(
-        0,
-        duration: FirmPressCircle.releaseDuration,
-        curve: FluffyThemes.animationCurve,
-      );
-      _fade.animateTo(
-        0,
-        duration: FirmPressCircle.releaseDuration,
-        curve: FluffyThemes.animationCurve,
-      );
+      _animate(_fade, 0, FirmPressCircle.releaseDuration);
+      return;
     }
+    if (_done) return;
+    if (_armedThisTouch) {
+      // Eased off, moved, lifted or joined by another finger while armed.
+      _done = true;
+      if (still) return;
+      _animate(_size, 0, FirmPressCircle.releaseDuration);
+      _animate(_fade, 0, FirmPressCircle.releaseDuration);
+      return;
+    }
+    if (gate.barred || gate.longPressClaimed || gate.cancelled) {
+      _done = true;
+      _animate(_fade, 0, FirmPressCircle.dismissDuration);
+      return;
+    }
+    if (gate.touching) return;
+    // Lifted before arming or a long press: a tap.
+    _done = true;
+    if (still) {
+      _setStill(true);
+      _flash.forward(from: 0);
+      return;
+    }
+    _animate(_size, 1, FirmPressCircle.tapSpread, Curves.easeOut);
+    _animate(_fade, 0, FirmPressCircle.tapFade, Curves.easeIn);
+  }
+
+  void _setStill(bool still) {
+    if (still != _still) setState(() => _still = still);
   }
 
   @override
@@ -247,4 +312,41 @@ class FirmPressCirclePainter extends CustomPainter {
       oldDelegate.shape != shape ||
       oldDelegate.color != color ||
       oldDelegate.textDirection != textDirection;
+}
+
+/// The ink of an area whose touches a [FirmPressCircle] shows: none for a
+/// touch, and [fallback] (the theme's) for a mouse, a trackpad or the
+/// keyboard, by [FirmPressGate.touchInput] of [gate] when the ink starts.
+class FirmPressInk extends InteractiveInkFeatureFactory {
+  final FirmPressGate gate;
+  final InteractiveInkFeatureFactory fallback;
+
+  const FirmPressInk(this.gate, this.fallback);
+
+  @override
+  InteractiveInkFeature create({
+    required MaterialInkController controller,
+    required RenderBox referenceBox,
+    required Offset position,
+    required Color color,
+    required TextDirection textDirection,
+    bool containedInkWell = false,
+    RectCallback? rectCallback,
+    BorderRadius? borderRadius,
+    ShapeBorder? customBorder,
+    double? radius,
+    VoidCallback? onRemoved,
+  }) => (gate.touchInput ? NoSplash.splashFactory : fallback).create(
+    controller: controller,
+    referenceBox: referenceBox,
+    position: position,
+    color: color,
+    textDirection: textDirection,
+    containedInkWell: containedInkWell,
+    rectCallback: rectCallback,
+    borderRadius: borderRadius,
+    customBorder: customBorder,
+    radius: radius,
+    onRemoved: onRemoved,
+  );
 }

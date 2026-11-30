@@ -4,11 +4,11 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-// Renders the press circle of a firm press on a chat list row, frame by
-// frame at 30 fps in the dark theme on a phone-sized window, to PNG files
-// under build/peek_press_circle/<scene>/: "hold", pressed firmly until the
-// peek opens, and "ease", eased off at 600 ms so that the long press takes
-// the touch:
+// Renders the press circle of a chat list row, frame by frame at 30 fps in
+// the dark theme on a phone-sized window, to PNG files under
+// build/peek_press_circle/<scene>/: "tap", a light tap that opens the chat,
+// "hold", pressed firmly until the peek opens, and "ease", eased off at
+// 600 ms so that the long press takes the touch:
 //
 //   flutter test test/mockups/peek_press_circle_test.dart
 //   ffmpeg -framerate 30 -i build/peek_press_circle/hold/%04d.png \
@@ -26,9 +26,10 @@ import '../pages/chat_list/chat_list_fakes.dart';
 
 const _frame = Duration(microseconds: 33333);
 
-/// Pressure, of 255, at ms after touch-down: [firmCurve] held on, or eased
-/// off at 600 ms.
+/// Pressure, of 255, at ms after touch-down: a light tap (down for four
+/// frames), [firmCurve] held on, or eased off at 600 ms.
 const _scenes = {
+  'tap': [(0, 60), (100, 80)],
   'hold': [(0, 60), (150, 170), (300, 190), (450, 210), (600, 218), (800, 205)],
   'ease': [(0, 60), (150, 170), (300, 190), (450, 200), (580, 200), (620, 120)],
 };
@@ -131,7 +132,7 @@ void main() {
           pressureMin: 0,
         ),
       );
-      for (var i = 0; i < 48; i++) {
+      for (var i = 0; i < (scene == 'tap' ? 4 : 48); i++) {
         await tester.pump(_frame);
         ms += _frame.inMicroseconds / 1000;
         await tester.sendEventToBinding(
@@ -152,7 +153,7 @@ void main() {
           timeStamp: Duration(microseconds: (ms * 1000).round()),
         ),
       );
-      for (var i = 0; i < 12; i++) {
+      for (var i = 0; i < (scene == 'tap' ? 24 : 12); i++) {
         await tester.pump(_frame);
         await capture();
       }
