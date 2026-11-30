@@ -67,6 +67,9 @@ enum AppSettings<T> {
   // Off: reads are still marked with a private receipt, which clears unread
   // counts on the account's own devices without telling the other side.
   sendPublicReadReceipts<bool>('chat.fluffy.send_public_read_receipts', false),
+  // Read through OnlineStatus.isEnabled and set through
+  // OnlineStatus.setEnabled, which open screens follow.
+  onlineStatus<bool>('dev.threeonetwo.seam.online_status', true),
   swipeRightToLeftToReply<bool>('chat.fluffy.swipeRightToLeftToReply', false),
   sendOnEnter<bool>('chat.fluffy.send_on_enter', false),
   voiceMessages<bool>('chat.fluffy.voice_messages', true),

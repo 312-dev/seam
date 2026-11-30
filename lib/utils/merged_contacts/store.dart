@@ -617,7 +617,7 @@ class MergedContactsStore {
     (contact, now) => contact.copyWith(sendMode: mode, updated: now),
   );
 
-  /// Sets where the header gets the online status from, as
+  /// Sets where the person's online status comes from, as
   /// [MergedContactEntry.onlineStatus] stores it.
   Future<void> setOnlineStatus(String contactId, String? onlineStatus) => _edit(
     contactId,

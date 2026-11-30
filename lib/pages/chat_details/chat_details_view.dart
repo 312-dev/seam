@@ -23,6 +23,7 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/group_online_status.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:go_router/go_router.dart';
@@ -264,41 +265,56 @@ class ChatDetailsView extends StatelessWidget {
           ),
           if (!bridgedDirectChat) ...[
             const SizedBox(height: _cardGap),
-            _MembersCard(
-              header: isGroup
-                  ? l10n.countOtherPeople(max(0, actualMembersCount - 1))
-                  : l10n.countParticipants(actualMembersCount),
-              addLabel: switch (addMembers) {
-                AddMembersEntry.invite => l10n.invite,
-                AddMembersEntry.addPeople => l10n.addPeople,
-                null => null,
-              },
-              onAdd: openAddMembers,
-              members: [
-                for (final member in members)
-                  isGroup
-                      ? _groupMember(
-                          context,
-                          member,
-                          plumbing: plumbing,
-                          networkSpace: networkSpace,
-                          networkLabel: networkLabel,
-                        )
-                      : ParticipantListItem(member),
-                if (canRequestMoreMembers)
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    title: Text(
-                      l10n.loadCountMoreParticipants(
-                        actualMembersCount - members.length,
+            GroupMembersBuilder(
+              rooms: [if (isGroup) room],
+              maxMembers: GroupAvatar.maxLoadedMembers,
+              builder: (context, people) => GroupOnlineStatusBuilder(
+                client: room.client,
+                members: people,
+                builder: (context, status) => _MembersCard(
+                  header: [
+                    isGroup
+                        ? l10n.countOtherPeople(max(0, actualMembersCount - 1))
+                        : l10n.countParticipants(actualMembersCount),
+                    if (status.onlineCount > 0)
+                      l10n.countOnline(status.onlineCount),
+                  ].join(' · '),
+                  addLabel: switch (addMembers) {
+                    AddMembersEntry.invite => l10n.invite,
+                    AddMembersEntry.addPeople => l10n.addPeople,
+                    null => null,
+                  },
+                  onAdd: openAddMembers,
+                  members: [
+                    for (final member in members)
+                      isGroup
+                          ? _groupMember(
+                              context,
+                              member,
+                              plumbing: plumbing,
+                              networkSpace: networkSpace,
+                              networkLabel: networkLabel,
+                              status: status.ofMember(context, member.id),
+                            )
+                          : ParticipantListItem(member),
+                    if (canRequestMoreMembers)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                        ),
+                        title: Text(
+                          l10n.loadCountMoreParticipants(
+                            actualMembersCount - members.length,
+                          ),
+                        ),
+                        onTap: () => context.push(
+                          '/rooms/${controller.roomId!}/details/members',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
                       ),
-                    ),
-                    onTap: () => context.push(
-                      '/rooms/${controller.roomId!}/details/members',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ],
           const SizedBox(height: 32),
@@ -962,13 +978,15 @@ class _MembersCard extends StatelessWidget {
 
 /// A member of a group: "You" with the network for the user; for anyone
 /// else their name with their network's badge, and their number or address
-/// under it. A plain Matrix group shows names and user IDs as elsewhere.
+/// under it, or their online status when they are online or away. A plain
+/// Matrix group shows names and user IDs as elsewhere.
 Widget _groupMember(
   BuildContext context,
   User user, {
   required bool plumbing,
   required Room? networkSpace,
   required String? networkLabel,
+  required MemberOnlineStatus? status,
 }) {
   if (user.id == user.room.client.userID) {
     return ParticipantListItem(
@@ -977,9 +995,10 @@ Widget _groupMember(
       label: plumbing ? null : networkLabel,
     );
   }
-  if (plumbing) return ParticipantListItem(user);
+  if (plumbing) return ParticipantListItem(user, status: status);
   return ParticipantListItem(
     user,
+    status: status,
     label: MatrixFeatures.handleOf(user.id),
     badge: networkSpace == null
         ? null

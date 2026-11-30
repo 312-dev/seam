@@ -18,9 +18,9 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
+import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
 
 /// Opens the sheet to manage the merged contact [contactId]: its name, its
 /// networks and which one sends by default, where its online status comes
@@ -43,9 +43,9 @@ class ManageMergedContactSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final client = Matrix.of(context).client;
     final store = MergedContactsStore.forClient(client);
-    return ValueListenableBuilder(
-      valueListenable: store.revision,
-      builder: (context, _, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([store.revision, OnlineStatus.changes]),
+      builder: (context, _) {
         final entry = store.contactById(contactId);
         final contact = entry == null
             ? null
@@ -68,10 +68,6 @@ class _ManageContact extends StatelessWidget {
   final MergedContact contact;
 
   const _ManageContact({required this.store, required this.contact});
-
-  /// The radio value of following the network viewed, which is stored as
-  /// no choice.
-  static const _viewedNetwork = '';
 
   Future<void> _rename(BuildContext context) async {
     final l10n = L10n.of(context);
@@ -150,31 +146,6 @@ class _ManageContact extends StatelessWidget {
     final spaces = spacesByChild(contact.rooms.first.client);
     final sendVia = contact.sendViaRoom.id;
     final name = contact.displayName(locals);
-    final networks = {
-      for (final room in contact.rooms)
-        room.id: networkName(room, spaces[room.id], locals),
-    };
-
-    // One network's online status choice. Only rooms on the same network
-    // need the chat's name to be told apart.
-    Widget networkStatus(Room room) {
-      final supported = OnlineStatus.supports(room);
-      final network = networks[room.id]!;
-      final subtitle = [
-        if (networks.values.where((name) => name == network).length > 1)
-          room.chatDisplayname(locals),
-        if (!supported) l10n.noOnlineStatus,
-      ].join(', ');
-      return RadioListTile<String>(
-        value: room.id,
-        enabled: supported,
-        title: Text(network, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle.isEmpty
-            ? null
-            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      );
-    }
-
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
@@ -286,33 +257,7 @@ class _ManageContact extends StatelessWidget {
                 ),
               ),
             ),
-            RadioGroup<String>(
-              groupValue: contact.entry.onlineStatus ?? _viewedNetwork,
-              onChanged: (value) {
-                if (value == null) return;
-                showFutureLoadingDialog(
-                  context: context,
-                  future: () => store.setOnlineStatus(
-                    contact.id,
-                    value == _viewedNetwork ? null : value,
-                  ),
-                );
-              },
-              child: Column(
-                children: [
-                  RadioListTile<String>(
-                    value: _viewedNetwork,
-                    title: Text(l10n.onlineStatusViewedNetwork),
-                    subtitle: Text(l10n.onlineStatusViewedNetworkDescription),
-                  ),
-                  for (final room in contact.rooms) networkStatus(room),
-                  RadioListTile<String>(
-                    value: MergedContactEntry.onlineStatusHidden,
-                    title: Text(l10n.dontShowOnlineStatus),
-                  ),
-                ],
-              ),
-            ),
+            OnlineStatusChoice(contact: contact),
           ],
           const Divider(),
           ListTile(

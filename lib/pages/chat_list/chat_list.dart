@@ -35,6 +35,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
@@ -1261,7 +1262,7 @@ class ChatListController extends State<ChatList>
       context: context,
       future: () => client.setPresence(
         client.userID!,
-        PresenceType.online,
+        OnlineStatus.ownPresence(null) ?? PresenceType.online,
         statusMsg: input,
       ),
     );

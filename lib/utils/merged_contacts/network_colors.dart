@@ -49,7 +49,13 @@ abstract class NetworkColors {
   /// The bridge a direct chat goes through, or null for a chat with a plain
   /// Matrix user.
   static String? bridgeIdOf(Room room) {
-    final localpart = room.directChatMatrixID?.localpart;
+    final partner = room.directChatMatrixID;
+    return partner == null ? null : bridgeIdOfUser(partner);
+  }
+
+  /// The bridge [userId] is named like a ghost of, or null.
+  static String? bridgeIdOfUser(String userId) {
+    final localpart = userId.localpart;
     if (localpart == null) return null;
     final underscore = localpart.indexOf('_');
     return underscore <= 0 ? null : localpart.substring(0, underscore);

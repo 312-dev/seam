@@ -5238,7 +5238,7 @@
   },
   "playingGameOnNetwork": "Playing {game} on {network}",
   "@playingGameOnNetwork": {
-    "description": "Under a chat's title: the game the other person is playing on a network other than the one being viewed",
+    "description": "Under a chat's title or a group member's name: the game the other person is playing on a network other than the one being viewed. Under the title only the game is cut off when the line does not fit",
     "placeholders": {
       "game": {"type": "String"},
       "network": {"type": "String"}
@@ -5246,12 +5246,19 @@
   },
   "onlineStatus": "Online status",
   "@onlineStatus": {"description": "Section of a merged contact's settings: which network's online status its chat shows"},
-  "onlineStatusViewedNetwork": "Network I'm viewing",
-  "@onlineStatusViewedNetwork": {"description": "Choice under Online status: the status of the network selected in the chat"},
-  "onlineStatusViewedNetworkDescription": "Blank when it has no online status",
-  "@onlineStatusViewedNetworkDescription": {"description": "Under Network I'm viewing"},
+  "onlineStatusSettingDescription": "Show when people are online, and let others see when you are.",
+  "@onlineStatusSettingDescription": {"description": "Under the Online status switch in the privacy settings"},
+  "onlineStatusAutomatic": "Automatic",
+  "@onlineStatusAutomatic": {"description": "Choice under Online status: the status of whichever network provides one"},
+  "onlineStatusAutomaticDescription": "Whichever network has a status",
+  "@onlineStatusAutomaticDescription": {"description": "Under Automatic"},
   "noOnlineStatus": "No online status",
   "@noOnlineStatus": {"description": "Under a network that cannot be chosen because it does not say who is online"},
+  "countOnline": "{count, plural, =1{1 online} other{{count} online}}",
+  "@countOnline": {
+    "description": "How many of a group's other people are online: before their names under the group's title, and after the heading of its member list",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "dontShowOnlineStatus": "Don't show",
   "@dontShowOnlineStatus": {"description": "Choice under Online status: never show it for this person"},
   "reactorsAll": "All {count}",

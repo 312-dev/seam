@@ -2,23 +2,29 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Renders the online status in a chat's header and in the contact's sheet,
-// dark theme at phone size, to PNG files under build/online_status:
+// Renders the online status in chat headers, a group's details, the contact's
+// sheet and the privacy settings, dark theme at phone size, to PNG files under build/online_status:
 //
 //   flutter test test/screenshots/online_status_test.dart
 
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat_details/chat_details.dart';
+import 'package:fluffychat/pages/chat_details/participant_list_item.dart';
+import 'package:fluffychat/pages/chat_members/chat_members.dart';
+import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/widgets/merged_contacts/manage_merged_contact_sheet.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../pages/chat_list/chat_list_fakes.dart';
+import '../pages/settings/settings_fakes.dart';
 import '../widgets/online_status_harness.dart';
 
 final _out = Directory('build/online_status');
@@ -28,35 +34,17 @@ void main() {
 
   setUpAll(() async {
     _out.createSync(recursive: true);
-    final loader = FontLoader('GoogleSansFlex');
-    for (final weight in ['Regular', 'Medium']) {
-      final file = File(
-        'assets/fonts/google_sans_flex/GoogleSansFlex-$weight.ttf',
-      );
-      loader.addFont(
-        Future.value(ByteData.sublistView(file.readAsBytesSync())),
-      );
-    }
-    await loader.load();
-    final icons = File(
-      '${File(Platform.resolvedExecutable).parent.parent.parent.path}'
-      '/material_fonts/MaterialIcons-Regular.otf',
-    );
-    if (icons.existsSync()) {
-      final iconLoader = FontLoader('MaterialIcons')
-        ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
-      await iconLoader.load();
-    }
+    await loadAppFonts();
   });
 
   final key = GlobalKey();
 
+  /// The whole screen, menus and sheets included.
   Future<void> capture(WidgetTester tester, String name) async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(key),
-    );
+    final view = tester.binding.renderViews.first;
+    final layer = view.debugLayer! as OffsetLayer;
     await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: 2);
+      final image = await layer.toImage(Offset.zero & (view.size * 2));
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       File(
         '${_out.path}/$name.png',
@@ -108,7 +96,7 @@ void main() {
       true,
     ),
     ('hidden', online, null, 'hidden', '!xbox:x', 'Sam Example', true),
-    ('not_supported', online, null, null, '!imsg:x', 'Sam Example', true),
+    ('elsewhere', online, null, null, '!imsg:x', 'Sam Example', true),
   ]) {
     testWidgets('header $file', (tester) async {
       final sam = (await tester.runAsync(
@@ -166,6 +154,135 @@ void main() {
         tester,
         choice == null ? 'manage_default' : 'manage_pinned',
       );
+    });
+  }
+
+  Future<(OnlineStatusFixture, Room)> game(
+    WidgetTester tester, {
+    required int onlinePeople,
+  }) async {
+    ChatDetailsController.debugMediaSource = (_) => FakeMediaBrowserSource({});
+    addTearDown(() => ChatDetailsController.debugMediaSource = null);
+    final fix = (await tester.runAsync(OnlineStatusFixture.create))!;
+    addTearDown(() => tearDownFakeChatList(fix.client));
+    final group = fix.addGroup('!grp:x');
+    fix.linkAll({
+      'c_sam': fix.person('0187', 'Sam Example'),
+      'c_alex': fix.person('0142', 'Alex Example'),
+    });
+    addFakeSpace(fix.client, '!sp-im2:x', 'iMessage', [
+      group.id,
+      '!im0187:x',
+      '!im0142:x',
+    ]);
+    addFakeSpace(fix.client, '!sp-xb2:x', 'Xbox', ['!xb0187:x', '!xb0142:x']);
+    for (final (number, name) in [
+      ('0187', 'Sam Example'),
+      ('0142', 'Alex Example'),
+      ('0199', 'Jo Example'),
+    ]) {
+      fix.addMember(group, OnlineStatusFixture.iMessageOf(number), name);
+    }
+    group.summary.mJoinedMemberCount = 5;
+    group.setMessages([
+      for (var i = 0; i < 30; i++) 'message $i',
+    ], partner: OnlineStatusFixture.iMessageOf('0187'));
+    if (onlinePeople > 0) {
+      fix.setPresence(online, status: 'Halo Infinite', user: '@xbox_0187:x');
+    }
+    if (onlinePeople > 1) fix.setPresence(online, user: '@xbox_0142:x');
+    return (fix, group);
+  }
+
+  for (final people in [0, 1, 2]) {
+    testWidgets('group header $people online', (tester) async {
+      final (fix, group) = await game(tester, onlinePeople: people);
+      await fix.show(tester, ChatPage(roomId: group.id));
+      await capture(tester, 'group_header_$people');
+    });
+    testWidgets('linked group header $people online', (tester) async {
+      final (fix, group) = await game(tester, onlinePeople: people);
+      final other = fix.addGroup('!xgrp:x', network: 'Xbox');
+      fix.addMember(other, '@xbox_0187:x', 'SamPlays');
+      other.summary.mJoinedMemberCount = 3;
+      addFakeSpace(fix.client, '!sp-xb3:x', 'Xbox', [other.id]);
+      final contacts =
+          fix
+                  .client
+                  .accountData['im.fluffychat.merged_contacts']!
+                  .content['contacts']!
+              as Map;
+      fix.linkAll({
+        for (final id in contacts.keys)
+          id as String: (contacts[id] as Map).cast(),
+        'c_grp': {
+          'rooms': [group.id, other.id],
+          'send_via': group.id,
+          'updated': 1,
+        },
+      });
+      await fix.show(tester, ChatPage(roomId: group.id, contactId: 'c_grp'));
+      await capture(tester, 'group_header_linked_$people');
+    });
+  }
+
+  testWidgets('group details, member menu and sheet', (tester) async {
+    final (fix, group) = await game(tester, onlinePeople: 2);
+    await fix.show(tester, ChatDetails(roomId: group.id));
+    tester.view.physicalSize = const Size(411 * 2, 1500 * 2);
+    await fix.settle(tester);
+    await capture(tester, 'group_details');
+    await tester.tap(find.byType(ParticipantListItem).at(2));
+    await fix.settle(tester);
+    await capture(tester, 'group_member_menu');
+    await tester.tap(find.text('Online status'));
+    await fix.settle(tester);
+    await capture(tester, 'group_member_sheet');
+  });
+
+  testWidgets('group members page', (tester) async {
+    final (fix, group) = await game(tester, onlinePeople: 2);
+    fix.client.serverMembers[group.id] = [
+      for (final (i, (id, name)) in [
+        ('@me:x', 'Gray'),
+        (OnlineStatusFixture.iMessageOf('0142'), 'Alex Example'),
+        (OnlineStatusFixture.iMessageOf('0199'), 'Jo Example'),
+        (OnlineStatusFixture.iMessageOf('0187'), 'Sam Example'),
+      ].indexed)
+        MatrixEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': name},
+          senderId: id,
+          stateKey: id,
+          eventId: '\$m$i',
+          originServerTs: DateTime(2026),
+        ),
+    ];
+    await fix.show(tester, ChatMembersPage(roomId: group.id));
+    await capture(tester, 'group_members_page');
+  });
+
+  for (final on in [true, false]) {
+    testWidgets('privacy settings ${on ? 'on' : 'off'}', (tester) async {
+      tester.view.physicalSize = const Size(411 * 2, 800 * 2);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final client = (await tester.runAsync(
+        () => setUpFakeSettings('privacy screenshot'),
+      ))!;
+      addTearDown(() => OnlineStatus.setEnabled(true));
+      await OnlineStatus.setEnabled(on);
+      await pumpFakeSettings(
+        tester,
+        client,
+        fakeSettingsRouter('/rooms/settings/security'),
+        builder: (context, child) => Theme(
+          data: FluffyThemes.buildTheme(context, Brightness.dark),
+          child: child!,
+        ),
+      );
+      await capture(tester, 'privacy_${on ? 'on' : 'off'}');
+      await finishFakeSettings(tester, client);
     });
   }
 }
