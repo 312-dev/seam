@@ -867,10 +867,11 @@ class ChatListController extends State<ChatList>
 
   Future<void> _processIncomingSharedMedia(List<SharedMediaFile> files) async {
     // Links the app opens itself are not shared content: deep links, matrix:
-    // links (matrix.to ones are opened below), and the address a notification bubble starts with (one per
-    // conversation, see bubbleActivity in third_party/flutter_local_notifications),
-    // which the plugin reports as shared text because it reads every VIEW
-    // intent's data.
+    // links (matrix.to ones are opened below), and the address a
+    // notification bubble starts with (one per conversation, see
+    // bubbleActivity in third_party/flutter_local_notifications), which the
+    // plugin reports as shared text because it reads every VIEW intent's
+    // data.
     files.removeWhere(
       (file) =>
           file.path.startsWith(AppConfig.deepLinkPrefix) ||

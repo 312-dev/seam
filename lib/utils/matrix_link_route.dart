@@ -49,3 +49,15 @@ String? matrixToRoute(
   }
   return null;
 }
+
+/// Where the router goes for [pushed], a location the platform pushes, when
+/// [pushed] is a matrix.to link; null for any other location.
+///
+/// Android pushes the data of every VIEW intent to the router, as it does
+/// for a link tapped while the app runs. The link itself is opened by the
+/// chat list when the share plugin reports it, and the router would send the
+/// pushed address, which names the root route, on to the chat list, undoing
+/// that. So the router stays at [current], the page showing, or at the root
+/// when nothing shows yet.
+String? matrixToPushedLocation(Uri pushed, {required Uri? current}) =>
+    isMatrixToLink(pushed.toString()) ? (current?.toString() ?? '/') : null;

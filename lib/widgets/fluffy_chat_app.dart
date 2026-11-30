@@ -13,6 +13,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
+import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
@@ -76,6 +77,15 @@ class FluffyChatApp extends StatelessWidget {
         Logs().d('Ignore content sharing handling in go router', state.uri);
         return '/';
       }
+
+      // A matrix.to link the platform pushes is opened by the chat list.
+      final held = matrixToPushedLocation(
+        state.uri,
+        current: router.routerDelegate.currentConfiguration.isEmpty
+            ? null
+            : router.routerDelegate.currentConfiguration.uri,
+      );
+      if (held != null) return held;
 
       if (state.uri.scheme == 'matrix') {
         // A matrix: URI names its target as <type>/<id>; anything shorter
