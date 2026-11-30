@@ -483,8 +483,8 @@ the game being played as the status message.
   one providing a status. Online goes before away, and of two alike the
   network being viewed, then the contact's order.
 - A status from another network than the one viewed names it ("Online on
-  Xbox"). A 1:1 header, which has little room, shortens the game rather
-  than the network ("Playing Halo Inf... on Xbox").
+  Xbox"). A 1:1 header and the member menu, which have little room, shorten
+  the game rather than the network ("Playing Halo Inf... on Xbox").
 - A linked chat shown on its own keeps its network line and shows just the
   dot. Offline or unknown, the header shows neither.
 

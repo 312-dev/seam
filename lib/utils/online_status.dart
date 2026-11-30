@@ -27,9 +27,10 @@ class OnlineStatusSource {
   const OnlineStatusSource._(this.room, this.userId, {required this.elsewhere});
 }
 
-/// The line under a chat's title. When it does not fit, `game` is cut off and
-/// `start` and `end` are not; a line without a game is all in `game`.
-typedef OnlineStatusHeaderLine = ({String start, String game, String end});
+/// A line where there is little room. When it does not fit, `game` is cut off
+/// and `start` and `end` are not (see OnlineStatusText); a line without a game
+/// is all in `game`.
+typedef OnlineStatusShortLine = ({String start, String game, String end});
 
 /// Online status of bridged contacts: which networks have one, and what a
 /// chat's header and its members show of it.
@@ -198,10 +199,10 @@ abstract class OnlineStatus {
     }
   }
 
-  /// As [lineFor], for the header of a chat, which has little room: a game
+  /// As [lineFor], for a chat's header and menus, which have little room: a game
   /// played on another network is set apart, so that it is cut off before
   /// the network.
-  static OnlineStatusHeaderLine? headerLineFor(
+  static OnlineStatusShortLine? shortLineFor(
     L10n l10n,
     CachedPresence? presence, {
     String? network,

@@ -324,7 +324,7 @@ void main() {
         ),
       ]) {
         expect(
-          OnlineStatus.headerLineFor(
+          OnlineStatus.shortLineFor(
             l10n,
             CachedPresence(type, null, status, null, '@xbox_42:x'),
             network: network,
@@ -332,7 +332,7 @@ void main() {
           line,
         );
       }
-      expect(OnlineStatus.headerLineFor(l10n, null, network: 'Xbox'), isNull);
+      expect(OnlineStatus.shortLineFor(l10n, null, network: 'Xbox'), isNull);
     });
 
     test('the game is put on one line', () {

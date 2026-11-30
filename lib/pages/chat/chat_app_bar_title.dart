@@ -23,6 +23,7 @@ import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/group_online_status_scope.dart';
+import 'package:fluffychat/widgets/online_status_text.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:fluffychat/widgets/presence_dot.dart';
 import 'package:go_router/go_router.dart';
@@ -84,7 +85,7 @@ class ChatAppBarTitle extends StatelessWidget {
           contact: contact,
           networkSpaces: networkSpaces,
           statusColor: OnlineStatus.colorOf(shown?.presence),
-          statusLine: OnlineStatus.headerLineFor(
+          statusLine: OnlineStatus.shortLineFor(
             L10n.of(context),
             shown?.presence,
             network: from != null && from.elsewhere
@@ -106,7 +107,7 @@ class ChatAppBarTitle extends StatelessWidget {
     required MergedContact? contact,
     required List<Room?> networkSpaces,
     required Color? statusColor,
-    required OnlineStatusHeaderLine? statusLine,
+    required OnlineStatusShortLine? statusLine,
   }) {
     final room = controller.room;
     return InkWell(
@@ -272,7 +273,7 @@ class ChatAppBarTitle extends StatelessWidget {
 /// Under a bridged one-to-one chat's title: its online status on one line.
 /// Takes no room without a [line], and makes it as the status comes and goes.
 class OnlineStatusLine extends StatelessWidget {
-  final OnlineStatusHeaderLine? line;
+  final OnlineStatusShortLine? line;
   final TextStyle style;
 
   const OnlineStatusLine(
@@ -291,59 +292,10 @@ class OnlineStatusLine extends StatelessWidget {
       // Full width, so only the height animates.
       child: SizedBox(
         width: double.infinity,
-        child: line == null
-            ? null
-            : Semantics(
-                label: line.start + line.game + line.end,
-                excludeSemantics: true,
-                child: LayoutBuilder(
-                  builder: (context, constraints) =>
-                      _width(context, line.start) + _width(context, line.end) >
-                          constraints.maxWidth
-                      ? _part(line.start + line.game + line.end)
-                      : Row(
-                          children: [
-                            if (line.start.isNotEmpty) _part(line.start),
-                            Flexible(child: _part(line.game)),
-                            if (line.end.isNotEmpty) _part(line.end),
-                          ],
-                        ),
-                ),
-              ),
+        child: line == null ? null : OnlineStatusText(line, style: style),
       ),
     );
   }
-
-  /// How wide [text] is as [_part] draws it.
-  double _width(BuildContext context, String text) {
-    if (text.isEmpty) return 0;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: DefaultTextStyle.of(context).style
-            .merge(style)
-            .merge(
-              MediaQuery.boldTextOf(context)
-                  ? const TextStyle(fontWeight: FontWeight.bold)
-                  : null,
-            ),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
-
-  Widget _part(String text) => Text(
-    text,
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
-    style: style,
-  );
 }
 
 /// How many people in a group are online, as its header shows it.

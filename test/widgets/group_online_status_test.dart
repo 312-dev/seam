@@ -19,6 +19,7 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:fluffychat/widgets/presence_dot.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart' hide group;
 import 'package:flutter_test/flutter_test.dart' as t show group;
 import 'package:material_ui/material_ui.dart';
@@ -470,8 +471,11 @@ void main() {
       );
       return (
         tester
-            .widget<Text>(find.descendant(of: row, matching: find.byType(Text)))
-            .data!,
+            .widgetList<Text>(
+              find.descendant(of: row, matching: find.byType(Text)),
+            )
+            .map((text) => text.data)
+            .join(),
         icon.icon!,
         icon.color,
       );
@@ -499,9 +503,10 @@ void main() {
       expectStatus('Offline', none);
       sam(online, game: 'Halo ' * 40);
       await fix.settle(tester);
-      final text = find.textContaining('Playing Halo').last;
-      expect(tester.getSize(text).width, lessThanOrEqualTo(200));
-      expect(tester.getSize(text).height, lessThan(30));
+      expectStatus('Playing ${'Halo ' * 39}Halo on Xbox', (
+        Icons.circle,
+        Colors.green,
+      ));
       expect(tester.takeException(), isNull);
       // Hidden from here on, also while the menu is open.
       final store = MergedContactsStore.forClient(fix.client);
@@ -510,6 +515,97 @@ void main() {
       expectStatus('Online status', none);
       await tester.pump(const Duration(seconds: 4));
     });
+
+    for (final (scale, rtl) in [(1.0, false), (1.0, true), (2.0, false)]) {
+      testWidgets('the menu shortens the game alone, text scale '
+          '$scale${rtl ? ', right to left' : ''}', (tester) async {
+        await loadAppFonts();
+        final semantics = tester.ensureSemantics();
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        const game = 'The Elder Scrolls V: Skyrim Special Edition';
+        fill();
+        sam(online);
+        await fix.show(
+          tester,
+          ChatDetails(roomId: group.id),
+          direction: rtl ? TextDirection.rtl : null,
+        );
+        tester.view.physicalSize = const Size(411 * 2, 4000 * 2);
+        await fix.settle(tester);
+        await tester.tap(row('Sam'));
+        await fix.settle(tester);
+        final rowFinder = find.byWidgetPredicate(
+          (widget) => widget.runtimeType.toString() == '_MemberStatus',
+        );
+        Finder parts() =>
+            find.descendant(of: rowFinder, matching: find.byType(Text));
+        RenderParagraph part(int index) => tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: parts().at(index),
+            matching: find.byType(RichText),
+          ),
+        );
+        final menu = find.ancestor(
+          of: rowFinder,
+          matching: find.byType(IntrinsicWidth),
+        );
+        // As wide as it needs, in the menu's steps of 56.
+        if (scale == 1) {
+          expect(parts(), findsOneWidget);
+          expect(part(0).didExceedMaxLines, isFalse);
+          expect(tester.getSize(menu).width, lessThan(240));
+        }
+
+        sam(online, game: game);
+        await fix.settle(tester);
+        expect(tester.takeException(), isNull);
+        const whole = 'Playing $game on Xbox';
+        expect(status(tester).$1, whole);
+        expect(
+          find.bySemanticsLabel(whole),
+          findsOneWidget,
+          reason: 'one label with the full text',
+        );
+        if (scale > 1) {
+          // The fixed parts alone do not fit.
+          expect(parts(), findsOneWidget);
+          expect(part(0).didExceedMaxLines, isTrue);
+        } else {
+          expect(
+            [for (final text in tester.widgetList<Text>(parts())) text.data],
+            ['Playing ', game, ' on Xbox'],
+          );
+          expect(part(0).didExceedMaxLines, isFalse);
+          expect(part(1).didExceedMaxLines, isTrue);
+          expect(part(2).didExceedMaxLines, isFalse);
+          for (final index in [0, 2]) {
+            expect(
+              part(index).size.width,
+              moreOrLessEquals(
+                part(index).getMaxIntrinsicWidth(double.infinity),
+                epsilon: 1,
+              ),
+            );
+          }
+          final [start, middle, end] = [
+            for (var i = 0; i < 3; i++) tester.getRect(parts().at(i)),
+          ];
+          if (rtl) {
+            expect(start.left, moreOrLessEquals(middle.right, epsilon: 1));
+            expect(middle.left, moreOrLessEquals(end.right, epsilon: 1));
+          } else {
+            expect(start.right, moreOrLessEquals(middle.left, epsilon: 1));
+            expect(middle.right, moreOrLessEquals(end.left, epsilon: 1));
+          }
+          expect(
+            start.expandToInclude(end).width,
+            inInclusiveRange(180, 200.01),
+          );
+        }
+        semantics.dispose();
+      });
+    }
 
     testWidgets('the menu shows what is known at once', (tester) async {
       fill();

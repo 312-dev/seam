@@ -5240,7 +5240,7 @@
   },
   "playingGameOnNetwork": "Playing {game} on {network}",
   "@playingGameOnNetwork": {
-    "description": "Under a chat's title or a group member's name: the game the other person is playing on a network other than the one being viewed. Under the title only the game is cut off when the line does not fit",
+    "description": "Under a chat's title or a group member's name, or in the member's menu: the game the other person is playing on a network other than the one being viewed. Under the title and in the menu only the game is cut off when the line does not fit",
     "placeholders": {
       "game": {"type": "String"},
       "network": {"type": "String"}

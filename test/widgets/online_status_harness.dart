@@ -224,7 +224,11 @@ class OnlineStatusFixture {
 
   /// Shows [page] on a phone 411 wide in the app's dark theme. The page is
   /// pushed, as from the chat list.
-  Future<void> show(WidgetTester tester, Widget page) async {
+  Future<void> show(
+    WidgetTester tester,
+    Widget page, {
+    TextDirection? direction,
+  }) async {
     tester.view.physicalSize = const Size(411 * 2, 800 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -261,7 +265,10 @@ class OnlineStatusFixture {
           routerConfig: router,
           builder: (context, child) => Theme(
             data: FluffyThemes.buildTheme(context, Brightness.dark),
-            child: child!,
+            child: Directionality(
+              textDirection: direction ?? Directionality.of(context),
+              child: child!,
+            ),
           ),
         ),
       ),

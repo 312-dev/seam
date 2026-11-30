@@ -10,6 +10,7 @@ import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
+import 'package:fluffychat/widgets/online_status_text.dart';
 import 'package:fluffychat/widgets/permission_slider_dialog.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:material_ui/material_ui.dart';
@@ -420,7 +421,7 @@ class _MemberStatus extends StatelessWidget {
             final shown = OnlineStatus.pick(sources, presences);
             final from = shown?.source;
             final color = OnlineStatus.colorOf(shown?.presence);
-            final line = OnlineStatus.lineFor(
+            final line = OnlineStatus.shortLineFor(
               l10n,
               shown?.presence,
               network: from != null && from.elsewhere
@@ -445,12 +446,15 @@ class _MemberStatus extends StatelessWidget {
                 const SizedBox(width: 18),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 200),
-                  child: Text(
+                  child: OnlineStatusText(
                     sources.isEmpty
-                        ? l10n.onlineStatus
-                        : line ?? l10n.onlineStatusOffline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                        ? (start: '', game: l10n.onlineStatus, end: '')
+                        : line ??
+                              (
+                                start: '',
+                                game: l10n.onlineStatusOffline,
+                                end: '',
+                              ),
                   ),
                 ),
               ],
