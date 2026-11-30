@@ -242,6 +242,56 @@ void main() {
       expect(find.text('1 online'), findsOneWidget);
     });
 
+    testWidgets('covers a group linked while the chat is open', (tester) async {
+      fill();
+      for (final (id, network, kai) in [
+        ('!xgrp:x', 'Xbox', '@xbox_7:x'),
+        ('!xgrp2:x', 'Xbox', '@xbox_8:x'),
+      ]) {
+        final other = fix.addGroup(id, network: network);
+        fix.addMember(other, kai, 'Kai');
+        other.summary.mJoinedMemberCount = 3;
+        fix.setPresence(online, user: kai);
+      }
+      fix.linkAll({
+        'c_grp': {
+          'rooms': ['!grp:x', '!xgrp:x'],
+          'send_via': '!grp:x',
+          'updated': 1,
+        },
+      });
+      await open(tester, contactId: 'c_grp');
+      expect(find.text('1 online'), findsOneWidget);
+      final store = MergedContactsStore.forClient(fix.client);
+      await tester.runAsync(
+        () => store.merge(['!xgrp2:x'], intoContactId: 'c_grp'),
+      );
+      await fix.settle(tester);
+      expect(find.text('2 online'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('follows the status to another network', (tester) async {
+      OnlineStatus.supportedNetworks = {'xbox', 'telegram'};
+      addTearDown(
+        () => OnlineStatus.supportedNetworks = OnlineStatus.defaultNetworks,
+      );
+      fill();
+      fix.addChat('!tg0187:x', 'Sam', '@telegram_1:x', 'Telegram');
+      fix.linkAll({
+        'c_sam': {
+          'rooms': ['!im0187:x', '!tg0187:x', '!xb0187:x'],
+          'updated': 1,
+        },
+      });
+      sam(online);
+      await open(tester);
+      expect(tooltip(tester, 'from Sam'), 'Online on Xbox');
+      fix.setPresence(online, user: '@telegram_1:x');
+      await fix.settle(tester);
+      expect(tooltip(tester, 'from Sam'), 'Online on Telegram');
+    });
+
     testWidgets('takes the tap of the avatar, as does its ring', (
       tester,
     ) async {

@@ -145,7 +145,6 @@ class GroupOnlineStatus {
             shown.presence.presence,
             shown.presence.statusMsg,
             shown.source.room.id,
-            shown.source.elsewhere,
           );
   }
 

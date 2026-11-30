@@ -12,12 +12,16 @@ import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/events/sender_online_status.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/pages/chat_details/participant_list_item.dart';
 import 'package:fluffychat/pages/chat_members/chat_members.dart';
+import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
 import 'package:fluffychat/utils/online_status.dart';
+import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/merged_contacts/manage_merged_contact_sheet.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -235,7 +239,7 @@ void main() {
     await tester.tap(find.byType(ParticipantListItem).at(2));
     await fix.settle(tester);
     await capture(tester, 'group_member_menu');
-    await tester.tap(find.text('Online status'));
+    await tester.tap(find.text('Playing Halo Infinite on Xbox').last);
     await fix.settle(tester);
     await capture(tester, 'group_member_sheet');
   });
@@ -283,6 +287,139 @@ void main() {
       );
       await capture(tester, 'privacy_${on ? 'on' : 'off'}');
       await finishFakeSettings(tester, client);
+    });
+  }
+
+  /// A group with messages from Sam, online, Alex, away, and Jo, who has no
+  /// status.
+  Future<(OnlineStatusFixture, FakeChatListRoom)> conversation(
+    WidgetTester tester,
+  ) async {
+    final (fix, group) = await game(tester, onlinePeople: 1);
+    fix.setPresence(PresenceType.unavailable, user: '@xbox_0142:x');
+    final room = group as FakeChatListRoom;
+    room.timelineEvents = [
+      for (final (i, (sender, body)) in [
+        ('0187', "Yeah you haven't seen the TikToks"),
+        ('0142', "I've hopped on"),
+        ('0142', 'I sent an invite'),
+        ('0199', 'Give me ten minutes'),
+        ('', 'On my way'),
+        ('0187', 'Bet'),
+        ('0199', 'Almost there'),
+        ('0142', 'brb'),
+      ].indexed)
+        Event(
+          content: {'msgtype': 'm.text', 'body': body},
+          type: EventTypes.Message,
+          eventId: '\$c$i',
+          senderId: sender.isEmpty
+              ? '@me:x'
+              : OnlineStatusFixture.iMessageOf(sender),
+          originServerTs: DateTime(2026, 1, 1, 12, i),
+          room: room,
+        ),
+    ];
+    return (fix, room);
+  }
+
+  Future<void> hover(WidgetTester tester, Finder finder) async {
+    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(finder));
+  }
+
+  testWidgets('group timeline', (tester) async {
+    final (fix, group) = await conversation(tester);
+    await fix.show(tester, ChatPage(roomId: group.id));
+    await capture(tester, 'timeline');
+    final chat = tester.state<ChatController>(find.byType(ChatPageWithRoom));
+    chat.onSelectMessage(
+      chat.timeline!.events.firstWhere((event) => event.body == 'Bet'),
+    );
+    await fix.settle(tester);
+    await capture(tester, 'timeline_selected');
+    chat.clearSelectedEvents();
+    await fix.settle(tester);
+    await hover(tester, find.byType(SenderOnlineStatus).at(2));
+    await fix.settle(tester);
+    await capture(tester, 'timeline_tooltip');
+  });
+
+  testWidgets('group timeline over a wallpaper', (tester) async {
+    final (fix, group) = await conversation(tester);
+    const wallpaper = 'mxc://x/wallpaper';
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      for (var i = 0; i < 40; i++) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, i * 20, 411, 20),
+          Paint()
+            ..color = i.isEven
+                ? const Color(0xFFB0407A)
+                : const Color(0xFF2E9C8F),
+        );
+      }
+      final image = await recorder.endRecording().toImage(411, 800);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      MxcImage.prime(
+        cacheName: '',
+        cacheKey: wallpaper,
+        bytes: png!.buffer.asUint8List(),
+      );
+      fix.client.accountData[ApplicationAccountConfigExtension.accountDataKey] =
+          BasicEvent(
+            type: ApplicationAccountConfigExtension.accountDataKey,
+            content: const ApplicationAccountConfig(
+              wallpaperUrl: null,
+              wallpaperOpacity: 1,
+              wallpaperBlur: 0,
+            ).toJson()..['wallpaper_url'] = wallpaper,
+          );
+    });
+    await fix.show(tester, ChatPage(roomId: group.id));
+    await fix.settle(tester);
+    await capture(tester, 'timeline_wallpaper');
+  });
+
+  for (final (name, type, status, choice) in [
+    ('online', online, null, null),
+    ('playing', online, 'Halo Infinite', null),
+    ('playing_long', online, 'The Elder Scrolls V: Skyrim Special', null),
+    ('away', PresenceType.unavailable, null, null),
+    ('offline', PresenceType.offline, null, null),
+    ('hidden', online, null, 'hidden'),
+  ]) {
+    testWidgets('member menu $name', (tester) async {
+      final (fix, group) = await conversation(tester);
+      fix.setPresence(type, status: status, user: '@xbox_0187:x');
+      if (choice != null) {
+        final contacts =
+            fix
+                    .client
+                    .accountData['im.fluffychat.merged_contacts']!
+                    .content['contacts']!
+                as Map;
+        fix.linkAll({
+          for (final id in contacts.keys)
+            id as String: (contacts[id] as Map).cast(),
+          'c_sam': {
+            ...(contacts['c_sam'] as Map).cast<String, Object?>(),
+            'online_status': choice,
+          },
+        });
+      }
+      await fix.show(tester, ChatPage(roomId: group.id));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SenderOnlineStatus).at(2),
+          matching: find.byType(Avatar),
+        ),
+      );
+      await fix.settle(tester);
+      await capture(tester, 'menu_$name');
     });
   }
 }

@@ -20,7 +20,6 @@ import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
-import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
@@ -45,26 +44,19 @@ class ChatView extends StatelessWidget {
 
   /// [chat] with the online status of its people, for its header and its
   /// messages: a group's, or of all the groups linked in one conversation.
+  /// The chat page rebuilds when chats are linked or unlinked.
   Widget _groupOnlineStatus(Widget chat) {
-    final client = controller.room.client;
-    return ListenableBuilder(
-      // Linking or unlinking chats changes the rooms.
-      listenable: MergedContactsStore.forClient(client).revision,
+    final contact = controller.mergedContact;
+    final linked = contact != null && controller.isMerged;
+    return GroupOnlineStatusScope(
+      client: controller.room.client,
+      rooms: linked
+          ? [if (contact.isGroup) ...contact.rooms]
+          : [if (controller.room.isGroupChat) controller.room],
+      // The header of a group that is not linked names all its members,
+      // however many. Other groups need theirs for the status alone.
+      maxMembers: contact == null ? null : GroupAvatar.maxLoadedMembers,
       child: chat,
-      builder: (context, child) {
-        final contact = controller.mergedContact;
-        final linked = contact != null && controller.isMerged;
-        return GroupOnlineStatusScope(
-          client: client,
-          rooms: linked
-              ? [if (contact.isGroup) ...contact.rooms]
-              : [if (controller.room.isGroupChat) controller.room],
-          // The header of a group that is not linked names all its members,
-          // however many. Other groups need theirs for the status alone.
-          maxMembers: contact == null ? null : GroupAvatar.maxLoadedMembers,
-          child: child!,
-        );
-      },
     );
   }
 
