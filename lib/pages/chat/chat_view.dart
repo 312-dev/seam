@@ -44,7 +44,7 @@ class ChatView extends StatelessWidget {
 
   /// [chat] with the online status of its people, for its header and its
   /// messages: a group's, or of all the groups linked in one conversation.
-  /// The chat page rebuilds when chats are linked or unlinked.
+  /// A conversation's page rebuilds when groups are linked to it or unlinked.
   Widget _groupOnlineStatus(Widget chat) {
     final contact = controller.mergedContact;
     final linked = contact != null && controller.isMerged;
