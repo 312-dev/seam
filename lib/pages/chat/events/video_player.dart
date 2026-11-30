@@ -375,7 +375,13 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
     if (_controller?.value.isPlaying ?? false) _scheduleHideControls();
   }
 
+  /// Whether this device is still sending the video, compressing it or
+  /// uploading it. The message has no file to download until the server has
+  /// it, so the viewer would only show a blur.
+  bool get _sending => event.status == EventStatus.sending;
+
   Future<void> _openFullScreen() async {
+    if (_sending) return;
     if (!PlatformInfos.supportsVideoPlayer) {
       event.saveFile(context);
       return;
@@ -416,7 +422,7 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
           borderRadius: borderRadius,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: _openFullScreen,
+            onTap: _sending ? null : _openFullScreen,
             // The bubble moves to the video's real shape when that becomes
             // known (a poster was cut, or the video was opened), not with a
             // jump.
