@@ -2499,6 +2499,14 @@ class ChatController extends State<ChatPageWithRoom>
       await loadTimelineFuture;
     }
     scrollController.jumpTo(0);
+    // The list's first layout at the new offset can correct it by a few
+    // pixels as the rows at the bottom are measured, leaving the newest
+    // message partly under the composer. Jump again once that has run.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients && scrollController.position.pixels > 0) {
+        scrollController.jumpTo(0);
+      }
+    });
   }
 
   void onEmojiSelected(_, Emoji? emoji) {
