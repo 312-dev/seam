@@ -43,14 +43,19 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   }
 
+  /// The parts of the line under the title.
+  Finder parts() => find.descendant(
+    of: find.byType(OnlineStatusLine),
+    matching: find.byType(RichText),
+  );
+
   /// The line under the title, or null without one.
-  String? line(WidgetTester tester) {
-    final text = find.descendant(
-      of: find.byType(OnlineStatusLine),
-      matching: find.byType(Text),
-    );
-    return text.evaluate().isEmpty ? null : tester.widget<Text>(text).data;
-  }
+  String? line(WidgetTester tester) => parts().evaluate().isEmpty
+      ? null
+      : tester
+            .widgetList<RichText>(parts())
+            .map((part) => part.text.toPlainText())
+            .join();
 
   void expectStatus(WidgetTester tester, String? text, Color? color) {
     expect(line(tester), text);
@@ -230,13 +235,97 @@ void main() {
     sam.link(sendVia: '!xbox:x');
     sam.setPresence(PresenceType.online, status: 'Halo ' * 40);
     await openMerged(tester);
-    final text = find.descendant(
-      of: find.byType(OnlineStatusLine),
-      matching: find.byType(Text),
+    expect(parts(), findsOneWidget);
+    expect(tester.getSize(parts()).height, lessThan(20));
+    final text = tester.widget<RichText>(parts());
+    expect(text.overflow, TextOverflow.ellipsis);
+    expect(text.text.style?.fontSize, 11);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (scale, rtl) in [(1.0, false), (2.0, false), (1.0, true)]) {
+    testWidgets('a game elsewhere is cut off before its network, text scale '
+        '$scale${rtl ? ', right to left' : ''}', (tester) async {
+      await loadAppFonts();
+      final semantics = tester.ensureSemantics();
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const long =
+          'The Elder Scrolls V: Skyrim Special Edition Anniversary Upgrade';
+      sam.link();
+      sam.setPresence(PresenceType.online, status: 'Halo Infinite');
+      await sam.show(
+        tester,
+        Directionality(
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: const ChatPage(roomId: '!imsg:x', contactId: 'c_1'),
+        ),
+      );
+      expect(find.byIcon(Icons.add), findsOneWidget);
+      RenderParagraph part(int index) =>
+          tester.renderObject<RenderParagraph>(parts().at(index));
+      void expectFixedPartsWhole(String game) {
+        expect(line(tester), 'Playing $game on Xbox');
+        expect(parts(), findsNWidgets(3));
+        for (final index in [0, 2]) {
+          expect(part(index).didExceedMaxLines, isFalse);
+          expect(
+            part(index).size.width,
+            moreOrLessEquals(
+              part(index).getMaxIntrinsicWidth(double.infinity),
+              epsilon: 1,
+            ),
+          );
+        }
+      }
+
+      expectFixedPartsWhole('Halo Infinite');
+      sam.setPresence(PresenceType.online, status: long);
+      await sam.settle(tester);
+      expectFixedPartsWhole(long);
+      expect(part(1).didExceedMaxLines, isTrue);
+      final game = tester.getRect(parts().at(1));
+      final network = tester.getRect(parts().at(2));
+      final whole = tester.getRect(find.byType(OnlineStatusLine));
+      if (rtl) {
+        expect(network.right, moreOrLessEquals(game.left, epsilon: 1));
+        expect(network.left, greaterThanOrEqualTo(whole.left - 1));
+      } else {
+        expect(game.right, moreOrLessEquals(network.left, epsilon: 1));
+        expect(network.right, lessThanOrEqualTo(whole.right + 1));
+      }
+      expect(
+        find.bySemanticsLabel(RegExp('Sam Example\nPlaying $long on Xbox\$')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('a line whose fixed parts do not fit is cut off at its end', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 60,
+            child: OnlineStatusLine((
+              start: 'Playing ',
+              game: 'Halo',
+              end: ' on Some Network',
+            )),
+          ),
+        ),
+      ),
     );
-    expect(tester.getSize(text).height, lessThan(20));
-    expect(tester.widget<Text>(text).overflow, TextOverflow.ellipsis);
-    expect(tester.widget<Text>(text).style?.fontSize, 11);
+    expect(parts(), findsOneWidget);
+    expect(line(tester), 'Playing Halo on Some Network');
+    expect(
+      tester.renderObject<RenderParagraph>(parts()).didExceedMaxLines,
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 

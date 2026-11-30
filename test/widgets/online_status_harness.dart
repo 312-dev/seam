@@ -4,6 +4,8 @@
 
 // ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
+import 'dart:io';
+
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -276,4 +278,29 @@ Color? dotColor(WidgetTester tester) {
   if (dot.evaluate().isEmpty) return null;
   return (tester.widget<AnimatedContainer>(dot).decoration as BoxDecoration)
       .color;
+}
+
+/// Loads the app's font and icons, for text to be as wide as in the app.
+Future<void> loadAppFonts() async {
+  final text = FontLoader('GoogleSansFlex');
+  for (final weight in ['Regular', 'Medium']) {
+    text.addFont(
+      Future.value(
+        ByteData.sublistView(
+          File(
+            'assets/fonts/google_sans_flex/GoogleSansFlex-$weight.ttf',
+          ).readAsBytesSync(),
+        ),
+      ),
+    );
+  }
+  await text.load();
+  final icons = File(
+    '${File(Platform.resolvedExecutable).parent.parent.parent.path}'
+    '/material_fonts/MaterialIcons-Regular.otf',
+  );
+  if (!icons.existsSync()) return;
+  final loader = FontLoader('MaterialIcons')
+    ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+  await loader.load();
 }

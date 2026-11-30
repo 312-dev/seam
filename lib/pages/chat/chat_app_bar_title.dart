@@ -84,7 +84,7 @@ class ChatAppBarTitle extends StatelessWidget {
           contact: contact,
           networkSpaces: networkSpaces,
           statusColor: OnlineStatus.colorOf(shown?.presence),
-          statusLine: OnlineStatus.lineFor(
+          statusLine: OnlineStatus.headerLineFor(
             L10n.of(context),
             shown?.presence,
             network: from != null && from.elsewhere
@@ -106,7 +106,7 @@ class ChatAppBarTitle extends StatelessWidget {
     required MergedContact? contact,
     required List<Room?> networkSpaces,
     required Color? statusColor,
-    required String? statusLine,
+    required OnlineStatusHeaderLine? statusLine,
   }) {
     final room = controller.room;
     return InkWell(
@@ -270,20 +270,20 @@ class ChatAppBarTitle extends StatelessWidget {
 }
 
 /// Under a bridged one-to-one chat's title: its online status on one line.
-/// Takes no room without a [text], and makes it as the status comes and goes.
+/// Takes no room without a [line], and makes it as the status comes and goes.
 class OnlineStatusLine extends StatelessWidget {
-  final String? text;
+  final OnlineStatusHeaderLine? line;
   final TextStyle style;
 
   const OnlineStatusLine(
-    this.text, {
+    this.line, {
     this.style = const TextStyle(fontSize: 11),
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
-    final text = this.text;
+    final line = this.line;
     return AnimatedSize(
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
@@ -291,17 +291,59 @@ class OnlineStatusLine extends StatelessWidget {
       // Full width, so only the height animates.
       child: SizedBox(
         width: double.infinity,
-        child: text == null
+        child: line == null
             ? null
-            : Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
+            : Semantics(
+                label: line.start + line.game + line.end,
+                excludeSemantics: true,
+                child: LayoutBuilder(
+                  builder: (context, constraints) =>
+                      _width(context, line.start) + _width(context, line.end) >
+                          constraints.maxWidth
+                      ? _part(line.start + line.game + line.end)
+                      : Row(
+                          children: [
+                            if (line.start.isNotEmpty) _part(line.start),
+                            Flexible(child: _part(line.game)),
+                            if (line.end.isNotEmpty) _part(line.end),
+                          ],
+                        ),
+                ),
               ),
       ),
     );
   }
+
+  /// How wide [text] is as [_part] draws it.
+  double _width(BuildContext context, String text) {
+    if (text.isEmpty) return 0;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style
+            .merge(style)
+            .merge(
+              MediaQuery.boldTextOf(context)
+                  ? const TextStyle(fontWeight: FontWeight.bold)
+                  : null,
+            ),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  Widget _part(String text) => Text(
+    text,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
 }
 
 /// How many people in a group are online, as its header shows it.
@@ -328,7 +370,11 @@ class GroupOnlineLine extends StatelessWidget {
       builder: (context, status) => OnlineStatusLine(
         status.onlineCount == 0
             ? null
-            : L10n.of(context).countOnline(status.onlineCount),
+            : (
+                start: '',
+                game: L10n.of(context).countOnline(status.onlineCount),
+                end: '',
+              ),
         style: _onlineCountStyle(context),
       ),
     ),

@@ -13,7 +13,6 @@ import 'dart:ui' as ui;
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/widgets/merged_contacts/manage_merged_contact_sheet.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -28,25 +27,7 @@ void main() {
 
   setUpAll(() async {
     _out.createSync(recursive: true);
-    final loader = FontLoader('GoogleSansFlex');
-    for (final weight in ['Regular', 'Medium']) {
-      final file = File(
-        'assets/fonts/google_sans_flex/GoogleSansFlex-$weight.ttf',
-      );
-      loader.addFont(
-        Future.value(ByteData.sublistView(file.readAsBytesSync())),
-      );
-    }
-    await loader.load();
-    final icons = File(
-      '${File(Platform.resolvedExecutable).parent.parent.parent.path}'
-      '/material_fonts/MaterialIcons-Regular.otf',
-    );
-    if (icons.existsSync()) {
-      final iconLoader = FontLoader('MaterialIcons')
-        ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
-      await iconLoader.load();
-    }
+    await loadAppFonts();
   });
 
   final key = GlobalKey();

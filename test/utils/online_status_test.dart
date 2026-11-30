@@ -296,6 +296,45 @@ void main() {
       expect(line(null), isNull);
     });
 
+    test('the header shortens a game elsewhere, and nothing else', () {
+      for (final (type, status, network, line) in [
+        (
+          PresenceType.online,
+          ' a \n b ',
+          'Xbox',
+          (start: 'Playing ', game: 'a b', end: ' on Xbox'),
+        ),
+        (
+          PresenceType.online,
+          'Halo',
+          null,
+          (start: '', game: 'Playing Halo', end: ''),
+        ),
+        (
+          PresenceType.online,
+          '',
+          'Xbox',
+          (start: '', game: 'Online on Xbox', end: ''),
+        ),
+        (
+          PresenceType.unavailable,
+          'Halo',
+          'Xbox',
+          (start: '', game: 'Away on Xbox', end: ''),
+        ),
+      ]) {
+        expect(
+          OnlineStatus.headerLineFor(
+            l10n,
+            CachedPresence(type, null, status, null, '@xbox_42:x'),
+            network: network,
+          ),
+          line,
+        );
+      }
+      expect(OnlineStatus.headerLineFor(l10n, null, network: 'Xbox'), isNull);
+    });
+
     test('the game is put on one line', () {
       for (final (raw, shown) in [
         (' Sea\n of \t\r\nThieves ', 'Playing Sea of Thieves'),
