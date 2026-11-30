@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/media_browser/media_tile_picture.dart';
+import 'package:fluffychat/utils/size_string.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -436,7 +437,7 @@ class MediaFileRow extends StatelessWidget {
     final detail = switch (item.kind) {
       MediaKind.audio when duration != null => _formatDuration(duration),
       MediaKind.location => _coordinates(item.url),
-      _ when size != null => _formatSize(size),
+      _ when size != null => formatSize(size),
       _ => null,
     };
     return InkWell(
@@ -481,19 +482,6 @@ class MediaFileRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "12.4 MB" for [bytes].
-String _formatSize(int bytes) {
-  const units = ['B', 'KB', 'MB', 'GB'];
-  var value = bytes.toDouble();
-  var unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit++;
-  }
-  final digits = unit == 0 || value >= 100 ? 0 : 1;
-  return '${value.toStringAsFixed(digits)} ${units[unit]}';
 }
 
 /// "41.88, -87.62" for a `geo:` URI.

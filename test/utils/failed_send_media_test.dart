@@ -9,12 +9,15 @@ import 'dart:typed_data';
 
 import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 import 'package:matrix/src/models/timeline_chunk.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'fake_media_compressor.dart';
 
 /// A room that records what is sent through it instead of sending.
 class _TargetRoom extends Room {
@@ -193,6 +196,41 @@ void main() {
         expect(sent.file.bytes, bytes);
         expect(sent.file.name, 'clip.mp4');
         expect(sent.extra, {'body': 'Watch this'});
+        expect(await exists(event), isFalse);
+      });
+    });
+
+    testWidgets('over the target limit is compressed to fit and sent', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final event = failed({
+          'msgtype': MessageTypes.Video,
+          'body': 'big.mp4',
+          'filename': 'big.mp4',
+          'info': {
+            'mimetype': 'video/mp4',
+            'size': 1500000,
+            'w': 1280,
+            'h': 720,
+            'duration': 10000,
+          },
+        }, id: 'txid-compress');
+        await store(event, bytes: Uint8List(1500000));
+        final target = _TargetRoom('!sms:x', client)
+          ..limit({
+            'm.video': {
+              'mime_types': {'video/mp4': CapabilityLevel.full},
+              'max_size': 1000000,
+            },
+          });
+        final compressor = FakeMediaCompressor(videoSizes: [900000]);
+        mediaCompressorOverride = compressor;
+        showSendingPlaceholder = (_, _, _, _) async {};
+        addTearDown(() => mediaCompressorOverride = null);
+        await FailedSend.resendVia(event, target, timelineOf(event));
+        expect(compressor.videoRequests, hasLength(1));
+        expect(target.files.single.file.bytes.length, 900000);
         expect(await exists(event), isFalse);
       });
     });

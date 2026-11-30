@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:matrix/matrix.dart';
 
@@ -102,7 +103,7 @@ abstract final class FailedSend {
   /// If the upload had completed and [target] sets no limits on media, the
   /// uploaded file (its `mxc://` URL, or its encrypted form) is reused and
   /// nothing is uploaded again. Otherwise the file the failed event still
-  /// holds locally is fitted to [target]'s limits (see [adaptMediaForRoom])
+  /// holds locally is fitted to [target]'s limits (see [prepareMediaForRoom])
   /// and uploaded; where that file is gone but the upload had completed, the
   /// uploaded file is reused if [target] takes it. A caption that [target]'s
   /// bridge takes on no attachment follows as a text message.
@@ -163,13 +164,15 @@ abstract final class FailedSend {
               'xyz.amorgan.blurhash',
             ),
           );
-    final adapted = await adaptMediaForRoom(
+    final prepared = await prepareMediaForRoom(
+      room: target,
       features: features,
       file: _localFile(event, bytes),
       thumbnail: thumbnail,
       msgType: capability,
       hasCaption: event.fileDescription != null,
     );
+    final adapted = prepared.adapted;
 
     // What the event was sent with: its caption, voice metadata, effect.
     final sentWith = event.unsigned?.tryGetMap<String, Object?>(
@@ -198,6 +201,7 @@ abstract final class FailedSend {
         : await _tryGetEvent(target, repliedTo);
     await target.sendFileEvent(
       adapted.file,
+      txid: prepared.txid,
       thumbnail: adapted.thumbnail,
       inReplyTo: inReplyTo,
       extraContent: extra == null || extra.isEmpty ? null : extra,

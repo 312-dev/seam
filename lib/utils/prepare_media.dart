@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:fluffychat/utils/local_media_preview.dart';
+import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/media_compression.dart';
+import 'package:fluffychat/utils/media_send_progress.dart';
+import 'package:fluffychat/utils/platform_media_compressor.dart';
+import 'package:fluffychat/utils/room_features.dart';
+import 'package:flutter/foundation.dart';
+import 'package:matrix/matrix.dart';
+
+/// The compressor every send path uses; tests replace it.
+@visibleForTesting
+MediaCompressor? mediaCompressorOverride;
+
+/// Puts the message about to be sent as [txid] in the timeline, sending, so
+/// its bubble can show the compression progress before the upload starts.
+/// Tests replace it.
+@visibleForTesting
+Future<void> Function(
+  Room room,
+  String txid,
+  MatrixFile file,
+  MatrixImageFile? thumbnail,
+)
+showSendingPlaceholder = _showSendingPlaceholder;
+
+/// Removes the placeholder of [txid] when the attachment is refused after
+/// all. Tests replace it.
+@visibleForTesting
+Future<void> Function(Room room, String txid) removeSendingPlaceholder =
+    _removeSendingPlaceholder;
+
+Future<void> _showSendingPlaceholder(
+  Room room,
+  String txid,
+  MatrixFile file,
+  MatrixImageFile? thumbnail,
+) async {
+  primeLocalMediaPreview(
+    room: room,
+    txid: txid,
+    file: file,
+    thumbnail: thumbnail,
+  );
+  await room.client.handleSync(
+    SyncUpdate(
+      nextBatch: '',
+      rooms: RoomsUpdate(
+        join: {
+          room.id: JoinedRoomUpdate(
+            timeline: TimelineUpdate(
+              events: [
+                MatrixEvent(
+                  content: {
+                    'msgtype': file.msgType,
+                    'body': file.name,
+                    'filename': file.name,
+                    'info': file.info,
+                  },
+                  type: EventTypes.Message,
+                  eventId: txid,
+                  senderId: room.client.userID!,
+                  originServerTs: DateTime.now(),
+                  unsigned: {
+                    messageSendingStatusKey: EventStatus.sending.intValue,
+                    'transaction_id': txid,
+                  },
+                ),
+              ],
+            ),
+          ),
+        },
+      ),
+    ),
+  );
+}
+
+Future<void> _removeSendingPlaceholder(Room room, String txid) async {
+  final event = await room.getEventById(txid);
+  if (event != null && !event.status.isSent) await event.cancelSend();
+}
+
+/// An attachment ready for `Room.sendFileEvent`, which must be given [txid]
+/// so the message replaces the placeholder that showed its compression (and
+/// [discard] when it ends up not sent).
+class PreparedMedia {
+  final AdaptedMedia adapted;
+  final String txid;
+
+  /// Whether a placeholder message for [txid] is in the timeline.
+  final bool placeholder;
+
+  const PreparedMedia(this.adapted, this.txid, {this.placeholder = false});
+
+  /// Removes the placeholder when the attachment is not sent after all (a
+  /// later check refused it). Nothing to do without one.
+  Future<void> discard(Room room) async {
+    if (!placeholder) return;
+    try {
+      await removeSendingPlaceholder(room, txid);
+    } catch (e, s) {
+      Logs().w('Unable to remove the sending placeholder', e, s);
+    }
+  }
+}
+
+/// The one place an attachment is fitted to the room it goes to, whatever
+/// sent it (composer, share sheet, inserted keyboard content, forward, a
+/// failed message sent through another network): it runs
+/// [adaptMediaForRoom] with the platform's compressor, so a photo, GIF or
+/// video over the room's size limit is made small enough instead of
+/// refused, silently. While it is compressed, the message shows in the
+/// timeline as sending and its ring reads [MediaSendProgress].
+///
+/// Throws what [adaptMediaForRoom] throws; any placeholder is removed first.
+Future<PreparedMedia> prepareMediaForRoom({
+  required Room room,
+  required RoomFeatures features,
+  required MatrixFile file,
+  MatrixImageFile? thumbnail,
+  String? msgType,
+  bool hasCaption = false,
+  bool allowFileFallback = true,
+  Future<MatrixFile?> Function()? convertVideo,
+  String? sourcePath,
+}) async {
+  final txid = room.client.generateUniqueTransactionId();
+  var placeholder = false;
+  Future<void>? shown;
+  try {
+    final adapted = await adaptMediaForRoom(
+      features: features,
+      file: file,
+      thumbnail: thumbnail,
+      msgType: msgType,
+      hasCaption: hasCaption,
+      allowFileFallback: allowFileFallback,
+      convertVideo: convertVideo,
+      compressor: mediaCompressorOverride ?? const PlatformMediaCompressor(),
+      sourcePath: sourcePath,
+      onCompressionStart: () {
+        placeholder = true;
+        MediaSendProgress.begin(txid);
+        // Not awaited here, so the encode starts at once; it is awaited
+        // below, before the real message can replace it.
+        shown = showSendingPlaceholder(room, txid, file, thumbnail).catchError((
+          Object e,
+          StackTrace s,
+        ) {
+          Logs().w('Unable to show the sending placeholder', e, s);
+        });
+      },
+      onCompressionProgress: (progress) =>
+          MediaSendProgress.update(txid, progress),
+    );
+    await shown;
+    return PreparedMedia(adapted, txid, placeholder: placeholder);
+  } catch (_) {
+    if (placeholder) {
+      try {
+        await shown;
+        await removeSendingPlaceholder(room, txid);
+      } catch (e, s) {
+        Logs().w('Unable to remove the sending placeholder', e, s);
+      }
+    }
+    rethrow;
+  } finally {
+    MediaSendProgress.finish(txid);
+  }
+}

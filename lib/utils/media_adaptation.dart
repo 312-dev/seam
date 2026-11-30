@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:fluffychat/utils/media_compression.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:matrix/matrix.dart';
 
@@ -216,6 +217,12 @@ String _withExtension(String name, String extension) {
 /// [convertVideo] transcodes the original to MP4 and is null where the
 /// platform cannot. [convertImage] is the PNG encoder, replaceable in tests.
 ///
+/// A photo, GIF or video over the room's size limit is re-encoded smaller
+/// by [compressor] (see [compressMediaToFit]) when the limit can be met;
+/// [sourcePath] is the file's path when it has one, [onCompressionStart]
+/// runs once before an encode begins and [onCompressionProgress] reports 0
+/// to 1. Only then is an attachment still over the limit refused.
+///
 /// A room without restrictions gets [file] and [thumbnail] back untouched.
 /// Throws [MediaTypeNotAcceptedException] or [FileTooBigForChatException]
 /// when the attachment must not be sent.
@@ -228,6 +235,10 @@ Future<AdaptedMedia> adaptMediaForRoom({
   bool allowFileFallback = true,
   Future<MatrixFile?> Function()? convertVideo,
   Future<Uint8List?> Function(Uint8List bytes) convertImage = encodeImageAsPng,
+  MediaCompressor? compressor,
+  String? sourcePath,
+  void Function()? onCompressionStart,
+  void Function(double progress)? onCompressionProgress,
 }) async {
   if (features.isUnrestricted) {
     return AdaptedMedia(file: file, thumbnail: thumbnail);
@@ -289,7 +300,7 @@ Future<AdaptedMedia> adaptMediaForRoom({
     action = plan.fallback;
   }
 
-  final MatrixFile result;
+  MatrixFile result;
   var resultThumbnail = thumbnail;
   var resultMsgType = originalMsgType;
   Map<String, Object?>? extraContent;
@@ -317,11 +328,33 @@ Future<AdaptedMedia> adaptMediaForRoom({
       );
   }
 
-  final limit = exceededSizeLimit(
+  var limit = exceededSizeLimit(
     features,
     msgType: resultMsgType,
     size: result.bytes.length,
   );
+  final compressible =
+      (resultMsgType == CapabilityMsgType.video && result is MatrixVideoFile) ||
+      (resultMsgType == CapabilityMsgType.image && result is MatrixImageFile);
+  if (limit != null && compressor != null && compressible) {
+    final compressed = await compressMediaToFit(
+      compressor: compressor,
+      file: result,
+      maxBytes: limit,
+      sourcePath: result == file ? sourcePath : null,
+      onStart: onCompressionStart,
+      onProgress: onCompressionProgress,
+    );
+    if (compressed != null &&
+        features.acceptsMime(resultMsgType, compressed.mimeType)) {
+      result = compressed;
+      limit = exceededSizeLimit(
+        features,
+        msgType: resultMsgType,
+        size: result.bytes.length,
+      );
+    }
+  }
   if (limit != null) {
     throw FileTooBigForChatException(result.bytes.length, limit);
   }

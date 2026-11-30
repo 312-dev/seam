@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/resize_video.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
@@ -42,11 +43,13 @@ const int _fallbackMaxUploadSize = 100 * 1000 * 1000;
 /// before it is uploaded.
 ///
 /// Each file is then fitted to what [room]'s bridge accepts, from its
-/// `com.beeper.room_features` state (see [adaptMediaForRoom]): an image type
+/// `com.beeper.room_features` state (see [prepareMediaForRoom]): an image type
 /// the room does not take is re-encoded as PNG, a video as MP4 where the
-/// platform can transcode (the only time a video is transcoded), else either goes as `m.file` when the room takes
-/// that, and one the bridge would refuse or that is over the room's size
-/// limit is not sent. Rooms without that state are unaffected.
+/// platform can transcode, else either goes as `m.file` when the room takes
+/// that, one the bridge would refuse is not sent, and a photo, GIF or video
+/// over the room's size limit is compressed to fit (silently, its bubble's
+/// ring showing "Compressing") and not sent only when it cannot be made to
+/// fit. Rooms without that state are unaffected.
 ///
 /// An image or video shows in the timeline from its own bytes while it
 /// uploads (see [primeLocalMediaPreview]): an image at its own size and
@@ -251,11 +254,13 @@ Future<({bool caption})> _sendOne({
     }
   }
 
-  final adapted = await adaptMediaForRoom(
+  final prepared = await prepareMediaForRoom(
+    room: room,
     features: features,
     file: file,
     thumbnail: thumbnail,
     hasCaption: caption != null,
+    sourcePath: PlatformInfos.isWeb ? null : xfile.path,
     convertVideo: canTranscodeVideo
         ? () async {
             onCompressStart();
@@ -267,8 +272,10 @@ Future<({bool caption})> _sendOne({
           }
         : null,
   );
+  final adapted = prepared.adapted;
 
   if (adapted.file.bytes.length > maxUploadSize) {
+    await prepared.discard(room);
     throw FileTooBigMatrixException(adapted.file.bytes.length, maxUploadSize);
   }
   await fillImageSize(adapted.file);
@@ -282,7 +289,7 @@ Future<({bool caption})> _sendOne({
     if (effect != null) messageEffectKey: effect.id,
   });
   Future<void> send() {
-    final txid = room.client.generateUniqueTransactionId();
+    final txid = prepared.txid;
     primeLocalMediaPreview(
       room: room,
       txid: txid,
