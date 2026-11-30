@@ -462,6 +462,11 @@ only members with a source are ever asked about.
 menu of a group; both are there only for a one-to-one contact with a
 supported network. Nothing of it is in the chat list.
 
+"Online status" in the privacy settings (`AppSettings.onlineStatus`, per
+device) turns all of it off: `OnlineStatus.isEnabled` keeps every presence
+from being asked for, followed or shown, and the user's own presence
+offline on this device (`SeamClient.syncPresence`). The choices are kept.
+
 ### New chat
 
 New chat and Create group open one compose screen

@@ -21,7 +21,8 @@ import 'package:matrix/matrix.dart';
 /// The joined and invited members of [rooms], by room. Those in memory come
 /// first; the full list is asked for once per room, except of rooms with
 /// more than [maxMembers] or with an unknown number of members when that is
-/// set.
+/// set. With it set the list is only for the online status, and is not asked
+/// for while that is off.
 class GroupMembersBuilder extends StatefulWidget {
   final List<Room> rooms;
   final int? maxMembers;
@@ -51,7 +52,14 @@ class _GroupMembersBuilderState extends State<GroupMembersBuilder> {
   @override
   void initState() {
     super.initState();
+    OnlineStatus.changes.addListener(_request);
     _request();
+  }
+
+  @override
+  void dispose() {
+    OnlineStatus.changes.removeListener(_request);
+    super.dispose();
   }
 
   @override
@@ -67,7 +75,10 @@ class _GroupMembersBuilderState extends State<GroupMembersBuilder> {
     final max = widget.maxMembers;
     for (final room in widget.rooms) {
       final count = room.summary.mJoinedMemberCount;
-      if (max != null && (count == null || count > max)) continue;
+      if (max != null &&
+          (!OnlineStatus.isEnabled || count == null || count > max)) {
+        continue;
+      }
       if (_asked.add(room.id)) unawaited(_load(room));
     }
   }

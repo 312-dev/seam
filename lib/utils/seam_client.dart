@@ -8,6 +8,7 @@
 
 import 'dart:collection';
 
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:matrix/matrix.dart';
 
 /// The app's [Client].
@@ -37,7 +38,37 @@ class SeamClient extends Client {
     super.shareKeysWith,
     super.onSoftLogout,
     super.sendTimelineEventTimeout,
-  });
+  }) {
+    OnlineStatus.changes.addListener(_sendPresence);
+  }
+
+  /// What the app's lifecycle asks for, or offline while online status is
+  /// off: whoever sets it, the next sync sends the user's choice.
+  @override
+  PresenceType? get syncPresence =>
+      OnlineStatus.ownPresence(super.syncPresence);
+
+  /// Sends the presence the next sync would, as the running one can take
+  /// half a minute.
+  Future<void> _sendPresence() async {
+    final userId = userID;
+    if (userId == null || !isLogged()) return;
+    try {
+      await setPresence(
+        userId,
+        syncPresence ?? PresenceType.online,
+        statusMsg: presences[userId]?.statusMsg,
+      );
+    } catch (e, s) {
+      Logs().w('Unable to send the presence of $userId', e, s);
+    }
+  }
+
+  @override
+  Future<void> dispose({bool closeDatabase = true}) {
+    if (closeDatabase) OnlineStatus.changes.removeListener(_sendPresence);
+    return super.dispose(closeDatabase: closeDatabase);
+  }
 
   BasicEvent? _directChatsFrom;
   Map<String, List<String>> _directChats = const {};

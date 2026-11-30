@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -33,6 +34,29 @@ typedef OnlineStatusHeaderLine = ({String start, String game, String end});
 /// Online status of bridged contacts: which networks have one, and what a
 /// chat's header and its members show of it.
 abstract class OnlineStatus {
+  /// Whether the user wants online status at all, others' and their own.
+  /// While it is off nobody's presence is asked for or followed
+  /// (PresencesBuilder), the choice of a source is not offered
+  /// ([canChooseFor]), and the user's own presence is offline
+  /// ([ownPresence]).
+  static bool get isEnabled => AppSettings.onlineStatus.value;
+
+  static final _changes = ValueNotifier(0);
+
+  /// Fires after [isEnabled] changed.
+  static Listenable get changes => _changes;
+
+  static Future<void> setEnabled(bool enabled) async {
+    if (enabled == isEnabled) return;
+    await AppSettings.onlineStatus.setItem(enabled);
+    _changes.value++;
+  }
+
+  /// The presence to send with a sync, where the app's lifecycle asks for
+  /// [lifecycle]: offline while online status is off.
+  static PresenceType? ownPresence(PresenceType? lifecycle) =>
+      isEnabled ? lifecycle : PresenceType.offline;
+
   /// The bridges whose ghosts' presence says whether the person is online,
   /// by bridge ID (see [NetworkColors.bridgeIdOfRoom]). A bridge that does
   /// not know must not be listed: the iMessage bridge can only report
@@ -53,7 +77,7 @@ abstract class OnlineStatus {
 
   /// Whether the user can choose where [contact]'s status comes from.
   static bool canChooseFor(MergedContact contact) =>
-      !contact.isGroup && contact.rooms.any(supports);
+      isEnabled && !contact.isGroup && contact.rooms.any(supports);
 
   /// Where the online status of the person in [viewed] can come from, best
   /// first for a tie (see [pick]); empty when none is shown. [viewed] is the

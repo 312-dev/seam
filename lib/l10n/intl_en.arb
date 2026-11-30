@@ -5183,6 +5183,8 @@
   },
   "onlineStatus": "Online status",
   "@onlineStatus": {"description": "Section of a merged contact's settings: which network's online status its chat shows"},
+  "onlineStatusSettingDescription": "Show when people are online, and let others see when you are.",
+  "@onlineStatusSettingDescription": {"description": "Under the Online status switch in the privacy settings"},
   "onlineStatusAutomatic": "Automatic",
   "@onlineStatusAutomatic": {"description": "Choice under Online status: the status of whichever network provides one"},
   "onlineStatusAutomaticDescription": "Whichever network has a status",

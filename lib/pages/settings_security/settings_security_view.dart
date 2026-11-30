@@ -7,6 +7,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/beautify_string_extension.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -62,6 +63,12 @@ class SettingsSecurityView extends StatelessWidget {
                       title: l10n.sendReadReceipts,
                       subtitle: l10n.sendReadReceiptsDescription,
                       setting: AppSettings.sendPublicReadReceipts,
+                    ),
+                    SettingsSwitchListTile.adaptive(
+                      title: l10n.onlineStatus,
+                      subtitle: l10n.onlineStatusSettingDescription,
+                      setting: AppSettings.onlineStatus,
+                      onChanged: OnlineStatus.setEnabled,
                     ),
                     SettingsSwitchListTile.adaptive(
                       title: l10n.showErrorReports,

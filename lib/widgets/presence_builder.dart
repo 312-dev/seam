@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,7 +34,8 @@ class PresenceBuilder extends StatelessWidget {
 
 /// The presences of [userIds] by user ID, without those not known yet. Each
 /// user is fetched once and then followed. [userIds] may change: users in
-/// both sets keep their presence.
+/// both sets keep their presence. Nobody is followed, and nothing known,
+/// while online status is off in the settings.
 class PresencesBuilder extends StatefulWidget {
   final Widget Function(
     BuildContext context,
@@ -67,8 +69,11 @@ class _PresencesBuilderState extends State<PresencesBuilder> {
   @override
   void initState() {
     super.initState();
+    OnlineStatus.changes.addListener(_onSetting);
     _follow();
   }
+
+  void _onSetting() => setState(_follow);
 
   @override
   void didUpdateWidget(covariant PresencesBuilder oldWidget) {
@@ -83,7 +88,7 @@ class _PresencesBuilderState extends State<PresencesBuilder> {
       _drop();
       _client = client;
     }
-    final users = {...widget.userIds};
+    final users = {if (OnlineStatus.isEnabled) ...widget.userIds};
     if (setEquals(users, _followed)) return;
     final added = users.difference(_followed);
     _followed = users;
@@ -118,6 +123,7 @@ class _PresencesBuilderState extends State<PresencesBuilder> {
 
   @override
   void dispose() {
+    OnlineStatus.changes.removeListener(_onSetting);
     _drop();
     super.dispose();
   }

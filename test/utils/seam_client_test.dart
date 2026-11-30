@@ -4,11 +4,16 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'dart:convert';
+
+import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/seam_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -159,6 +164,91 @@ void main() {
       await client.fetchCurrentPresence('@a:x', fetchOnlyFromCached: true);
       expect(requests, 0);
       expect(await fetch(), PresenceType.online);
+    });
+  });
+
+  group('the user\'s own presence', () {
+    late List<http.Request> sent;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await AppSettings.init(loadWebConfigFile: false);
+      sent = [];
+      client.httpClient = MockClient((request) async {
+        sent.add(request);
+        return http.Response('{}', 200);
+      });
+    });
+
+    tearDown(() => OnlineStatus.setEnabled(true));
+
+    test('follows the lifecycle while on, and is offline while off', () async {
+      // Resumed, in the background, background fetch, back from it.
+      for (final lifecycle in [
+        null,
+        PresenceType.unavailable,
+        PresenceType.offline,
+        PresenceType.online,
+      ]) {
+        client.syncPresence = lifecycle;
+        expect(client.syncPresence, lifecycle);
+        await OnlineStatus.setEnabled(false);
+        expect(client.syncPresence, PresenceType.offline);
+        await OnlineStatus.setEnabled(true);
+        expect(client.syncPresence, lifecycle);
+      }
+    });
+
+    test('takes the lifecycle it came to while off', () async {
+      await OnlineStatus.setEnabled(false);
+      client.syncPresence = PresenceType.unavailable;
+      expect(client.syncPresence, PresenceType.offline);
+      await OnlineStatus.setEnabled(true);
+      expect(client.syncPresence, PresenceType.unavailable);
+    });
+
+    test('is offline from the start of a client made while off', () async {
+      await OnlineStatus.setEnabled(false);
+      expect(
+        SeamClient('late', database: client.database).syncPresence,
+        PresenceType.offline,
+      );
+    });
+
+    test('is sent at once by every client logged in', () async {
+      Future<SeamClient> logIn(String user) async {
+        final other = SeamClient(user, database: client.database);
+        other.httpClient = client.httpClient;
+        other.homeserver = Uri.parse('https://x');
+        other.accessToken = 'token';
+        other.setUserId(user);
+        return other;
+      }
+
+      final clients = [await logIn('@a:x'), await logIn('@b:x')];
+      List<(String, Object?)> take() {
+        final result = [
+          for (final request in sent)
+            (
+              Uri.decodeComponent(request.url.path.split('/')[5]),
+              (jsonDecode(request.body) as Map)['presence'],
+            ),
+        ];
+        sent.clear();
+        return result;
+      }
+
+      await OnlineStatus.setEnabled(false);
+      await pumpEventQueue();
+      expect(take(), [('@a:x', 'offline'), ('@b:x', 'offline')]);
+      clients.last.syncPresence = PresenceType.unavailable;
+      await OnlineStatus.setEnabled(true);
+      await pumpEventQueue();
+      expect(take(), [('@a:x', 'online'), ('@b:x', 'unavailable')]);
+      // Setting what it was sends nothing.
+      await OnlineStatus.setEnabled(true);
+      await pumpEventQueue();
+      expect(take(), isEmpty);
     });
   });
 }

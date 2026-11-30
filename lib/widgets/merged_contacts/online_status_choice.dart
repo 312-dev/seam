@@ -112,7 +112,7 @@ class OnlineStatusSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final store = MergedContactsStore.forClient(client);
     return ListenableBuilder(
-      listenable: store.revision,
+      listenable: Listenable.merge([store.revision, OnlineStatus.changes]),
       builder: (context, _) {
         final entry = store.contactById(contactId);
         final contact = entry == null

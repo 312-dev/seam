@@ -43,9 +43,9 @@ class ManageMergedContactSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final client = Matrix.of(context).client;
     final store = MergedContactsStore.forClient(client);
-    return ValueListenableBuilder(
-      valueListenable: store.revision,
-      builder: (context, _, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([store.revision, OnlineStatus.changes]),
+      builder: (context, _) {
         final entry = store.contactById(contactId);
         final contact = entry == null
             ? null
