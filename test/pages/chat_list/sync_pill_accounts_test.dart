@@ -140,14 +140,17 @@ void main() {
         reason: 'not the signed-out account, frozen waiting',
       );
 
-      // And it reports the remaining account's sync from now on.
-      gray.onSyncStatus.add(
-        SyncStatusUpdate(
-          SyncStatus.error,
-          error: SdkError(exception: Exception('offline')),
-        ),
-      );
-      await tester.pump();
+      // And it reports the remaining account's sync from now on. A failure
+      // shows once a second one follows it (see ShownSyncStatus).
+      for (var i = 0; i < 2; i++) {
+        gray.onSyncStatus.add(
+          SyncStatusUpdate(
+            SyncStatus.error,
+            error: SdkError(exception: Exception('offline')),
+          ),
+        );
+        await tester.pump();
+      }
       await tester.pump(const Duration(seconds: 1));
       expect(pillShown(), isTrue, reason: 'the remaining account failed');
 
