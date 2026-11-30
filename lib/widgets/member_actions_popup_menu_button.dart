@@ -72,7 +72,10 @@ Future<void> showMemberActionsPopupMenu({
           value: _MemberActions.onlineStatus,
           child: Row(
             children: [
-              const Icon(Icons.online_prediction_outlined),
+              const SizedBox.square(
+                dimension: 24,
+                child: Icon(Icons.circle, size: 10, color: Colors.green),
+              ),
               const SizedBox(width: 18),
               Text(l10n.onlineStatus),
             ],
