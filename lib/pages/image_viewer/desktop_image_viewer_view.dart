@@ -6,9 +6,11 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -377,10 +379,13 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          Builder(
-            builder: (context) => _BarButton(
+          DownloadProgressBuilder(
+            downloadKey: DownloadProgressHub.saveKey(controller.currentEvent),
+            builder: (context, progress) => _BarButton(
               icon: Icons.download_outlined,
               tooltip: l10n.downloadFile,
+              downloading: progress != null,
+              progress: progress?.fraction,
               onPressed: () => controller.saveFileAction(context),
             ),
           ),
@@ -440,11 +445,18 @@ class _BarButton extends StatelessWidget {
   final VoidCallback onPressed;
   final bool selected;
 
+  /// Whether the button's action is under way: its icon is then a ring
+  /// filling to [progress] (indeterminate when null).
+  final bool downloading;
+  final double? progress;
+
   const _BarButton({
     required this.icon,
     required this.tooltip,
     required this.onPressed,
     this.selected = false,
+    this.downloading = false,
+    this.progress,
   });
 
   @override
@@ -462,7 +474,9 @@ class _BarButton extends StatelessWidget {
               : null,
         ),
         onPressed: onPressed,
-        icon: Icon(icon, size: 22),
+        icon: downloading
+            ? DownloadProgressRing(progress: progress, size: 22)
+            : Icon(icon, size: 22),
       ),
     ),
   );

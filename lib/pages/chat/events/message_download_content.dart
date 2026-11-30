@@ -5,9 +5,11 @@
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/pages/chat/events/file_send_status_indicator.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -16,6 +18,9 @@ class MessageDownloadContent extends StatelessWidget {
   final Event event;
   final Color textColor;
   final Color linkColor;
+
+  /// The diameter of the download icon's [CircleAvatar].
+  static const double _iconSize = 40;
 
   const MessageDownloadContent(
     this.event, {
@@ -46,7 +51,7 @@ class MessageDownloadContent extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(AppConfig.borderRadius / 2),
-            onTap: () => event.saveFile(context),
+            onTap: () => event.saveFileWithProgress(context),
             child: Container(
               width: 400,
               padding: const EdgeInsets.all(16.0),
@@ -59,12 +64,22 @@ class MessageDownloadContent extends StatelessWidget {
                       fileSendingStatus: fileSendingStatus,
                     )
                   else
-                    CircleAvatar(
-                      backgroundColor: textColor.withAlpha(32),
-                      child: Icon(
-                        Icons.file_download_outlined,
-                        color: textColor,
-                      ),
+                    // The ring takes the avatar's place and size while the
+                    // file downloads, so the row does not shift.
+                    DownloadProgressBuilder(
+                      downloadKey: DownloadProgressHub.saveKey(event),
+                      builder: (context, progress) => progress == null
+                          ? CircleAvatar(
+                              backgroundColor: textColor.withAlpha(32),
+                              child: Icon(
+                                Icons.file_download_outlined,
+                                color: textColor,
+                              ),
+                            )
+                          : DownloadProgressRing(
+                              progress: progress.fraction,
+                              size: _iconSize,
+                            ),
                     ),
                   Flexible(
                     child: Column(

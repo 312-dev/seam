@@ -19,6 +19,7 @@ import 'package:fluffychat/pages/chat/pinned_events.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -190,8 +191,8 @@ class ChatView extends StatelessWidget {
                               ),
                             if (controller.canSaveSelectedEvent)
                               PopupMenuItem(
-                                onTap: () =>
-                                    controller.saveSelectedEvent(context),
+                                onTap: () => controller.selectedEvents.single
+                                    .saveFileFromMenu(context),
                                 value: null,
                                 child: Row(
                                   mainAxisSize: .min,

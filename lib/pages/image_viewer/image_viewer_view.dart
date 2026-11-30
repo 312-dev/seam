@@ -8,8 +8,10 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/pointers_listener.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/gestures.dart';
@@ -331,7 +333,17 @@ class _BottomBar extends StatelessWidget {
                     ),
                   IconButton(
                     tooltip: l10n.downloadFile,
-                    icon: const Icon(Icons.download_outlined),
+                    icon: DownloadProgressBuilder(
+                      downloadKey: DownloadProgressHub.saveKey(
+                        controller.currentEvent,
+                      ),
+                      builder: (context, progress) => progress == null
+                          ? const Icon(Icons.download_outlined)
+                          : DownloadProgressRing(
+                              progress: progress.fraction,
+                              size: 24,
+                            ),
+                    ),
                     onPressed: () => controller.saveFileAction(context),
                   ),
                   if (controller.widget.onReply != null)

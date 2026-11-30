@@ -457,8 +457,10 @@ class ImageViewerController extends State<ImageViewer>
     onShowInChat(event);
   }
 
-  /// Save this file with a system call.
-  void saveFileAction(BuildContext context) => currentEvent.saveFile(context);
+  /// Saves the file shown. The buttons that call it show the download's
+  /// progress in place of their icon, so there is no dialog.
+  void saveFileAction(BuildContext context) =>
+      currentEvent.saveFileWithProgress(context);
 
   /// Save this file with a system call.
   void shareFileAction(BuildContext context) => currentEvent.shareFile(context);

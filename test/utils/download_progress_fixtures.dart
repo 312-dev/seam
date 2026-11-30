@@ -17,6 +17,10 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 /// [fail].
 class GatedDownloadEvent extends Event {
   final int? size;
+
+  /// Downloads that asked for progress: the ones that save or play the file.
+  /// A call without a progress callback (a thumbnail, the picture shown)
+  /// returns at once and is not counted.
   var downloads = 0;
   final _gate = Completer<void>();
   void Function(int)? _report;
@@ -27,12 +31,13 @@ class GatedDownloadEvent extends Event {
     this.size = 10000,
     String msgtype = MessageTypes.File,
     String body = 'report.pdf',
+    Map<String, Object?> info = const {},
   }) : super(
          content: {
            'msgtype': msgtype,
            'body': body,
            'url': 'mxc://example.org/$id',
-           'info': {'mimetype': 'application/pdf', 'size': ?size},
+           'info': {'mimetype': 'application/pdf', 'size': ?size, ...info},
          },
          type: EventTypes.Message,
          eventId: '\$$id',
@@ -49,6 +54,9 @@ class GatedDownloadEvent extends Event {
     bool skipScanner = false,
     void Function(int)? onDownloadProgress,
   }) async {
+    if (onDownloadProgress == null) {
+      return MatrixFile(bytes: Uint8List(4), name: body);
+    }
     downloads++;
     _report = onDownloadProgress;
     await _gate.future;
@@ -66,9 +74,13 @@ class GatedDownloadEvent extends Event {
   /// The download has received [bytes] so far.
   void emit(int bytes) => _report?.call(bytes);
 
-  void finish() => _gate.complete();
+  void finish() {
+    if (!_gate.isCompleted) _gate.complete();
+  }
 
-  void fail(Object error) => _gate.completeError(error);
+  void fail(Object error) {
+    if (!_gate.isCompleted) _gate.completeError(error);
+  }
 }
 
 /// Records what the app saves instead of opening a save dialog.

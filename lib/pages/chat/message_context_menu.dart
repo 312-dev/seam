@@ -201,7 +201,7 @@ Future<void> showMessageContextMenu(
       controller.pinEvent();
     case _MessageAction.download:
       controller.clearSelectedEvents();
-      event.saveFile(controller.context);
+      event.saveFileFromMenu(controller.context);
     case _MessageAction.delete:
       await controller.redactEventsAction();
     case _MessageAction.info:
