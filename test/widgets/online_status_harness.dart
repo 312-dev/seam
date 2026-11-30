@@ -33,10 +33,12 @@ class FakeChatMatrix extends FakeMatrix {
 /// The presence updates of a client, counting who listens.
 class CountingPresenceStream extends CachedStreamController<CachedPresence> {
   int listeners = 0;
+  int everListened = 0;
 
   @override
   late final Stream<CachedPresence> stream = Stream.multi((listener) {
     listeners++;
+    everListened++;
     final sub = super.stream.listen(listener.add);
     listener.onCancel = () {
       listeners--;
@@ -274,7 +276,10 @@ class OnlineStatusFixture {
 /// The colour of the header's dot, or null when none is drawn.
 Color? dotColor(WidgetTester tester) {
   final dot = find.descendant(
-    of: find.byType(PresenceDot),
+    of: find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byType(PresenceDot),
+    ),
     matching: find.byType(AnimatedContainer),
   );
   if (dot.evaluate().isEmpty) return null;

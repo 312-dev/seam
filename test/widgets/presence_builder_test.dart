@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// ignore_for_file: depend_on_referenced_packages
+// ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
 import 'dart:async';
 
@@ -185,6 +185,46 @@ void main() {
       expect(identical(client.fetches['@b:x'], first), isTrue);
       await answer(tester, '@c:x', PresenceType.unavailable);
       expect(find.text('@b:x online, @c:x unavailable'), findsOneWidget);
+    });
+
+    testWidgets('a repeated presence rebuilds nothing', (tester) async {
+      var builds = 0;
+      Future<void> pump({required bool followActivity}) => tester.pumpWidget(
+        PresencesBuilder(
+          client: client,
+          userIds: const {'@a:x'},
+          followActivity: followActivity,
+          builder: (_, presences) {
+            builds++;
+            return const SizedBox();
+          },
+        ),
+      );
+      Future<int> buildsFor(CachedPresence presence) async {
+        builds = 0;
+        client.onPresenceChanged.add(presence);
+        await settle(tester);
+        return builds;
+      }
+
+      CachedPresence beat(int ago, {String? game, bool? active}) =>
+          CachedPresence(PresenceType.online, ago, game, active, '@a:x');
+
+      await pump(followActivity: false);
+      expect(await buildsFor(beat(0)), 1);
+      expect(await buildsFor(beat(20000)), 0);
+      expect(await buildsFor(beat(0, game: 'Halo')), 1);
+      expect(await buildsFor(beat(50000, game: 'Halo')), 0);
+      expect(await buildsFor(beat(0, game: 'Halo', active: true)), 1);
+      // Where the time of it shows, it counts.
+      await pump(followActivity: true);
+      expect(await buildsFor(beat(90000, game: 'Halo', active: true)), 1);
+    });
+
+    testWidgets('what the client knows shows without waiting', (tester) async {
+      client.presences['@a:x'] = presence('@a:x', PresenceType.online);
+      await showAll(tester, {'@a:x'});
+      expect(find.text('@a:x online'), findsOneWidget);
     });
 
     testWidgets('a user followed again is not known until asked', (

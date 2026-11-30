@@ -3,6 +3,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// The map of known presences is deprecated for reading them, which is not
+// what it is used for here.
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 
 import 'package:fluffychat/utils/online_status.dart';
@@ -28,13 +32,15 @@ class PresenceBuilder extends StatelessWidget {
   Widget build(BuildContext context) => PresencesBuilder(
     userIds: {?userId},
     client: client,
+    followActivity: true,
     builder: (context, presences) => builder(context, presences[userId]),
   );
 }
 
 /// The presences of [userIds] by user ID, without those not known yet. Each
 /// user is fetched once and then followed. [userIds] may change: users in
-/// both sets keep their presence. Nobody is followed, and nothing known,
+/// both sets keep their presence. An update that only repeats the presence
+/// rebuilds nothing, as some bridges send one every few seconds. Nobody is followed, and nothing known,
 /// while online status is off in the settings.
 class PresencesBuilder extends StatefulWidget {
   final Widget Function(
@@ -45,10 +51,15 @@ class PresencesBuilder extends StatefulWidget {
   final Set<String> userIds;
   final Client? client;
 
+  /// Whether when a user was last active counts as a change of their
+  /// presence.
+  final bool followActivity;
+
   const PresencesBuilder({
     required this.builder,
     required this.userIds,
     this.client,
+    this.followActivity = false,
     super.key,
   });
 
@@ -99,18 +110,35 @@ class _PresencesBuilderState extends State<PresencesBuilder> {
         .where((presence) => _followed.contains(presence.userid))
         .listen((presence) {
           _fetches.remove(presence.userid);
-          setState(() => _presences[presence.userid] = presence);
+          _update(presence);
         });
     for (final user in added) {
+      // What the client knows shows at once, rather than after a frame
+      // without it.
+      final known = client.presences[user];
+      if (known != null) _presences[user] = known;
       final fetch = _fetches[user] = Object();
       client.fetchCurrentPresence(user).then((presence) {
         // The user is not followed anymore, or was asked for again, or the
         // stream brought something newer than what was asked for.
         if (!mounted || !identical(_fetches[user], fetch)) return;
         _fetches.remove(user);
-        setState(() => _presences[user] = presence);
+        _update(presence);
       });
     }
+  }
+
+  void _update(CachedPresence presence) {
+    final before = _presences[presence.userid];
+    final repeated =
+        before != null &&
+        before.presence == presence.presence &&
+        before.statusMsg == presence.statusMsg &&
+        before.currentlyActive == presence.currentlyActive &&
+        (!widget.followActivity ||
+            before.lastActiveTimestamp == presence.lastActiveTimestamp);
+    if (repeated) return;
+    setState(() => _presences[presence.userid] = presence);
   }
 
   void _drop() {
