@@ -1280,6 +1280,11 @@
     "type": "String",
     "placeholders": {}
   },
+  "couldntReadPickedMedia": "Couldn't read that photo or video",
+  "@couldntReadPickedMedia": {
+    "type": "String",
+    "placeholders": {}
+  },
   "oopsSomethingWentWrong": "Oops, something went wrong…",
   "@oopsSomethingWentWrong": {
     "type": "String",

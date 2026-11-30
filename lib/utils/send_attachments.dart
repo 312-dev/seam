@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
+import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/resize_video.dart';
@@ -287,6 +288,9 @@ Future<({bool caption})> _sendOneBody({
   required Future<Uint8List?> Function(String path)? videoPoster,
   required void Function() onHandOver,
 }) async {
+  // A picked file still being copied is waited for here, not in the
+  // composer: sending does not block and nothing staged is lost.
+  xfile = await resolveStaged(xfile);
   final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
   Logs().w(
     '[media] send: picked mime ${xfile.mimeType} (guessed from the path: '
