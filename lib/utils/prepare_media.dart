@@ -9,6 +9,7 @@ import 'package:fluffychat/utils/media_send_progress.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/platform_media_compressor.dart';
 import 'package:fluffychat/utils/room_features.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -34,6 +35,67 @@ showSendingPlaceholder = _showSendingPlaceholder;
 Future<void> Function(Room room, String txid) removeSendingPlaceholder =
     _removeSendingPlaceholder;
 
+/// Puts the message about to be sent as [txid] in the timeline, sending, the
+/// moment it is picked to send, from what the composer already holds: its
+/// [frame] (the staged picture or a video's first frame), shape and name.
+/// The real message replaces it under the same transaction ID. Tests replace
+/// it.
+@visibleForTesting
+Future<void> Function(Room room, String txid, InstantPlaceholder placeholder)
+showInstantPlaceholder = _showInstantPlaceholder;
+
+/// Shows [placeholder] in the timeline as the sending message [txid].
+Future<void> showSendingBubble(
+  Room room,
+  String txid,
+  InstantPlaceholder placeholder,
+) => showInstantPlaceholder(room, txid, placeholder);
+
+/// Takes the sending message [txid] out of the timeline again.
+Future<void> removeSendingBubble(Room room, String txid) =>
+    removeSendingPlaceholder(room, txid);
+
+/// What the composer knows of a file it is about to send.
+class InstantPlaceholder {
+  /// `m.image` or `m.video`.
+  final String msgType;
+  final String mimeType;
+  final String name;
+
+  /// The picture shown from the first frame, when the composer has one.
+  final Uint8List? frame;
+  final int? width;
+  final int? height;
+
+  const InstantPlaceholder({
+    required this.msgType,
+    required this.mimeType,
+    required this.name,
+    this.frame,
+    this.width,
+    this.height,
+  });
+
+  Map<String, Object?> get content => {
+    'msgtype': msgType,
+    'body': name,
+    'filename': name,
+    'info': {'mimetype': mimeType, 'w': ?width, 'h': ?height},
+  };
+}
+
+Future<void> _showInstantPlaceholder(
+  Room room,
+  String txid,
+  InstantPlaceholder placeholder,
+) async {
+  final frame = placeholder.frame;
+  if (frame != null && frame.isNotEmpty) {
+    MxcImage.prime(cacheName: room.id, cacheKey: txid, bytes: frame, pin: true);
+  }
+  await _insertSendingEvent(room, txid, placeholder.content);
+}
+
 Future<void> _showSendingPlaceholder(
   Room room,
   String txid,
@@ -46,6 +108,19 @@ Future<void> _showSendingPlaceholder(
     file: file,
     thumbnail: thumbnail,
   );
+  await _insertSendingEvent(room, txid, {
+    'msgtype': file.msgType,
+    'body': file.name,
+    'filename': file.name,
+    'info': file.info,
+  });
+}
+
+Future<void> _insertSendingEvent(
+  Room room,
+  String txid,
+  Map<String, Object?> content,
+) async {
   await room.client.handleSync(
     SyncUpdate(
       nextBatch: '',
@@ -55,12 +130,7 @@ Future<void> _showSendingPlaceholder(
             timeline: TimelineUpdate(
               events: [
                 MatrixEvent(
-                  content: {
-                    'msgtype': file.msgType,
-                    'body': file.name,
-                    'filename': file.name,
-                    'info': file.info,
-                  },
+                  content: content,
                   type: EventTypes.Message,
                   eventId: txid,
                   senderId: room.client.userID!,
@@ -100,6 +170,7 @@ class PreparedMedia {
   /// later check refused it). Nothing to do without one.
   Future<void> discard(Room room) async {
     if (!placeholder) return;
+    releaseLocalMediaPreview(room: room, txid: txid);
     try {
       await removeSendingPlaceholder(room, txid);
     } catch (e, s) {
@@ -127,8 +198,10 @@ Future<PreparedMedia> prepareMediaForRoom({
   bool allowFileFallback = true,
   Future<MatrixFile?> Function()? convertVideo,
   String? sourcePath,
+  String? txid,
+  bool placeholderShown = false,
 }) async {
-  final txid = room.client.generateUniqueTransactionId();
+  txid ??= room.client.generateUniqueTransactionId();
   Logs().w(
     '[media] prepare: ${msgType ?? file.msgType} ${file.mimeType} '
     '${file.bytes.length} bytes on ${networkName(room, null)}, '
@@ -136,7 +209,9 @@ Future<PreparedMedia> prepareMediaForRoom({
     '${!features.isUnrestricted}, source on disk ${sourcePath != null}, '
     'can transcode ${convertVideo != null}',
   );
-  var placeholder = false;
+  // A placeholder the composer put in the timeline at send (see
+  // [showInstantPlaceholder]) is this message's, whatever happens next.
+  var placeholder = placeholderShown;
   Future<void>? shown;
   try {
     final adapted = await adaptMediaForRoom(
@@ -150,9 +225,10 @@ Future<PreparedMedia> prepareMediaForRoom({
       compressor: mediaCompressorOverride ?? const PlatformMediaCompressor(),
       sourcePath: sourcePath,
       onCompressionStart: () {
-        placeholder = true;
         Logs().w('[media] prepare: compression starts');
-        MediaSendProgress.begin(txid);
+        MediaSendProgress.begin(txid!);
+        if (placeholder) return;
+        placeholder = true;
         // Not awaited here, so the encode starts at once; it is awaited
         // below, before the real message can replace it.
         shown = showSendingPlaceholder(room, txid, file, thumbnail).catchError((
@@ -163,7 +239,7 @@ Future<PreparedMedia> prepareMediaForRoom({
         });
       },
       onCompressionProgress: (progress) =>
-          MediaSendProgress.update(txid, progress),
+          MediaSendProgress.update(txid!, progress),
     );
     await shown;
     Logs().w(
@@ -179,6 +255,7 @@ Future<PreparedMedia> prepareMediaForRoom({
     if (placeholder) {
       try {
         await shown;
+        releaseLocalMediaPreview(room: room, txid: txid);
         await removeSendingPlaceholder(room, txid);
       } catch (e, s) {
         Logs().w('Unable to remove the sending placeholder', e, s);

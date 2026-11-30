@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/local_media_preview.dart';
@@ -85,7 +86,11 @@ void main() {
   /// The chat with a video this device is compressing, as `prepareMediaForRoom`
   /// shows it: a sending message under [txid] with its poster primed and a
   /// ring at 23%.
-  Future<void> pumpCompressingChat(WidgetTester tester) async {
+  Future<void> pumpCompressingChat(
+    WidgetTester tester, {
+    bool first = true,
+    EventStatus status = EventStatus.sending,
+  }) async {
     ImageViewer.debugDesktopLayout = false;
     addTearDown(() => ImageViewer.debugDesktopLayout = null);
     final poster = (await tester.runAsync(_png))!;
@@ -98,15 +103,17 @@ void main() {
       duration: 8000,
     );
     await tester.pumpWidget(const SizedBox());
-    primeLocalMediaPreview(
-      room: room,
-      txid: txid,
-      file: video,
-      thumbnail: MatrixImageFile(bytes: poster, name: 'poster.png'),
-    );
-    MediaSendProgress.begin(txid);
-    MediaSendProgress.update(txid, 0.23);
-    addTearDown(() => MediaSendProgress.finish(txid));
+    if (first) {
+      primeLocalMediaPreview(
+        room: room,
+        txid: txid,
+        file: video,
+        thumbnail: MatrixImageFile(bytes: poster, name: 'poster.png'),
+      );
+      MediaSendProgress.begin(txid);
+      MediaSendProgress.update(txid, 0.23);
+      addTearDown(() => MediaSendProgress.finish(txid));
+    }
     tester.view.physicalSize = const Size(412 * 2, 760 * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -122,7 +129,7 @@ void main() {
       eventId: txid,
       senderId: '@me:x',
       originServerTs: DateTime.now(),
-      status: EventStatus.sending,
+      status: status,
       unsigned: {'transaction_id': txid},
       room: room,
     );
@@ -200,5 +207,53 @@ void main() {
     MediaSendProgress.update(txid, 0.5);
     await tester.pump();
     expect(find.text('50%'), findsOneWidget, reason: 'the ring keeps updating');
+  });
+
+  testWidgets('leaving the chat and coming back keeps the poster, the ring '
+      'and its progress until the video is sent', (tester) async {
+    await pumpCompressingChat(tester);
+    expectPosterAndRing(0.23);
+
+    // Back to the chat list: the chat page is disposed, which empties its
+    // room's image cache.
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+    MediaSendProgress.update(txid, 0.6);
+
+    await pumpCompressingChat(tester, first: false);
+    expectPosterAndRing(0.6);
+    MediaSendProgress.update(txid, 0.9);
+    await tester.pump();
+    expect(find.text('90%'), findsOneWidget, reason: 'progress advances');
+
+    // The encode ends while the chat is away: the upload ring takes over.
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+    MediaSendProgress.finish(txid);
+    await pumpCompressingChat(tester, first: false);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Compressing'), findsNothing);
+    expect(find.byType(MediaSendingIndicator), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(EventVideoPlayer),
+        matching: find.byType(MxcImage),
+      ),
+      findsOneWidget,
+      reason: 'the poster shows under the upload ring',
+    );
+    expect(MxcImage.isPinned(room.id, txid), isTrue, reason: 'still sending');
+
+    // Sent: the preview is let go but the bubble keeps drawing it.
+    await pumpCompressingChat(tester, first: false, status: EventStatus.synced);
+    expect(find.byType(MediaSendingIndicator), findsNothing);
+    expect(MxcImage.isPinned(room.id, txid), isFalse, reason: 'released');
+    expect(
+      find.descendant(
+        of: find.byType(EventVideoPlayer),
+        matching: find.byType(MxcImage),
+      ),
+      findsOneWidget,
+    );
   });
 }

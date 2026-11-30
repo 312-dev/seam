@@ -79,7 +79,15 @@ abstract class VideoPoster {
 
   /// The still of the video file at [path], or null when none can be made.
   static Future<Uint8List?> forFile(String path) =>
-      _files[path] ??= _extract(path);
+      _files[path] ??= _extract(path).then((bytes) {
+        if (bytes != null) _read[path] = bytes;
+        return bytes;
+      });
+
+  static final Map<String, Uint8List> _read = {};
+
+  /// The still of the video file at [path] if [forFile] has made it by now.
+  static Uint8List? peek(String path) => _read[path];
 
   static String _memoryKey(Event event) => 'poster:${event.eventId}';
 
