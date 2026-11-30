@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// ignore_for_file: depend_on_referenced_packages
+
+import 'dart:async';
+
+import 'package:fluffychat/widgets/presence_builder.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// Answers presence requests when the test says so.
+class _Client extends Client {
+  _Client({required super.database}) : super('presence builder test');
+
+  final fetches = <String, Completer<CachedPresence>>{};
+
+  @override
+  Future<CachedPresence> fetchCurrentPresence(
+    String userId, {
+    bool fetchOnlyFromCached = false,
+  }) => (fetches[userId] = Completer()).future;
+}
+
+void main() {
+  late _Client client;
+
+  Future<_Client> newClient() async {
+    sqfliteFfiInit();
+    return _Client(
+      database: await MatrixSdkDatabase.init(
+        'presence builder test',
+        database: await databaseFactoryFfi.openDatabase(':memory:'),
+        sqfliteFactory: databaseFactoryFfi,
+      ),
+    );
+  }
+
+  setUp(() async => client = await newClient());
+
+  CachedPresence presence(String user, PresenceType type) =>
+      CachedPresence(type, null, null, null, user);
+
+  Future<void> show(WidgetTester tester, String? userId, [Client? other]) =>
+      tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: PresenceBuilder(
+            client: other ?? client,
+            userId: userId,
+            builder: (_, presence) => Text(
+              presence == null
+                  ? 'none'
+                  : '${presence.userid} ${presence.presence.name}',
+            ),
+          ),
+        ),
+      );
+
+  /// Delivers what is on its way, then shows it.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.idle();
+    await tester.pump();
+  }
+
+  Future<void> answer(WidgetTester tester, String user, PresenceType type) {
+    client.fetches[user]!.complete(presence(user, type));
+    return settle(tester);
+  }
+
+  Future<void> announce(WidgetTester tester, String user, PresenceType type) {
+    client.onPresenceChanged.add(presence(user, type));
+    return settle(tester);
+  }
+
+  testWidgets('a changed user is asked for and followed', (tester) async {
+    await show(tester, '@a:x');
+    await answer(tester, '@a:x', PresenceType.online);
+    expect(find.text('@a:x online'), findsOneWidget);
+
+    await show(tester, '@b:x');
+    // Never one person's status under another's name.
+    expect(find.text('none'), findsOneWidget);
+    await answer(tester, '@b:x', PresenceType.unavailable);
+    expect(find.text('@b:x unavailable'), findsOneWidget);
+
+    await announce(tester, '@a:x', PresenceType.offline);
+    expect(find.text('@b:x unavailable'), findsOneWidget);
+    await announce(tester, '@b:x', PresenceType.online);
+    expect(find.text('@b:x online'), findsOneWidget);
+  });
+
+  testWidgets('the answer for an earlier user is dropped', (tester) async {
+    await show(tester, '@a:x');
+    await show(tester, '@b:x');
+    await answer(tester, '@a:x', PresenceType.online);
+    expect(find.text('none'), findsOneWidget);
+
+    // Also when it was for the same user, asked for again since.
+    final first = client.fetches['@b:x']!;
+    await show(tester, null);
+    await show(tester, '@b:x');
+    first.complete(presence('@b:x', PresenceType.online));
+    await settle(tester);
+    expect(find.text('none'), findsOneWidget);
+  });
+
+  testWidgets('a late answer does not replace a newer update', (tester) async {
+    await show(tester, '@a:x');
+    await announce(tester, '@a:x', PresenceType.offline);
+    await answer(tester, '@a:x', PresenceType.online);
+    expect(find.text('@a:x offline'), findsOneWidget);
+  });
+
+  testWidgets('no user shows no presence', (tester) async {
+    await show(tester, '@a:x');
+    await answer(tester, '@a:x', PresenceType.online);
+    await show(tester, null);
+    expect(find.text('none'), findsOneWidget);
+    await announce(tester, '@a:x', PresenceType.unavailable);
+    expect(find.text('none'), findsOneWidget);
+  });
+
+  testWidgets('a changed client is followed', (tester) async {
+    await show(tester, '@a:x');
+    await answer(tester, '@a:x', PresenceType.online);
+    final other = (await tester.runAsync(newClient))!;
+    await show(tester, '@a:x', other);
+    expect(find.text('none'), findsOneWidget);
+    other.onPresenceChanged.add(presence('@a:x', PresenceType.unavailable));
+    await settle(tester);
+    expect(find.text('@a:x unavailable'), findsOneWidget);
+  });
+}

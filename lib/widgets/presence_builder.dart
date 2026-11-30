@@ -27,6 +27,11 @@ class PresenceBuilder extends StatefulWidget {
 
 class _PresenceBuilderState extends State<PresenceBuilder> {
   CachedPresence? _presence;
+  Client? _client;
+
+  /// The fetch whose answer is still wanted.
+  Object? _fetch;
+
   StreamSubscription<CachedPresence>? _sub;
 
   void _updatePresence(CachedPresence? presence) {
@@ -39,14 +44,38 @@ class _PresenceBuilderState extends State<PresenceBuilder> {
   @override
   void initState() {
     super.initState();
+    _subscribe(widget.client ?? Matrix.of(context).client);
+  }
+
+  @override
+  void didUpdateWidget(covariant PresenceBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
     final client = widget.client ?? Matrix.of(context).client;
+    if (widget.userId == oldWidget.userId && client == _client) return;
+    _sub?.cancel();
+    _sub = null;
+    _presence = null;
+    _fetch = null;
+    _subscribe(client);
+  }
+
+  void _subscribe(Client client) {
+    _client = client;
     final userId = widget.userId;
-    if (userId != null) {
-      client.fetchCurrentPresence(userId).then(_updatePresence);
-      _sub = client.onPresenceChanged.stream
-          .where((presence) => presence.userid == userId)
-          .listen(_updatePresence);
-    }
+    if (userId == null) return;
+    final fetch = _fetch = Object();
+    _sub = client.onPresenceChanged.stream
+        .where((presence) => presence.userid == userId)
+        .listen((presence) {
+          _fetch = null;
+          _updatePresence(presence);
+        });
+    client.fetchCurrentPresence(userId).then((presence) {
+      // Another user is followed by now, or the stream brought something
+      // newer than what was asked for.
+      if (!identical(_fetch, fetch)) return;
+      _updatePresence(presence);
+    });
   }
 
   @override
