@@ -622,6 +622,66 @@ void main() {
     });
   }
 
+  for (final (name, w, h) in [
+    ('portrait', 576, 1024),
+    ('landscape', 1024, 768),
+    ('small GIF', 48, 24),
+    ('zoomed', 576, 1024),
+    ('paged to', 1024, 768),
+  ]) {
+    testWidgets('a $name photo shrinks back into its bubble', (tester) async {
+      final paged = name == 'paged to';
+      final bytes = w == 48 ? _gif() : file(w < h ? 'dog_on_deck' : 'onigiri');
+      await pumpChat(tester, [
+        media(bytes, w, h, 0),
+        if (paged) media(file('dog_on_deck'), 576, 1024, 0, i: 1),
+      ]);
+      // The newest is the first in the list.
+      final to = tester.getRect(paged ? bubble.last : bubble);
+      await record(tester, bubble.first, frames: 60);
+      if (paged) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await record(tester, bubble, act: () {}, frames: 60);
+      }
+      if (name == 'zoomed') {
+        await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+        await record(tester, bubble, act: () {}, frames: 30);
+      }
+      final viewer = tester.element(find.byType(ImageViewer));
+      final all = await record(
+        tester,
+        bubble,
+        act: Navigator.of(viewer).pop,
+        frames: 30,
+      );
+      final from = all.first.picture;
+      expect(all.first.flying, isFalse);
+      final flight = all.where((f) => f.flying).toList();
+      expect(flight, isNotEmpty);
+      // It fills the box it flies in, which leads from where it was shown
+      // to its bubble.
+      for (final f in flight) {
+        expect(
+          (f.picture.center - f.box.center).distance,
+          lessThan(1),
+          reason: '${f.ms} ms: $f',
+        );
+        // Fitted: the box's tween does not keep the picture's shape exactly.
+        expect(
+          (f.picture.width - f.box.width).abs() < 2 ||
+              (f.picture.height - f.box.height).abs() < 2,
+          isTrue,
+          reason: '${f.ms} ms: $f',
+        );
+      }
+      expect((flight.first.picture.center - from.center).distance, lessThan(8));
+      expect(flight.first.picture.width, closeTo(from.width, 12));
+      expect((flight.last.picture.center - to.center).distance, lessThan(4));
+      expect(flight.last.picture.width, closeTo(to.width, 4));
+      await finishFakeChatList(tester, client);
+    });
+  }
+
   testWidgets('film strip', skip: _out.isEmpty, (tester) async {
     await tester.runAsync(() async {
       const fonts = 'assets/fonts/google_sans_flex/GoogleSansFlex';
