@@ -167,7 +167,11 @@ typedef FirmPressPeek =
 /// pressure builds up later does not count.
 ///
 /// An armed touch that is held until [peekHold] after the finger went down
-/// calls [onPeek], plays the heavy haptic and sets [firmFired]. The widget
+/// calls [onPeek], plays the heavy haptic and sets [firmFired]. One that is
+/// still armed at [peekNear] plays a light tick first, to say the peek is
+/// coming. [changes] notifies as a touch goes down, is armed, released,
+/// taken by a long press or a scroll, peeks and lifts, which a
+/// `FirmPressCircle` follows to show the press. The widget
 /// then has to take its long press and tap away for the rest of the touch (a
 /// rebuild that leaves out those handlers removes their recognizers, and a
 /// lift must not open the chat).
@@ -205,6 +209,10 @@ class FirmPressGate {
   /// time, whenever it was armed.
   static const peekHold = Duration(milliseconds: 900);
 
+  /// When, after the finger goes down, an armed touch feels a light tick
+  /// that warns of the peek at [peekHold].
+  static const peekNear = Duration(milliseconds: 800);
+
   final FirmPress _service;
   final bool Function() _enabled;
   final double? Function() _touchSlop;
@@ -233,6 +241,17 @@ class FirmPressGate {
   /// Runs until [peekHold] after the finger went down.
   Timer? _peekTimer;
 
+  /// Runs until [peekNear] after the finger went down.
+  Timer? _nearTimer;
+
+  /// The time stamp of the touch's latest event.
+  Duration _lastTime = Duration.zero;
+
+  /// How long after touch-down the touch was last armed.
+  Duration _armedAt = Duration.zero;
+
+  final _changes = _Changes();
+
   /// The touch's last pressure, to see whether it varies and whether it is
   /// firm.
   double? _lastPressure;
@@ -257,32 +276,92 @@ class FirmPressGate {
   /// Whether the finger of the current touch is still down.
   bool get touching => _pointer != null;
 
+  /// Notifies when a touch goes down, lifts or is cancelled, and when
+  /// [armed], [firmFired], [barred] or [longPressClaimed] changes. Never
+  /// notifies during a build; it follows pointer events, timers and platform
+  /// calls.
+  Listenable get changes => _changes;
+
+  /// How many touches (not mouse or trackpad presses) have gone down on this
+  /// gate, so a listener can tell a new touch from the last one.
+  int get touches => _touches;
+  int _touches = 0;
+
+  /// Whether the latest press on this gate came from a finger or stylus
+  /// rather than a mouse or trackpad. Before any press, whether the
+  /// platform is a phone's.
+  bool get touchInput => _touchInput;
+  bool _touchInput =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Whether the current or last touch can no longer become armed: it moved
+  /// past the touch slop, or another finger is or was down.
+  bool get barred => _barred;
+
+  /// Whether a long press took the current or last touch, at once or after
+  /// waiting for an armed touch to be released.
+  bool get longPressClaimed => _longPress;
+
+  /// Whether the last touch ended in a cancel rather than a lift.
+  bool get cancelled => _cancelled;
+  bool _cancelled = false;
+
+  /// How long after the finger went down the touch was armed, by the clock
+  /// of the touch's events, between zero and [peekHold]. Read while
+  /// [armed]; a touch armed again keeps the latest.
+  Duration get armedAt => _armedAt;
+
+  /// Where, in global coordinates, the finger of the current or last touch
+  /// went down.
+  Offset get downPosition => _downPosition;
+
+  /// How far an armed touch is towards its peek at [sinceDown] after the
+  /// finger went down: 0 when it was armed, 1 at [peekHold].
+  double progressAt(Duration sinceDown) {
+    final span = peekHold - _armedAt;
+    if (span <= Duration.zero) return 1;
+    final done = sinceDown - _armedAt;
+    return (done.inMicroseconds / span.inMicroseconds).clamp(0.0, 1.0);
+  }
+
+  void _notify() => _changes.notify();
+
   void pointerDown(PointerDownEvent event) {
     // A second finger on the same widget.
     if (event.pointer != _pointer) _release();
     final second = _pointer != null && event.pointer != _pointer;
     _end();
-    _firm = false;
-    _longPress = false;
-    _lastPressure = null;
-    if (event.kind == PointerDeviceKind.mouse ||
-        event.kind == PointerDeviceKind.trackpad) {
-      return;
+    if (_firm) {
+      _firm = false;
+      _notify();
     }
+    _longPress = false;
+    _cancelled = false;
+    _lastPressure = null;
+    _touchInput =
+        event.kind != PointerDeviceKind.mouse &&
+        event.kind != PointerDeviceKind.trackpad;
+    if (!_touchInput) return;
+    _touches++;
     _barred = second || _service._touched.isNotEmpty;
     _service._touched.add(this);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_anyPointer);
     _peekTimer = Timer(peekHold, _peekDue);
+    _nearTimer = Timer(peekNear, _near);
     _pointer = event.pointer;
     _downPosition = _position = event.position;
-    _downTime = event.timeStamp;
+    _downTime = _lastTime = event.timeStamp;
     if (_service.supported && _enabled()) _service._gates.add(this);
+    _notify();
     _checkPressure(event);
   }
 
   void pointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
     _position = event.position;
+    _lastTime = event.timeStamp;
     final distance = (_position - _downPosition).distance;
     if (distance > kTouchSlop) {
       _holdTimer?.cancel();
@@ -292,8 +371,7 @@ class FirmPressGate {
     // the device's or [kTouchSlop]: none of them may start a drag while the
     // long press it follows is still waiting.
     if (distance > math.min(_touchSlop() ?? kTouchSlop, kTouchSlop)) {
-      _barred = true;
-      _release();
+      _bar();
     }
     if (_armed && !_enabled()) _release();
     _checkPressure(event);
@@ -323,17 +401,21 @@ class FirmPressGate {
         event.timeStamp - _downTime > pressureWindow) {
       return;
     }
-    _arm();
+    _arm(event.timeStamp - _downTime);
   }
 
   void pointerUp(PointerUpEvent event) {
     if (event.pointer != _pointer) return;
     _release();
     _end();
+    _notify();
   }
 
   void pointerCancel(PointerCancelEvent event) {
-    if (event.pointer == _pointer) _end();
+    if (event.pointer != _pointer) return;
+    _cancelled = true;
+    _end();
+    _notify();
   }
 
   /// Whether nothing says that the touch has eased off.
@@ -355,6 +437,7 @@ class FirmPressGate {
       return false;
     }
     _longPress = true;
+    _notify();
     if (_pointer != null && !_service.pressureReliable && _enabled()) {
       _holdTimer?.cancel();
       _holdTimer = Timer(extendedHold, _extendedHold);
@@ -365,6 +448,7 @@ class FirmPressGate {
   void dispose() => _end();
 
   void _end() {
+    final wasArmed = _armed;
     if (_pointer != null) {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(_anyPointer);
     }
@@ -373,24 +457,41 @@ class FirmPressGate {
     _holdTimer = null;
     _peekTimer?.cancel();
     _peekTimer = null;
+    _nearTimer?.cancel();
+    _nearTimer = null;
     _armed = false;
     _waiting = null;
     _service._gates.remove(this);
     _service._touched.remove(this);
+    if (wasArmed) _notify();
   }
 
   /// Sees every pointer of the app while a finger is down here.
   void _anyPointer(PointerEvent event) {
     if (event is! PointerDownEvent || event.pointer == _pointer) return;
-    _barred = true;
-    _release();
+    _bar();
   }
 
-  void _arm() {
+  /// Keeps the touch from arming, and ends an arming.
+  void _bar() {
+    final was = _barred;
+    _barred = true;
+    _release();
+    if (!was) _notify();
+  }
+
+  /// Arms the touch, [at] after the finger went down.
+  void _arm(Duration at) {
     if (_armed || _barred || _longPress || _firm || !_enabled()) return;
     // Past [peekHold] nothing would end the arming.
     if (_peekTimer == null) return;
     _armed = true;
+    _armedAt = at < Duration.zero
+        ? Duration.zero
+        : at > peekHold
+        ? peekHold
+        : at;
+    _notify();
   }
 
   /// Ends the arming without a peek. A long press that waited takes the
@@ -400,9 +501,16 @@ class FirmPressGate {
     _armed = false;
     final waiting = _waiting;
     _waiting = null;
+    _notify();
     if (waiting == null) return;
     _longPress = true;
+    _notify();
     waiting();
+  }
+
+  void _near() {
+    _nearTimer = null;
+    if (_armed && _enabled()) Haptics.instance.chatPeekNear();
   }
 
   void _peekDue() {
@@ -427,7 +535,9 @@ class FirmPressGate {
         time + const Duration(milliseconds: 50) < _downTime) {
       return;
     }
-    if (_held) _arm();
+    // The deep press's own time where it has one, else the latest event's.
+    final at = time != null && time >= _downTime ? time : _lastTime;
+    if (_held) _arm(at - _downTime);
   }
 
   /// Takes the armed touch as a firm press.
@@ -439,9 +549,12 @@ class FirmPressGate {
     _waiting = null;
     _peekTimer?.cancel();
     _peekTimer = null;
+    _nearTimer?.cancel();
+    _nearTimer = null;
     _service._gates.remove(this);
     _holdTimer?.cancel();
     _holdTimer = null;
+    _notify();
     Haptics.instance.chatPeeked();
     onPeek(pointer, _position, afterLongPress: false);
   }
@@ -453,7 +566,12 @@ class FirmPressGate {
     // may itself have turned it off, by starting a selection.
     if (pointer == null || _firm) return;
     _firm = true;
+    _notify();
     Haptics.instance.chatPeeked();
     onPeek(pointer, _position, afterLongPress: true);
   }
+}
+
+class _Changes extends ChangeNotifier {
+  void notify() => notifyListeners();
 }
