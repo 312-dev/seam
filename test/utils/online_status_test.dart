@@ -145,6 +145,14 @@ void main() {
         ),
       );
       expect(source(listed), isNull);
+      // Nor can it be picked, or pinned.
+      expect(OnlineStatus.supports(listed), isFalse);
+      final merged = contact(
+        onlineStatus: '!listed:x',
+        rooms: ['!imsg:x', '!listed:x'],
+      );
+      expect(source(imessage, merged), isNull);
+      expect(OnlineStatus.canChooseFor(merged), isFalse);
     });
 
     test('a Matrix user named like a ghost has none', () {
