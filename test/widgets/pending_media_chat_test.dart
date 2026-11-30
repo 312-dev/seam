@@ -40,6 +40,13 @@ void main() {
     // A chat of its own per test: with one ID for all, the second test's
     // tile stayed off screen.
     room = addFakeChat(client, '!sms${++rooms}:x', 'Parla', partner: ghost);
+    // The chat's sounds have no plugin here; without an answer their
+    // errors fail the test before its own checks run.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.ryanheise.just_audio.methods'),
+          (_) async => <String, Object?>{},
+        );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
           'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',

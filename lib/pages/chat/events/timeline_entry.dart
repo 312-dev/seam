@@ -209,43 +209,52 @@ class TimelineEntry extends StatelessWidget {
             )
           : buildMessage();
       // Read-only, so nothing in a bubble reacts to a tap.
+      // The message is always the second child of a column, edited or not,
+      // so an edit arriving (a bridge's placeholder becoming its photo)
+      // keeps the message mounted and its swap animation plays.
       body = interaction == null
           ? IgnorePointer(child: message)
-          : event.hasAggregatedEvents(entries.timeline, RelationshipTypes.edit)
-          // An edited message can unfold its earlier versions above it.
-          ? Column(
+          : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                EditHistoryStack(
-                  key: ValueKey('edit-history-${TimelineEntries.keyOf(event)}'),
-                  event: event,
-                  timeline: entries.timeline,
-                  open: interaction.editHistoryEventId == event.eventId,
-                  versionBuilder: (context, version, label) => IgnorePointer(
-                    child: Message(
-                      version.event,
-                      key: ValueKey(version.event.eventId),
-                      bigEmojis: interaction.bigEmojis,
-                      onSelect: (_) {},
-                      onInfoTab: (_) {},
-                      scrollToEventId: (_) {},
-                      onSwipe: () {},
-                      onMention: () {},
-                      onEdit: () {},
-                      enterThread: null,
-                      singleSelected: false,
-                      hideReactionPicker: true,
-                      timeline: entries.timeline,
-                      wallpaperMode: wallpaperMode,
-                      networkColor: NetworkColors.bubbleColorOf(event.room),
-                      versionLabel: label,
+                // An edited message can unfold its earlier versions above it.
+                if (!event.hasAggregatedEvents(
+                  entries.timeline,
+                  RelationshipTypes.edit,
+                ))
+                  const SizedBox.shrink()
+                else
+                  EditHistoryStack(
+                    key: ValueKey(
+                      'edit-history-${TimelineEntries.keyOf(event)}',
+                    ),
+                    event: event,
+                    timeline: entries.timeline,
+                    open: interaction.editHistoryEventId == event.eventId,
+                    versionBuilder: (context, version, label) => IgnorePointer(
+                      child: Message(
+                        version.event,
+                        key: ValueKey(version.event.eventId),
+                        bigEmojis: interaction.bigEmojis,
+                        onSelect: (_) {},
+                        onInfoTab: (_) {},
+                        scrollToEventId: (_) {},
+                        onSwipe: () {},
+                        onMention: () {},
+                        onEdit: () {},
+                        enterThread: null,
+                        singleSelected: false,
+                        hideReactionPicker: true,
+                        timeline: entries.timeline,
+                        wallpaperMode: wallpaperMode,
+                        networkColor: NetworkColors.bubbleColorOf(event.room),
+                        versionLabel: label,
+                      ),
                     ),
                   ),
-                ),
                 message,
               ],
-            )
-          : message;
+            );
     }
     final column = Column(
       mainAxisSize: MainAxisSize.min,
