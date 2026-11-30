@@ -41,6 +41,7 @@ import 'message_content.dart';
 import 'message_detections.dart';
 import 'message_reactions.dart';
 import 'reply_content.dart';
+import 'sender_online_status.dart';
 import 'sender_user_builder.dart';
 import 'state_message.dart';
 import 'swipe_to_reply.dart';
@@ -805,18 +806,22 @@ class Message extends StatelessWidget {
                                                   builder: (context, fetchedUser) {
                                                     final user =
                                                         fetchedUser ?? sender;
-                                                    return Avatar(
-                                                      mxContent: user.avatarUrl,
-                                                      name: user
-                                                          .calcDisplayname(),
-                                                      onTap: () =>
-                                                          showMemberActionsPopupMenu(
-                                                            context: context,
-                                                            user: user,
-                                                            onMention:
-                                                                onMention,
-                                                          ),
-                                                      size: senderAvatarSize,
+                                                    return SenderOnlineStatus(
+                                                      userId: event.senderId,
+                                                      child: Avatar(
+                                                        mxContent:
+                                                            user.avatarUrl,
+                                                        name: user
+                                                            .calcDisplayname(),
+                                                        onTap: () =>
+                                                            showMemberActionsPopupMenu(
+                                                              context: context,
+                                                              user: user,
+                                                              onMention:
+                                                                  onMention,
+                                                            ),
+                                                        size: senderAvatarSize,
+                                                      ),
                                                     );
                                                   },
                                                 )

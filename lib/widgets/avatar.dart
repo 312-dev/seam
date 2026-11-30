@@ -84,7 +84,8 @@ class Avatar extends StatelessWidget {
         mxContent.toString() == 'null';
     final borderRadius = this.borderRadius ?? BorderRadius.circular(size / 2);
     // These dots are for Matrix users. A bridged contact's online status
-    // shows in its chat's header alone (see OnlineStatus).
+    // is drawn around the avatar, with PresenceDot, where it shows (see
+    // OnlineStatus).
     final presenceUserId =
         this.presenceUserId != null &&
             MatrixFeatures.forClient(

@@ -20,8 +20,12 @@ import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/group_online_status_scope.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/terms_acceptance_views.dart';
@@ -38,6 +42,31 @@ class ChatView extends StatelessWidget {
   final ChatController controller;
 
   const ChatView(this.controller, {super.key});
+
+  /// [chat] with the online status of its people, for its header and its
+  /// messages: a group's, or of all the groups linked in one conversation.
+  Widget _groupOnlineStatus(Widget chat) {
+    final client = controller.room.client;
+    return ListenableBuilder(
+      // Linking or unlinking chats changes the rooms.
+      listenable: MergedContactsStore.forClient(client).revision,
+      child: chat,
+      builder: (context, child) {
+        final contact = controller.mergedContact;
+        final linked = contact != null && controller.isMerged;
+        return GroupOnlineStatusScope(
+          client: client,
+          rooms: linked
+              ? [if (contact.isGroup) ...contact.rooms]
+              : [if (controller.room.isGroupChat) controller.room],
+          // The header of a group that is not linked names all its members,
+          // however many. Other groups need theirs for the status alone.
+          maxMembers: contact == null ? null : GroupAvatar.maxLoadedMembers,
+          child: child!,
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +112,7 @@ class ChatView extends StatelessWidget {
             // The scroll down button comes and goes with [scrolledUp] at the
             // start and end of a scroll. Only the Scaffold rebuilds for it;
             // the body, timeline included, is handed through unchanged.
-            return ValueListenableBuilder<bool>(
+            final chat = ValueListenableBuilder<bool>(
               valueListenable: controller.scrolledUp,
               builder: (context, _, body) => Scaffold(
                 key: Key('chat_page'),
@@ -600,6 +629,7 @@ class ChatView extends StatelessWidget {
                 ),
               ),
             );
+            return _groupOnlineStatus(chat);
           },
         ),
       ),

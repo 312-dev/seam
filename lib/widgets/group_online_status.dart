@@ -132,6 +132,23 @@ class GroupOnlineStatus {
 
   late final Map<String, Room> _spaces = spacesByChild(_client);
 
+  /// What decides what the member [userId] shows, to tell whether it
+  /// changed; null when they show nothing.
+  Object? shownBy(String userId) {
+    final shown = OnlineStatus.pick(
+      _people.byMember[userId] ?? const [],
+      _presences,
+    );
+    return shown == null
+        ? null
+        : (
+            shown.presence.presence,
+            shown.presence.statusMsg,
+            shown.source.room.id,
+            shown.source.elsewhere,
+          );
+  }
+
   /// What the member [userId] shows, or null when they are not online or
   /// away, or have no status.
   MemberOnlineStatus? ofMember(BuildContext context, String userId) {
@@ -239,8 +256,11 @@ class _GroupOnlineStatusBuilderState extends State<GroupOnlineStatusBuilder> {
           continue;
         }
         final contact = ContactOfUser.find(client, id);
-        byMember[id] = byPerson[contact?.id ?? id] ??=
-            OnlineStatus.sourcesOfMember(room, id, contact);
+        // Each member by the network of the room they are in, and the person
+        // once.
+        final sources = OnlineStatus.sourcesOfMember(room, id, contact);
+        byMember[id] = sources;
+        byPerson.putIfAbsent(contact?.id ?? id, () => sources);
       }
     }
     return _People([...byPerson.values], byMember);

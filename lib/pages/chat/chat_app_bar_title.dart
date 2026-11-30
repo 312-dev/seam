@@ -22,7 +22,7 @@ import 'package:fluffychat/utils/sync_status_localization.dart';
 import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
-import 'package:fluffychat/widgets/group_online_status.dart';
+import 'package:fluffychat/widgets/group_online_status_scope.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:fluffychat/widgets/presence_dot.dart';
 import 'package:go_router/go_router.dart';
@@ -155,7 +155,7 @@ class ChatAppBarTitle extends StatelessWidget {
                   ],
                 ),
                 if (contact != null && controller.isMerged && contact.isGroup)
-                  GroupOnlineLine(rooms: contact.rooms)
+                  const GroupOnlineLine()
                 else if (contact != null && controller.isMerged)
                   OnlineStatusLine(statusLine)
                 else if (contact != null)
@@ -354,56 +354,37 @@ TextStyle _onlineCountStyle(BuildContext context) => TextStyle(
 );
 
 /// Under the title of a conversation of linked groups: how many of their
-/// people are online, and nothing when nobody is.
+/// people are online, and nothing when nobody is. The chat's
+/// [GroupOnlineStatusScope] knows.
 class GroupOnlineLine extends StatelessWidget {
-  final List<Room> rooms;
-
-  const GroupOnlineLine({required this.rooms, super.key});
+  const GroupOnlineLine({super.key});
 
   @override
-  Widget build(BuildContext context) => GroupMembersBuilder(
-    rooms: rooms,
-    maxMembers: GroupAvatar.maxLoadedMembers,
-    builder: (context, members) => GroupOnlineStatusBuilder(
-      client: rooms.first.client,
-      members: members,
-      builder: (context, status) => OnlineStatusLine(
-        status.onlineCount == 0
-            ? null
-            : (
-                start: '',
-                game: L10n.of(context).countOnline(status.onlineCount),
-                end: '',
-              ),
-        style: _onlineCountStyle(context),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final online = GroupOnlineStatusScope.onlineCountOf(context);
+    return OnlineStatusLine(
+      online == 0
+          ? null
+          : (start: '', game: L10n.of(context).countOnline(online), end: ''),
+      style: _onlineCountStyle(context),
+    );
+  }
 }
 
 /// Under a group's title: how many of its people are online, if any are,
 /// then who is in it, the user first and the others by name, as "2 online ·
-/// You, Drew Andersen, Harrison Young", cut off with an ellipsis. The full
-/// member list is asked for once per room; until it arrives the members in
-/// memory are shown.
+/// You, Drew Andersen, Harrison Young", cut off with an ellipsis. The members
+/// and the count come from the chat's [GroupOnlineStatusScope].
 class GroupMembersLine extends StatelessWidget {
   final Room room;
 
   const GroupMembersLine({required this.room, super.key});
 
   @override
-  Widget build(BuildContext context) => GroupMembersBuilder(
-    rooms: [room],
-    builder: (context, members) => GroupOnlineStatusBuilder(
-      client: room.client,
-      members: members,
-      builder: (context, status) =>
-          _line(context, members[room] ?? const [], status.onlineCount),
-    ),
-  );
-
-  Widget _line(BuildContext context, List<User> members, int online) {
+  Widget build(BuildContext context) {
     final l10n = L10n.of(context);
+    final members = GroupOnlineStatusScope.membersOf(context, room);
+    final online = GroupOnlineStatusScope.onlineCountOf(context);
     final skip = {
       room.client.userID,
       MatrixFeatures.forClient(room.client).bridgeOf(room)?.bot,

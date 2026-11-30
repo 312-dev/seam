@@ -494,13 +494,19 @@ direct chat with exactly that user (`ContactOfUser`), has the contact's
 status, and anyone else that of their own ghost. A group's header starts
 with how many people are online, each counted once ("2 online · You, ..."),
 and that of linked groups shows only the count. The details and the member
-list show a dot and the status line on each member who is online or away.
+list show a dot and the status line on each member who is online or away,
+and so does the sender's avatar beside a group's messages, with the line as
+a tooltip under a mouse. The chat's header and messages share one watch,
+`GroupOnlineStatusScope`, and a change rebuilds only what shows that person.
 Groups with more than `GroupAvatar.maxLoadedMembers` members show none, and
 only members with a source are ever asked about.
 
 "Online status" in the manage sheet sets the choice, as does the member
-menu of a group; both are there only for a one-to-one contact with a
-supported network. Nothing of it is in the chat list.
+menu of a group, whose row says what the status is now ("Offline" for
+neither online nor away, and just "Online status" while hidden). Both are
+there only for a one-to-one contact with a supported network. Nothing of it
+is in the chat list, nor on typing indicators, read receipts, replies and
+reactions.
 
 "Online status" in the privacy settings (`AppSettings.onlineStatus`, per
 device) turns all of it off: `OnlineStatus.isEnabled` keeps every presence
