@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:async/async.dart' show Result;
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -15,6 +16,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/resize_video.dart';
 import 'package:fluffychat/utils/room_features.dart';
+import 'package:fluffychat/utils/staged_frame.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,6 +98,7 @@ Future<void> sendAttachments({
   L10n? l10n,
   void Function(Object error, StackTrace stackTrace)? onError,
   Future<Uint8List?> Function(String path)? videoPoster = _desktopVideoPoster,
+  Uint8List? Function(XFile file) composerFrame = stagedFrameOf,
 }) async {
   if (files.isEmpty) return;
 
@@ -114,6 +117,11 @@ Future<void> sendAttachments({
     );
     return;
   }
+
+  // Every picture and video shows in the chat at once, sending, from the
+  // frame its staged tile already holds, before anything is read or
+  // compressed; the real message replaces it under the same transaction ID.
+  final bubbles = await _showInstantBubbles(room, files, composerFrame);
 
   final snackbars = scaffoldMessenger != null && l10n != null
       ? (messenger: scaffoldMessenger, l10n: l10n)
@@ -154,6 +162,7 @@ Future<void> sendAttachments({
           inReplyTo: last ? inReplyTo : null,
           effect: last ? effect : null,
           maxUploadSize: maxUploadSize,
+          instantTxid: bubbles[xfile],
           threadRootEventId: threadRootEventId,
           threadLastEventId: threadLastEventId,
           onCompressStart: () {
@@ -218,12 +227,65 @@ Future<({bool caption})> _sendOne({
   required Event? inReplyTo,
   required MessageEffect? effect,
   required int maxUploadSize,
+  required String? instantTxid,
   required String? threadRootEventId,
   required String? threadLastEventId,
   required void Function() onCompressStart,
   required void Function() onCompressEnd,
   required void Function() onCaptionOnEvent,
   required Future<Uint8List?> Function(String path)? videoPoster,
+}) async {
+  var handedOver = false;
+  try {
+    return await _sendOneBody(
+      room: room,
+      features: features,
+      xfile: xfile,
+      caption: caption,
+      inReplyTo: inReplyTo,
+      effect: effect,
+      maxUploadSize: maxUploadSize,
+      instantTxid: instantTxid,
+      threadRootEventId: threadRootEventId,
+      threadLastEventId: threadLastEventId,
+      onCompressStart: onCompressStart,
+      onCompressEnd: onCompressEnd,
+      onCaptionOnEvent: onCaptionOnEvent,
+      videoPoster: videoPoster,
+      onHandOver: () => handedOver = true,
+    );
+  } catch (_) {
+    // A file that fails before it is read for sending leaves no bubble
+    // behind; after that prepareMediaForRoom, or the SDK's failed message,
+    // owns it.
+    final txid = instantTxid;
+    if (txid != null && !handedOver) {
+      try {
+        await removeSendingBubble(room, txid);
+      } catch (e, st) {
+        Logs().w('Unable to remove the sending placeholder', e, st);
+      }
+    }
+    rethrow;
+  }
+}
+
+Future<({bool caption})> _sendOneBody({
+  required Room room,
+  required RoomFeatures features,
+  required XFile xfile,
+  required Map<String, Object?>? caption,
+  required Event? inReplyTo,
+  required MessageEffect? effect,
+  required int maxUploadSize,
+  required String? instantTxid,
+  required String? threadRootEventId,
+  required String? threadLastEventId,
+  required void Function() onCompressStart,
+  required void Function() onCompressEnd,
+  required void Function() onCaptionOnEvent,
+  required Future<Uint8List?> Function(String path)? videoPoster,
+  required void Function() onHandOver,
 }) async {
   final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
   Logs().w(
@@ -257,6 +319,9 @@ Future<({bool caption})> _sendOne({
     }
   }
 
+  // From here prepareMediaForRoom and the checks after it take the
+  // bubble down when the file is not sent.
+  onHandOver();
   final prepared = await prepareMediaForRoom(
     room: room,
     features: features,
@@ -264,6 +329,8 @@ Future<({bool caption})> _sendOne({
     thumbnail: thumbnail,
     hasCaption: caption != null,
     sourcePath: PlatformInfos.isWeb ? null : xfile.path,
+    txid: instantTxid,
+    placeholderShown: instantTxid != null,
     convertVideo: canTranscodeVideo
         ? () async {
             onCompressStart();
@@ -355,4 +422,52 @@ extension on ScaffoldMessengerState {
       ),
     ),
   );
+}
+
+/// The picture the composer's tile for [file] already holds: a picked
+/// video's or photo's thumbnail, or a video's first frame once its tile
+/// read it. Null when the tile has none yet.
+Uint8List? stagedFrameOf(XFile file) => file is StagedFrame
+    ? (file as StagedFrame).frame
+    : VideoPoster.peek(file.path);
+
+/// Puts a sending bubble in the timeline for each picture and video of
+/// [files], in order, and returns the transaction ID each was given. A file
+/// whose bubble could not be shown has none and sends as it always did.
+Future<Map<XFile, String>> _showInstantBubbles(
+  Room room,
+  List<XFile> files,
+  Uint8List? Function(XFile file) frameOf,
+) async {
+  final bubbles = Map<XFile, String>.identity();
+  for (final file in files) {
+    final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? '';
+    final msgType = mimeType.startsWith('video/')
+        ? MessageTypes.Video
+        : mimeType.startsWith('image/')
+        ? MessageTypes.Image
+        : null;
+    if (msgType == null) continue;
+    final txid = room.client.generateUniqueTransactionId();
+    try {
+      final frame = frameOf(file);
+      final size = frame == null ? null : await encodedImageSize(frame);
+      await showSendingBubble(
+        room,
+        txid,
+        InstantPlaceholder(
+          msgType: msgType,
+          mimeType: mimeType,
+          name: file.name,
+          frame: frame,
+          width: size?.width,
+          height: size?.height,
+        ),
+      );
+      bubbles[file] = txid;
+    } catch (e, s) {
+      Logs().w('Unable to show the sending bubble', e, s);
+    }
+  }
+  return bubbles;
 }

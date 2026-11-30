@@ -89,6 +89,7 @@ void main() {
   late FakeMediaCompressor compressor;
   late List<String> placeholders;
   late List<String> removed;
+  late List<String> instants;
 
   setUpAll(() async {
     client = await createSearchTestClient();
@@ -101,6 +102,9 @@ void main() {
     compressor = FakeMediaCompressor(videoSizes: [900000]);
     placeholders = [];
     removed = [];
+    instants = [];
+    showInstantPlaceholder = (room, txid, placeholder) async =>
+        instants.add(txid);
     mediaCompressorOverride = compressor;
     showSendingPlaceholder = (room, txid, file, thumbnail) async {
       placeholders.add(txid);
@@ -164,7 +168,9 @@ void main() {
       expect(compressor.videoRequests, hasLength(1));
       expect(compressor.videoRequests.single.sourcePath, big.path);
       expect(room.files.single.file.bytes.length, 900000);
-      expect(placeholders, [room.files.single.txid]);
+      // The bubble came up at send, so compression adds none of its own.
+      expect(instants, [room.files.single.txid]);
+      expect(placeholders, isEmpty);
       expect(removed, isEmpty);
     });
 
@@ -184,6 +190,7 @@ void main() {
       expect(compressor.videoRequests, isEmpty);
       expect(room.files.single.file.bytes.length, 500000);
       expect(placeholders, isEmpty);
+      expect(instants, [room.files.single.txid]);
     });
 
     testWidgets('a video that cannot be made to fit leaves nothing behind', (
@@ -204,7 +211,8 @@ void main() {
       );
       expect(error, isA<FileTooBigForChatException>());
       expect(room.files, isEmpty);
-      expect(removed, placeholders);
+      expect(instants, hasLength(1));
+      expect(removed, instants);
     });
   });
 
