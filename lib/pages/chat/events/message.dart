@@ -15,6 +15,7 @@ import 'package:fluffychat/pages/chat/effects/message_effect_bubble.dart';
 import 'package:fluffychat/pages/chat/effects/message_effect_replay_link.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/edit_history.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/haptics.dart';
@@ -113,6 +114,21 @@ class Message extends StatelessWidget {
   /// as read once its readers' receipts reach it, see [ReadStatusMark].
   final bool showDeliveryStatus;
 
+  /// Whether the earlier versions of this message are unfolded above it (see
+  /// [EditHistoryStack]). Its status line then reads "Current", with a link
+  /// that hides them again.
+  final bool editHistoryOpen;
+
+  /// Called with this message when its "Edited" mark is tapped, to unfold
+  /// its earlier versions, and with null to fold them away.
+  final void Function(Event?)? onEditHistory;
+
+  /// Set when this draws an earlier version of an edited message (see
+  /// [EditHistory]): the label under it, such as "Original · 6:02 PM", in
+  /// place of its status line. The version is faded and takes no input, and
+  /// the sender's name and avatar stay with the current message.
+  final String? versionLabel;
+
   const Message(
     this.event, {
     this.nextEvent,
@@ -143,6 +159,9 @@ class Message extends StatelessWidget {
     this.onFailedOptions,
     this.failedNetworkName,
     this.showDeliveryStatus = false,
+    this.editHistoryOpen = false,
+    this.onEditHistory,
+    this.versionLabel,
     super.key,
   });
 
@@ -166,18 +185,24 @@ class Message extends StatelessWidget {
       return StateMessage(event);
     }
 
+    final versionLabel = this.versionLabel;
     final client = Matrix.of(context).client;
     final ownMessage = event.senderId == client.userID;
     final alignment = ownMessage ? Alignment.topRight : Alignment.topLeft;
 
     var color = theme.colorScheme.surfaceContainerHigh;
+    // Unfolded, an edited message has its earlier versions above it, each a
+    // bubble of its own rather than a joined run.
+    final standsApart = editHistoryOpen || versionLabel != null;
     final nextEventSameSender =
+        !standsApart &&
         nextEvent != null &&
         {EventTypes.Message, EventTypes.Sticker}.contains(nextEvent!.type) &&
         nextEvent!.senderId == event.senderId &&
         nextEvent!.originServerTs.sameEnvironment(event.originServerTs);
 
     final previousEventSameSender =
+        !standsApart &&
         previousEvent != null &&
         {
           EventTypes.Message,
@@ -228,8 +253,10 @@ class Message extends StatelessWidget {
     // of the run line up 8dp past the avatar. A direct chat has no names or
     // avatars and its bubbles start at the edge.
     final showSender = !ownMessage && !event.room.isOneToOne;
-    final firstOfRun = !nextEventSameSender;
-    final lastOfRun = !previousEventSameSender;
+    // The sender's name goes over the first version and their avatar beside
+    // the current message.
+    final firstOfRun = !nextEventSameSender && !editHistoryOpen;
+    final lastOfRun = !previousEventSameSender && versionLabel == null;
     final bubbleIndent = showSender ? senderAvatarSize + 8 : 0.0;
     // A bridge's placeholder for an attachment shows as a media tile, and
     // then as the media its edit brings, so it sits outside a bubble too.
@@ -282,7 +309,7 @@ class Message extends StatelessWidget {
     );
     // An edit flagged com.beeper.dont_render_edited (a bridge filling in a
     // placeholder) does not count; see showsEditedMark.
-    final isEdited = event.showsEditedMarkIn(timeline);
+    final isEdited = versionLabel == null && event.showsEditedMarkIn(timeline);
 
     final showReactionPicker =
         singleSelected &&
@@ -310,12 +337,19 @@ class Message extends StatelessWidget {
             ),
           ];
     final eventStateTextColor = theme.colorScheme.onSurfaceVariant;
-    final showTime = event.status.isSent && (selected || timeRevealed);
+    final showTime =
+        versionLabel == null &&
+        !editHistoryOpen &&
+        event.status.isSent &&
+        (selected || timeRevealed);
     // Sending, failed, or (on the newest) sent and then read where the
     // network says so: one mark that animates between them, see
     // [ReadStatusMark].
     final showSentMark =
-        ownMessage && showDeliveryStatus && event.status.isSent;
+        versionLabel == null &&
+        ownMessage &&
+        showDeliveryStatus &&
+        event.status.isSent;
     // A photo or video says it is sending with the ring over its media
     // (MediaSendingIndicator), and nothing else does, so the sending mark
     // is not a second loader beside it.
@@ -326,6 +360,7 @@ class Message extends StatelessWidget {
           MessageTypes.Video,
         }.contains(event.messageType);
     final showStatusMark =
+        versionLabel == null &&
         ownMessage &&
         (showSentMark ||
             (event.status == EventStatus.sending && !mediaShowsSending));
@@ -339,6 +374,7 @@ class Message extends StatelessWidget {
     // The line under the bubble: its time, network, edit mark and delivery
     // state, each only when there is something to say.
     final hasStatusLine =
+        versionLabel != null ||
         showTime ||
         showSentMark ||
         networkBadge != null ||
@@ -377,14 +413,41 @@ class Message extends StatelessWidget {
           ),
         ),
       if (!failed) ?networkBadge,
-      if (isEdited && !failed) ...[
-        Text(' ', style: TextStyle(fontSize: 12)),
+      if (versionLabel != null)
+        Text(versionLabel, style: timeStyle)
+      else if (isEdited && !failed && editHistoryOpen) ...[
         Text(
-          L10n.of(context).edited,
-          style: TextStyle(
-            color: eventStateTextColor,
-            fontSize: 12,
-            shadows: wallpaperTextShadow,
+          '${L10n.of(context).editHistoryCurrent} · '
+          '${cachedEditHistory(event, timeline).currentTime.localizedTimeOfDay(context)} · ',
+          style: timeStyle,
+        ),
+        GestureDetector(
+          key: const ValueKey('hide-edits'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onEditHistory?.call(null),
+          child: Text(
+            L10n.of(context).hideEdits,
+            style: timeStyle.copyWith(color: theme.colorScheme.primary),
+          ),
+        ),
+      ] else if (isEdited && !failed) ...[
+        Text(' ', style: TextStyle(fontSize: 12)),
+        // Tapping the mark unfolds the earlier versions of the message.
+        GestureDetector(
+          key: const ValueKey('edited-mark'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onEditHistory == null || longPressSelect
+              ? null
+              : () => onEditHistory!(event),
+          child: Text(
+            L10n.of(context).edited,
+            style: TextStyle(
+              color: onEditHistory == null
+                  ? eventStateTextColor
+                  : theme.colorScheme.primary,
+              fontSize: 12,
+              shadows: wallpaperTextShadow,
+            ),
           ),
         ),
       ],
@@ -434,7 +497,9 @@ class Message extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final rowPaddingTop = nextEventSameSender ? 1.0 : 8.0;
-    final rowPaddingBottom = previousEventSameSender || previousEvent == null
+    final rowPaddingBottom =
+        versionLabel == null &&
+            (previousEventSameSender || previousEvent == null)
         ? 1.0
         : 8.0;
     // The hover and selection highlight reaches into the row's padding so it
@@ -593,332 +658,350 @@ class Message extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                              Row(
-                                crossAxisAlignment: .end,
-                                children: [
-                                  if (showSender)
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: SizedBox(
-                                        width: senderAvatarSize,
-                                        child: lastOfRun
-                                            ? SenderUserBuilder(
-                                                event: event,
-                                                builder: (context, fetchedUser) {
-                                                  final user =
-                                                      fetchedUser ?? sender;
-                                                  return Avatar(
-                                                    mxContent: user.avatarUrl,
-                                                    name: user
-                                                        .calcDisplayname(),
-                                                    onTap: () =>
-                                                        showMemberActionsPopupMenu(
-                                                          context: context,
-                                                          user: user,
-                                                          onMention: onMention,
-                                                        ),
-                                                    size: senderAvatarSize,
-                                                  );
-                                                },
-                                              )
-                                            : null,
-                                      ),
-                                    ),
-                                  Expanded(
-                                    child: Container(
-                                      alignment: alignment,
-                                      // Reactions sit on the bubble's bottom corner
-                                      // away from the sender's side, as a chip that
-                                      // overlaps the bubble edge.
-                                      // The data detector chips hang under the
-                                      // sender's side (see MessageDetections).
-                                      child: _FailedMarkerFrame(
-                                        show: failed,
-                                        onTap: openFailedOptions,
-                                        child: MessageDetections(
-                                        event: event,
-                                        enabled: !longPressSelect,
-                                        builder: (context, wrapBubble, chips) => BubbleWithReactions(
-                                          assist: chips,
-                                          reactionsAtEnd: !ownMessage,
-                                          reactions: hasReactions
-                                              ? MessageReactions(
-                                                  event,
-                                                  timeline,
+                              Opacity(
+                                opacity: versionLabel == null ? 1 : 0.4,
+                                child: Row(
+                                  crossAxisAlignment: .end,
+                                  children: [
+                                    if (showSender)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
+                                        ),
+                                        child: SizedBox(
+                                          width: senderAvatarSize,
+                                          child: lastOfRun
+                                              ? SenderUserBuilder(
+                                                  event: event,
+                                                  builder: (context, fetchedUser) {
+                                                    final user =
+                                                        fetchedUser ?? sender;
+                                                    return Avatar(
+                                                      mxContent: user.avatarUrl,
+                                                      name: user
+                                                          .calcDisplayname(),
+                                                      onTap: () =>
+                                                          showMemberActionsPopupMenu(
+                                                            context: context,
+                                                            user: user,
+                                                            onMention:
+                                                                onMention,
+                                                          ),
+                                                      size: senderAvatarSize,
+                                                    );
+                                                  },
                                                 )
                                               : null,
-                                          bubble: wrapBubble(
-                                            GestureDetector(
-                                              onDoubleTap:
-                                                  AppSettings
-                                                          .doubleTapToReact
-                                                          .value &&
-                                                      event
-                                                          .room
-                                                          .canSendDefaultMessages
-                                                  ? () {
-                                                      final emoji = AppSettings
-                                                          .doubleTapReaction
-                                                          .value;
-                                                      FeedbackCues.instance
-                                                          .reactionChosen(
-                                                            emoji,
-                                                          );
-                                                      final existingReaction = event
-                                                          .aggregatedEvents(
-                                                            timeline,
-                                                            RelationshipTypes
-                                                                .reaction,
-                                                          )
-                                                          .firstWhereOrNull(
-                                                            (e) =>
-                                                                e.senderId ==
-                                                                    event
-                                                                        .room
-                                                                        .client
-                                                                        .userID &&
-                                                                e.content
-                                                                        .tryGetMap<
-                                                                          String,
-                                                                          Object?
-                                                                        >(
-                                                                          'm.relates_to',
-                                                                        )
-                                                                        ?.tryGet<
-                                                                          String
-                                                                        >(
-                                                                          'key',
-                                                                        ) ==
-                                                                    emoji,
-                                                          );
-                                                      if (existingReaction !=
-                                                          null) {
-                                                        existingReaction
-                                                            .redactEvent();
-                                                      } else {
-                                                        event
-                                                            .roomFor(
-                                                              SendAction
-                                                                  .reaction,
-                                                            )
-                                                            .sendReaction(
-                                                              event.eventId,
-                                                              emoji,
-                                                            );
-                                                      }
-                                                    }
-                                                  : null,
-                                              onTap: longPressSelect
-                                                  ? null
-                                                  : failed &&
-                                                        openFailedOptions !=
-                                                            null
-                                                  ? openFailedOptions
-                                                  : onToggleTime == null
-                                                  ? null
-                                                  : () => onToggleTime!(event),
-                                              onLongPress: longPressSelect
-                                                  ? null
-                                                  : () {
-                                                      Haptics.instance.messageMenuOpened();
-                                                      onSelect(event);
-                                                    },
-                                              onSecondaryTapUp:
-                                                  onContextMenu == null
-                                                  ? null
-                                                  : (details) => onContextMenu!(
+                                        ),
+                                      ),
+                                    Expanded(
+                                      child: Container(
+                                        alignment: alignment,
+                                        // Reactions sit on the bubble's bottom corner
+                                        // away from the sender's side, as a chip that
+                                        // overlaps the bubble edge.
+                                        // The data detector chips hang under the
+                                        // sender's side (see MessageDetections).
+                                        child: _FailedMarkerFrame(
+                                          show: failed,
+                                          onTap: openFailedOptions,
+                                          child: MessageDetections(
+                                            event: event,
+                                            enabled: !longPressSelect,
+                                            builder: (context, wrapBubble, chips) => BubbleWithReactions(
+                                              assist: chips,
+                                              reactionsAtEnd: !ownMessage,
+                                              reactions: hasReactions
+                                                  ? MessageReactions(
                                                       event,
-                                                      details.globalPosition,
+                                                      timeline,
+                                                    )
+                                                  : null,
+                                              bubble: wrapBubble(
+                                                GestureDetector(
+                                                  onDoubleTap:
+                                                      AppSettings
+                                                              .doubleTapToReact
+                                                              .value &&
+                                                          event
+                                                              .room
+                                                              .canSendDefaultMessages
+                                                      ? () {
+                                                          final emoji = AppSettings
+                                                              .doubleTapReaction
+                                                              .value;
+                                                          FeedbackCues.instance
+                                                              .reactionChosen(
+                                                                emoji,
+                                                              );
+                                                          final existingReaction = event
+                                                              .aggregatedEvents(
+                                                                timeline,
+                                                                RelationshipTypes
+                                                                    .reaction,
+                                                              )
+                                                              .firstWhereOrNull(
+                                                                (e) =>
+                                                                    e.senderId ==
+                                                                        event
+                                                                            .room
+                                                                            .client
+                                                                            .userID &&
+                                                                    e.content
+                                                                            .tryGetMap<
+                                                                              String,
+                                                                              Object?
+                                                                            >(
+                                                                              'm.relates_to',
+                                                                            )
+                                                                            ?.tryGet<
+                                                                              String
+                                                                            >(
+                                                                              'key',
+                                                                            ) ==
+                                                                        emoji,
+                                                              );
+                                                          if (existingReaction !=
+                                                              null) {
+                                                            existingReaction
+                                                                .redactEvent();
+                                                          } else {
+                                                            event
+                                                                .roomFor(
+                                                                  SendAction
+                                                                      .reaction,
+                                                                )
+                                                                .sendReaction(
+                                                                  event.eventId,
+                                                                  emoji,
+                                                                );
+                                                          }
+                                                        }
+                                                      : null,
+                                                  onTap: longPressSelect
+                                                      ? null
+                                                      : failed &&
+                                                            openFailedOptions !=
+                                                                null
+                                                      ? openFailedOptions
+                                                      : onToggleTime == null
+                                                      ? null
+                                                      : () => onToggleTime!(
+                                                          event,
+                                                        ),
+                                                  onLongPress: longPressSelect
+                                                      ? null
+                                                      : () {
+                                                          Haptics.instance
+                                                              .messageMenuOpened();
+                                                          onSelect(event);
+                                                        },
+                                                  onSecondaryTapUp:
+                                                      onContextMenu == null
+                                                      ? null
+                                                      : (
+                                                          details,
+                                                        ) => onContextMenu!(
+                                                          event,
+                                                          details
+                                                              .globalPosition,
+                                                        ),
+                                                  // A message sent with an effect
+                                                  // performs it from here.
+                                                  child: MessageEffectBubble(
+                                                    key: ValueKey(
+                                                      'effect-${event.transactionId ?? event.eventId}',
                                                     ),
-                                              // A message sent with an effect
-                                              // performs it from here.
-                                              child: MessageEffectBubble(
-                                                key: ValueKey(
-                                                  'effect-${event.transactionId ?? event.eventId}',
-                                                ),
-                                                event: event,
-                                                ownMessage: ownMessage,
-                                                bubbleColor: noBubble
-                                                    ? Colors.transparent
-                                                    : networkColor ?? color,
-                                                onBubbleColor: textColor,
-                                                borderRadius: borderRadius,
-                                                child: _AnimateIn(
-                                                  key: ValueKey(
-                                                    event.transactionId ??
-                                                        event.eventId,
-                                                  ),
-                                                  animateIn: bubbleAnimatesIn,
-                                                  entered: bubbleEntered,
-                                                  child: ValueListenableBuilder(
-                                                    valueListenable: rowFocused,
-                                                    builder:
-                                                        (
-                                                          context,
-                                                          focused,
-                                                          child,
-                                                        ) => DecoratedBox(
-                                                          key: const ValueKey(
-                                                            'message_focus_ring',
-                                                          ),
-                                                          position:
-                                                              DecorationPosition
-                                                                  .foreground,
+                                                    event: event,
+                                                    ownMessage: ownMessage,
+                                                    bubbleColor: noBubble
+                                                        ? Colors.transparent
+                                                        : networkColor ?? color,
+                                                    onBubbleColor: textColor,
+                                                    borderRadius: borderRadius,
+                                                    child: _AnimateIn(
+                                                      key: ValueKey(
+                                                        event.transactionId ??
+                                                            event.eventId,
+                                                      ),
+                                                      animateIn:
+                                                          bubbleAnimatesIn,
+                                                      entered: bubbleEntered,
+                                                      child: ValueListenableBuilder(
+                                                        valueListenable:
+                                                            rowFocused,
+                                                        builder:
+                                                            (
+                                                              context,
+                                                              focused,
+                                                              child,
+                                                            ) => DecoratedBox(
+                                                              key: const ValueKey(
+                                                                'message_focus_ring',
+                                                              ),
+                                                              position:
+                                                                  DecorationPosition
+                                                                      .foreground,
+                                                              decoration: BoxDecoration(
+                                                                border: focused
+                                                                    ? Border.all(
+                                                                        color: theme
+                                                                            .colorScheme
+                                                                            .primary,
+                                                                        width:
+                                                                            2,
+                                                                      )
+                                                                    : null,
+                                                                borderRadius:
+                                                                    borderRadius,
+                                                              ),
+                                                              child: child,
+                                                            ),
+                                                        child: Container(
                                                           decoration: BoxDecoration(
-                                                            border: focused
-                                                                ? Border.all(
-                                                                    color: theme
-                                                                        .colorScheme
-                                                                        .primary,
-                                                                    width: 2,
-                                                                  )
-                                                                : null,
+                                                            color: noBubble
+                                                                ? Colors
+                                                                      .transparent
+                                                                : color,
                                                             borderRadius:
                                                                 borderRadius,
                                                           ),
-                                                          child: child,
-                                                        ),
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color: noBubble
-                                                            ? Colors.transparent
-                                                            : color,
-                                                        borderRadius:
-                                                            borderRadius,
-                                                      ),
-                                                      clipBehavior:
-                                                          Clip.antiAlias,
-                                                      child: BubbleHighlight(
-                                                        active: highlightMarker,
-                                                        overContent: noBubble,
-                                                        child: Container(
-                                                          decoration: BoxDecoration(
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  AppConfig
-                                                                      .borderRadius,
-                                                                ),
-                                                          ),
-                                                          constraints:
-                                                              const BoxConstraints(
-                                                                maxWidth: 325,
+                                                          clipBehavior:
+                                                              Clip.antiAlias,
+                                                          child: BubbleHighlight(
+                                                            active:
+                                                                highlightMarker,
+                                                            overContent:
+                                                                noBubble,
+                                                            child: Container(
+                                                              decoration: BoxDecoration(
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      AppConfig
+                                                                          .borderRadius,
+                                                                    ),
                                                               ),
-                                                          child: Column(
-                                                            mainAxisSize: .min,
-                                                            // The caption
-                                                            // bubble sits on
-                                                            // the media's
-                                                            // side.
-                                                            crossAxisAlignment:
-                                                                captionBelow &&
-                                                                    ownMessage
-                                                                ? CrossAxisAlignment
-                                                                      .end
-                                                                : CrossAxisAlignment
-                                                                      .start,
-                                                            children: <Widget>[
-                                                              if (event.inReplyToEventId(
-                                                                    includingFallback:
-                                                                        false,
-                                                                  ) !=
-                                                                  null)
-                                                                ReplyEventBuilder(
-                                                                  event: event,
-                                                                  timeline:
-                                                                      timeline,
-                                                                  builder:
-                                                                      (
-                                                                        context,
-                                                                        foundReplyEvent,
-                                                                      ) {
-                                                                        final replyEvent =
-                                                                            foundReplyEvent ??
-                                                                            Event(
-                                                                              eventId:
-                                                                                  event.inReplyToEventId() ??
-                                                                                  '\$fake_event_id',
-                                                                              content: {
-                                                                                'msgtype': 'm.text',
-                                                                                'body': '...',
-                                                                              },
-                                                                              senderId: event.senderId,
-                                                                              type: 'm.room.message',
-                                                                              room: event.room,
-                                                                              status: EventStatus.sent,
-                                                                              originServerTs: DateTime.now(),
-                                                                            );
-                                                                        return Padding(
-                                                                          padding: const EdgeInsets.only(
-                                                                            left:
-                                                                                16,
-                                                                            right:
-                                                                                16,
-                                                                            top:
-                                                                                8,
-                                                                          ),
-                                                                          child: Material(
-                                                                            color:
-                                                                                Colors.transparent,
-                                                                            borderRadius:
-                                                                                ReplyContent.borderRadius,
-                                                                            child: InkWell(
-                                                                              borderRadius: ReplyContent.borderRadius,
-                                                                              onTap: () => scrollToEventId(
-                                                                                replyEvent.eventId,
+                                                              constraints:
+                                                                  const BoxConstraints(
+                                                                    maxWidth:
+                                                                        325,
+                                                                  ),
+                                                              child: Column(
+                                                                mainAxisSize:
+                                                                    .min,
+                                                                // The caption
+                                                                // bubble sits on
+                                                                // the media's
+                                                                // side.
+                                                                crossAxisAlignment:
+                                                                    captionBelow &&
+                                                                        ownMessage
+                                                                    ? CrossAxisAlignment
+                                                                          .end
+                                                                    : CrossAxisAlignment
+                                                                          .start,
+                                                                children: <Widget>[
+                                                                  if (event.inReplyToEventId(
+                                                                        includingFallback:
+                                                                            false,
+                                                                      ) !=
+                                                                      null)
+                                                                    ReplyEventBuilder(
+                                                                      event:
+                                                                          event,
+                                                                      timeline:
+                                                                          timeline,
+                                                                      builder:
+                                                                          (
+                                                                            context,
+                                                                            foundReplyEvent,
+                                                                          ) {
+                                                                            final replyEvent =
+                                                                                foundReplyEvent ??
+                                                                                Event(
+                                                                                  eventId:
+                                                                                      event.inReplyToEventId() ??
+                                                                                      '\$fake_event_id',
+                                                                                  content: {
+                                                                                    'msgtype': 'm.text',
+                                                                                    'body': '...',
+                                                                                  },
+                                                                                  senderId: event.senderId,
+                                                                                  type: 'm.room.message',
+                                                                                  room: event.room,
+                                                                                  status: EventStatus.sent,
+                                                                                  originServerTs: DateTime.now(),
+                                                                                );
+                                                                            return Padding(
+                                                                              padding: const EdgeInsets.only(
+                                                                                left: 16,
+                                                                                right: 16,
+                                                                                top: 8,
                                                                               ),
-                                                                              child: AbsorbPointer(
-                                                                                child: ReplyContent(
-                                                                                  replyEvent,
-                                                                                  ownMessage: ownMessage,
-                                                                                  foregroundColor: onNetworkColor,
-                                                                                  timeline: timeline,
+                                                                              child: Material(
+                                                                                color: Colors.transparent,
+                                                                                borderRadius: ReplyContent.borderRadius,
+                                                                                child: InkWell(
+                                                                                  borderRadius: ReplyContent.borderRadius,
+                                                                                  onTap: () => scrollToEventId(
+                                                                                    replyEvent.eventId,
+                                                                                  ),
+                                                                                  child: AbsorbPointer(
+                                                                                    child: ReplyContent(
+                                                                                      replyEvent,
+                                                                                      ownMessage: ownMessage,
+                                                                                      foregroundColor: onNetworkColor,
+                                                                                      timeline: timeline,
+                                                                                    ),
+                                                                                  ),
                                                                                 ),
                                                                               ),
-                                                                            ),
-                                                                          ),
-                                                                        );
-                                                                      },
-                                                                ),
-                                                              MessageContent(
-                                                                displayEvent,
-                                                                fromPendingMedia:
-                                                                    fromPendingMedia,
-                                                                textColor:
-                                                                    textColor,
-                                                                linkColor:
-                                                                    linkColor,
-                                                                onInfoTab:
-                                                                    onInfoTab,
-                                                                borderRadius:
-                                                                    borderRadius,
-                                                                timeline:
-                                                                    timeline,
-                                                                selected:
-                                                                    selected,
-                                                                bigEmojis:
-                                                                    bigEmojis,
-                                                                captionBelow:
-                                                                    captionBelow,
-                                                              ),
-                                                              if (captionBelow)
-                                                                Padding(
-                                                                  padding:
-                                                                      const EdgeInsets.only(
-                                                                        top: 4,
-                                                                      ),
-                                                                  child: MediaCaption(
+                                                                            );
+                                                                          },
+                                                                    ),
+                                                                  MessageContent(
                                                                     displayEvent,
-                                                                    color:
-                                                                        color,
+                                                                    fromPendingMedia:
+                                                                        fromPendingMedia,
                                                                     textColor:
                                                                         textColor,
                                                                     linkColor:
                                                                         linkColor,
+                                                                    onInfoTab:
+                                                                        onInfoTab,
                                                                     borderRadius:
                                                                         borderRadius,
+                                                                    timeline:
+                                                                        timeline,
+                                                                    selected:
+                                                                        selected,
+                                                                    bigEmojis:
+                                                                        bigEmojis,
+                                                                    captionBelow:
+                                                                        captionBelow,
                                                                   ),
-                                                                ),
-                                                            ],
+                                                                  if (captionBelow)
+                                                                    Padding(
+                                                                      padding:
+                                                                          const EdgeInsets.only(
+                                                                            top:
+                                                                                4,
+                                                                          ),
+                                                                      child: MediaCaption(
+                                                                        displayEvent,
+                                                                        color:
+                                                                            color,
+                                                                        textColor:
+                                                                            textColor,
+                                                                        linkColor:
+                                                                            linkColor,
+                                                                        borderRadius:
+                                                                            borderRadius,
+                                                                      ),
+                                                                    ),
+                                                                ],
+                                                              ),
+                                                            ),
                                                           ),
                                                         ),
                                                       ),
@@ -929,10 +1012,10 @@ class Message extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-                                      )),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                               // Under an effect message the Replay link
                               // carries the status line, right under the
@@ -1023,8 +1106,7 @@ class Message extends StatelessWidget {
                                                                 .contains(emoji)
                                                             ? null
                                                             : () {
-                                                                Haptics
-                                                                    .instance
+                                                                Haptics.instance
                                                                     .reactionChosen();
                                                                 onSelect(event);
                                                                 event

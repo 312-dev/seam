@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:collection/collection.dart';
+import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/pages/chat/events/edit_history_stack.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/pages/chat/events/state_event_group.dart';
@@ -74,6 +76,13 @@ abstract interface class TimelineInteraction {
 
   void onSelect(Event event);
   void onToggleTime(Event event);
+
+  /// The ID of the edited message whose earlier versions are unfolded, if
+  /// any. The rest of the timeline dims while one is.
+  String? get editHistoryEventId;
+
+  /// Unfolds the earlier versions of [event], or, with null, folds them.
+  void onEditHistory(Event? event);
 
   /// Opens the options for an own message that failed to send.
   void onFailedOptions(Event event);
@@ -168,6 +177,10 @@ class TimelineEntry extends StatelessWidget {
         showDeliveryStatus:
             interaction != null && identical(event, entries.newestOwnEvent),
         timeRevealed: interaction?.timeRevealed(event) ?? false,
+        editHistoryOpen:
+            interaction != null &&
+            interaction.editHistoryEventId == event.eventId,
+        onEditHistory: interaction?.onEditHistory,
         onContextMenu: interaction?.onContextMenu,
         scrollToEventId: (id) => interaction?.scrollToEventId(id),
         longPressSelect: interaction?.selecting ?? false,
@@ -196,14 +209,71 @@ class TimelineEntry extends StatelessWidget {
             )
           : buildMessage();
       // Read-only, so nothing in a bubble reacts to a tap.
-      body = interaction == null ? IgnorePointer(child: message) : message;
+      body = interaction == null
+          ? IgnorePointer(child: message)
+          : event.hasAggregatedEvents(entries.timeline, RelationshipTypes.edit)
+          // An edited message can unfold its earlier versions above it.
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                EditHistoryStack(
+                  key: ValueKey('edit-history-${TimelineEntries.keyOf(event)}'),
+                  event: event,
+                  timeline: entries.timeline,
+                  open: interaction.editHistoryEventId == event.eventId,
+                  versionBuilder: (context, version, label) => IgnorePointer(
+                    child: Message(
+                      version.event,
+                      key: ValueKey(version.event.eventId),
+                      bigEmojis: interaction.bigEmojis,
+                      onSelect: (_) {},
+                      onInfoTab: (_) {},
+                      scrollToEventId: (_) {},
+                      onSwipe: () {},
+                      onMention: () {},
+                      onEdit: () {},
+                      enterThread: null,
+                      singleSelected: false,
+                      hideReactionPicker: true,
+                      timeline: entries.timeline,
+                      wallpaperMode: wallpaperMode,
+                      networkColor: NetworkColors.bubbleColorOf(event.room),
+                      versionLabel: label,
+                    ),
+                  ),
+                ),
+                message,
+              ],
+            )
+          : message;
     }
-    return Column(
+    final column = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (slot.displayDate) TimelineDateSeparator(slot.separatorTime),
         body,
       ],
+    );
+    // While a message's versions are unfolded the rest of the timeline
+    // dims, and a tap on it folds them again.
+    final unfolded = interaction?.editHistoryEventId;
+    if (interaction == null) return column;
+    return GestureDetector(
+      behavior: unfolded == null
+          ? HitTestBehavior.deferToChild
+          : HitTestBehavior.opaque,
+      onTap: unfolded == null || unfolded == event.eventId
+          ? null
+          : () => interaction.onEditHistory(null),
+      child: AbsorbPointer(
+        absorbing: unfolded != null && unfolded != event.eventId,
+        child: AnimatedOpacity(
+          opacity: unfolded == null || unfolded == event.eventId ? 1 : 0.25,
+          duration: FluffyThemes.animationDuration,
+          curve: FluffyThemes.animationCurve,
+          child: column,
+        ),
+      ),
     );
   }
 }
