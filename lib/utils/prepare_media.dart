@@ -67,6 +67,12 @@ class InstantPlaceholder {
   final int? width;
   final int? height;
 
+  /// The caption's content (`body`, and `format` and `formatted_body` for a
+  /// formatted one) when the message goes out with one on the file, so the
+  /// row has its final shape from the first frame and nothing is added
+  /// when the file event replaces it.
+  final Map<String, Object?>? caption;
+
   const InstantPlaceholder({
     required this.msgType,
     required this.mimeType,
@@ -74,11 +80,15 @@ class InstantPlaceholder {
     this.frame,
     this.width,
     this.height,
+    this.caption,
   });
 
   Map<String, Object?> get content => {
     'msgtype': msgType,
     'body': name,
+    if (caption != null)
+      for (final MapEntry(:key, :value) in caption!.entries)
+        if (key != 'msgtype') key: value,
     'filename': name,
     'info': {'mimetype': mimeType, 'w': ?width, 'h': ?height},
   };

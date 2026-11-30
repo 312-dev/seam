@@ -10,6 +10,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
+import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -121,7 +122,14 @@ Future<void> sendAttachments({
   // Every picture and video shows in the chat at once, sending, from the
   // frame its staged tile already holds, before anything is read or
   // compressed; the real message replaces it under the same transaction ID.
-  final bubbles = await _showInstantBubbles(room, files, composerFrame);
+  final bubbles = await _showInstantBubbles(
+    room,
+    files,
+    composerFrame,
+    caption: caption != null && caption.trim().isNotEmpty
+        ? room.formattedContent(caption)
+        : null,
+  );
 
   final snackbars = scaffoldMessenger != null && l10n != null
       ? (messenger: scaffoldMessenger, l10n: l10n)
@@ -437,8 +445,9 @@ Uint8List? stagedFrameOf(XFile file) => file is StagedFrame
 Future<Map<XFile, String>> _showInstantBubbles(
   Room room,
   List<XFile> files,
-  Uint8List? Function(XFile file) frameOf,
-) async {
+  Uint8List? Function(XFile file) frameOf, {
+  Map<String, Object?>? caption,
+}) async {
   final bubbles = Map<XFile, String>.identity();
   for (final file in files) {
     final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? '';
@@ -462,6 +471,19 @@ Future<Map<XFile, String>> _showInstantBubbles(
           frame: frame,
           width: size?.width,
           height: size?.height,
+          // The caption goes on the last file, where the room takes one on
+          // a file (else it follows as a message of its own).
+          caption:
+              file == files.last &&
+                  !captionNeedsOwnMessage(
+                    RoomFeatures.of(room),
+                    msgType: msgType == MessageTypes.Video
+                        ? CapabilityMsgType.video
+                        : CapabilityMsgType.image,
+                    hasCaption: caption != null,
+                  )
+              ? caption
+              : null,
         ),
       );
       bubbles[file] = txid;
