@@ -29,6 +29,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/utils/pin_preview_hyphenation.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
@@ -1096,6 +1097,10 @@ class _PinnedChat extends StatelessWidget {
   /// over the top of the avatar.
   static const double bubbleOverhang = 19;
 
+  /// The width a preview's text has: the avatar and 10 on either side of
+  /// it, less the bubble's 8 of padding on each.
+  static const double bubbleTextWidth = _avatarSize + 2 * 10 - 2 * 8;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1212,17 +1217,41 @@ class _PinnedChat extends StatelessWidget {
                                           ),
                                         ],
                                       ),
-                                      child: Text(
-                                        preview,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color:
-                                                  theme.colorScheme.onSurface,
-                                              height: 1.15,
+                                      child: Builder(
+                                        builder: (context) {
+                                          final style = theme
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color:
+                                                    theme.colorScheme.onSurface,
+                                                height: 1.15,
+                                              );
+                                          return Text(
+                                            hyphenatePreview(
+                                              preview,
+                                              style: DefaultTextStyle.of(
+                                                context,
+                                              ).style.merge(style),
+                                              maxWidth: bubbleTextWidth,
+                                              textScaler:
+                                                  MediaQuery.textScalerOf(
+                                                    context,
+                                                  ),
+                                              textDirection: Directionality.of(
+                                                context,
+                                              ),
+                                              languageCode:
+                                                  Localizations.localeOf(
+                                                    context,
+                                                  ).languageCode,
                                             ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: style,
+                                          );
+                                        },
                                       ),
                                     ),
                                     _BubbleTail(
