@@ -33,7 +33,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../utils/error_reporter.dart';
 import '../../image_viewer/image_viewer.dart';
 import '../../image_viewer/video_player.dart' as viewer;
 
@@ -291,7 +290,10 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
 
   Future<void> _loadAndPlay() async {
     if (_loading) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _playFailed = false;
+    });
     try {
       final load = widget.loadController ?? viewer.videoControllerForEvent;
       final controller = await load(event, (progress) {
@@ -325,14 +327,38 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
       ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
     } catch (e, s) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      ErrorReporter(context, 'Unable to play video').onErrorCallback(e, s);
+      // A player that cannot start or breaks while playing (a decoder
+      // another transcode holds, an unsupported stream) is not a bug to
+      // report: the poster stays with a note to try again.
+      Logs().w('The video player failed', e, s);
+      setState(() {
+        _loading = false;
+        _playFailed = true;
+      });
     }
   }
+
+  /// Whether the last attempt to play failed, which shows the retry note
+  /// over the poster.
+  bool _playFailed = false;
 
   bool _wasPlaying = false;
 
   void _onControllerChanged() {
+    final controller = _controller;
+    if (controller != null && controller.value.hasError) {
+      // The player broke after it started.
+      Logs().w('The video player broke: ${controller.value.errorDescription}');
+      controller.removeListener(_onControllerChanged);
+      unawaited(controller.dispose());
+      if (mounted) {
+        setState(() {
+          _controller = null;
+          _playFailed = true;
+        });
+      }
+      return;
+    }
     final playing = _controller?.value.isPlaying ?? false;
     if (playing == _wasPlaying) return;
     _wasPlaying = playing;
@@ -449,6 +475,7 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
                     if (_controller case final controller?)
                       _VideoFrame(controller: controller),
                     _buildControls(context),
+                    if (_playFailed) _RetryNote(onRetry: _loadAndPlay),
                     if (!event.status.isSynced)
                       MediaSendingIndicator(event: event),
                   ],
@@ -836,6 +863,33 @@ class _DurationLabel extends StatelessWidget {
         child: Text(
           text,
           style: const TextStyle(color: Colors.white, fontSize: 12),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Over the poster of a video that could not play: tapping it tries again.
+class _RetryNote extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _RetryNote({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: Material(
+      color: Colors.black54,
+      child: InkWell(
+        onTap: onRetry,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              L10n.of(context).cantPlayVideoNow,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
+          ),
         ),
       ),
     ),

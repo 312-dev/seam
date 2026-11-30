@@ -1285,6 +1285,11 @@
     "type": "String",
     "placeholders": {}
   },
+  "cantPlayVideoNow": "Can't play right now. Tap to retry",
+  "@cantPlayVideoNow": {
+    "type": "String",
+    "placeholders": {}
+  },
   "oopsSomethingWentWrong": "Oops, something went wrong…",
   "@oopsSomethingWentWrong": {
     "type": "String",

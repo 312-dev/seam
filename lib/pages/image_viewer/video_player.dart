@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:chewie/chewie.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart'
     show sentVideoAspectRatio;
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -21,7 +22,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../utils/error_reporter.dart';
 import '../../widgets/mxc_image.dart';
 
 /// A video in the image viewer, looping, at its upright shape (see
@@ -63,6 +63,10 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
 
   double? _downloadProgress;
 
+  /// Whether the player failed to start; the poster then says so, and a tap
+  /// tries again.
+  bool _failed = false;
+
   final _supportsVideoPlayer = PlatformInfos.supportsVideoPlayer;
 
   Future<void> _downloadAction() async {
@@ -71,6 +75,7 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
       return;
     }
 
+    if (_failed) setState(() => _failed = false);
     try {
       final videoPlayerController = await EventVideoPlayer.load(widget.event, (
         progress,
@@ -102,7 +107,9 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
       ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
     } catch (e, s) {
       if (!mounted) return;
-      ErrorReporter(context, 'Unable to play video').onErrorCallback(e, s);
+      // Not a bug to report: say it and let the viewer retry.
+      Logs().w('The video player failed', e, s);
+      setState(() => _failed = true);
     }
   }
 
@@ -158,9 +165,24 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
                 : BlurHash(blurhash: blurHash, width: width, height: height),
           ),
         ),
-        Center(
-          child: CircularProgressIndicator.adaptive(value: _downloadProgress),
-        ),
+        if (_failed)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _downloadAction,
+              child: Center(
+                child: Text(
+                  L10n.of(context).cantPlayVideoNow,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          )
+        else
+          Center(
+            child: CircularProgressIndicator.adaptive(value: _downloadProgress),
+          ),
       ],
     );
   }

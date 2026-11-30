@@ -8,7 +8,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -21,6 +20,7 @@ import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/utils/video_prefetcher.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -169,6 +169,8 @@ void main() {
     Future<double?> Function(Event)? measureThumbnail,
     VideoPrefetch Function(Event)? prefetch,
     Future<double?> Function(Uint8List)? measurePoster,
+    Future<VideoPlayerController> Function(Event, void Function(double?))?
+    loadController,
   }) async {
     loads = 0;
     await tester.pumpWidget(
@@ -180,7 +182,7 @@ void main() {
             child: EventVideoPlayer(
               event,
               playInline: true,
-              loadController: fakeLoad,
+              loadController: loadController ?? fakeLoad,
               measureThumbnail: measureThumbnail,
               prefetch: prefetch,
               measurePoster: measurePoster,
@@ -386,8 +388,9 @@ void main() {
       expect(bubbleSize(tester), const Size(180, 320));
     });
 
-    testWidgets('a video that has a thumbnail is not asked for a frame',
-        (tester) async {
+    testWidgets('a video that has a thumbnail is not asked for a frame', (
+      tester,
+    ) async {
       var asked = false;
       await pumpBubble(
         tester,
@@ -585,6 +588,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Play video'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
+    });
+  });
+
+  group('a player that fails', () {
+    final codecBusy = PlatformException(
+      code: 'VideoError',
+      message:
+          'Video player had error qc0: MediaCodecVideoRenderer error, '
+          'index=0, format=Format(1, null, video/mp4, video/avc, '
+          'avc1.640034, 16124627)',
+    );
+
+    testWidgets('shows a retry note over the poster, not the bug report '
+        'dialog', (tester) async {
+      var attempts = 0;
+      await pumpBubble(
+        tester,
+        videoEvent(w: 1920, h: 1080),
+        loadController: (event, onProgress) async {
+          attempts++;
+          if (attempts == 1) throw codecBusy;
+          return fakeLoad(event, onProgress);
+        },
+      );
+      await tester.tap(find.byTooltip('Play video'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('PlatformException'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing, reason: 'no report');
+      expect(find.text("Can't play right now. Tap to retry"), findsOneWidget);
+
+      // Tapping the note tries again, and this time it plays.
+      await tester.tap(find.text("Can't play right now. Tap to retry"));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text("Can't play right now. Tap to retry"), findsNothing);
+      expect(platform.calls, contains('play'));
     });
   });
 }
