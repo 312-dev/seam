@@ -180,13 +180,69 @@ void main() {
   });
 
   testWidgets('a pick the activity held while it was recreated is staged '
-      'when the chat opens', (tester) async {
+      'only in the chat that opened the picker', (tester) async {
+    final owner = pickOwnerKey(
+      userId: client.userID,
+      contactId: null,
+      roomId: room.id,
+    );
     picker = FakeEarlyMediaPicker()
-      ..lost = [_media('f', 'lost.jpg', 'image/jpeg')];
+      ..lost = [_media('f', 'lost.jpg', 'image/jpeg')]
+      ..lostOwner = owner;
     EarlyMediaPicker.override = picker;
     final chat = await pumpChat(tester);
     await settle(tester);
+    expect(picker.takeLostOwners, [owner]);
     expect(chat.pendingAttachments, hasLength(1));
     expect(picker.lost, isEmpty);
+  });
+
+  testWidgets('a pick opened for another chat is dropped, not staged here', (
+    tester,
+  ) async {
+    picker = FakeEarlyMediaPicker()
+      ..lost = [_media('g', 'other.jpg', 'image/jpeg')]
+      ..lostOwner = pickOwnerKey(
+        userId: client.userID,
+        contactId: null,
+        roomId: '!another:x',
+      );
+    EarlyMediaPicker.override = picker;
+    final chat = await pumpChat(tester);
+    await settle(tester);
+    expect(chat.pendingAttachments, isEmpty);
+    expect(picker.lost, isEmpty, reason: 'dropped, so no later chat gets it');
+  });
+
+  testWidgets('the gallery opens for this chat and stages its choice', (
+    tester,
+  ) async {
+    picker = FakeEarlyMediaPicker(
+      picks: [_media('h', 'chosen.jpg', 'image/jpeg')],
+    );
+    EarlyMediaPicker.override = picker;
+    final chat = await pumpChat(tester);
+    await chat.openGalleryAction();
+    await settle(tester);
+    expect(picker.pickOwners, [
+      pickOwnerKey(userId: client.userID, contactId: null, roomId: room.id),
+    ]);
+    expect(chat.pendingAttachments, hasLength(1));
+  });
+
+  testWidgets('a removed tile whose copy had finished deletes the copy', (
+    tester,
+  ) async {
+    picker = FakeEarlyMediaPicker();
+    EarlyMediaPicker.override = picker;
+    final chat = await pumpChat(tester);
+    chat.stagePicked([_media('i', 'done.jpg', 'image/jpeg')], picker);
+    final file = File('${Directory.systemTemp.path}/early_picker_done.jpg')
+      ..writeAsBytesSync([1]);
+    addTearDown(file.deleteSync);
+    picker.finish('i', file.path);
+    await settle(tester);
+    chat.removePendingAttachment(chat.pendingAttachments.single);
+    expect(picker.cancelled, ['i']);
   });
 }

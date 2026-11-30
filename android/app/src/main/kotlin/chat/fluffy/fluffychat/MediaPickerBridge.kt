@@ -19,7 +19,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -29,35 +28,50 @@ import java.util.concurrent.Executors
  * moment the system Photo Picker closes, then thumbnails and copies them on
  * request while the composer shows them.
  *
- * `pick` opens the Photo Picker and answers a list of maps with `id`, `uri`,
- * `mimeType`, `name` and `size` (null when unknown), empty when the user
- * leaves it. A pick the activity received while Dart was not waiting (the
- * activity was recreated) waits for `takeLost`. `thumbnail` takes `uri` and
+ * `pick` takes an `owner` (the account and chat that opened it), opens the
+ * Photo Picker and answers a list of maps with `id`, `uri`, `mimeType`,
+ * `name` and `size` (null when unknown), empty when the user leaves it. A
+ * pick the activity received while Dart was not waiting (the activity was
+ * recreated) waits for `takeLost` with the same `owner`; any other chat
+ * asking drops it. Only the main window opens the picker: elsewhere (a chat
+ * bubble) `pick` answers `no_activity`. `thumbnail` takes `uri` and
  * `size` and answers a map with `bytes` (JPEG), `width` and `height`, or
  * null. `copy` takes `id`, `uri`, `name` and `size`, reports progress to
  * Dart as `progress` calls (`id`, `copied`, `total`) and answers the path of
- * the copy; `cancel` takes `id` and stops that copy, deleting what it wrote.
+ * the copy; `cancel` takes `id` and stops that copy, or deletes a finished
+ * one; copies are also deleted at the next start of the app (see
+ * [PickedCopies]).
  * A copy that cannot be read (a cloud item that fails to download) answers
  * the error `copy_failed`, a cancelled one `cancelled`.
  */
 class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
-    private val workers = Executors.newFixedThreadPool(3)
-    private val cancelled = ConcurrentHashMap.newKeySet<String>()
+    // Thumbnails have their own threads: a slow or stuck copy never holds one.
+    private val thumbnailWorkers = Executors.newFixedThreadPool(2)
+    private val copyWorkers = Executors.newFixedThreadPool(3)
+    private val prefs = context.getSharedPreferences("media_picker", Context.MODE_PRIVATE)
+    private val copies = PickedCopies(File(context.cacheDir, "picked"))
 
     /** Set by the engine once its channel exists, for progress reports. */
     var channel: MethodChannel? = null
 
     init {
         instance = this
+        // The bridge is made once per process, so no copy from an earlier
+        // run is referred to by anything.
+        copyWorkers.execute { copies.deleteAll() }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "pick" -> pick(result)
+            "pick" -> pick(call.argument<String>("owner"), result)
+            // Dropped unless the chat that opened the picker asks.
             "takeLost" -> {
-                result.success(lostPick)
+                val lost = lostPick
                 lostPick = null
+                result.success(
+                    if (lost != null && lost.owner == call.argument<String>("owner")) lost.items else null,
+                )
             }
             "thumbnail" -> {
                 val uri = call.argument<String>("uri")
@@ -66,7 +80,7 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
                     result.error("bad_args", "uri missing", null)
                     return
                 }
-                workers.execute {
+                thumbnailWorkers.execute {
                     val thumbnail = try {
                         thumbnail(Uri.parse(uri), size)
                     } catch (e: Exception) {
@@ -77,30 +91,63 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
                 }
             }
             "copy" -> copy(call, result)
+            // Stops a running copy, or deletes a finished one.
             "cancel" -> {
-                call.argument<String>("id")?.let { cancelled.add(it) }
+                call.argument<String>("id")?.let { copies.cancel(it) }
                 result.success(null)
             }
             else -> result.notImplemented()
         }
     }
 
-    private fun pick(result: MethodChannel.Result) {
+    private fun pick(owner: String?, result: MethodChannel.Result) {
+        // Only the main window opens it; from a bubble Dart falls back to
+        // image_picker, so a pick made there never reaches the main window.
         val activity = EngineHandoff.holder as? MainActivity
-        if (activity == null || pendingPick != null) {
+        if (activity == null || owner == null) {
             result.error("no_activity", "The gallery cannot open now.", null)
             return
         }
+        // An earlier pick nobody is waiting for any more ends as cancelled.
+        abandon()
         pendingPick = result
-        activity.launchPhotoPicker()
+        pendingOwner = owner
+        // Kept for a process that dies while the picker is open: the result
+        // then reaches a new process that must still know whose it is.
+        prefs.edit().putString(OWNER_KEY, owner).apply()
+        try {
+            activity.launchPhotoPicker()
+        } catch (e: Exception) {
+            Log.w(TAG, "The Photo Picker did not open", e)
+            pendingPick = null
+            pendingOwner = null
+            prefs.edit().remove(OWNER_KEY).apply()
+            result.error("launch_failed", e.javaClass.simpleName, null)
+        }
+    }
+
+    /** Answers the waiting `pick` as cancelled, when the picker can no longer deliver. */
+    fun abandon() {
+        val waiting = pendingPick
+        pendingPick = null
+        pendingOwner = null
+        prefs.edit().remove(OWNER_KEY).apply()
+        waiting?.success(emptyList<Map<String, Any?>>())
     }
 
     /** The Photo Picker closed with [uris], empty when the user left it. */
     fun onPicked(uris: List<Uri>) {
         val picked = uris.map { describe(it) }
         val waiting = pendingPick
+        val owner = pendingOwner ?: prefs.getString(OWNER_KEY, null)
         pendingPick = null
-        if (waiting != null) waiting.success(picked) else if (picked.isNotEmpty()) lostPick = picked
+        pendingOwner = null
+        prefs.edit().remove(OWNER_KEY).apply()
+        if (waiting != null) {
+            waiting.success(picked)
+        } else if (picked.isNotEmpty() && owner != null) {
+            lostPick = LostPick(owner, picked)
+        }
     }
 
     private fun describe(uri: Uri): Map<String, Any?> {
@@ -184,8 +231,9 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
             return
         }
         val knownSize = call.argument<Number>("size")?.toLong() ?: -1L
-        val target = File(File(File(context.cacheDir, "picked"), id), safeName(name))
-        workers.execute {
+        val target = copies.target(id, name)
+        copies.begin(id)
+        copyWorkers.execute {
             var reply: () -> Unit = {}
             try {
                 val resolver = context.contentResolver
@@ -196,7 +244,7 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
                 val input = resolver.openInputStream(Uri.parse(uri))
                     ?: throw java.io.FileNotFoundException("No stream for a picked item")
                 val finished = input.use {
-                    StreamCopy.copy(it, target, { cancelled.contains(id) }) { copied ->
+                    StreamCopy.copy(it, target, { copies.isCancelled(id) }) { copied ->
                         val now = System.currentTimeMillis()
                         if (now - lastReport >= 100) {
                             lastReport = now
@@ -209,29 +257,26 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
                         }
                     }
                 }
-                if (!finished) target.parentFile?.deleteRecursively()
-                reply = if (finished) {
+                // A copy cancelled as it ended is deleted here too.
+                val kept = copies.finish(id, finished)
+                reply = if (kept) {
                     { result.success(target.path) }
                 } else {
                     { result.error("cancelled", "The copy was cancelled.", null) }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Unable to copy a picked item", e)
-                target.parentFile?.deleteRecursively()
+                copies.finish(id, false)
                 reply = { result.error("copy_failed", e.javaClass.simpleName, null) }
-            } finally {
-                cancelled.remove(id)
             }
             main.post { reply() }
         }
     }
 
-    private fun safeName(name: String): String =
-        name.substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|]"), "_").ifBlank { "file" }
-
     companion object {
         const val CHANNEL_NAME = "chat.fluffy.fluffychat/media_picker"
         private const val TAG = "MediaPicker"
+        private const val OWNER_KEY = "owner"
 
         /** The engine's bridge, which the activity hands the picked items to. */
         var instance: MediaPickerBridge? = null
@@ -239,7 +284,12 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
         /** Dart's waiting `pick` call, answered when the picker closes. */
         private var pendingPick: MethodChannel.Result? = null
 
-        /** A pick that closed while no `pick` call waited, until Dart takes it. */
-        private var lostPick: List<Map<String, Any?>>? = null
+        /** The chat that opened the picker, kept with it across recreation. */
+        private var pendingOwner: String? = null
+
+        /** A pick that closed while no `pick` call waited, until its chat takes it. */
+        private var lostPick: LostPick? = null
+
+        private class LostPick(val owner: String, val items: List<Map<String, Any?>>)
     }
 }

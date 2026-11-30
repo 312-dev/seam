@@ -9,6 +9,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
+/// Names the chat a gallery pick belongs to: the account and the merged
+/// contact, or the room when it is not one. A pick is only ever staged in the
+/// chat with the key it was opened for.
+String pickOwnerKey({
+  required String? userId,
+  required String? contactId,
+  required String roomId,
+}) =>
+    '${userId ?? ''}|${contactId == null ? 'room:$roomId' : 'contact:$contactId'}';
+
 /// One photo or video the system gallery picker returned, not yet copied.
 class PickedMedia {
   final String id;
@@ -58,13 +68,16 @@ abstract class EarlyMediaPicker {
 
   static final _android = AndroidEarlyMediaPicker();
 
-  /// Opens the picker. Empty when the user leaves it; null when it cannot
-  /// open here, which sends the caller to its fallback.
-  Future<List<PickedMedia>?> pick();
+  /// Opens the picker for the chat [owner] names (see [pickOwnerKey]). Empty
+  /// when the user leaves it; null when it cannot open here (a chat bubble,
+  /// or the picker failed to launch), which sends the caller to its
+  /// fallback.
+  Future<List<PickedMedia>?> pick({required String owner});
 
   /// A pick the app received while nothing waited for it (the activity was
-  /// recreated while the picker was open).
-  Future<List<PickedMedia>> takeLost();
+  /// recreated while the picker was open), only when it was opened for
+  /// [owner]; any other chat gets nothing and the pick is dropped.
+  Future<List<PickedMedia>> takeLost({required String owner});
 
   /// A thumbnail of [media] read without copying it, or null when none can
   /// be read.
@@ -79,7 +92,8 @@ abstract class EarlyMediaPicker {
     required void Function(int copied, int? total) onProgress,
   });
 
-  /// Stops [media]'s copy and deletes what it wrote.
+  /// Stops [media]'s copy and deletes what it wrote, or deletes the copy
+  /// when it is finished.
   Future<void> cancel(PickedMedia media);
 }
 
@@ -116,10 +130,11 @@ class AndroidEarlyMediaPicker extends EarlyMediaPicker {
   }
 
   @override
-  Future<List<PickedMedia>?> pick() async {
+  Future<List<PickedMedia>?> pick({required String owner}) async {
     try {
       final picked = await _channel.invokeListMethod<Map<Object?, Object?>>(
         'pick',
+        {'owner': owner},
       );
       return [for (final item in picked ?? const []) PickedMedia.fromMap(item)];
     } on MissingPluginException {
@@ -131,10 +146,11 @@ class AndroidEarlyMediaPicker extends EarlyMediaPicker {
   }
 
   @override
-  Future<List<PickedMedia>> takeLost() async {
+  Future<List<PickedMedia>> takeLost({required String owner}) async {
     try {
       final lost = await _channel.invokeListMethod<Map<Object?, Object?>>(
         'takeLost',
+        {'owner': owner},
       );
       return [for (final item in lost ?? const []) PickedMedia.fromMap(item)];
     } on MissingPluginException {

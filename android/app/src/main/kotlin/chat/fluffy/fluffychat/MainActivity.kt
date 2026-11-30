@@ -82,6 +82,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // The window is gone for good: a Dart call still waiting on the
+        // picker would otherwise wait for ever.
+        if (isFinishing) MediaPickerBridge.instance?.abandon()
         EngineHandoff.ownership.destroyed(this)
     }
 

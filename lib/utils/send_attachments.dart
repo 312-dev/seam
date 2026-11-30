@@ -102,6 +102,8 @@ Future<void> sendAttachments({
   Uint8List? Function(XFile file) composerFrame = stagedFrameOf,
 }) async {
   if (files.isEmpty) return;
+  // From here the send owns the copies of picked files.
+  files.forEach(markStagedSending);
 
   void report(String message, Object error, StackTrace stackTrace) {
     Logs().w(message, error, stackTrace);
@@ -238,7 +240,7 @@ Future<({bool caption})> _sendOne({
 }) async {
   var handedOver = false;
   try {
-    return await _sendOneBody(
+    final sent = await _sendOneBody(
       room: room,
       features: features,
       xfile: xfile,
@@ -255,6 +257,9 @@ Future<({bool caption})> _sendOne({
       videoPoster: videoPoster,
       onHandOver: () => handedOver = true,
     );
+    // Sent: nothing needs the picked file's copy any more.
+    releaseStaged(xfile);
+    return sent;
   } catch (_) {
     // A file that fails before it is read for sending leaves no bubble
     // behind; after that prepareMediaForRoom, or the SDK's failed message,

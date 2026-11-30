@@ -456,6 +456,13 @@ class ChatController extends State<ChatPageWithRoom>
     setState(() => pendingAttachments.remove(file));
   }
 
+  /// The account and chat a gallery pick opened here belongs to.
+  String get _pickOwner => pickOwnerKey(
+    userId: widget.room.client.userID,
+    contactId: widget.contactId,
+    roomId: widget.room.id,
+  );
+
   /// Stages what the gallery picker returned, each as a tile that shows its
   /// thumbnail while the file is copied. A file that cannot be read leaves
   /// its tile with a notice.
@@ -913,8 +920,9 @@ class ChatController extends State<ChatPageWithRoom>
     // A gallery pick the activity received while it was being recreated.
     final early = EarlyMediaPicker.instance;
     if (early != null) {
-      early.takeLost().then((lost) {
-        if (mounted) stagePicked(lost, early);
+      final owner = _pickOwner;
+      early.takeLost(owner: owner).then((lost) {
+        if (mounted && owner == _pickOwner) stagePicked(lost, early);
       });
     }
 
@@ -1740,9 +1748,12 @@ class ChatController extends State<ChatPageWithRoom>
     // while their tiles show (see EarlyMediaPicker).
     final early = EarlyMediaPicker.instance;
     if (early != null) {
-      final picked = await early.pick();
+      final owner = _pickOwner;
+      final picked = await early.pick(owner: owner);
       if (picked != null) {
-        if (mounted) stagePicked(picked, early);
+        // Only the chat that opened the picker gets its choice, not one
+        // this page has since come to show.
+        if (mounted && owner == _pickOwner) stagePicked(picked, early);
         return;
       }
     }

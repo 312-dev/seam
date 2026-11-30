@@ -92,13 +92,21 @@ void main() {
     cancelStaged(file);
     await expectLater(file.ready, throwsA(isA<PickCancelled>()));
     expect(picker.cancelled, ['2']);
-    // A copy that finished is not cancelled.
+    // A finished copy of a tile that goes is deleted...
     final done = PendingPickFile(_media('3', 'c.jpg', 'image/jpeg'), picker)
       ..start();
     picker.finish('3', copied('c.jpg', 1));
     await done.ready;
     cancelStaged(done);
-    expect(picker.cancelled, ['2']);
+    expect(picker.cancelled, ['2', '3']);
+    // ...but never one a send has taken over.
+    final sending = PendingPickFile(_media('9', 'd.jpg', 'image/jpeg'), picker)
+      ..start();
+    picker.finish('9', copied('d.jpg', 1));
+    await sending.ready;
+    markStagedSending(sending);
+    cancelStaged(sending);
+    expect(picker.cancelled, ['2', '3']);
   });
 
   test('an unreadable item fails the wait without a crash', () async {
@@ -149,6 +157,8 @@ void main() {
     );
     expect(sends.first.endsWith('|11'), isTrue);
     expect(log.where((l) => l.startsWith('remove|')), isEmpty);
+    // Sent: their copies are deleted.
+    expect(picker.cancelled, unorderedEquals(['5', '6']));
   });
 
   testWidgets('a copy that fails while sending takes its bubble down and '
@@ -181,5 +191,7 @@ void main() {
       'remove|${shows.first.split('|')[1]}',
     ]);
     expect(log.where((l) => l.startsWith('send|')), hasLength(1));
+    // Only the file that was sent loses its copy.
+    expect(picker.cancelled, ['8']);
   });
 }

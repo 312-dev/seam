@@ -77,12 +77,29 @@ class PendingPickFile extends XFile implements StagedFrame {
 
   bool get failed => _ready.isCompleted && _copy == null && !_cancelled;
 
-  /// Stops the copy and deletes what it wrote.
+  bool _sending = false;
+  bool _released = false;
+
+  /// Marks the file as handed to a send, which then owns the copy: removing
+  /// the tile or leaving the chat no longer deletes it.
+  void markSending() => _sending = true;
+
+  /// Stops the copy and deletes what it wrote, or deletes the finished
+  /// copy: for a tile the user removed or a chat that was left. Does
+  /// nothing once the file is being sent.
   void cancel() {
-    if (_cancelled || isReady) return;
+    if (_cancelled || _sending) return;
     _cancelled = true;
     unawaited(_picker.cancel(media));
     if (!_ready.isCompleted) _ready.completeError(const PickCancelled());
+  }
+
+  /// Deletes the copy of a file whose send succeeded; the message is kept
+  /// by the SDK, and a retry reads it from there, not from this copy.
+  void release() {
+    if (_released || _cancelled) return;
+    _released = true;
+    unawaited(_picker.cancel(media));
   }
 
   @override
@@ -119,7 +136,17 @@ class PendingPickFile extends XFile implements StagedFrame {
 Future<XFile> resolveStaged(XFile file) =>
     file is PendingPickFile ? file.ready : Future.value(file);
 
-/// Cancels the copy of [file] if it is one that is still running.
+/// Drops [file] as a staged tile: a picked file's copy stops or is deleted.
 void cancelStaged(XFile file) {
   if (file is PendingPickFile) file.cancel();
+}
+
+/// Hands [file] to a send, which owns its copy from here.
+void markStagedSending(XFile file) {
+  if (file is PendingPickFile) file.markSending();
+}
+
+/// Deletes the copy of [file] after its message was sent.
+void releaseStaged(XFile file) {
+  if (file is PendingPickFile) file.release();
 }
