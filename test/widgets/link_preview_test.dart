@@ -38,6 +38,8 @@ void main() {
     await AppSettings.init(loadWebConfigFile: false);
     client = await createSearchTestClient();
     room = client.rooms.firstWhere((room) => !room.isSpace);
+    // Settles the one-time server version lookup a preview request starts with.
+    await client.authenticatedMediaSupported();
   });
 
   setUp(clearServerLinkPreviewCache);
@@ -82,6 +84,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The lookup is real async work the test clock does not run.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
   }
 
   testWidgets('a bridged message shows the preview it carries', (tester) async {
@@ -114,5 +121,36 @@ void main() {
     await pumpContent(tester, textEvent({}));
     expect(find.byType(LinkPreviewCard), findsNothing);
     expect(find.textContaining('example.com/story'), findsOneWidget);
+  });
+
+  group('a reply', () {
+    Event reply(String ownText) => textEvent({
+      'body': '> <@bob:example.org> https://quoted.example/video\n\n$ownText',
+      'm.relates_to': {
+        'm.in_reply_to': {'event_id': '\$quoted'},
+      },
+    });
+
+    List<String> previewLookups() => [
+      for (final endpoint in FakeMatrixApi.calledEndpoints.keys)
+        if (endpoint.contains('preview_url')) endpoint,
+    ];
+
+    testWidgets('does not look up the link it quotes', (tester) async {
+      FakeMatrixApi.calledEndpoints.clear();
+      await pumpContent(tester, reply('this cannot be real'));
+      expect(
+        previewLookups().where((e) => e.contains('quoted.example')),
+        isEmpty,
+      );
+    });
+
+    testWidgets('looks up the link in its own text only', (tester) async {
+      FakeMatrixApi.calledEndpoints.clear();
+      await pumpContent(tester, reply('see https://own.example/page'));
+      final lookups = previewLookups();
+      expect(lookups.where((e) => e.contains('own.example')), isNotEmpty);
+      expect(lookups.where((e) => e.contains('quoted.example')), isEmpty);
+    });
   });
 }
