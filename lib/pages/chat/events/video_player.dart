@@ -13,6 +13,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -25,6 +26,7 @@ import 'package:fluffychat/utils/video_auto_download.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/utils/video_prefetcher.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
@@ -114,7 +116,9 @@ Future<double?> measureVideoThumbnail(Event event) async {
 /// [playInline] is set, the centre button plays and pauses the video in
 /// place, the corner button mutes it, and a tap anywhere else opens the full
 /// screen viewer at the same position. Without [playInline] any tap opens
-/// the viewer. Where playback is unsupported a tap saves the file.
+/// the viewer. Where playback is unsupported a tap saves the file. While the
+/// video downloads for a play or a save, the centre button is a ring filling
+/// with the download's progress.
 class EventVideoPlayer extends StatefulWidget {
   final Event event;
   final Timeline? timeline;
@@ -383,7 +387,7 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
   Future<void> _openFullScreen() async {
     if (_sending) return;
     if (!PlatformInfos.supportsVideoPlayer) {
-      event.saveFile(context);
+      event.saveFileWithProgress(context);
       return;
     }
     final controller = _controller;
@@ -494,14 +498,17 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
           Center(
             child: _HiddenWhileCompressing(
               event: event,
-              child: _RoundButton(
-                icon: PlatformInfos.supportsVideoPlayer
-                    ? Icons.play_arrow_rounded
-                    : Icons.file_download_outlined,
-                tooltip: PlatformInfos.supportsVideoPlayer
-                    ? l10n.playVideo
-                    : l10n.downloadFile,
-                onPressed: _openFullScreen,
+              child: _SavingRing(
+                event: event,
+                child: _RoundButton(
+                  icon: PlatformInfos.supportsVideoPlayer
+                      ? Icons.play_arrow_rounded
+                      : Icons.file_download_outlined,
+                  tooltip: PlatformInfos.supportsVideoPlayer
+                      ? l10n.playVideo
+                      : l10n.downloadFile,
+                  onPressed: _openFullScreen,
+                ),
               ),
             ),
           ),
@@ -553,10 +560,13 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
               duration: const Duration(milliseconds: 200),
               child: _loading
                   ? _LoadingButton(progress: _downloadProgress)
-                  : _RoundButton(
-                      icon: icon,
-                      tooltip: tooltip,
-                      onPressed: _togglePlay,
+                  : _SavingRing(
+                      event: event,
+                      child: _RoundButton(
+                        icon: icon,
+                        tooltip: tooltip,
+                        onPressed: _togglePlay,
+                      ),
                     ),
             ),
           ),
@@ -765,19 +775,45 @@ class _LoadingButton extends StatelessWidget {
   const _LoadingButton({required this.progress});
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 52,
-    height: 52,
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.black.withAlpha(110),
-      shape: BoxShape.circle,
-    ),
-    child: CircularProgressIndicator(
-      value: progress,
-      strokeWidth: 3,
-      color: Colors.white,
-    ),
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: L10n.of(context).downloadFile,
+      value: progress == null ? null : '${(progress * 100).round()}%',
+      child: Container(
+        width: 52,
+        height: 52,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withAlpha(110),
+          shape: BoxShape.circle,
+        ),
+        child: CircularProgressIndicator(
+          value: progress,
+          strokeWidth: 3,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+/// [child], the video's play button, or the download ring in its place while
+/// the user saves the video from a menu, which has no icon of its own to
+/// show the progress on.
+class _SavingRing extends StatelessWidget {
+  final Event event;
+  final Widget child;
+
+  const _SavingRing({required this.event, required this.child});
+
+  @override
+  Widget build(BuildContext context) => DownloadProgressBuilder(
+    downloadKey: DownloadProgressHub.saveKey(event),
+    builder: (context, progress) =>
+        progress == null ? child : _LoadingButton(progress: progress.fraction),
   );
 }
 

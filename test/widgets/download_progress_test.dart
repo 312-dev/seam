@@ -11,7 +11,6 @@ import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';

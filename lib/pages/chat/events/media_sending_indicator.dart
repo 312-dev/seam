@@ -139,7 +139,8 @@ class _CompressingLabel extends StatelessWidget {
 
 /// The ring [MediaSendingIndicator] shows: a white indeterminate circular
 /// progress indicator on a [MediaSendingIndicator.size] dark disc, legible
-/// on any picture. The pending tile of an incoming attachment shows it too.
+/// on any picture. The pending tile of an incoming attachment shows it too,
+/// and so does a file message while it downloads.
 ///
 /// With a [progress] (0 to 1) the ring is determinate and shows the
 /// percentage inside; [size] is its diameter.

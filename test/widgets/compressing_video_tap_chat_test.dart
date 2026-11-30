@@ -188,7 +188,12 @@ void main() {
     unawaited(showImageViewer(context, event));
     await settle(tester);
     expect(find.byType(ImageViewer), findsOneWidget);
-    Navigator.of(tester.element(find.byType(ImageViewer))).pop();
+    // The viewer tries to load the video, which has nothing to download
+    // while it compresses, and reports that in a dialog above itself. Closing
+    // everything above the chat closes both.
+    Navigator.of(
+      tester.element(find.byType(ImageViewer)),
+    ).popUntil((route) => route.isFirst);
     await settle(tester);
     expect(find.byType(ImageViewer), findsNothing);
     expectPosterAndRing(0.23);

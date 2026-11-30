@@ -27,7 +27,7 @@ class GatedDownloadEvent extends Event {
 
   GatedDownloadEvent({
     required String id,
-    required Room room,
+    required super.room,
     this.size = 10000,
     String msgtype = MessageTypes.File,
     String body = 'report.pdf',
@@ -43,7 +43,6 @@ class GatedDownloadEvent extends Event {
          eventId: '\$$id',
          senderId: '@test:fakeServer.notExisting',
          originServerTs: DateTime(2026, 11, 29),
-         room: room,
        );
 
   @override

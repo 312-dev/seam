@@ -5,7 +5,6 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/utils/download_progress.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Builds with the progress of the download under [downloadKey] (see

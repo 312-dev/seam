@@ -7,13 +7,16 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/pending_media.dart';
+import 'package:fluffychat/utils/video_file_cache.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/utils/video_prefetcher.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
@@ -25,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import '../utils/download_progress_fixtures.dart';
 import '../utils/message_search/search_test_client.dart';
 import '../utils/pending_media_fixtures.dart';
 
@@ -470,5 +474,117 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
     await tester.pump(const Duration(milliseconds: 10));
+  });
+
+  group('a video that downloads', () {
+    late Directory cacheDirectory;
+
+    setUp(() {
+      cacheDirectory = Directory.systemTemp.createTempSync('bubble_cache');
+      VideoFileCache.debugDirectory = cacheDirectory;
+    });
+
+    tearDown(() {
+      VideoFileCache.debugDirectory = null;
+      cacheDirectory.deleteSync(recursive: true);
+    });
+
+    GatedDownloadEvent gatedVideo(String id) => GatedDownloadEvent(
+      id: id,
+      room: room,
+      msgtype: MessageTypes.Video,
+      body: 'clip.mp4',
+      info: {'w': 1920, 'h': 1080, 'duration': 5000},
+    );
+
+    // The real player, which plays through the video cache, and a prefetch
+    // that claims nothing, so the test starts the background download.
+    Future<void> pumpReal(WidgetTester tester, Event event) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: EventVideoPlayer(
+                event,
+                playInline: true,
+                prefetch: (_) => VideoPrefetch(Future.value(null), () {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    double? ringValue(WidgetTester tester) => tester
+        .widget<CircularProgressIndicator>(
+          find.byType(CircularProgressIndicator),
+        )
+        .value;
+
+    testWidgets('pressing play on a video the background is fetching shows '
+        'the real progress at once, and an idle video has no ring', (
+      tester,
+    ) async {
+      final event = gatedVideo('joined');
+      // What the prefetcher does: fetch with no one listening.
+      late Future<File> background;
+      await tester.runAsync(() async {
+        background = VideoFileCache.fetch(event);
+        await event.started();
+      });
+      await pumpReal(tester, event);
+      event.emit(4000);
+      await tester.pump();
+      // Downloading in the background, nobody has tapped: no ring.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byTooltip('Play video'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Play video'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(ringValue(tester), closeTo(0.4, 0.001));
+
+      event.emit(7000);
+      await tester.pump();
+      expect(ringValue(tester), closeTo(0.7, 0.001));
+
+      event.finish();
+      await tester.runAsync(() async {
+        await background;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pumpAndSettle();
+      expect(event.downloads, 1);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(platform.calls, contains('play'));
+    });
+
+    testWidgets('a save from a menu shows its progress on the play '
+        'button', (tester) async {
+      final event = gatedVideo('saved');
+      await pumpReal(tester, event);
+      final context = tester.element(find.byType(EventVideoPlayer));
+      final saved = event.saveFileWithProgress(context);
+      await tester.pump();
+      expect(find.byTooltip('Play video'), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
+      expect(ringValue(tester), 0.0);
+
+      await tester.runAsync(event.started);
+      event.emit(2500);
+      await tester.pump();
+      expect(ringValue(tester), closeTo(0.25, 0.001));
+
+      event.fail(Exception('offline'));
+      await tester.runAsync(() => saved);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play video'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
   });
 }
