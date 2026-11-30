@@ -46,6 +46,12 @@ class MxcImage extends StatefulWidget {
   /// huge texture. The aspect ratio is kept and nothing is upscaled.
   final int? maxDecodeDimension;
 
+  /// Keeps the image in the middle of a box larger than it, for an image
+  /// drawn without a [width] and [height]: the box a [Hero] flies it in, and
+  /// its own while that shrinks from the placeholder's size. Otherwise the
+  /// image starts in the box's top left corner.
+  final bool centered;
+
   /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
   /// 100 MB or 3000 images at most, the least recently used let go first.
   @visibleForTesting
@@ -110,6 +116,7 @@ class MxcImage extends StatefulWidget {
     this.cacheName,
     this.opacity,
     this.maxDecodeDimension,
+    this.centered = false,
     super.key,
   });
 
@@ -373,6 +380,9 @@ class _MxcImageState extends State<MxcImage> {
       // animation controller.
       return Stack(
         clipBehavior: Clip.none,
+        alignment: widget.centered
+            ? Alignment.center
+            : AlignmentDirectional.topStart,
         children: [
           ClipRRect(borderRadius: widget.borderRadius, child: imageChild),
         ],
@@ -381,6 +391,10 @@ class _MxcImageState extends State<MxcImage> {
 
     return AnimatedCrossFade(
       duration: FluffyThemes.animationDuration,
+      alignment: widget.centered ? Alignment.center : Alignment.topCenter,
+      layoutBuilder: widget.centered
+          ? _centeredLayout
+          : AnimatedCrossFade.defaultLayoutBuilder,
       firstChild: ClipRRect(
         borderRadius: widget.borderRadius,
         child: imageChild,
@@ -395,6 +409,22 @@ class _MxcImageState extends State<MxcImage> {
           : CrossFadeState.showSecond,
     );
   }
+
+  /// [AnimatedCrossFade.defaultLayoutBuilder], with both children in the
+  /// middle.
+  static Widget _centeredLayout(
+    Widget topChild,
+    Key topChildKey,
+    Widget bottomChild,
+    Key bottomChildKey,
+  ) => Stack(
+    clipBehavior: Clip.none,
+    alignment: Alignment.center,
+    children: [
+      Positioned.fill(key: bottomChildKey, child: bottomChild),
+      Positioned(key: topChildKey, child: topChild),
+    ],
+  );
 
   /// Applies [MxcImage.opacity] to content that cannot paint with an
   /// opacity of its own.
