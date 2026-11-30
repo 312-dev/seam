@@ -357,6 +357,12 @@ class _ChatTimelineInteraction implements TimelineInteraction {
   void onToggleTime(Event event) => controller.toggleMessageTime(event);
 
   @override
+  String? get editHistoryEventId => controller.editHistoryEventId;
+
+  @override
+  void onEditHistory(Event? event) => controller.showEditHistory(event);
+
+  @override
   void onContextMenu(Event event, Offset position) =>
       showMessageContextMenu(controller, event, position);
 

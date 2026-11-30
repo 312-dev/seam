@@ -5,6 +5,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
@@ -26,6 +27,7 @@ enum _MessageAction {
   block,
   resendViaFallback,
   replayEffect,
+  editHistory,
 }
 
 /// A quick reaction picked from the row at the top of the menu.
@@ -157,6 +159,8 @@ Future<void> showMessageContextMenu(
           Icons.replay_outlined,
           l10n.replayEffect,
         ),
+      if (timeline != null && event.showsEditedMarkIn(timeline))
+        item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
       item(_MessageAction.info, Icons.info_outlined, l10n.messageInfo),
       if (event.status.isSent)
         item(
@@ -209,6 +213,9 @@ Future<void> showMessageContextMenu(
       await controller.blockSenderAction();
     case _MessageAction.resendViaFallback:
       await controller.resendViaFallback(event);
+    case _MessageAction.editHistory:
+      controller.clearSelectedEvents();
+      controller.showEditHistory(event);
     case _MessageAction.replayEffect:
       controller.clearSelectedEvents();
       replayMessageEffect(event);

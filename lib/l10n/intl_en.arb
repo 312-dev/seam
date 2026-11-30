@@ -2908,6 +2908,26 @@
   "encrypting": "Encrypting",
   "uploading": "Uploading",
   "edited": "(edited)",
+  "editHistory": "Edit history",
+  "@editHistory": {
+    "description": "Message action that unfolds the earlier versions of an edited message above it"
+  },
+  "editHistoryOriginal": "Original",
+  "@editHistoryOriginal": {
+    "description": "Label under the first version of an edited message, before its time"
+  },
+  "editHistoryEdited": "Edited",
+  "@editHistoryEdited": {
+    "description": "Label under an earlier edited version of a message, before its time"
+  },
+  "editHistoryCurrent": "Current",
+  "@editHistoryCurrent": {
+    "description": "Label under the latest version of an edited message while its history is unfolded, before its time"
+  },
+  "hideEdits": "Hide edits",
+  "@hideEdits": {
+    "description": "Link that folds the earlier versions of an edited message away"
+  },
   "couldNotBeSent": "Could not be sent",
   "yesterday": "Yesterday",
   "resetRecoveryKey": "Reset recovery key",

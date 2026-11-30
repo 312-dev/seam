@@ -2662,6 +2662,15 @@ class ChatController extends State<ChatPageWithRoom>
         : event.eventId,
   );
 
+  /// The edited message whose earlier versions are unfolded above it, if any.
+  String? editHistoryEventId;
+
+  /// Unfolds the earlier versions of [event] above it, or, with null, folds
+  /// them away. One message at a time shows its history, and the rest of the
+  /// timeline dims meanwhile.
+  void showEditHistory(Event? event) =>
+      setState(() => editHistoryEventId = event?.eventId);
+
   void onSelectMessage(Event event) {
     if (!event.redacted) {
       if (selectedEvents.contains(event)) {

@@ -18,6 +18,7 @@ import 'package:fluffychat/pages/chat/effects/screen_effect_host.dart';
 import 'package:fluffychat/pages/chat/pinned_events.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
+import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -30,7 +31,7 @@ import 'attachment_panel.dart';
 import 'chat_emoji_picker.dart';
 import 'chat_input_row.dart';
 
-enum _EventContextAction { info, report, block }
+enum _EventContextAction { info, editHistory, report, block }
 
 class ChatView extends StatelessWidget {
   final ChatController controller;
@@ -159,6 +160,12 @@ class ChatView extends StatelessWidget {
                                 controller.showEventInfo();
                                 controller.clearSelectedEvents();
                                 break;
+                              case _EventContextAction.editHistory:
+                                controller.showEditHistory(
+                                  controller.selectedEvents.single,
+                                );
+                                controller.clearSelectedEvents();
+                                break;
                               case _EventContextAction.report:
                                 controller.reportEventAction();
                                 break;
@@ -192,6 +199,20 @@ class ChatView extends StatelessWidget {
                                     const Icon(Icons.download_outlined),
                                     const SizedBox(width: 12),
                                     Text(L10n.of(context).downloadFile),
+                                  ],
+                                ),
+                              ),
+                            if (controller.timeline case final timeline?
+                                when controller.selectedEvents.single
+                                    .showsEditedMarkIn(timeline))
+                              PopupMenuItem(
+                                value: _EventContextAction.editHistory,
+                                child: Row(
+                                  mainAxisSize: .min,
+                                  children: [
+                                    const Icon(Icons.history),
+                                    const SizedBox(width: 12),
+                                    Text(L10n.of(context).editHistory),
                                   ],
                                 ),
                               ),
@@ -242,9 +263,9 @@ class ChatView extends StatelessWidget {
                       if (AndroidBubble.isActive.value)
                         IconButton(
                           icon: const Icon(Icons.open_in_full),
-                          tooltip: L10n.of(context).openInApp(
-                            AppSettings.applicationName.value,
-                          ),
+                          tooltip: L10n.of(
+                            context,
+                          ).openInApp(AppSettings.applicationName.value),
                           onPressed: AndroidBubble.openInApp,
                         ),
                       // Keeps a long name, cut short with an ellipsis, clear
