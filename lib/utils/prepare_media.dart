@@ -13,6 +13,32 @@ import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+/// The homeserver's upload limit (`m.upload.size`) in bytes, or null when it
+/// does not say or cannot be asked. Asked once in a while per client; tests
+/// replace it.
+@visibleForTesting
+Future<int?> Function(Client client) serverUploadLimit = _serverUploadLimit;
+
+final _serverLimits = <Client, ({int? limit, DateTime at})>{};
+
+Future<int?> _serverUploadLimit(Client client) async {
+  final known = _serverLimits[client];
+  if (known != null &&
+      DateTime.now().difference(known.at) < const Duration(minutes: 10)) {
+    return known.limit;
+  }
+  try {
+    final limit = (await client.getConfig()).mUploadSize;
+    _serverLimits[client] = (limit: limit, at: DateTime.now());
+    return limit;
+  } catch (e) {
+    Logs().w(
+      '[media] prepare: the server upload limit is unknown (${e.runtimeType})',
+    );
+    return null;
+  }
+}
+
 /// The compressor every send path uses; tests replace it.
 @visibleForTesting
 MediaCompressor? mediaCompressorOverride;
@@ -212,10 +238,26 @@ Future<PreparedMedia> prepareMediaForRoom({
   bool placeholderShown = false,
 }) async {
   txid ??= room.client.generateUniqueTransactionId();
+  // The upload is held to the homeserver's limit as well as the network's:
+  // the smaller one sizes the file. An encrypted room uploads the
+  // ciphertext, so 1 percent is left for what the encryption adds.
+  final serverLimit = await serverUploadLimit(room.client);
+  final serverMax = serverLimit == null
+      ? null
+      : room.encrypted
+      ? serverLimit - serverLimit ~/ 100
+      : serverLimit;
+  final effective = effectiveSizeLimit(
+    features,
+    msgType: msgType ?? file.msgType,
+    serverMaxBytes: serverMax,
+  );
   Logs().w(
     '[media] prepare: ${msgType ?? file.msgType} ${file.mimeType} '
     '${file.bytes.length} bytes on ${networkName(room, null)}, '
-    'limit ${features.maxSize(msgType ?? file.msgType)}, restricted '
+    'effective limit ${effective.limit} (set by ${effective.setBy}; room '
+    '${features.maxSize(msgType ?? file.msgType)}, server $serverLimit, '
+    'encrypted ${room.encrypted}), restricted '
     '${!features.isUnrestricted}, source on disk ${sourcePath != null}, '
     'can transcode ${convertVideo != null}',
   );
@@ -234,6 +276,7 @@ Future<PreparedMedia> prepareMediaForRoom({
       convertVideo: convertVideo,
       compressor: mediaCompressorOverride ?? const PlatformMediaCompressor(),
       sourcePath: sourcePath,
+      serverMaxBytes: serverMax,
       onCompressionStart: () {
         Logs().w('[media] prepare: compression starts');
         MediaSendProgress.begin(txid!);

@@ -21,8 +21,14 @@ const _limit = 1000000;
 
 /// A room that records what is sent through it instead of sending.
 class _RecordingRoom extends Room {
-  _RecordingRoom(Client client)
-    : super(id: '!compress:example.com', client: client) {
+  /// A room whose network accepts [roomLimit] bytes of a video or photo, or
+  /// states no limits when [restricted] is false.
+  _RecordingRoom(
+    Client client, {
+    int roomLimit = _limit,
+    bool restricted = true,
+  }) : super(id: '!compress:example.com', client: client) {
+    if (!restricted) return;
     setState(
       StrippedStateEvent(
         type: RoomFeatures.eventType,
@@ -30,11 +36,11 @@ class _RecordingRoom extends Room {
           'file': {
             'm.video': {
               'mime_types': {'video/mp4': 2},
-              'max_size': _limit,
+              'max_size': roomLimit,
             },
             'm.image': {
               'mime_types': {'image/jpeg': 2},
-              'max_size': _limit,
+              'max_size': roomLimit,
             },
           },
         },
@@ -106,6 +112,7 @@ void main() {
     showInstantPlaceholder = (room, txid, placeholder) async =>
         instants.add(txid);
     mediaCompressorOverride = compressor;
+    serverUploadLimit = (client) async => null;
     showSendingPlaceholder = (room, txid, file, thumbnail) async {
       placeholders.add(txid);
     };
@@ -213,6 +220,135 @@ void main() {
       expect(room.files, isEmpty);
       expect(instants, hasLength(1));
       expect(removed, instants);
+    });
+  });
+
+  group('the homeserver upload limit', () {
+    Future<_RecordingRoom> send(
+      WidgetTester tester, {
+      required int roomLimit,
+      required int? serverLimit,
+      bool restricted = true,
+      required String name,
+      required String mime,
+      required int size,
+    }) async {
+      serverUploadLimit = (client) async => serverLimit;
+      final room = _RecordingRoom(
+        client,
+        roomLimit: roomLimit,
+        restricted: restricted,
+      );
+      final file = File('${folder.path}/$name')
+        ..writeAsBytesSync(Uint8List(size));
+      await tester.runAsync(
+        () => sendAttachments(
+          room: room,
+          files: [XFile(file.path, name: name, mimeType: mime)],
+          videoPoster: (_) async => null,
+        ),
+      );
+      return room;
+    }
+
+    testWidgets('a network with a big limit on a server with a small one: '
+        'the video is compressed to the server\'s', (tester) async {
+      final room = await send(
+        tester,
+        roomLimit: 2000000000,
+        serverLimit: 1000000,
+        name: 'big.mp4',
+        mime: 'video/mp4',
+        size: 1500000,
+      );
+      expect(compressor.videoRequests, hasLength(1));
+      expect(room.files.single.file.bytes.length, 900000);
+    });
+
+    testWidgets('and so is a photo', (tester) async {
+      final room = await send(
+        tester,
+        roomLimit: 2000000000,
+        serverLimit: 1000000,
+        name: 'big.jpg',
+        mime: 'image/jpeg',
+        size: 1500000,
+      );
+      expect(compressor.imageRequests, hasLength(1));
+      expect(room.files.single.file.bytes.length, lessThan(1000000));
+    });
+
+    testWidgets('a room that states no limits is held to the server\'s too', (
+      tester,
+    ) async {
+      final room = await send(
+        tester,
+        roomLimit: 0,
+        restricted: false,
+        serverLimit: 1000000,
+        name: 'plain.mp4',
+        mime: 'video/mp4',
+        size: 1500000,
+      );
+      expect(compressor.videoRequests, hasLength(1));
+      expect(room.files.single.file.bytes.length, 900000);
+    });
+
+    testWidgets('the network\'s smaller limit still wins over a big server', (
+      tester,
+    ) async {
+      final room = await send(
+        tester,
+        roomLimit: 1000000,
+        serverLimit: 2000000000,
+        name: 'room.mp4',
+        mime: 'video/mp4',
+        size: 1500000,
+      );
+      expect(compressor.videoRequests, hasLength(1));
+      expect(room.files.single.file.bytes.length, 900000);
+    });
+
+    testWidgets('a file under both limits is sent as it is', (tester) async {
+      final room = await send(
+        tester,
+        roomLimit: 5000000,
+        serverLimit: 5000000,
+        name: 'small.mp4',
+        mime: 'video/mp4',
+        size: 1500000,
+      );
+      expect(compressor.videoRequests, isEmpty);
+      expect(room.files.single.file.bytes.length, 1500000);
+    });
+
+    testWidgets('a server that does not say leaves things as they were', (
+      tester,
+    ) async {
+      final room = await send(
+        tester,
+        roomLimit: 2000000000,
+        serverLimit: null,
+        name: 'free.mp4',
+        mime: 'video/mp4',
+        size: 1500000,
+      );
+      expect(compressor.videoRequests, isEmpty);
+      expect(room.files.single.file.bytes.length, 1500000);
+    });
+
+    testWidgets('no limit anywhere: untouched', (tester) async {
+      final room = await send(
+        tester,
+        roomLimit: 0,
+        restricted: false,
+        serverLimit: null,
+        name: 'any.mp4',
+        mime: 'video/mp4',
+        size: 1500000,
+      );
+      expect(compressor.videoRequests, isEmpty);
+      expect(room.files.single.file.bytes.length, 1500000);
     });
   });
 

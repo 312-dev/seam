@@ -115,6 +115,24 @@ int? exceededSizeLimit(
   return max != null && size > max ? max : null;
 }
 
+/// The size a [msgType] attachment is held to: the smaller of the room's
+/// network limit and [serverMaxBytes], the homeserver's. [setBy] says which
+/// side set it, `room`, `server` or `none`.
+({int? limit, String setBy}) effectiveSizeLimit(
+  RoomFeatures features, {
+  required String msgType,
+  int? serverMaxBytes,
+}) {
+  final room = features.maxSize(msgType);
+  if (room == null && serverMaxBytes == null) {
+    return (limit: null, setBy: 'none');
+  }
+  if (serverMaxBytes == null || (room != null && room <= serverMaxBytes)) {
+    return (limit: room, setBy: 'room');
+  }
+  return (limit: serverMaxBytes, setBy: 'server');
+}
+
 /// Thrown when the room's bridge would refuse an attachment's type and no
 /// conversion or fallback applies.
 class MediaTypeNotAcceptedException implements Exception {
@@ -223,7 +241,12 @@ String _withExtension(String name, String extension) {
 /// runs once before an encode begins and [onCompressionProgress] reports 0
 /// to 1. Only then is an attachment still over the limit refused.
 ///
-/// A room without restrictions gets [file] and [thumbnail] back untouched.
+/// [serverMaxBytes] is the most the homeserver takes in one upload (with
+/// any margin already taken off); the limit a file is held to is the
+/// smaller of that and the room's network limit.
+///
+/// A room without restrictions gets [file] and [thumbnail] back untouched
+/// while it is within [serverMaxBytes].
 /// Throws [MediaTypeNotAcceptedException] or [FileTooBigForChatException]
 /// when the attachment must not be sent.
 Future<AdaptedMedia> adaptMediaForRoom({
@@ -239,9 +262,14 @@ Future<AdaptedMedia> adaptMediaForRoom({
   String? sourcePath,
   void Function()? onCompressionStart,
   void Function(double progress)? onCompressionProgress,
+  int? serverMaxBytes,
 }) async {
-  if (features.isUnrestricted) {
-    Logs().w('[media] adapt: the room states no limits, sending as is');
+  if (features.isUnrestricted &&
+      (serverMaxBytes == null || file.bytes.length <= serverMaxBytes)) {
+    Logs().w(
+      '[media] adapt: the room states no limits, server limit '
+      '${serverMaxBytes ?? 'unknown'}, sending as is',
+    );
     return AdaptedMedia(file: file, thumbnail: thumbnail);
   }
   final originalMsgType = msgType ?? file.msgType;
@@ -337,10 +365,18 @@ Future<AdaptedMedia> adaptMediaForRoom({
       );
   }
 
-  var limit = exceededSizeLimit(
+  final effective = effectiveSizeLimit(
     features,
     msgType: resultMsgType,
-    size: result.bytes.length,
+    serverMaxBytes: serverMaxBytes,
+  );
+  var limit = effective.limit != null && result.bytes.length > effective.limit!
+      ? effective.limit
+      : null;
+  Logs().w(
+    '[media] adapt: limit for $resultMsgType is ${effective.limit} '
+    '(set by ${effective.setBy}; room ${features.maxSize(resultMsgType)}, '
+    'server $serverMaxBytes)',
   );
   final compressible =
       (resultMsgType == CapabilityMsgType.video && result is MatrixVideoFile) ||
@@ -367,11 +403,9 @@ Future<AdaptedMedia> adaptMediaForRoom({
     if (compressed != null &&
         features.acceptsMime(resultMsgType, compressed.mimeType)) {
       result = compressed;
-      limit = exceededSizeLimit(
-        features,
-        msgType: resultMsgType,
-        size: result.bytes.length,
-      );
+      limit = effective.limit != null && result.bytes.length > effective.limit!
+          ? effective.limit
+          : null;
       Logs().w(
         '[media] adapt: compressed to ${result.bytes.length} bytes, '
         '${limit == null ? 'within the limit' : 'still over $limit'}',
