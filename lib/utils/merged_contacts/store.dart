@@ -470,11 +470,15 @@ class MergedContactsStore {
   /// added to that contact, after its own. A contact the app made for
   /// same-people groups is not stored, so adding to it stores a new
   /// contact with its rooms and [roomIds], whose ID is returned.
+  ///
+  /// With [undismiss], pairs among the contact's rooms that were remembered
+  /// as not the same person are forgotten, in the same write.
   Future<String> merge(
     List<String> roomIds, {
     String? intoContactId,
     String? name,
     Map<String, Object?>? identifier,
+    bool undismiss = false,
   }) async {
     final automatic = intoContactId == null ? null : _byId[intoContactId];
     if (automatic != null && automatic.automatic) {
@@ -482,6 +486,7 @@ class MergedContactsStore {
         [...automatic.rooms, ...roomIds],
         name: name,
         identifier: identifier,
+        undismiss: undismiss,
       );
     }
     final id = intoContactId ?? _newId();
@@ -526,7 +531,8 @@ class MergedContactsStore {
               name: name,
               identifier: identifier,
             );
-      return _withContact(result, contact);
+      result = _withContact(result, contact);
+      return undismiss ? result.withoutMergedDismissals() : result;
     });
     return id;
   }
