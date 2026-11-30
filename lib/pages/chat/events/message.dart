@@ -655,7 +655,7 @@ class Message extends StatelessWidget {
     // Whether the row has keyboard focus, which rings the bubble.
     return _RowFocus(
       animatesIn: bubbleAnimatesIn,
-      builder: (rowFocused, bubbleEntered) => Center(
+      builder: (rowFocused, bubbleEntered, bubbleOverhang) => Center(
         child: SwipeToReply(
           key: ValueKey(event.transactionId ?? event.eventId),
           rightToLeft: AppSettings.swipeRightToLeftToReply.value,
@@ -794,38 +794,47 @@ class Message extends StatelessWidget {
                                   crossAxisAlignment: .end,
                                   children: [
                                     if (showSender)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 8,
-                                        ),
-                                        child: SizedBox(
-                                          width: senderAvatarSize,
-                                          child: lastOfRun
-                                              ? SenderUserBuilder(
-                                                  event: event,
-                                                  builder: (context, fetchedUser) {
-                                                    final user =
-                                                        fetchedUser ?? sender;
-                                                    return SenderOnlineStatus(
-                                                      userId: event.senderId,
-                                                      child: Avatar(
-                                                        mxContent:
-                                                            user.avatarUrl,
-                                                        name: user
-                                                            .calcDisplayname(),
-                                                        onTap: () =>
-                                                            showMemberActionsPopupMenu(
-                                                              context: context,
-                                                              user: user,
-                                                              onMention:
-                                                                  onMention,
-                                                            ),
-                                                        size: senderAvatarSize,
-                                                      ),
-                                                    );
-                                                  },
-                                                )
-                                              : null,
+                                      // Stands on the bubble's bottom edge, not
+                                      // on the chips hanging under it. Outside
+                                      // the sizing boxes so that taps on the
+                                      // lifted avatar still reach it.
+                                      RaisedByOverhang(
+                                        overhang: bubbleOverhang,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 8,
+                                          ),
+                                          child: SizedBox(
+                                            width: senderAvatarSize,
+                                            child: lastOfRun
+                                                ? SenderUserBuilder(
+                                                    event: event,
+                                                    builder: (context, fetchedUser) {
+                                                      final user =
+                                                          fetchedUser ?? sender;
+                                                      return SenderOnlineStatus(
+                                                        userId: event.senderId,
+                                                        child: Avatar(
+                                                          mxContent:
+                                                              user.avatarUrl,
+                                                          name: user
+                                                              .calcDisplayname(),
+                                                          onTap: () =>
+                                                              showMemberActionsPopupMenu(
+                                                                context:
+                                                                    context,
+                                                                user: user,
+                                                                onMention:
+                                                                    onMention,
+                                                              ),
+                                                          size:
+                                                              senderAvatarSize,
+                                                        ),
+                                                      );
+                                                    },
+                                                  )
+                                                : null,
+                                          ),
                                         ),
                                       ),
                                     Expanded(
@@ -843,6 +852,7 @@ class Message extends StatelessWidget {
                                             event: event,
                                             enabled: !longPressSelect,
                                             builder: (context, wrapBubble, chips) => BubbleWithReactions(
+                                              overhang: bubbleOverhang,
                                               assist: chips,
                                               reactionsAtEnd: !ownMessage,
                                               reactions: hasReactions
@@ -1790,6 +1800,7 @@ class _RowFocus extends StatefulWidget {
   final Widget Function(
     ValueNotifier<bool> focused,
     ValueNotifier<bool> bubbleEntered,
+    ValueNotifier<double> bubbleOverhang,
   )
   builder;
 
@@ -1803,16 +1814,20 @@ class _RowFocusState extends State<_RowFocus> {
   final _focused = ValueNotifier(false);
   late final _bubbleEntered = ValueNotifier(!widget.animatesIn);
 
+  /// How far the reaction chips and assist chips reach below the bubble.
+  final _bubbleOverhang = ValueNotifier(0.0);
+
   @override
   void dispose() {
     _focused.dispose();
     _bubbleEntered.dispose();
+    _bubbleOverhang.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) =>
-      widget.builder(_focused, _bubbleEntered);
+      widget.builder(_focused, _bubbleEntered, _bubbleOverhang);
 }
 
 /// [child] with the outlined error circle of a message that failed to send
