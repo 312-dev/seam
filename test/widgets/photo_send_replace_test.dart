@@ -14,6 +14,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/media_caption.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/timeline_slot.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
@@ -279,7 +280,7 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> ownTexts(int n) async {
+  Future<void> ownTexts(int n, {int agoSeconds = 120}) async {
     await client.handleSync(
       SyncUpdate(
         nextBatch: 'own',
@@ -295,7 +296,7 @@ void main() {
                       senderId: client.userID!,
                       eventId: '\$own$k',
                       originServerTs: DateTime.now().subtract(
-                        Duration(seconds: 120 - k * 20),
+                        Duration(seconds: agoSeconds - k * 20),
                       ),
                     ),
                 ],
@@ -353,9 +354,10 @@ void main() {
     WidgetTester tester, {
     required bool captionOnBubble,
     required String name,
+    int textsAgoSeconds = 120,
   }) async {
     await openChat(tester);
-    await tester.runAsync(() => ownTexts(3));
+    await tester.runAsync(() => ownTexts(3, agoSeconds: textsAgoSeconds));
     await settle(tester);
     final elements = <String, int>{};
     final remounted = <String>{};
@@ -451,5 +453,18 @@ void main() {
     // Only the delivery mark's line opens under it, 20dp.
     expect(r.afterEcho - r.settled, lessThanOrEqualTo(24));
     expect(r.remounted, isEmpty);
+  });
+
+  testWidgets('photo and caption 8 minutes after the texts: the pause names '
+      'its time', (tester) async {
+    await run(
+      tester,
+      captionOnBubble: true,
+      name: 'pause',
+      textsAgoSeconds: 8 * 60 + 40,
+    );
+    // The pause row shows between the texts and the photo.
+    // Ana's first message, the texts after the long gap, and the pause.
+    expect(find.byType(TimelineDateSeparator), findsNWidgets(3));
   });
 }

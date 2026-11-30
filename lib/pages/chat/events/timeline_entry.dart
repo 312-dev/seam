@@ -287,7 +287,13 @@ class TimelineEntry extends StatelessWidget {
     final column = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (slot.displayDate) TimelineDateSeparator(slot.separatorTime),
+        if (slot.displayDate)
+          TimelineDateSeparator(slot.separatorTime)
+        else if (slot.displayPause)
+          PauseTimeSeparator(
+            event.originServerTs,
+            timeShownBelow: interaction?.timeRevealed(event) ?? false,
+          ),
         body,
       ],
     );
