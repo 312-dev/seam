@@ -33,25 +33,36 @@ class AttachmentPanel extends StatelessWidget {
       _AttachmentItem(
         icon: Icons.photo_outlined,
         label: l10n.gallery,
-        onTap: () => controller.attachFromPanel(controller.openGalleryAction),
+        onTap: () => controller.attachFromPanel(
+          controller.openGalleryAction,
+          media: true,
+        ),
       ),
       if (PlatformInfos.isMobile)
         _AttachmentItem(
           icon: Icons.photo_camera_outlined,
           label: l10n.camera,
-          onTap: () => controller.attachFromPanel(controller.openCameraAction),
+          onTap: () => controller.attachFromPanel(
+            controller.openCameraAction,
+            media: true,
+          ),
         ),
       if (PlatformInfos.isMobile)
         _AttachmentItem(
           icon: Icons.videocam_outlined,
           label: l10n.videoCamera,
-          onTap: () =>
-              controller.attachFromPanel(controller.openVideoCameraAction),
+          onTap: () => controller.attachFromPanel(
+            controller.openVideoCameraAction,
+            media: true,
+          ),
         ),
       _AttachmentItem(
         icon: Icons.attach_file,
         label: l10n.files,
-        onTap: () => controller.attachFromPanel(controller.pickFilesToComposer),
+        onTap: () => controller.attachFromPanel(
+          controller.pickFilesToComposer,
+          media: true,
+        ),
       ),
       if (PlatformInfos.isMobile)
         _AttachmentItem(
