@@ -203,6 +203,15 @@ class _MxcImageState extends State<MxcImage> {
           }.contains(event.messageType)) {
         Logs().e('Event of type ${event.messageType} has no thumbnail!');
       }
+      // A message still being sent reads its file from the SDK's local
+      // cache; where the file is not cached yet (the chat shows the message
+      // the moment it is sent, see showSendingBubble) the SDK would cancel
+      // the send and throw. Nothing to load then: the primed picture or
+      // the placeholder shows until the real event arrives.
+      if (!event.status.isSent &&
+          !await _hasLocalFile(event, thumbnail: useThumbnail)) {
+        return;
+      }
       final data = await event.downloadAndDecryptAttachment(
         getThumbnail: useThumbnail,
       );
@@ -214,6 +223,21 @@ class _MxcImageState extends State<MxcImage> {
         return;
       }
     }
+  }
+
+  /// Whether the SDK's local cache holds the file (or thumbnail) of [event],
+  /// a message not sent yet; true for one without a transaction ID, which the
+  /// SDK loads from the server as any other.
+  static Future<bool> _hasLocalFile(
+    Event event, {
+    required bool thumbnail,
+  }) async {
+    final txid = event.transactionId;
+    if (txid == null) return true;
+    final bytes = await event.room.client.database.getFile(
+      Uri(scheme: 'cache', host: thumbnail ? 'thumbnail' : 'file', path: txid),
+    );
+    return bytes != null;
   }
 
   Future<void> _tryLoad() async {

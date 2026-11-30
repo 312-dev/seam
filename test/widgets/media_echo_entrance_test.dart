@@ -189,6 +189,13 @@ void main() {
     );
     room = client.getRoomById(roomId)!;
     folder = Directory.systemTemp.createTempSync('seam_multi_media');
+    // The chat's sounds have no plugin here; without an answer their
+    // errors would fail every test.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.ryanheise.just_audio.methods'),
+          (_) async => <String, Object?>{},
+        );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
           'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
