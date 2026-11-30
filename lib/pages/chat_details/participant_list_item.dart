@@ -6,7 +6,9 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/widgets/group_online_status.dart';
 import 'package:fluffychat/widgets/member_actions_popup_menu_button.dart';
+import 'package:fluffychat/widgets/presence_dot.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -24,11 +26,16 @@ class ParticipantListItem extends StatelessWidget {
   /// Shown right after the name, such as the member's network.
   final Widget? badge;
 
+  /// The member's online status, shown as a dot on the avatar and in place
+  /// of [label]; null for a member who shows none.
+  final MemberOnlineStatus? status;
+
   const ParticipantListItem(
     this.user, {
     this.name,
     this.label,
     this.badge,
+    this.status,
     super.key,
   });
 
@@ -138,7 +145,8 @@ class ParticipantListItem extends StatelessWidget {
         ],
       ),
       subtitle: Text(
-        label ??
+        status?.line ??
+            label ??
             MatrixFeatures.forClient(
               user.room.client,
             ).userLabel(user.id, room: user.room),
@@ -147,10 +155,19 @@ class ParticipantListItem extends StatelessWidget {
       ),
       leading: Opacity(
         opacity: user.membership == Membership.join ? 1 : 0.5,
-        child: Avatar(
-          mxContent: user.avatarUrl,
-          name: user.calcDisplayname(),
-          presenceUserId: user.stateKey,
+        child: PresenceDot(
+          color: status?.color,
+          child: Avatar(
+            mxContent: user.avatarUrl,
+            name: user.calcDisplayname(),
+            // A ghost's presence counts only where [status] says so.
+            presenceUserId:
+                MatrixFeatures.forClient(
+                  user.room.client,
+                ).isBridgeUser(user.id, room: user.room)
+                ? null
+                : user.stateKey,
+          ),
         ),
       ),
     );

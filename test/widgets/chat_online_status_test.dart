@@ -57,9 +57,11 @@ void main() {
     expect(dotColor(tester), color);
   }
 
-  testWidgets('follows the network button tapped', (tester) async {
+  testWidgets('is automatic, named on a network other than its own', (
+    tester,
+  ) async {
     sam.link();
-    sam.setPresence(PresenceType.online);
+    sam.setPresence(PresenceType.offline);
     await openMerged(tester);
     expectStatus(tester, null, null);
     final title = find.descendant(
@@ -69,13 +71,39 @@ void main() {
     final bar = tester.getCenter(find.byType(ChatAppBarTitle)).dy;
     expect(tester.getCenter(title).dy, moreOrLessEquals(bar, epsilon: 1));
 
-    await tapChip(tester, xboxChip);
-    expectStatus(tester, 'Online', Colors.green);
+    sam.setPresence(PresenceType.online);
+    await sam.settle(tester);
+    expectStatus(tester, 'Online on Xbox', Colors.green);
     expect(tester.getCenter(title).dy, lessThan(bar - 4));
 
+    await tapChip(tester, xboxChip);
+    expectStatus(tester, 'Online', Colors.green);
     await tapChip(tester, imessageChip);
+    expectStatus(tester, 'Online on Xbox', Colors.green);
+  });
+
+  testWidgets('of several networks the one providing a status, as it changes', (
+    tester,
+  ) async {
+    sam.addChat('!xbox2:x', 'SamPlays', '@xbox_43:x', 'Xbox');
+    sam.link(rooms: ['!imsg:x', '!xbox:x', '!xbox2:x']);
+    await openMerged(tester);
     expectStatus(tester, null, null);
-    expect(tester.getCenter(title).dy, moreOrLessEquals(bar, epsilon: 1));
+    Future<void> set(PresenceType type, String user, [String? game]) async {
+      sam.setPresence(type, user: user, status: game);
+      await sam.settle(tester);
+    }
+
+    await set(PresenceType.unavailable, '@xbox_42:x');
+    expectStatus(tester, 'Away on Xbox', Colors.orange);
+    await set(PresenceType.online, '@xbox_43:x', 'Halo');
+    expectStatus(tester, 'Playing Halo on Xbox', Colors.green);
+    await set(PresenceType.online, '@xbox_42:x', 'Forza');
+    expectStatus(tester, 'Playing Forza on Xbox', Colors.green);
+    await set(PresenceType.offline, '@xbox_42:x');
+    expectStatus(tester, 'Playing Halo on Xbox', Colors.green);
+    await set(PresenceType.offline, '@xbox_43:x');
+    expectStatus(tester, null, null);
   });
 
   testWidgets('follows the network of the message being answered', (
@@ -84,6 +112,7 @@ void main() {
     sam.link();
     sam.setPresence(PresenceType.online);
     await openMerged(tester);
+    expectStatus(tester, 'Online on Xbox', Colors.green);
     final chat = tester.state<ChatController>(find.byType(ChatPageWithRoom));
     chat.replyAction(
       replyTo: Event(

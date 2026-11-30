@@ -59,7 +59,7 @@ void main() {
         'Networks',
         'Add a chat',
         'Online status',
-        "Network I'm viewing",
+        'Automatic',
         "Don't show",
         'When they write',
       ])
@@ -67,8 +67,8 @@ void main() {
     ];
     expect(tops, orderedEquals([...tops]..sort()));
     expect(rows, findsNWidgets(4));
-    expect(selected(tester), tile(tester, "Network I'm viewing").value);
-    expect(find.text('Blank when it has no online status'), findsOneWidget);
+    expect(selected(tester), tile(tester, 'Automatic').value);
+    expect(find.text('Whichever network has a status'), findsOneWidget);
   });
 
   testWidgets('a network without online status cannot be picked', (
@@ -97,7 +97,7 @@ void main() {
     for (final (title, value) in [
       ('Xbox', '!xbox:x'),
       ("Don't show", 'hidden'),
-      ("Network I'm viewing", null),
+      ('Automatic', null),
     ]) {
       await tester.tap(row(title));
       await sam.settle(tester);
@@ -109,7 +109,7 @@ void main() {
   testWidgets('a room that is gone selects the default', (tester) async {
     sam.link(onlineStatus: '!gone:x');
     await open(tester);
-    expect(selected(tester), tile(tester, "Network I'm viewing").value);
+    expect(selected(tester), tile(tester, 'Automatic').value);
   });
 
   testWidgets('two chats on one network are told apart', (tester) async {

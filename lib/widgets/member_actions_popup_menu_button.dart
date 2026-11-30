@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/merged_contacts/contact_of_user.dart';
+import 'package:fluffychat/utils/online_status.dart';
+import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
 import 'package:fluffychat/widgets/permission_slider_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -24,6 +27,7 @@ Future<void> showMemberActionsPopupMenu({
   final theme = Theme.of(context);
   final displayname = user.calcDisplayname();
   final isMe = user.room.client.userID == user.id;
+  final contact = isMe ? null : ContactOfUser.find(user.room.client, user.id);
 
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
 
@@ -63,6 +67,17 @@ Future<void> showMemberActionsPopupMenu({
           ],
         ),
       ),
+      if (contact != null && OnlineStatus.canChooseFor(contact))
+        PopupMenuItem(
+          value: _MemberActions.onlineStatus,
+          child: Row(
+            children: [
+              const Icon(Icons.online_prediction_outlined),
+              const SizedBox(width: 18),
+              Text(l10n.onlineStatus),
+            ],
+          ),
+        ),
       if (onMention != null)
         PopupMenuItem(
           value: _MemberActions.mention,
@@ -221,6 +236,10 @@ Future<void> showMemberActionsPopupMenu({
     case _MemberActions.mention:
       onMention?.call();
       return;
+    case _MemberActions.onlineStatus:
+      if (contact == null) return;
+      await showOnlineStatusSheet(context, user.room.client, contact.id);
+      return;
     case _MemberActions.setPowerLevel:
       final power = await showPermissionChooser(
         context,
@@ -363,6 +382,7 @@ Future<void> showMemberActionsPopupMenu({
 
 enum _MemberActions {
   info,
+  onlineStatus,
   mention,
   setPowerLevel,
   makeAdmin,

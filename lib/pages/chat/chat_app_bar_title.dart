@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/sync_status_localization.dart';
 import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/group_online_status.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
 import 'package:fluffychat/widgets/presence_dot.dart';
 import 'package:go_router/go_router.dart';
@@ -67,31 +68,35 @@ class ChatAppBarTitle extends StatelessWidget {
     }
     // The network buttons show the room being answered while replying, so
     // the status follows the composer rather than [room].
-    final source = OnlineStatus.sourceFor(
+    final sources = OnlineStatus.sourcesFor(
       contact != null && controller.isMerged ? controller.composerRoom : room,
       contact,
     );
-    return PresenceBuilder(
+    return PresencesBuilder(
       client: room.client,
-      userId: source?.userId,
-      builder: (context, presence) => _title(
-        context,
-        title: title,
-        contact: contact,
-        networkSpaces: networkSpaces,
-        statusColor: OnlineStatus.colorOf(presence),
-        statusLine: OnlineStatus.lineFor(
-          L10n.of(context),
-          presence,
-          network: source != null && source.elsewhere
-              ? networkName(
-                  source.room,
-                  spacesByChild(room.client)[source.room.id],
-                  MatrixLocals(L10n.of(context)),
-                )
-              : null,
-        ),
-      ),
+      userIds: {for (final source in sources) source.userId},
+      builder: (context, presences) {
+        final shown = OnlineStatus.pick(sources, presences);
+        final from = shown?.source;
+        return _title(
+          context,
+          title: title,
+          contact: contact,
+          networkSpaces: networkSpaces,
+          statusColor: OnlineStatus.colorOf(shown?.presence),
+          statusLine: OnlineStatus.lineFor(
+            L10n.of(context),
+            shown?.presence,
+            network: from != null && from.elsewhere
+                ? networkName(
+                    from.room,
+                    spacesByChild(room.client)[from.room.id],
+                    MatrixLocals(L10n.of(context)),
+                  )
+                : null,
+          ),
+        );
+      },
     );
   }
 
@@ -149,7 +154,9 @@ class ChatAppBarTitle extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (contact != null && controller.isMerged)
+                if (contact != null && controller.isMerged && contact.isGroup)
+                  GroupOnlineLine(rooms: contact.rooms)
+                else if (contact != null && controller.isMerged)
                   OnlineStatusLine(statusLine)
                 else if (contact != null)
                   _MergedRoomSwitcher(room: room, contact: contact)
@@ -266,8 +273,13 @@ class ChatAppBarTitle extends StatelessWidget {
 /// Takes no room without a [text], and makes it as the status comes and goes.
 class OnlineStatusLine extends StatelessWidget {
   final String? text;
+  final TextStyle style;
 
-  const OnlineStatusLine(this.text, {super.key});
+  const OnlineStatusLine(
+    this.text, {
+    this.style = const TextStyle(fontSize: 11),
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -285,76 +297,88 @@ class OnlineStatusLine extends StatelessWidget {
                 text,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11),
+                style: style,
               ),
       ),
     );
   }
 }
 
-/// Under a group's title: who is in it, the user first and the others by
-/// name, as "You, Drew Andersen, Harrison Young", cut off with an ellipsis.
-/// The full member list is asked for once per room; until it arrives the
-/// members in memory are shown.
-class GroupMembersLine extends StatefulWidget {
+/// How many people in a group are online, as its header shows it.
+TextStyle _onlineCountStyle(BuildContext context) => TextStyle(
+  fontSize: 12,
+  fontWeight: FontWeight.w500,
+  color: Theme.of(context).colorScheme.onSurface,
+);
+
+/// Under the title of a conversation of linked groups: how many of their
+/// people are online, and nothing when nobody is.
+class GroupOnlineLine extends StatelessWidget {
+  final List<Room> rooms;
+
+  const GroupOnlineLine({required this.rooms, super.key});
+
+  @override
+  Widget build(BuildContext context) => GroupMembersBuilder(
+    rooms: rooms,
+    maxMembers: GroupAvatar.maxLoadedMembers,
+    builder: (context, members) => GroupOnlineStatusBuilder(
+      client: rooms.first.client,
+      members: members,
+      builder: (context, status) => OnlineStatusLine(
+        status.onlineCount == 0
+            ? null
+            : L10n.of(context).countOnline(status.onlineCount),
+        style: _onlineCountStyle(context),
+      ),
+    ),
+  );
+}
+
+/// Under a group's title: how many of its people are online, if any are,
+/// then who is in it, the user first and the others by name, as "2 online ·
+/// You, Drew Andersen, Harrison Young", cut off with an ellipsis. The full
+/// member list is asked for once per room; until it arrives the members in
+/// memory are shown.
+class GroupMembersLine extends StatelessWidget {
   final Room room;
 
   const GroupMembersLine({required this.room, super.key});
 
   @override
-  State<GroupMembersLine> createState() => _GroupMembersLineState();
-}
+  Widget build(BuildContext context) => GroupMembersBuilder(
+    rooms: [room],
+    builder: (context, members) => GroupOnlineStatusBuilder(
+      client: room.client,
+      members: members,
+      builder: (context, status) =>
+          _line(context, members[room] ?? const [], status.onlineCount),
+    ),
+  );
 
-class _GroupMembersLineState extends State<GroupMembersLine> {
-  static const _memberships = [Membership.join, Membership.invite];
-
-  /// Members the server listed that memory may lack, by user ID.
-  Map<String, User> _requested = const {};
-
-  @override
-  void initState() {
-    super.initState();
-    _request();
-  }
-
-  @override
-  void didUpdateWidget(covariant GroupMembersLine oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.room.id != widget.room.id) {
-      _requested = const {};
-      _request();
-    }
-  }
-
-  Future<void> _request() async {
-    final room = widget.room;
-    try {
-      final members = await room.requestParticipants(_memberships, true);
-      if (!mounted || widget.room.id != room.id) return;
-      setState(() => _requested = {for (final m in members) m.id: m});
-    } catch (e, s) {
-      Logs().w('Unable to load the members of ${room.id}', e, s);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final room = widget.room;
+  Widget _line(BuildContext context, List<User> members, int online) {
+    final l10n = L10n.of(context);
     final skip = {
       room.client.userID,
       MatrixFeatures.forClient(room.client).bridgeOf(room)?.bot,
     };
-    // Memory is current; the server's list fills in who memory lacks.
-    final members =
-        {
-          ..._requested,
-          for (final m in room.getParticipants(_memberships)) m.id: m,
-        }.values.where(
-          (m) => !skip.contains(m.id) && _memberships.contains(m.membership),
-        );
-    final names = members.map((m) => m.calcDisplayname()).toList()..sort();
-    return Text(
-      [L10n.of(context).you, ...names].join(', '),
+    final names = [
+      for (final m in members)
+        if (!skip.contains(m.id)) m.calcDisplayname(),
+    ]..sort();
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (online > 0) ...[
+            TextSpan(
+              text: l10n.countOnline(online),
+              style: _onlineCountStyle(context),
+            ),
+            const TextSpan(text: ' · '),
+          ],
+          TextSpan(text: [l10n.you, ...names].join(', ')),
+        ],
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(

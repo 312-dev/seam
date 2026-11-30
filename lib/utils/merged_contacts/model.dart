@@ -70,8 +70,9 @@ class MergedContactEntry {
   /// message meant for an encrypted network.
   final bool fallback;
 
-  /// Where the chat's header gets the online status from: null for the
-  /// network being viewed, a room ID for always that room, or
+  /// Where the person's online status comes from, in their chat and in
+  /// groups: null for whichever network provides one, a room ID for always
+  /// that room, or
   /// [onlineStatusHidden]. Read through [onlineStatusIn].
   final String? onlineStatus;
 
@@ -110,7 +111,7 @@ class MergedContactEntry {
   }
 
   /// [onlineStatus], except that a room not in [usableRooms] goes back to
-  /// the network being viewed.
+  /// whichever network provides a status.
   String? onlineStatusIn(List<String> usableRooms) =>
       onlineStatus == onlineStatusHidden || usableRooms.contains(onlineStatus)
       ? onlineStatus

@@ -49,9 +49,9 @@ One account data event, `im.fluffychat.merged_contacts`:
   it, is not used, so the name follows the rooms.
 - `fallback` (optional, default false) turns on the offer to resend a failed
   message through the next network (see SendRouter).
-- `online_status` (optional) is where the chat's header gets the online
-  status from: a room ID for always that room, or `hidden`. Absent, unknown
-  or naming a room not in the contact, it is the network being viewed. A
+- `online_status` (optional) is where the person's online status comes
+  from: a room ID for always that room, or `hidden`. Absent, unknown or
+  naming a room not in the contact, it is whichever network provides one. A
   build that does not know the field drops it on its next write.
 - Conflicts between devices: last write wins per contact, by `updated`. The
   whole event is small, so it is rewritten on every change. Since account
@@ -432,16 +432,34 @@ pass.
 
 The header of a one-to-one chat shows the other person's presence as a dot
 on the avatar and a line under the title ("Online", "Away", "Playing Halo").
-`OnlineStatus` (`lib/utils/online_status.dart`) decides whose: the room
-selected in the network buttons, or the contact's `online_status` choice,
-and only on a network in `OnlineStatus.supportedNetworks`. Those are the
-bridges whose ghosts' presence can be trusted, Xbox alone: its bridge also
-sends the game being played as the status message. A status from another
-network than the one viewed names it ("Online on Xbox"). A linked chat shown
-on its own keeps its network line and shows just the dot. Offline or
-unknown, or in a group, the header shows neither. Nothing of it is in the
-chat list. The manage sheet's "Online status" section sets the choice, and
-is there only for a one-to-one contact with a supported network.
+`OnlineStatus` (`lib/utils/online_status.dart`) decides where it comes from.
+Only the networks in `OnlineStatus.supportedNetworks` count, the bridges
+whose ghosts' presence can be trusted: Xbox alone, whose bridge also sends
+the game being played as the status message.
+
+- A contact with an `online_status` choice has that room as the only
+  source, and one set to `hidden` has none.
+- Any other contact is automatic: of its rooms on supported networks, the
+  one providing a status. Online goes before away, and of two alike the
+  network being viewed, then the contact's order.
+- A status from another network than the one viewed names it ("Online on
+  Xbox").
+- A linked chat shown on its own keeps its network line and shows just the
+  dot. Offline or unknown, the header shows neither.
+
+Groups follow the same rule for each member who is a person
+(`GroupOnlineStatusBuilder`): a member who is in a one-to-one contact, by a
+direct chat with exactly that user (`ContactOfUser`), has the contact's
+status, and anyone else that of their own ghost. A group's header starts
+with how many people are online, each counted once ("2 online · You, ..."),
+and that of linked groups shows only the count. The details and the member
+list show a dot and the status line on each member who is online or away.
+Groups with more than `GroupAvatar.maxLoadedMembers` members show none, and
+only members with a source are ever asked about.
+
+"Online status" in the manage sheet sets the choice, as does the member
+menu of a group; both are there only for a one-to-one contact with a
+supported network. Nothing of it is in the chat list.
 
 ### New chat
 

@@ -55,12 +55,15 @@ void main() {
 
   tearDown(() => tearDownFakeChatList(client));
 
-  (String, String, bool)? source(Room viewed, [MergedContact? contact]) {
-    final source = OnlineStatus.sourceFor(viewed, contact);
-    return source == null
-        ? null
-        : (source.room.id, source.userId, source.elsewhere);
-  }
+  List<(String, String, bool)> sources(Room viewed, [MergedContact? contact]) =>
+      [
+        for (final source in OnlineStatus.sourcesFor(viewed, contact))
+          (source.room.id, source.userId, source.elsewhere),
+      ];
+
+  /// The first source, the only one of most contacts here.
+  (String, String, bool)? source(Room viewed, [MergedContact? contact]) =>
+      sources(viewed, contact).firstOrNull;
 
   group('source', () {
     test('the capability list is Xbox alone', () {
@@ -72,10 +75,42 @@ void main() {
       expect(source(imessage), isNull);
     });
 
-    test('follows the network viewed by default', () {
+    test('is by default the network that has one', () {
       final merged = contact();
-      expect(source(imessage, merged), isNull);
-      expect(source(xbox, merged), ('!xbox:x', '@xbox_42:x', false));
+      expect(sources(imessage, merged), [('!xbox:x', '@xbox_42:x', true)]);
+      expect(sources(xbox, merged), [('!xbox:x', '@xbox_42:x', false)]);
+    });
+
+    test('puts the network viewed first, then the contact\'s order', () {
+      OnlineStatus.supportedNetworks = {'xbox', 'telegram', 'imessage'};
+      addTearDown(
+        () => OnlineStatus.supportedNetworks = OnlineStatus.defaultNetworks,
+      );
+      final telegram = chat('!tg:x', '@telegram_1:x', '@telegrambot:x', 'TG');
+      xboxChat('!xbox2:x', '@xbox_43:x');
+      final merged = contact(
+        rooms: ['!imsg:x', '!tg:x', '!xbox:x', '!xbox2:x'],
+      );
+      List<String> order(Room viewed) => [
+        for (final (id, _, _) in sources(viewed, merged)) id,
+      ];
+      expect(order(imessage), ['!imsg:x', '!tg:x', '!xbox:x', '!xbox2:x']);
+      expect(order(telegram), ['!tg:x', '!imsg:x', '!xbox:x', '!xbox2:x']);
+      expect(order(client.getRoomById('!xbox2:x')!), [
+        '!xbox2:x',
+        '!xbox:x',
+        '!imsg:x',
+        '!tg:x',
+      ]);
+    });
+
+    test('a chosen network is the only one', () {
+      xboxChat('!xbox2:x', '@xbox_43:x');
+      final merged = contact(
+        onlineStatus: '!xbox:x',
+        rooms: ['!imsg:x', '!xbox:x', '!xbox2:x'],
+      );
+      expect(sources(imessage, merged), [('!xbox:x', '@xbox_42:x', true)]);
     });
 
     test('a pinned network stays, named when another is viewed', () {
@@ -105,12 +140,12 @@ void main() {
       expect(source(xbox, merged), isNull);
     });
 
-    test('a pinned room no longer in the contact follows the view', () {
+    test('a pinned room no longer in the contact is automatic', () {
       for (final gone in ['!gone:x', '!other:x']) {
         final merged = contact(onlineStatus: gone);
         expect(merged.entry.onlineStatus, isNull);
         expect(source(xbox, merged), ('!xbox:x', '@xbox_42:x', false));
-        expect(source(imessage, merged), isNull);
+        expect(source(imessage, merged), ('!xbox:x', '@xbox_42:x', true));
       }
       // Also before the store has looked again.
       final stale = MergedContact.fromRooms(
@@ -176,6 +211,48 @@ void main() {
         ),
       );
       expect(source(room), ('!dm:x', '@someone:x', false));
+    });
+  });
+
+  group('pick', () {
+    late MergedContact merged;
+    setUp(() {
+      xboxChat('!xbox2:x', '@xbox_43:x');
+      merged = contact(rooms: ['!imsg:x', '!xbox:x', '!xbox2:x']);
+    });
+
+    String? picked(
+      PresenceType? first,
+      PresenceType? second, [
+      String viewed = '!imsg:x',
+    ]) => OnlineStatus.pick(
+      OnlineStatus.sourcesFor(client.getRoomById(viewed)!, merged),
+      {
+        for (final (user, type) in [
+          ('@xbox_42:x', first),
+          ('@xbox_43:x', second),
+        ])
+          if (type != null) user: CachedPresence(type, null, null, null, user),
+      },
+    )?.source.room.id;
+
+    test('online beats away beats offline, whichever comes first', () {
+      const online = PresenceType.online;
+      const away = PresenceType.unavailable;
+      const offline = PresenceType.offline;
+      expect(picked(away, online), '!xbox2:x');
+      expect(picked(online, away), '!xbox:x');
+      expect(picked(offline, away), '!xbox2:x');
+      expect(picked(null, away), '!xbox2:x');
+      expect(picked(offline, offline), isNull);
+      expect(picked(null, null), isNull);
+    });
+
+    test('a tie goes to the network viewed, then the contact\'s order', () {
+      for (final type in [PresenceType.online, PresenceType.unavailable]) {
+        expect(picked(type, type), '!xbox:x');
+        expect(picked(type, type, '!xbox2:x'), '!xbox2:x');
+      }
     });
   });
 

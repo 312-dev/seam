@@ -11,28 +11,33 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// Whose presence a chat's header shows as the online status.
+/// Someone's presence on one network.
 class OnlineStatusSource {
-  /// The chat with the person on the network the status comes from.
+  /// The chat with the person on the network the status comes from, or the
+  /// group they have a status of their own in.
   final Room room;
 
   final String userId;
 
   /// Whether the status is from another network than the one viewed, so
-  /// the line under the title has to name it.
+  /// the line has to name it.
   final bool elsewhere;
 
   const OnlineStatusSource._(this.room, this.userId, {required this.elsewhere});
 }
 
 /// Online status of bridged contacts: which networks have one, and what a
-/// chat's header shows of it.
+/// chat's header and its members show of it.
 abstract class OnlineStatus {
   /// The bridges whose ghosts' presence says whether the person is online,
   /// by bridge ID (see [NetworkColors.bridgeIdOfRoom]). A bridge that does
   /// not know must not be listed: the iMessage bridge can only report
   /// Focus, and would call everyone else online.
-  static const supportedNetworks = {'xbox'};
+  @visibleForTesting
+  static Set<String> supportedNetworks = defaultNetworks;
+
+  @visibleForTesting
+  static const defaultNetworks = {'xbox'};
 
   /// Whether [room] is a one-to-one chat on a network with online status.
   /// The room has to be a portal of a bridge: a plain Matrix user may be
@@ -46,25 +51,86 @@ abstract class OnlineStatus {
   static bool canChooseFor(MergedContact contact) =>
       !contact.isGroup && contact.rooms.any(supports);
 
-  /// Where the header of a chat gets its online status, or null when it
-  /// shows none. [viewed] is the room selected in the network buttons, and
-  /// [contact] the merged contact it belongs to, if any, whose
-  /// [MergedContactEntry.onlineStatus] can name another room.
-  static OnlineStatusSource? sourceFor(Room viewed, MergedContact? contact) {
-    if (!viewed.isOneToOne) return null;
-    var room = viewed;
-    final choice = contact?.entry.onlineStatus;
-    if (choice == MergedContactEntry.onlineStatusHidden) return null;
-    if (choice != null) room = contact?.roomById(choice) ?? viewed;
-    final userId = room.oneToOnePartnerId;
-    if (userId == null || !supports(room)) return null;
-    return OnlineStatusSource._(
-      room,
-      userId,
-      elsewhere:
-          NetworkColors.bridgeIdOfRoom(room) !=
-          NetworkColors.bridgeIdOfRoom(viewed),
-    );
+  /// Where the online status of the person in [viewed] can come from, best
+  /// first for a tie (see [pick]); empty when none is shown. [viewed] is the
+  /// room selected in the network buttons, and [contact] the merged contact
+  /// it belongs to, if any.
+  static List<OnlineStatusSource> sourcesFor(
+    Room viewed,
+    MergedContact? contact,
+  ) {
+    if (!viewed.isOneToOne) return const [];
+    if (contact != null) return _sourcesOf(contact, viewed);
+    final userId = viewed.oneToOnePartnerId;
+    if (userId == null || !supports(viewed)) return const [];
+    return [OnlineStatusSource._(viewed, userId, elsewhere: false)];
+  }
+
+  /// As [sourcesFor], of [userId], a member of [group] who is a person, not
+  /// the user or a bridge's bot. [contact] is the one-to-one contact they
+  /// are in, if any. Without one their own ghost counts, on a network with
+  /// online status.
+  static List<OnlineStatusSource> sourcesOfMember(
+    Room group,
+    String userId,
+    MergedContact? contact,
+  ) {
+    if (contact != null) return _sourcesOf(contact, group);
+    final network = NetworkColors.bridgeIdOfUser(userId);
+    return supportedNetworks.contains(network) &&
+            MatrixFeatures.forClient(group.client).isBridged(group) &&
+            NetworkColors.bridgeIdOfRoom(group) == network
+        ? [OnlineStatusSource._(group, userId, elsewhere: false)]
+        : const [];
+  }
+
+  /// The room the user chose for [contact] if they chose one, none if they
+  /// chose not to show it, else every room with online status: the one
+  /// viewed, then the others on its network, then the contact's order.
+  static List<OnlineStatusSource> _sourcesOf(
+    MergedContact contact,
+    Room viewed,
+  ) {
+    final choice = contact.entry.onlineStatus;
+    if (choice == MergedContactEntry.onlineStatusHidden) return const [];
+    final chosen = choice == null ? null : contact.roomById(choice);
+    final network = NetworkColors.bridgeIdOfRoom(viewed);
+    final here = <OnlineStatusSource>[];
+    final elsewhere = <OnlineStatusSource>[];
+    for (final room in chosen == null ? contact.rooms : [chosen]) {
+      final userId = room.oneToOnePartnerId;
+      if (userId == null || !supports(room)) continue;
+      final source = OnlineStatusSource._(
+        room,
+        userId,
+        elsewhere: NetworkColors.bridgeIdOfRoom(room) != network,
+      );
+      if (source.elsewhere) {
+        elsewhere.add(source);
+      } else if (room.id == viewed.id) {
+        here.insert(0, source);
+      } else {
+        here.add(source);
+      }
+    }
+    return [...here, ...elsewhere];
+  }
+
+  /// The one of [sources] that provides a status: online before away, and
+  /// the earlier of two alike. Null when nobody there is online or away.
+  static ({OnlineStatusSource source, CachedPresence presence})? pick(
+    List<OnlineStatusSource> sources,
+    Map<String, CachedPresence> presences,
+  ) {
+    for (final type in [PresenceType.online, PresenceType.unavailable]) {
+      for (final source in sources) {
+        final presence = presences[source.userId];
+        if (presence != null && presence.presence == type) {
+          return (source: source, presence: presence);
+        }
+      }
+    }
+    return null;
   }
 
   /// The colour of the dot for [presence], or null when there is none:
