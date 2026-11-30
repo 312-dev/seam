@@ -37,8 +37,8 @@ class FeedbackCues {
   /// has no sound.
   void messageSent() => _h.messageSent();
 
-  /// The user picked the reaction [key], by double tap, the reaction bar, the
-  /// context menu or a tap on an existing reaction.
+  /// The user picked the reaction [key], by double tap, the reaction bar or
+  /// the context menu.
   void reactionChosen(String key) {
     _h.reactionChosen();
     _s.reactionChosen(key);

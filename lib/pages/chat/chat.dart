@@ -20,6 +20,7 @@ import 'package:fluffychat/pages/chat/effects/message_effect_picker.dart'
     as effects;
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
 import 'package:fluffychat/pages/chat/failed_send_sheet.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
@@ -1154,6 +1155,7 @@ class ChatController extends State<ChatPageWithRoom>
   void updateView() {
     if (!mounted) return;
     setReadMarker();
+    ReactionChanges.notify(timeline);
     setState(() {});
   }
 
