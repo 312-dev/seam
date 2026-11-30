@@ -68,7 +68,12 @@ Future<void> showMessageContextMenu(
             .whereType<String>()
             .toSet();
 
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  // showMenu below opens in the root navigator's overlay, which in the
+  // two-pane layout is wider than the chat pane's own overlay and starts at
+  // the window's left edge.
+  final overlay =
+      Overlay.of(context, rootOverlay: true).context.findRenderObject()
+          as RenderBox;
   final local = overlay.globalToLocal(position);
   final canSend = room.canSendDefaultMessages;
   final fallbackNetwork = controller.fallbackNetworkName(event);
