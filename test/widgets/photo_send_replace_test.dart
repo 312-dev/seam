@@ -467,4 +467,71 @@ void main() {
     // Ana's first message, the texts after the long gap, and the pause.
     expect(find.byType(TimelineDateSeparator), findsNWidgets(3));
   });
+
+  /// A clip waiting its turn in a long send: its placeholder was put in the
+  /// timeline three minutes ago, and the send loop behind it is alive.
+  Future<void> longWaitingPlaceholder(String txid, {required bool live}) async {
+    if (live) room.sendingQueueEventsByTxId.add(txid);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'wait$txid',
+        rooms: RoomsUpdate(
+          join: {
+            room.id: JoinedRoomUpdate(
+              timeline: TimelineUpdate(
+                events: [
+                  MatrixEvent(
+                    type: EventTypes.Message,
+                    content: {
+                      'msgtype': MessageTypes.Video,
+                      'body': 'This is a test blah blah',
+                      'filename': 'clip.mp4',
+                      'info': {'mimetype': 'video/mp4', 'w': 540, 'h': 960},
+                    },
+                    senderId: client.userID!,
+                    eventId: txid,
+                    originServerTs: DateTime.now().subtract(
+                      const Duration(minutes: 3),
+                    ),
+                    unsigned: {
+                      messageSendingStatusKey: EventStatus.sending.intValue,
+                      'transaction_id': txid,
+                    },
+                  ),
+                ],
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+  }
+
+  for (final live in [false, true]) {
+    testWidgets('leaving the chat and coming back while a clip waits for its '
+        'turn: ${live ? 'its send is alive' : 'nothing behind it'}', (
+      tester,
+    ) async {
+      await openChat(tester);
+      await tester.runAsync(() async {
+        room.lastEvent ??= (await room.getEventById(r'$hello'));
+        await longWaitingPlaceholder('txn-wait', live: live);
+      });
+      await settle(tester);
+      // Back to the list and in again.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      await openChat(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await settle(tester);
+      final failed = find.textContaining('Not sent', findRichText: true);
+      if (live) {
+        expect(failed, findsNothing, reason: 'still sending, not failed');
+      } else {
+        expect(failed, findsWidgets, reason: 'the SDK fails an orphan');
+      }
+    });
+  }
 }

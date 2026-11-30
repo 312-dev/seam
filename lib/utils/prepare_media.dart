@@ -78,8 +78,10 @@ Future<void> showSendingBubble(
 ) => showInstantPlaceholder(room, txid, placeholder);
 
 /// Takes the sending message [txid] out of the timeline again.
-Future<void> removeSendingBubble(Room room, String txid) =>
-    removeSendingPlaceholder(room, txid);
+Future<void> removeSendingBubble(Room room, String txid) {
+  releaseSendingPlaceholder(room, txid);
+  return removeSendingPlaceholder(room, txid);
+}
 
 /// What the composer knows of a file it is about to send.
 class InstantPlaceholder {
@@ -152,11 +154,26 @@ Future<void> _showSendingPlaceholder(
   });
 }
 
+/// Lets the SDK know a send for [txid] is alive behind the placeholder shown
+/// for it. It marks a sending message older than its timeout as failed when
+/// the message is built again (the chat reopened, rotated, resumed) unless
+/// it is in the room's sending queue, and the placeholder of a clip that
+/// waits or compresses for a minute is not in it until `sendFileEvent` takes
+/// over. Ends with [releaseSendingPlaceholder].
+void holdSendingPlaceholder(Room room, String txid) =>
+    room.sendingQueueEventsByTxId.add(txid);
+
+/// Ends [holdSendingPlaceholder]: the send is done, failed or given up.
+void releaseSendingPlaceholder(Room room, String txid) =>
+    room.sendingQueueEventsByTxId.remove(txid);
+
 Future<void> _insertSendingEvent(
   Room room,
   String txid,
   Map<String, Object?> content,
 ) async {
+  // Before the event is built, which is when the SDK looks at the queue.
+  holdSendingPlaceholder(room, txid);
   await room.client.handleSync(
     SyncUpdate(
       nextBatch: '',
@@ -206,6 +223,7 @@ class PreparedMedia {
   /// later check refused it). Nothing to do without one.
   Future<void> discard(Room room) async {
     if (!placeholder) return;
+    releaseSendingPlaceholder(room, txid);
     releaseLocalMediaPreview(room: room, txid: txid);
     try {
       await removeSendingPlaceholder(room, txid);
@@ -308,6 +326,7 @@ Future<PreparedMedia> prepareMediaForRoom({
     if (placeholder) {
       try {
         await shown;
+        releaseSendingPlaceholder(room, txid);
         releaseLocalMediaPreview(room: room, txid: txid);
         await removeSendingPlaceholder(room, txid);
       } catch (e, s) {

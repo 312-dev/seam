@@ -412,6 +412,9 @@ Future<({bool caption})> _sendOneBody({
     }
     await Future.delayed(Duration(milliseconds: retryAfterMs + 1000));
     await send();
+  } finally {
+    // The SDK's own send ended, sent or failed.
+    releaseSendingPlaceholder(room, prepared.txid);
   }
   releaseLocalMediaPreview(room: room, txid: prepared.txid);
   return (caption: captioned);
