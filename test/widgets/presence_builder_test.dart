@@ -20,8 +20,10 @@ class _Client extends Client {
 
   final fetches = <String, Completer<CachedPresence>>{};
 
+  final _presenceStream = CountingPresenceStream();
+
   @override
-  final CountingPresenceStream onPresenceChanged = CountingPresenceStream();
+  CountingPresenceStream get onPresenceChanged => _presenceStream;
 
   @override
   Future<CachedPresence> fetchCurrentPresence(
@@ -183,6 +185,16 @@ void main() {
       expect(identical(client.fetches['@b:x'], first), isTrue);
       await answer(tester, '@c:x', PresenceType.unavailable);
       expect(find.text('@b:x online, @c:x unavailable'), findsOneWidget);
+    });
+
+    testWidgets('a user followed again is not known until asked', (
+      tester,
+    ) async {
+      await showAll(tester, {'@a:x', '@b:x'});
+      await answer(tester, '@b:x', PresenceType.online);
+      await showAll(tester, {'@a:x'});
+      await showAll(tester, {'@a:x', '@b:x'});
+      expect(find.text('@a:x null, @b:x null'), findsOneWidget);
     });
 
     testWidgets('nobody is followed without users, or once gone', (

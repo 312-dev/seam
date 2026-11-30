@@ -175,6 +175,21 @@ void main() {
       expect(fix.client.fetched.toSet(), {'@xbox_7:x'});
     });
 
+    testWidgets('the user does not count, linked or not', (tester) async {
+      fill();
+      fix.addChat('!self:x', 'Gray', '@me:x', 'iMessage');
+      fix.addChat('!selfxb:x', 'Gray', '@xbox_9:x', 'Xbox');
+      fix.linkAll({
+        'c_me': {
+          'rooms': ['!self:x', '!selfxb:x'],
+          'updated': 1,
+        },
+      });
+      fix.setPresence(online, user: '@xbox_9:x');
+      await openChat(tester);
+      expect(line(tester), 'You, Alex, Jo, Sam');
+    });
+
     testWidgets('someone who left does not count', (tester) async {
       fill();
       fix.addMember(group, ghost('0187'), 'Sam', membership: 'leave');

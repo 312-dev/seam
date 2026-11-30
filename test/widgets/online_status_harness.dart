@@ -51,8 +51,10 @@ class OnlineStatusClient extends FakeChatListClient {
 
   final fetched = <String>[];
 
+  final _presenceStream = CountingPresenceStream();
+
   @override
-  final CountingPresenceStream onPresenceChanged = CountingPresenceStream();
+  CountingPresenceStream get onPresenceChanged => _presenceStream;
 
   @override
   Future<CachedPresence> fetchCurrentPresence(

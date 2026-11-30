@@ -4,6 +4,7 @@
 
 // ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_app_bar_title.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
@@ -18,11 +19,14 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/merged_contacts/manage_merged_contact_sheet.dart';
 import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
 import 'package:fluffychat/widgets/presence_dot.dart';
+import 'package:fluffychat/widgets/settings_list.dart';
+import 'package:fluffychat/widgets/settings_switch_list_tile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../pages/chat_list/chat_list_fakes.dart';
+import '../pages/settings/settings_fakes.dart';
 import 'online_status_harness.dart';
 
 /// With online status off in the settings nothing of it shows or is asked
@@ -256,5 +260,47 @@ void main() {
         return has(find.text('Currently active'));
       },
     );
+  });
+
+  testWidgets('the switch, after read receipts, tells open screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = (await tester.runAsync(
+      () => setUpFakeSettings('online status switch'),
+    ))!;
+    await pumpFakeSettings(
+      tester,
+      client,
+      fakeSettingsRouter('/rooms/settings/security'),
+    );
+    final labels = [
+      for (final tile in tester.widgetList<SettingsSwitchListTile>(
+        find.byType(SettingsSwitchListTile),
+      ))
+        tile.setting,
+    ];
+    expect(
+      labels.indexOf(AppSettings.onlineStatus),
+      labels.indexOf(AppSettings.sendPublicReadReceipts) + 1,
+    );
+    var told = 0;
+    void count() => told++;
+    OnlineStatus.changes.addListener(count);
+    for (final (i, on) in [false, true].indexed) {
+      await tester.tap(find.text('Online status'));
+      await tester.pumpAndSettle();
+      expect(OnlineStatus.isEnabled, on);
+      expect(told, i + 1);
+      final tile = find.ancestor(
+        of: find.text('Online status'),
+        matching: find.byType(SettingsSwitchTile),
+      );
+      expect(tester.widget<SettingsSwitchTile>(tile).value, on);
+    }
+    OnlineStatus.changes.removeListener(count);
+    await finishFakeSettings(tester, client);
   });
 }
