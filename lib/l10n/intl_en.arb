@@ -1275,6 +1275,11 @@
     "type": "String",
     "placeholders": {}
   },
+  "couldntOpenSharedFile": "Couldn't open the shared file",
+  "@couldntOpenSharedFile": {
+    "type": "String",
+    "placeholders": {}
+  },
   "oopsSomethingWentWrong": "Oops, something went wrong…",
   "@oopsSomethingWentWrong": {
     "type": "String",

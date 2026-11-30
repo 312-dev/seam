@@ -8,7 +8,6 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
-import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -28,6 +27,7 @@ import 'package:fluffychat/utils/android_share_targets.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/firm_press.dart';
+import 'package:fluffychat/utils/incoming_media.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -859,14 +859,14 @@ class ChatListController extends State<ChatList>
     );
     if (files.isEmpty) return;
 
-    final items = files.map<ShareItem>((file) {
-      if ({SharedMediaType.text, SharedMediaType.url}.contains(file.type)) {
-        return TextShareItem(file.path);
-      }
-      return FileShareItem(
-        XFile(file.path.replaceFirst('file://', ''), mimeType: file.mimeType),
+    final incoming = incomingMediaItems(files);
+    if (incoming.hadUnreadable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).couldntOpenSharedFile)),
       );
-    }).toList();
+    }
+    final items = incoming.items;
+    if (items.isEmpty) return;
 
     // A chat picked in the Android share sheet skips the To field.
     final shortcutId = await AndroidDirectShare.takeTargetShortcutId();

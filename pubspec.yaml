@@ -186,6 +186,10 @@ dependency_overrides:
   # third_party/flutter_local_notifications/FLUFFYCHAT.md).
   flutter_local_notifications:
     path: third_party/flutter_local_notifications
+  # Local fork: an unreadable shared file is reported, not a startup crash
+  # (see third_party/receive_sharing_intent/FLUFFYCHAT.md).
+  receive_sharing_intent:
+    path: third_party/receive_sharing_intent
   # Local fork: leaves the chat windows' messages alone on Windows (see
   # third_party/window_manager/FLUFFYCHAT.md).
   window_manager:
