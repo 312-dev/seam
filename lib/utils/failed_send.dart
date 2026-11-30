@@ -144,7 +144,13 @@ abstract final class FailedSend {
       final limit = size == null
           ? null
           : exceededSizeLimit(features, msgType: capability, size: size);
-      if (limit != null) throw FileTooBigForChatException(size!, limit);
+      if (limit != null) {
+        Logs().w(
+          '[media] resend: rejecting without compression, the local file is '
+          'gone and the uploaded one is $size bytes over the $limit limit',
+        );
+        throw FileTooBigForChatException(size!, limit);
+      }
       await target.sendEvent(await contentFor(event, target));
       return;
     }

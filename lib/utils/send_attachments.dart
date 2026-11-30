@@ -9,7 +9,6 @@ import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
-import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -176,7 +175,7 @@ Future<void> sendAttachments({
           effectSent = true;
         }
       } catch (e, s) {
-        Logs().w('Unable to send attachment ${xfile.name}', e, s);
+        Logs().w('Unable to send attachment (${e.runtimeType})', e, s);
         failures.add((e, s));
       }
     }
@@ -227,6 +226,10 @@ Future<({bool caption})> _sendOne({
   required Future<Uint8List?> Function(String path)? videoPoster,
 }) async {
   final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
+  Logs().w(
+    '[media] send: picked mime ${xfile.mimeType} (guessed from the path: '
+    '${lookupMimeType(xfile.path)}), upload limit $maxUploadSize',
+  );
   final isMobileVideo =
       PlatformInfos.isMobile &&
       mimeType != null &&
@@ -273,8 +276,16 @@ Future<({bool caption})> _sendOne({
         : null,
   );
   final adapted = prepared.adapted;
+  Logs().w(
+    '[media] send: prepared ${adapted.file.runtimeType} '
+    '${adapted.file.bytes.length} bytes (${adapted.file.mimeType})',
+  );
 
   if (adapted.file.bytes.length > maxUploadSize) {
+    Logs().w(
+      '[media] send: rejecting, ${adapted.file.bytes.length} bytes over the '
+      'server upload limit $maxUploadSize',
+    );
     await prepared.discard(room);
     throw FileTooBigMatrixException(adapted.file.bytes.length, maxUploadSize);
   }

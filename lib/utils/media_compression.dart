@@ -234,6 +234,11 @@ Future<MatrixFile?> compressMediaToFit({
   void Function()? onStart,
   void Function(double progress)? onProgress,
 }) async {
+  Logs().w(
+    '[media] compress: ${file.runtimeType} ${file.bytes.length} bytes '
+    '(${file.mimeType}) to fit $maxBytes bytes, '
+    'source on disk: ${sourcePath != null}',
+  );
   try {
     if (file is MatrixVideoFile) {
       return await _compressVideoToFit(
@@ -246,7 +251,10 @@ Future<MatrixFile?> compressMediaToFit({
       );
     }
     if (file is MatrixImageFile) {
-      if (!await compressor.supportsImage()) return null;
+      if (!await compressor.supportsImage()) {
+        Logs().w('[media] compress: no image compression on this platform');
+        return null;
+      }
       onStart?.call();
       final result = await compressor.compressImage(
         ImageCompressionRequest(
@@ -255,10 +263,15 @@ Future<MatrixFile?> compressMediaToFit({
           onProgress: (p) => onProgress?.call(p.clamp(0.0, 1.0)),
         ),
       );
+      Logs().w(
+        '[media] compress: image encoder returned '
+        '${result == null ? 'nothing' : '${result.bytes.length} bytes'}',
+      );
       return result != null && result.bytes.length <= maxBytes ? result : null;
     }
+    Logs().w('[media] compress: ${file.runtimeType} is not a video or image');
   } catch (e, s) {
-    Logs().w('Compressing ${file.name} failed', e, s);
+    Logs().w('[media] compress: failed', e, s);
   }
   return null;
 }
@@ -271,7 +284,10 @@ Future<MatrixFile?> _compressVideoToFit(
   void Function()? onStart,
   void Function(double progress)? onProgress,
 ) async {
-  if (!await compressor.supportsVideo()) return null;
+  if (!await compressor.supportsVideo()) {
+    Logs().w('[media] compress: no video compression on this platform');
+    return null;
+  }
   var durationMs = file.duration;
   var width = file.width;
   var height = file.height;
@@ -281,7 +297,14 @@ Future<MatrixFile?> _compressVideoToFit(
     width ??= probe?.width;
     height ??= probe?.height;
   }
-  if (durationMs == null || width == null || height == null) return null;
+  Logs().w(
+    '[media] compress: video ${width}x$height, ${durationMs}ms '
+    '(from the file: ${file.duration != null})',
+  );
+  if (durationMs == null || width == null || height == null) {
+    Logs().w('[media] compress: no duration or frame size, cannot plan');
+    return null;
+  }
 
   var plan = planVideoCompression(
     maxBytes: maxBytes,
@@ -289,7 +312,14 @@ Future<MatrixFile?> _compressVideoToFit(
     width: width,
     height: height,
   );
-  if (plan == null) return null;
+  if (plan == null) {
+    Logs().w(
+      '[media] compress: no plan fits $maxBytes bytes for ${durationMs}ms '
+      '(budget below $minimumVideoBitrate bps)',
+    );
+    return null;
+  }
+  Logs().w('[media] compress: plan $plan');
 
   onStart?.call();
   var floor = 0.0;
@@ -306,6 +336,10 @@ Future<MatrixFile?> _compressVideoToFit(
         onProgress: (p) => onProgress?.call(from + span * p.clamp(0.0, 1.0)),
       ),
     );
+    Logs().w(
+      '[media] compress: pass ${pass + 1} gave '
+      '${result == null ? 'nothing' : '${result.bytes.length} bytes'}',
+    );
     if (result == null) return null;
     if (result.bytes.length <= maxBytes) {
       onProgress?.call(1);
@@ -320,7 +354,12 @@ Future<MatrixFile?> _compressVideoToFit(
       sourceWidth: width,
       sourceHeight: height,
     );
-    if (plan == null) return null;
+    if (plan == null) {
+      Logs().w('[media] compress: no retry plan, still over the limit');
+      return null;
+    }
+    Logs().w('[media] compress: retry plan $plan');
   }
+  Logs().w('[media] compress: still over the limit after the retry');
   return null;
 }

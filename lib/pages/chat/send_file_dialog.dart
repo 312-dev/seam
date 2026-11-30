@@ -159,6 +159,11 @@ class SendFileDialogState extends State<SendFileDialog> {
           ).detectFileType;
         }
 
+        Logs().w(
+          '[media] send dialog: picked mime ${xfile.mimeType} (guessed from '
+          'the path: ${lookupMimeType(xfile.path)}), ${file.runtimeType}, '
+          'upload limit $maxUploadSize',
+        );
         final PreparedMedia prepared;
         try {
           prepared = await prepareMediaForRoom(
@@ -176,6 +181,7 @@ class SendFileDialogState extends State<SendFileDialog> {
           }
           continue;
         } on FileTooBigForChatException catch (e) {
+          Logs().w('[media] send dialog: refused, ${e.size} > ${e.maxSize}');
           if (widget.outerContext.mounted) {
             refusals.add(e.toLocalizedString(widget.outerContext));
           }

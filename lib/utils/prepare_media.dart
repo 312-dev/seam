@@ -6,6 +6,7 @@ import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/media_compression.dart';
 import 'package:fluffychat/utils/media_send_progress.dart';
+import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/platform_media_compressor.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:flutter/foundation.dart';
@@ -128,6 +129,13 @@ Future<PreparedMedia> prepareMediaForRoom({
   String? sourcePath,
 }) async {
   final txid = room.client.generateUniqueTransactionId();
+  Logs().w(
+    '[media] prepare: ${msgType ?? file.msgType} ${file.mimeType} '
+    '${file.bytes.length} bytes on ${networkName(room, null)}, '
+    'limit ${features.maxSize(msgType ?? file.msgType)}, restricted '
+    '${!features.isUnrestricted}, source on disk ${sourcePath != null}, '
+    'can transcode ${convertVideo != null}',
+  );
   var placeholder = false;
   Future<void>? shown;
   try {
@@ -143,6 +151,7 @@ Future<PreparedMedia> prepareMediaForRoom({
       sourcePath: sourcePath,
       onCompressionStart: () {
         placeholder = true;
+        Logs().w('[media] prepare: compression starts');
         MediaSendProgress.begin(txid);
         // Not awaited here, so the encode starts at once; it is awaited
         // below, before the real message can replace it.
@@ -157,8 +166,16 @@ Future<PreparedMedia> prepareMediaForRoom({
           MediaSendProgress.update(txid, progress),
     );
     await shown;
+    Logs().w(
+      '[media] prepare: ready, ${adapted.file.bytes.length} bytes, '
+      'compressed: $placeholder',
+    );
     return PreparedMedia(adapted, txid, placeholder: placeholder);
-  } catch (_) {
+  } catch (e) {
+    Logs().w(
+      '[media] prepare: failed with ${e.runtimeType}, compression '
+      'started: $placeholder',
+    );
     if (placeholder) {
       try {
         await shown;
