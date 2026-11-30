@@ -2,6 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// The map of known presences is deprecated for reading them, which is not
+// what it is used for here.
+// ignore_for_file: deprecated_member_use
+
 import 'dart:collection';
 
 import 'package:matrix/matrix.dart';
@@ -52,5 +56,45 @@ class SeamClient extends Client {
       });
     }
     return _directChats;
+  }
+
+  /// The SDK stores a presence it could not fetch as offline, in memory and
+  /// in the database, so a moment without a connection would hide someone's
+  /// status until it next changes. Here only an answer of the server is
+  /// stored: the presence, or its refusal to tell. Anything else is asked
+  /// for again.
+  @override
+  Future<CachedPresence> fetchCurrentPresence(
+    String userId, {
+    bool fetchOnlyFromCached = false,
+  }) async {
+    final stored = await super.fetchCurrentPresence(
+      userId,
+      fetchOnlyFromCached: true,
+    );
+    if (fetchOnlyFromCached || presences.containsKey(userId)) return stored;
+    CachedPresence fetched;
+    try {
+      fetched = CachedPresence.fromPresenceResponse(
+        await getPresence(userId),
+        userId,
+      );
+    } catch (e) {
+      fetched = CachedPresence.neverSeen(userId);
+      final refused =
+          e is MatrixException &&
+          {
+            MatrixError.M_FORBIDDEN,
+            MatrixError.M_NOT_FOUND,
+            MatrixError.M_UNRECOGNIZED,
+          }.contains(e.error);
+      if (!refused) return presences[userId] ?? fetched;
+    }
+    // A sync may have brought something newer meanwhile.
+    final newer = presences[userId];
+    if (newer != null) return newer;
+    presences[userId] = fetched;
+    await database.storePresence(userId, fetched);
+    return fetched;
   }
 }
