@@ -295,7 +295,7 @@ that shares a phone number or email is a strong suggestion; one that shares
 only a name is weak, since two people can share a name. Both are offered in
 the banner, strong ones first. The identifier a suggestion matched on is
 shown with it ("Same number: +1 404 ..."). Dismissals are stored in
-`dismissed_suggestions`.
+`dismissed_suggestions`; joining such a pair from the chat's "+" takes the dismissal back.
 
 #### Phone number normalisation
 
@@ -414,19 +414,59 @@ pass.
   which opens a picker of direct chats where several can be ticked at once;
   select several chats -> More -> "Merge these chats"; and the suggestion
   banner.
-- Which chats may merge is decided in one place
+- Which chats are suggested, and which selected chats may merge, is
+  decided in one place
   (`lib/utils/merged_contacts/merge_rules.dart`): a one-to-one conversation
   takes one-to-one chats with the same phone number, a group takes group
   chats with the same name, never both kinds, and either way only on a
-  network the conversation does not span yet. `mergeCandidates` lists the
-  chats that qualify for one conversation; `canMergeTogether` checks a set
+  network the conversation does not span yet. `mergeCandidateTest` tells
+  which chats qualify for one conversation; `canMergeTogether` checks a set
   of selected chats, treating a selected contact as its rooms and merging
   into the first selected contact.
 - The chat's app bar ends its network switcher with a dashed "+" that
-  lists `mergeCandidates` (`lib/pages/chat/add_merged_chat.dart`). With
-  none, the "+" opens a dialog saying so. The "+" and "Merge these chats"
-  are the ways a group chat joins a contact; suggestions and the picker
-  list one-to-one chats only.
+  opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
+  a dialog in a wide window). It always opens: a search field on top, not
+  focused, and with an empty query the chats `mergeCandidateTest` suggests,
+  each saying why ("Google Messages, same number"), or "No suggestions". A
+  query lists under "All chats" every joined chat of the same kind (one-to-one
+  or group) whose name, merged contact name, other person's user ID, phone
+  number (however it is typed) or email matches. Never listed: the
+  conversation's own rooms, spaces, invites, chats in no network's space,
+  the user's own chat, and chats with a bridge bot or with nobody but the
+  bot (management rooms). The "+" and "Merge these chats" are the ways a
+  group chat joins a contact; suggestions and the picker list one-to-one
+  chats only.
+- The rules for joining live in `ChatJoinRules`
+  (`lib/utils/merged_contacts/join_rules.dart`), which the sheet and the
+  write both use. One room per network stays the rule: a chat on a network
+  the conversation has is greyed, "Nick already has an iMessage chat". A
+  chat of another merged contact is listed once, under that contact's name,
+  and brings all of that contact's rooms; it is greyed when any of them is
+  on a network the conversation has, or when the contact has two rooms on
+  one network (same-people groups). `joinChat` checks the plan again just
+  before the store writes and merges nothing ("These chats have changed")
+  when its rooms differ or a network was taken meanwhile.
+- A pair is unlikely when no phone number or email is shared (across every
+  room of both sides, and the contact's stored identifier) and no name
+  matches by the suggester's `normalizeName`. A name made only of a number,
+  an address, punctuation or what an unnamed chat shows never matches.
+  Groups go by name alone. An unlikely pair, a pair in
+  `dismissed_suggestions`, and a chat that brings another contact along are
+  asked about first: "Same person?" ("Same group?") with both avatars,
+  names and networks, the reasons that hold ("Their names are different",
+  "No name to compare", "No phone number or email in common" when both
+  sides have some, "No phone number or email to compare" when a side has
+  none, "You said they are not the same person"), every chat that comes
+  along, and Cancel / Same person. Nothing is focused, so Enter does not
+  confirm, and the confirming button ignores presses for 400 ms after the
+  dialog opens, so the second press of a double press on Add confirms
+  nothing. A likely pair joins at once. A join stores no `identifier`, and
+  drops the dismissed pairs among the contact's rooms in the same write;
+  `MergedContactsData.reconcile` keeps them dropped against an older copy.
+- Joining keeps the network the next message goes out on for a contact in
+  `preferred` mode and for a single chat (its room becomes `send_via`). In
+  `last_received` mode the next message follows the newest incoming
+  message, which may now be in the joined room.
 
 ### Online status
 

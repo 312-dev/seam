@@ -271,7 +271,8 @@ class MergedContactsData {
 
   /// Combines two copies of the event, keeping the newer copy of each
   /// contact by `updated` (a tie keeps [a]). Dismissed pairs are united,
-  /// since a dismissal is never taken back.
+  /// except those in one contact: merging two rooms takes their dismissal
+  /// back, and a copy from before the merge must not bring it back.
   ///
   /// Account data is one event written whole, so two devices editing at once
   /// would otherwise lose the whole of whichever write landed first. With
@@ -296,6 +297,23 @@ class MergedContactsData {
     return MergedContactsData(
       contacts: contacts,
       dismissedSuggestions: dismissed,
+    ).withoutMergedDismissals();
+  }
+
+  /// Without the dismissed pairs whose two rooms are in one contact.
+  MergedContactsData withoutMergedDismissals() {
+    final contactOf = {
+      for (final contact in active)
+        for (final room in contact.rooms) room: contact.id,
+    };
+    return MergedContactsData(
+      contacts: contacts,
+      dismissedSuggestions: [
+        for (final pair in dismissedSuggestions)
+          if (contactOf[pair[0]] == null ||
+              contactOf[pair[0]] != contactOf[pair[1]])
+            pair,
+      ],
     );
   }
 

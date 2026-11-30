@@ -3269,26 +3269,89 @@
       }
     }
   },
-  "sameNumberOtherNetworks": "Same number, other networks",
-  "@sameNumberOtherNetworks": {
-    "description": "Caption of the add-a-chat sheet in a one-to-one chat: which chats it lists."
+  "searchAllChats": "Search all chats",
+  "suggestedChats": "Suggested",
+  "@suggestedChats": {
+    "description": "Heading over the chats suggested for joining to the open chat."
   },
-  "sameGroupNameOtherNetworks": "Same group name, other networks",
-  "@sameGroupNameOtherNetworks": {
-    "description": "Caption of the add-a-chat sheet in a group chat: which chats it lists."
+  "noSuggestedChats": "No suggestions",
+  "noChatsMatch": "No chats found",
+  "networkSameNumber": "{network}, same number",
+  "@networkSameNumber": {
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
-  "noChatsToAdd": "No other chats found",
-  "noMatchingChatByNumber": "You don't have a chat with this number on any other network.",
-  "@noMatchingChatByNumber": {
-    "description": "Body of the dialog shown when the add-chat plus of a one-to-one chat finds nothing to merge in."
+  "networkSameName": "{network}, same name",
+  "@networkSameName": {
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
-  "noMatchingChatByGroupName": "You don't have a group with this name on any other network.",
-  "@noMatchingChatByGroupName": {
-    "description": "Body of the dialog shown when the add-chat plus of a group chat finds nothing to merge in."
+  "alreadyHasNetworkChat": "{name} already has {article, select, an{an} other{a}} {network} chat",
+  "@alreadyHasNetworkChat": {
+    "description": "Why a chat cannot join the open one. The article is the one the network's name takes, an or a.",
+    "type": "String",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "article": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
   },
-  "@noChatsToAdd": {
-    "description": "Title of the dialog shown when no chat can be merged into the open chat."
+  "hasTwoNetworkChats": "Has two {network} chats",
+  "@hasTwoNetworkChats": {
+    "description": "Why a merged contact cannot join the open chat.",
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
+  "samePerson": "Same person",
+  "sameGroupQuestion": "Same group?",
+  "sameGroup": "Same group",
+  "namesAreDifferent": "Their names are different",
+  "noNameToCompare": "No name to compare",
+  "noIdentifierInCommon": "No phone number or email in common",
+  "noIdentifierToCompare": "No phone number or email to compare",
+  "markedNotSamePerson": "You said they are not the same person",
+  "markedNotSameGroup": "You said they are not the same group",
+  "nameOnNetwork": "{name} ({network})",
+  "@nameOnNetwork": {
+    "type": "String",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "allChatsOfContactJoin": "All of {name}'s chats will be added:",
+  "@allChatsOfContactJoin": {
+    "type": "String",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "joinChatsDescription": "Their messages will show together as one conversation, and your replies may go to either one. You can separate them later.",
+  "joinChatsChanged": "These chats have changed, so nothing was added. Try again.",
   "addChat": "Add",
   "@addChat": {
     "description": "Button that merges a listed chat into the open chat."

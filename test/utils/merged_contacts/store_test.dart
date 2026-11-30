@@ -507,6 +507,33 @@ void main() {
       store.dispose();
     });
 
+    test('an older copy does not bring back a dismissal a merge took '
+        'back', () async {
+      final backend = _FakeBackend()..echoWrites = false;
+      final store = MergedContactsStore(backend);
+      await store.dismissSuggestions([('!a', '!b'), ('!c', '!d')]);
+      final old = backend.serverContent!;
+      await store.merge(['!a', '!b'], undismiss: true);
+      backend.remoteWrite(old);
+      await pumpEventQueue();
+      expect(store.contactForRoom('!a'), isNotNull);
+      expect(store.stored.dismissedSuggestions, [
+        ['!c', '!d'],
+      ]);
+    });
+
+    test('a failed merge leaves the dismissal', () async {
+      final backend = _FakeBackend();
+      final store = MergedContactsStore(backend);
+      await store.dismissSuggestion('!a', '!b');
+      backend.failWrites = true;
+      await expectLater(
+        store.merge(['!a', '!b'], undismiss: true),
+        throwsException,
+      );
+      expect(store.stored.dismissedSuggestions, hasLength(1));
+    });
+
     test('dismissed pairs are stored once', () async {
       final backend = _FakeBackend();
       final store = MergedContactsStore(backend);
