@@ -12,11 +12,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'online_status_harness.dart' show CountingPresenceStream;
+
 /// Answers presence requests when the test says so.
 class _Client extends Client {
   _Client({required super.database}) : super('presence builder test');
 
   final fetches = <String, Completer<CachedPresence>>{};
+
+  @override
+  final CountingPresenceStream onPresenceChanged = CountingPresenceStream();
 
   @override
   Future<CachedPresence> fetchCurrentPresence(
@@ -133,5 +138,71 @@ void main() {
     other.onPresenceChanged.add(presence('@a:x', PresenceType.unavailable));
     await settle(tester);
     expect(find.text('@a:x unavailable'), findsOneWidget);
+  });
+
+  group('several users', () {
+    Future<void> showAll(WidgetTester tester, Set<String> users) =>
+        tester.pumpWidget(
+          PresencesBuilder(
+            client: client,
+            userIds: users,
+            builder: (_, presences) => Text(
+              [
+                for (final user in users)
+                  '$user ${presences[user]?.presence.name}',
+              ].join(', '),
+              textDirection: TextDirection.ltr,
+            ),
+          ),
+        );
+
+    testWidgets('each is fetched once and followed', (tester) async {
+      await showAll(tester, {'@a:x', '@b:x'});
+      final fetches = {...client.fetches};
+      expect(fetches.keys, {'@a:x', '@b:x'});
+      await answer(tester, '@a:x', PresenceType.online);
+      expect(find.text('@a:x online, @b:x null'), findsOneWidget);
+      await announce(tester, '@b:x', PresenceType.unavailable);
+      expect(find.text('@a:x online, @b:x unavailable'), findsOneWidget);
+      // Late, so dropped, and somebody else's changes nothing.
+      await answer(tester, '@b:x', PresenceType.offline);
+      await announce(tester, '@c:x', PresenceType.online);
+      expect(find.text('@a:x online, @b:x unavailable'), findsOneWidget);
+      // Rebuilding with the same users asks nobody again.
+      await showAll(tester, {'@b:x', '@a:x'});
+      expect(client.fetches, fetches);
+    });
+
+    testWidgets('users in both sets keep their presence', (tester) async {
+      await showAll(tester, {'@a:x', '@b:x'});
+      await answer(tester, '@a:x', PresenceType.online);
+      await answer(tester, '@b:x', PresenceType.online);
+      final first = client.fetches['@b:x'];
+      await showAll(tester, {'@b:x', '@c:x'});
+      expect(find.text('@b:x online, @c:x null'), findsOneWidget);
+      expect(identical(client.fetches['@b:x'], first), isTrue);
+      await answer(tester, '@c:x', PresenceType.unavailable);
+      expect(find.text('@b:x online, @c:x unavailable'), findsOneWidget);
+    });
+
+    testWidgets('nobody is followed without users, or once gone', (
+      tester,
+    ) async {
+      bool listened() => client.onPresenceChanged.listeners > 0;
+      await showAll(tester, {});
+      expect(client.fetches, isEmpty);
+      expect(listened(), isFalse);
+      await showAll(tester, {'@a:x'});
+      expect(listened(), isTrue);
+      await showAll(tester, {});
+      expect(listened(), isFalse);
+      await showAll(tester, {'@a:x'});
+      await tester.pumpWidget(const SizedBox());
+      await tester.idle();
+      expect(listened(), isFalse);
+      client.fetches['@a:x']!.complete(presence('@a:x', PresenceType.online));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

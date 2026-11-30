@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/utils/cached_stream_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,11 +28,45 @@ class FakeChatMatrix extends FakeMatrix {
   bool get isMultiAccount => false;
 }
 
+/// The presence updates of a client, counting who listens.
+class CountingPresenceStream extends CachedStreamController<CachedPresence> {
+  int listeners = 0;
+
+  @override
+  late final Stream<CachedPresence> stream = Stream.multi((listener) {
+    listeners++;
+    final sub = super.stream.listen(listener.add);
+    listener.onCancel = () {
+      listeners--;
+      return sub.cancel();
+    };
+  }, isBroadcast: true);
+}
+
+/// A chat list client that notes whose presence is asked for and followed.
+class OnlineStatusClient extends FakeChatListClient {
+  OnlineStatusClient(super.clientName, {required super.database});
+
+  final fetched = <String>[];
+
+  @override
+  final CountingPresenceStream onPresenceChanged = CountingPresenceStream();
+
+  @override
+  Future<CachedPresence> fetchCurrentPresence(
+    String userId, {
+    bool fetchOnlyFromCached = false,
+  }) async {
+    fetched.add(userId);
+    return presences[userId] ?? CachedPresence.neverSeen(userId);
+  }
+}
+
 /// Sam Example on iMessage and Xbox, linked as the contact `c_1`.
 class OnlineStatusFixture {
   static const ghost = '@xbox_42:x';
 
-  final FakeChatListClient client;
+  final OnlineStatusClient client;
   late final FakeChatListRoom imessage;
   late final FakeChatListRoom xbox;
 
@@ -41,7 +77,11 @@ class OnlineStatusFixture {
     bool spaces = true,
   }) async {
     final fixture = OnlineStatusFixture._(
-      await setUpFakeChatList('online status widgets'),
+      await setUpFakeChatList(
+        'online status widgets',
+        create: (name, database) =>
+            OnlineStatusClient(name, database: database),
+      ),
     );
     fixture.imessage = fixture.addChat(
       '!imsg:x',
@@ -85,6 +125,10 @@ class OnlineStatusFixture {
     return room;
   }
 
+  /// Links [contacts], each made by [person].
+  void linkAll(Map<String, Map<String, Object?>> contacts) =>
+      setMergedContacts(client, contacts);
+
   void link({
     String? onlineStatus,
     String sendVia = '!imsg:x',
@@ -97,6 +141,64 @@ class OnlineStatusFixture {
       'online_status': ?onlineStatus,
     },
   });
+
+  /// Adds [user] to [group] as a member, in memory.
+  void addMember(
+    Room group,
+    String user,
+    String name, {
+    String membership = 'join',
+  }) => group.setState(
+    StrippedStateEvent(
+      type: EventTypes.RoomMember,
+      content: {'membership': membership, 'displayname': name},
+      senderId: user,
+      stateKey: user,
+    ),
+  );
+
+  /// A group on [network] with nobody in it but the user and the bridge.
+  FakeChatListRoom addGroup(
+    String id, {
+    String network = 'iMessage',
+    String name = 'Game night',
+  }) {
+    final group = FakeChatListRoom(id: id, client: client);
+    group.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomName,
+        content: {'name': name},
+        senderId: '@bridge:x',
+        stateKey: '',
+      ),
+    );
+    addFakeBridge(
+      group,
+      bot: '@${network.toLowerCase()}bot:x',
+      network: network,
+    );
+    addMember(group, '@me:x', 'Gray');
+    addMember(group, '@${network.toLowerCase()}bot:x', '$network bridge bot');
+    client.serverMembers[id] = [];
+    group.setMessages(const ['tonight?'], partner: '@me:x');
+    client.rooms.add(group);
+    return group;
+  }
+
+  /// A person on iMessage, as `@imessage_tel=3a+1312555[number]:x`, and on
+  /// Xbox, as `@xbox_[number]:x`, linked as the contact `c_[number]`.
+  Map<String, Object?> person(String number, String name, {String? choice}) {
+    addChat('!im$number:x', name, iMessageOf(number), 'iMessage');
+    addChat('!xb$number:x', name, '@xbox_$number:x', 'Xbox');
+    return {
+      'rooms': ['!im$number:x', '!xb$number:x'],
+      'updated': 1,
+      'online_status': ?choice,
+    };
+  }
+
+  static String iMessageOf(String number) =>
+      '@imessage_tel=3a+1312555$number:x';
 
   /// What the server last said about [user].
   void setPresence(PresenceType type, {String? status, String user = ghost}) {
