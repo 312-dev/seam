@@ -6,10 +6,8 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat/events/image_bubble.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:fluffychat/pages/chat/events/timeline_slot.dart';
-import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -116,9 +114,6 @@ void main() {
     room: room,
     status: status,
   );
-
-  const hard = Radius.circular(4);
-  const round = Radius.circular(20);
 
   late String? revealed;
   late void Function() rebuild;
@@ -261,7 +256,7 @@ void main() {
     ) async {
       await pump(tester, [
         text(r'$1', 'one'),
-        text(r'$2', 'reply', sender: client.userID!, minute: 20),
+        text(r'$2', 'reply', sender: client.userID, minute: 20),
       ]);
       final rows = timeRows(tester);
       expect(rows, hasLength(2));
@@ -295,7 +290,7 @@ void main() {
         originServerTs: at.add(const Duration(minutes: 8)),
         room: room,
       );
-      await pump(tester, [text(r'$1', 'one', sender: client.userID!), photo]);
+      await pump(tester, [text(r'$1', 'one', sender: client.userID), photo]);
       final rows = timeRows(tester);
       expect(rows, hasLength(2));
       expect(rows.last, endsWith('8:24 PM'));

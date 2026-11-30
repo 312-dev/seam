@@ -68,7 +68,6 @@ class TimelineSlot {
     final displayPause =
         !displayDate &&
         stateRun == null &&
-        olderEvent != null &&
         _messageTypes.contains(event.type) &&
         _messageTypes.contains(olderEvent.type) &&
         !event.originServerTs.sameEnvironment(olderEvent.originServerTs);
