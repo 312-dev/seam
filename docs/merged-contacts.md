@@ -49,6 +49,10 @@ One account data event, `im.fluffychat.merged_contacts`:
   it, is not used, so the name follows the rooms.
 - `fallback` (optional, default false) turns on the offer to resend a failed
   message through the next network (see SendRouter).
+- `online_status` (optional) is where the chat's header gets the online
+  status from: a room ID for always that room, or `hidden`. Absent, unknown
+  or naming a room not in the contact, it is the network being viewed. A
+  build that does not know the field drops it on its next write.
 - Conflicts between devices: last write wins per contact, by `updated`. The
   whole event is small, so it is rewritten on every change. Since account
   data is replaced whole, a device that sees its own edit (made within the
@@ -81,8 +85,8 @@ UI                         chat list tile, merged chat screen, app bar network b
   event type, exposes `contactForRoom(roomId)` in O(1) and a change
   notifier (`revision`).
 - All writes go through it: `merge(rooms)`, `unmerge(contactId)`,
-  `removeRoom`, `setSendVia`, `setSendMode`, `rename`, `reorderRoom`,
-  `dismissSuggestion`. A write shows at once and is undone if the server
+  `removeRoom`, `setSendVia`, `setSendMode`, `setOnlineStatus`, `rename`,
+  `reorderRoom`, `dismissSuggestion`. A write shows at once and is undone if the server
   rejects it.
 - One store per client, reached through `MergedContactsStore.forClient`
   rather than the `Matrix` widget, so the push handler, which runs without
@@ -419,6 +423,21 @@ pass.
   none, the "+" opens a dialog saying so. The "+" and "Merge these chats"
   are the ways a group chat joins a contact; suggestions and the picker
   list one-to-one chats only.
+
+### Online status
+
+The header of a one-to-one chat shows the other person's presence as a dot
+on the avatar and a line under the title ("Online", "Away", "Playing Halo").
+`OnlineStatus` (`lib/utils/online_status.dart`) decides whose: the room
+selected in the network buttons, or the contact's `online_status` choice,
+and only on a network in `OnlineStatus.supportedNetworks`. Those are the
+bridges whose ghosts' presence can be trusted, Xbox alone: its bridge also
+sends the game being played as the status message. A status from another
+network than the one viewed names it ("Online on Xbox"). A linked chat shown
+on its own keeps its network line and shows just the dot. Offline or
+unknown, or in a group, the header shows neither. Nothing of it is in the
+chat list. The manage sheet's "Online status" section sets the choice, and
+is there only for a one-to-one contact with a supported network.
 
 ### New chat
 

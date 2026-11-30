@@ -10,6 +10,7 @@ import 'package:fluffychat/utils/merged_contacts/model.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/same_groups.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -19,10 +20,12 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 
 /// Opens the sheet to manage the merged contact [contactId]: its name, its
-/// networks and which one sends by default, how replies pick a network,
-/// adding and removing chats, and unmerging.
+/// networks and which one sends by default, where its online status comes
+/// from, how replies pick a network, adding and removing chats, and
+/// unmerging.
 Future<void> showManageMergedContactSheet(
   BuildContext context,
   String contactId,
@@ -65,6 +68,10 @@ class _ManageContact extends StatelessWidget {
   final MergedContact contact;
 
   const _ManageContact({required this.store, required this.contact});
+
+  /// The radio value of following the network viewed, which is stored as
+  /// no choice.
+  static const _viewedNetwork = '';
 
   Future<void> _rename(BuildContext context) async {
     final l10n = L10n.of(context);
@@ -143,6 +150,31 @@ class _ManageContact extends StatelessWidget {
     final spaces = spacesByChild(contact.rooms.first.client);
     final sendVia = contact.sendViaRoom.id;
     final name = contact.displayName(locals);
+    final networks = {
+      for (final room in contact.rooms)
+        room.id: networkName(room, spaces[room.id], locals),
+    };
+
+    // One network's online status choice. Only rooms on the same network
+    // need the chat's name to be told apart.
+    Widget networkStatus(Room room) {
+      final supported = OnlineStatus.supports(room);
+      final network = networks[room.id]!;
+      final subtitle = [
+        if (networks.values.where((name) => name == network).length > 1)
+          room.chatDisplayname(locals),
+        if (!supported) l10n.noOnlineStatus,
+      ].join(', ');
+      return RadioListTile<String>(
+        value: room.id,
+        enabled: supported,
+        title: Text(network, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle.isEmpty
+            ? null
+            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
@@ -244,6 +276,44 @@ class _ManageContact extends StatelessWidget {
             title: Text(l10n.addChatToContact),
             onTap: () => _addChats(context),
           ),
+          if (OnlineStatus.canChooseFor(contact)) ...[
+            const Divider(),
+            ListTile(
+              title: Text(
+                l10n.onlineStatus,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            RadioGroup<String>(
+              groupValue: contact.entry.onlineStatus ?? _viewedNetwork,
+              onChanged: (value) {
+                if (value == null) return;
+                showFutureLoadingDialog(
+                  context: context,
+                  future: () => store.setOnlineStatus(
+                    contact.id,
+                    value == _viewedNetwork ? null : value,
+                  ),
+                );
+              },
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    value: _viewedNetwork,
+                    title: Text(l10n.onlineStatusViewedNetwork),
+                    subtitle: Text(l10n.onlineStatusViewedNetworkDescription),
+                  ),
+                  for (final room in contact.rooms) networkStatus(room),
+                  RadioListTile<String>(
+                    value: MergedContactEntry.onlineStatusHidden,
+                    title: Text(l10n.dontShowOnlineStatus),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const Divider(),
           ListTile(
             title: Text(
