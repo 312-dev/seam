@@ -60,11 +60,26 @@ class MxcImage extends StatefulWidget {
   /// [MxcImage] with that key draws them from its first frame instead of
   /// its placeholder. A file being sent is primed this way under its
   /// transaction ID, which the event keeps once the server has it.
+  ///
+  /// With [pin] the bytes stay until [unpin], even when a chat page empties
+  /// its room's cache or other images push them out: the picture of media
+  /// still being sent exists nowhere else.
   static void prime({
     required String cacheName,
     required String cacheKey,
     required Uint8List bytes,
-  }) => byteCache.put(cacheName, cacheKey, bytes);
+    bool pin = false,
+  }) {
+    byteCache.put(cacheName, cacheKey, bytes);
+    if (pin) byteCache.pin(cacheName, cacheKey);
+  }
+
+  /// Lets go of a [prime] pin; the bytes stay as an ordinary entry.
+  static void unpin(String cacheName, String cacheKey) =>
+      byteCache.unpin(cacheName, cacheKey);
+
+  static bool isPinned(String cacheName, String cacheKey) =>
+      byteCache.isPinned(cacheName, cacheKey);
 
   /// The bytes [prime] or an earlier load left under [cacheName] and
   /// [cacheKey], which counts as a use of them.
@@ -259,7 +274,18 @@ class _MxcImageState extends State<MxcImage> {
     super.initState();
     final data = _imageData;
     _skipFade = data != null && data.isNotEmpty;
+    _releaseSentPreview();
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryLoad());
+  }
+
+  /// The server has the message this image shows: a local preview primed
+  /// under its transaction ID (see [MxcImage.prime]) no longer needs to be
+  /// kept out of eviction.
+  void _releaseSentPreview() {
+    final key = widget.cacheKey;
+    if (key != null && (widget.event?.status.isSynced ?? false)) {
+      MxcImage.unpin(widget.cacheName ?? '', key);
+    }
   }
 
   /// What this image shows, to tell when it is given another picture: an
@@ -277,6 +303,7 @@ class _MxcImageState extends State<MxcImage> {
   @override
   void didUpdateWidget(MxcImage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _releaseSentPreview();
     if (_sourceOf(oldWidget) == _sourceOf(widget)) return;
     // Keep the old picture until the new one is loaded.
     _previousData = _shownData ?? _previousData;

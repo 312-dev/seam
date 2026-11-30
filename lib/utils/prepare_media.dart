@@ -100,6 +100,7 @@ class PreparedMedia {
   /// later check refused it). Nothing to do without one.
   Future<void> discard(Room room) async {
     if (!placeholder) return;
+    releaseLocalMediaPreview(room: room, txid: txid);
     try {
       await removeSendingPlaceholder(room, txid);
     } catch (e, s) {
@@ -179,6 +180,7 @@ Future<PreparedMedia> prepareMediaForRoom({
     if (placeholder) {
       try {
         await shown;
+        releaseLocalMediaPreview(room: room, txid: txid);
         await removeSendingPlaceholder(room, txid);
       } catch (e, s) {
         Logs().w('Unable to remove the sending placeholder', e, s);

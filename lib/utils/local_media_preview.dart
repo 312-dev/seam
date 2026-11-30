@@ -27,6 +27,11 @@ Future<void> fillImageSize(MatrixFile file) async {
 /// from [thumbnail]. Its bubble then draws the local picture at full
 /// sharpness from the first frame and keeps it once the server's event,
 /// which carries the same transaction ID, replaces the local one.
+///
+/// The picture is pinned in the cache, so leaving the chat or loading other
+/// images does not lose it while the message is sending or has failed with
+/// its file kept; [releaseLocalMediaPreview] ends that, and so does the
+/// bubble of the sent message.
 void primeLocalMediaPreview({
   required Room room,
   required String txid,
@@ -39,5 +44,11 @@ void primeLocalMediaPreview({
     _ => null,
   };
   if (bytes == null || bytes.isEmpty) return;
-  MxcImage.prime(cacheName: room.id, cacheKey: txid, bytes: bytes);
+  MxcImage.prime(cacheName: room.id, cacheKey: txid, bytes: bytes, pin: true);
 }
+
+/// Lets go of the preview [primeLocalMediaPreview] kept for [txid], once its
+/// message is sent or gone. Leaving the bytes lets the real event's bubble
+/// keep drawing them until the cache needs the room.
+void releaseLocalMediaPreview({required Room room, required String txid}) =>
+    MxcImage.unpin(room.id, txid);

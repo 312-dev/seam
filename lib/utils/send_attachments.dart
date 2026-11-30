@@ -329,6 +329,7 @@ Future<({bool caption})> _sendOne({
     await Future.delayed(Duration(milliseconds: retryAfterMs + 1000));
     await send();
   }
+  releaseLocalMediaPreview(room: room, txid: prepared.txid);
   return (caption: captioned);
 }
 
