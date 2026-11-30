@@ -44,6 +44,13 @@ final Map<String, DateTime> lastReceivedPushNotification = {};
 
 final _pushLock = Lock();
 
+/// What `_tryPushHelper` has learned about a push, for the failure handling
+/// in [pushHelper].
+class _PushProgress {
+  /// The push carried no event to show: it only asked to clear notifications.
+  bool isClearing = false;
+}
+
 Future<void> pushHelper(
   PushNotification notification, {
   List<Client>? clients,
@@ -53,6 +60,7 @@ Future<void> pushHelper(
 }) async {
   l10n ??= await lookupL10n(PlatformDispatcher.instance.locale);
 
+  final progress = _PushProgress();
   try {
     await _pushLock.synchronized(
       () => _tryPushHelper(
@@ -61,6 +69,7 @@ Future<void> pushHelper(
         l10n: l10n,
         activeRoomId: activeRoomId,
         flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
+        progress: progress,
       ).timeout(const Duration(seconds: 30)),
     );
   } catch (e, s) {
@@ -80,7 +89,8 @@ Future<void> pushHelper(
       ]);
     }
 
-    if (notification.roomId != null) {
+    // A clearing push has no message to stand in for.
+    if (notification.roomId != null && !progress.isClearing) {
       await flutterLocalNotificationsPlugin.show(
         id: notification.notificationId,
         title: l10n.newMessageInFluffyChat,
@@ -119,6 +129,7 @@ Future<void> _tryPushHelper(
   L10n? l10n,
   String? activeRoomId,
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+  required _PushProgress progress,
 }) async {
   final isBackgroundMessage = clients == null;
   Logs().v(
@@ -160,6 +171,7 @@ Future<void> _tryPushHelper(
 
   if (event == null) {
     Logs().v('Notification is a clearing indicator.');
+    progress.isClearing = true;
     if (client.syncPending) return;
     // With a bubble open, its notification must outlive the clearing: the
     // per-room path below skips it.
@@ -174,8 +186,15 @@ Future<void> _tryPushHelper(
           .oneShotSync()
           .timeout(const Duration(seconds: 8))
           .catchError((_) => null);
+      // Without a completed sync there is nothing to clear from; the next
+      // sync clears the notifications of rooms read elsewhere.
+      final syncUpdate = client.onSync.value;
+      if (syncUpdate == null) {
+        Logs().i('Push helper: sync did not complete, nothing to clear.');
+        return;
+      }
       await cancelNotificationsOnSync(
-        client.onSync.value!,
+        syncUpdate,
         clientName!,
         client.userID!,
         l10n,
