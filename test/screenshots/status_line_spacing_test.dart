@@ -196,5 +196,8 @@ void main() {
       ).writeAsBytesSync(bytes!.buffer.asUint8List());
       image.dispose();
     });
+    // MatrixFeatures debounces its recompute by 500 ms; let it run so the
+    // test ends with no timer pending.
+    await tester.pump(const Duration(seconds: 1));
   });
 }
