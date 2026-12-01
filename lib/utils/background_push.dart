@@ -132,6 +132,9 @@ class BackgroundPush {
 
   Future<void> _init() async {
     //<GOOGLE_SERVICES>firebaseEnabled = true;
+    // Notifications shown without their message before the app last
+    // stopped get their message after the next sync, even if no push comes.
+    unawaited(pushRetries.watch(clients, _flutterLocalNotificationsPlugin));
     try {
       mainIsolateReceivePort?.listen((message) async {
         try {

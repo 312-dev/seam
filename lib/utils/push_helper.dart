@@ -50,6 +50,17 @@ final _pushLock = Lock();
 @visibleForTesting
 Duration pushTimeout = const Duration(seconds: 30);
 
+/// Reads back the messaging style of the notification [id] while it shows,
+/// to add the next message to it. Android only: null elsewhere, and when
+/// the notification is not showing. Tests swap in their own notification
+/// shade.
+@visibleForTesting
+Future<MessagingStyleInformation?> Function(int id) shownMessagingStyle =
+    (id) async => PlatformInfos.isAndroid
+    ? await AndroidFlutterLocalNotificationsPlugin()
+          .getActiveNotificationMessagingStyle(id: id)
+    : null;
+
 /// What `_tryPushHelper` has learned about a push, for the failure handling
 /// in [pushHelper].
 class _PushProgress {
@@ -61,7 +72,20 @@ class _PushProgress {
 
   /// The push's account, once known.
   Client? client;
+
+  /// Set once the push failed or ran out of time. One that ran out of time
+  /// goes on in the background, but leaves its message to the stand-in's
+  /// retry, so the two never show side by side.
+  bool abandoned = false;
+
+  /// Set as the message's notification goes out, after which no stand-in
+  /// does.
+  bool shown = false;
 }
+
+/// The notifications shown without their message, retried after the next
+/// sync that works.
+final pushRetries = PushRetries(_retryPush);
 
 Future<void> pushHelper(
   PushNotification notification, {
@@ -71,6 +95,15 @@ Future<void> pushHelper(
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
 }) async {
   final strings = l10n ?? await lookupL10n(PlatformDispatcher.instance.locale);
+  if (clients != null) {
+    await pushRetries.watch(clients, flutterLocalNotificationsPlugin);
+  }
+  // The accounts with notifications waiting from before this push, which
+  // a sync after it may retry.
+  final waiting = {
+    for (final client in clients ?? const <Client>[])
+      if (pushRetries.isWaiting(client.clientName)) client.clientName,
+  };
 
   final progress = _PushProgress();
   try {
@@ -84,11 +117,14 @@ Future<void> pushHelper(
         progress: progress,
       ).timeout(pushTimeout),
     );
+    // Only the app's own clients sync again, and wait for it.
+    if (clients != null) await _retryWaiting(progress.client, waiting);
   } catch (e, s) {
     if (e.toString() == 'Exception: Client is not logged in.') {
       Logs().w('Ignore push notification, when not logged in', e);
       return;
     }
+    progress.abandoned = true;
     if (PlatformInfos.isAndroid &&
         e is! TimeoutException &&
         e is! IOException &&
@@ -101,8 +137,11 @@ Future<void> pushHelper(
       ]);
     }
 
-    // A clearing push has no message to stand in for.
-    if (notification.roomId != null && !progress.isClearing) {
+    // A clearing push has no message to stand in for, and a message that
+    // went out needs none.
+    if (notification.roomId != null &&
+        !progress.isClearing &&
+        !progress.shown) {
       // Under the lock, as it may update the conversation's notification.
       await _pushLock.synchronized(
         () => _showWithoutMessage(
@@ -110,6 +149,8 @@ Future<void> pushHelper(
           error: e,
           step: progress.step,
           client: progress.client,
+          // A client made for this push alone never syncs again.
+          retry: clients != null,
           l10n: strings,
           flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
         ),
@@ -253,7 +294,7 @@ Future<void> _tryPushHelper(
       ? l10n.notificationNewMessage
       : notificationBodyOf(event, l10n);
 
-  await _showMessageNotification(
+  final shownId = await _showMessageNotification(
     client: client,
     event: event,
     notification: notification,
@@ -261,8 +302,21 @@ Future<void> _tryPushHelper(
     l10n: l10n,
     flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
     backfill: backfill,
+    mayShow: () {
+      if (progress.abandoned) return false;
+      progress.shown = true;
+      return true;
+    },
   );
+  if (shownId == null) {
+    Logs().i(
+      'Push helper: the push finished late; its notification went out '
+      'without the message, which a retry brings',
+    );
+    return;
+  }
   if (undecryptable) {
+    final retried = clients != null;
     Logs().w(
       pushFallbackLog(
         step: PushStep.decrypt,
@@ -272,12 +326,29 @@ Future<void> _tryPushHelper(
             ? MessageTypes.BadEncrypted
             : 'not decrypted',
         cause: PushFailureCause.undecryptable,
-        shown: 'in the conversation',
+        shown: 'in the conversation${retried ? _retriedLog : ''}',
       ),
     );
+    if (retried) {
+      await pushRetries.add(
+        client,
+        PushRetry(
+          clientName: client.clientName,
+          notification: notification,
+          notificationId: shownId,
+          line: (time: event.originServerTs, text: body),
+          cause: PushFailureCause.undecryptable,
+        ),
+        flutterLocalNotificationsPlugin,
+      );
+    }
   }
   Logs().v('Push helper has been completed!');
 }
+
+/// How the log line of a notification shown without its message says that
+/// it is retried.
+const _retriedLog = '; retrying once after the next sync';
 
 /// Shows [event] with the text [body] in the notification of its
 /// conversation: on Android one notification per conversation, its
@@ -292,7 +363,12 @@ Future<void> _tryPushHelper(
 /// the cache or are drawn, photos are left out, and the conversation's
 /// shortcut stays as its earlier notifications and the share targets
 /// published it.
-Future<int> _showMessageNotification({
+///
+/// With [replacing], the message takes the place of that stand-in, without
+/// alerting again; nothing is shown when the stand-in's line is gone,
+/// dismissed or opened. [mayShow] is asked last, right before showing; when
+/// it says no, nothing is shown and this returns null.
+Future<int?> _showMessageNotification({
   required Client client,
   required Event event,
   required PushNotification notification,
@@ -302,6 +378,8 @@ Future<int> _showMessageNotification({
   String? senderName,
   BackfillReason? backfill,
   bool localOnly = false,
+  PushRetry? replacing,
+  bool Function()? mayShow,
 }) async {
   final room = event.room;
   final senderKnown = event.senderId.isNotEmpty;
@@ -357,12 +435,16 @@ Future<int> _showMessageNotification({
     media: media,
   );
 
-  final messagingStyleInformation = PlatformInfos.isAndroid
-      ? await AndroidFlutterLocalNotificationsPlugin()
-            .getActiveNotificationMessagingStyle(id: id)
-      : null;
+  final messagingStyleInformation = await shownMessagingStyle(id);
   final activeMessages = messagingStyleInformation?.messages;
-  if (activeMessages != null) {
+  final standIn = replacing?.line == null
+      ? null
+      : activeMessages?.indexWhere(replacing!.standsIn);
+  if (standIn != null && standIn >= 0) {
+    activeMessages![standIn] = newMessage;
+  } else if (replacing?.line != null) {
+    return null;
+  } else if (activeMessages != null) {
     // The edit that brings a bridge's awaited attachment takes the line of
     // the placeholder notice it edits.
     final merged = withNotificationMessage(
@@ -433,9 +515,10 @@ Future<int> _showMessageNotification({
     importance: Importance.high,
     priority: Priority.max,
     // Backfill posts without sound, vibration or heads-up, and a repost of
-    // the conversation never alerts again.
+    // the conversation never alerts again; nor does a message taking the
+    // place of its stand-in, which alerted already.
     silent: backfill != null,
-    onlyAlertOnce: backfill != null,
+    onlyAlertOnce: backfill != null || replacing != null,
     groupKey: client.clientName,
     actions: androidNotificationActions(event, l10n),
   );
@@ -480,6 +563,7 @@ Future<int> _showMessageNotification({
   final shownId = PlatformInfos.isCupertinoStyle
       ? notification.notificationId
       : id;
+  if (mayShow?.call() == false) return null;
   await flutterLocalNotificationsPlugin.show(
     id: shownId,
     title: needsTitleAndBody ? title : null,
@@ -491,6 +575,13 @@ Future<int> _showMessageNotification({
       event.eventId,
     ).toString(),
   );
+
+  // The generic text stood in under the room's id; the message may belong
+  // to a merged contact's conversation.
+  final standInId = replacing?.notificationId;
+  if (standInId != null && standInId != shownId) {
+    await flutterLocalNotificationsPlugin.cancel(id: standInId);
+  }
 
   // Send summary notification on Android
   if (PlatformInfos.isAndroid) {
@@ -509,19 +600,22 @@ Future<int> _showMessageNotification({
 /// conversation when the room is known here, under its name and picture and
 /// the sender if the push or the database names them, the message reading
 /// "New message"; with the generic text when the room is not known, or the
-/// conversation's notification cannot be shown. Logs why.
+/// conversation's notification cannot be shown. Logs why. With [retry],
+/// and an error another try may get past, the stand-in waits in
+/// [pushRetries] to take the message after the next sync that works.
 Future<void> _showWithoutMessage(
   PushNotification notification, {
   required Object error,
   required PushStep step,
   required Client? client,
+  required bool retry,
   required L10n l10n,
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
 }) async {
-  var inConversation = false;
+  ({int id, DateTime time, String text})? line;
   if (client != null) {
     try {
-      inConversation = await _showInConversation(
+      line = await _showInConversation(
         notification,
         client: client,
         l10n: l10n,
@@ -531,45 +625,63 @@ Future<void> _showWithoutMessage(
       Logs().w('Push helper: unable to show the conversation', e, s);
     }
   }
+  final cause = PushFailureCause.of(error);
+  final retried = retry && client != null && cause.retried;
   Logs().w(
     pushFallbackLog(
       step: step,
       error: pushErrorName(error),
-      cause: PushFailureCause.of(error),
-      shown: inConversation ? 'in the conversation' : 'with the generic text',
+      cause: cause,
+      shown:
+          '${line == null ? 'with the generic text' : 'in the conversation'}'
+          '${retried ? _retriedLog : ''}',
     ),
   );
-  if (inConversation) return;
-  await flutterLocalNotificationsPlugin.show(
-    id: notification.notificationId,
-    title: l10n.newMessageInFluffyChat,
-    body: l10n.openAppToReadMessages,
-    notificationDetails: NotificationDetails(
-      iOS: DarwinNotificationDetails(
-        threadIdentifier: '${notification.clientName}_${notification.roomId}',
-      ),
-      android: AndroidNotificationDetails(
-        AppConfig.pushNotificationsChannelId,
-        l10n.incomingMessages,
-        number: notification.counts?.unread,
-        ticker: l10n.unreadChatsInApp(
-          AppSettings.applicationName.value,
-          (notification.counts?.unread ?? 0).toString(),
+  if (line == null) {
+    await flutterLocalNotificationsPlugin.show(
+      id: notification.notificationId,
+      title: l10n.newMessageInFluffyChat,
+      body: l10n.openAppToReadMessages,
+      notificationDetails: NotificationDetails(
+        iOS: DarwinNotificationDetails(
+          threadIdentifier: '${notification.clientName}_${notification.roomId}',
         ),
-        importance: Importance.high,
-        priority: Priority.max,
-        shortcutId: notification.roomId,
-        category: AndroidNotificationCategory.message,
-        groupKey: notification.clientName,
+        android: AndroidNotificationDetails(
+          AppConfig.pushNotificationsChannelId,
+          l10n.incomingMessages,
+          number: notification.counts?.unread,
+          ticker: l10n.unreadChatsInApp(
+            AppSettings.applicationName.value,
+            (notification.counts?.unread ?? 0).toString(),
+          ),
+          importance: Importance.high,
+          priority: Priority.max,
+          shortcutId: notification.roomId,
+          category: AndroidNotificationCategory.message,
+          groupKey: notification.clientName,
+        ),
       ),
+    );
+  }
+  if (!retried) return;
+  await pushRetries.add(
+    client,
+    PushRetry(
+      clientName: client.clientName,
+      notification: notification,
+      notificationId: line?.id ?? notification.notificationId,
+      line: line == null ? null : (time: line.time, text: line.text),
+      cause: cause,
     ),
+    flutterLocalNotificationsPlugin,
   );
 }
 
 /// Shows "New message" in the notification of [notification]'s
-/// conversation, from local state alone. Returns false, showing nothing,
-/// when the room is not known here.
-Future<bool> _showInConversation(
+/// conversation, from local state alone. Returns the notification's id and
+/// the line shown, or null, showing nothing, when the room is not known
+/// here.
+Future<({int id, DateTime time, String text})?> _showInConversation(
   PushNotification notification, {
   required Client client,
   required L10n l10n,
@@ -579,7 +691,7 @@ Future<bool> _showInConversation(
   final room =
       client.getRoomById(roomId) ??
       await client.database.getSingleRoom(client, roomId);
-  if (room == null) return false;
+  if (room == null) return null;
   // The merged contacts decide the conversation; they load from the
   // database.
   await MergedContactsStore.forClient(
@@ -594,14 +706,15 @@ Future<bool> _showInConversation(
               : await client.database.getEventById(eventId, room))
           ?.senderId;
   final text = l10n.notificationNewMessage;
-  await _showMessageNotification(
+  final time = DateTime.now();
+  final id = await _showMessageNotification(
     client: client,
     event: Event(
       content: {'msgtype': MessageTypes.Text, 'body': text},
       type: EventTypes.Message,
       eventId: eventId ?? '',
       senderId: senderId ?? '',
-      originServerTs: DateTime.now(),
+      originServerTs: time,
       room: room,
     ),
     notification: notification,
@@ -611,7 +724,103 @@ Future<bool> _showInConversation(
     senderName: notification.senderDisplayName,
     localOnly: true,
   );
-  return true;
+  return id == null ? null : (id: id, time: time, text: text);
+}
+
+/// Retries [retry] once: fetches its message again and shows it in place
+/// of the stand-in, unless the stand-in is gone: dismissed, opened, or
+/// cleared as read elsewhere.
+Future<void> _retryPush(
+  Client client,
+  PushRetry retry,
+  FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+) => _pushLock.synchronized(() async {
+  final progress = _PushProgress()..client = client;
+  try {
+    if (!await _standInShows(retry, flutterLocalNotificationsPlugin)) {
+      Logs().i('Push retry: the notification without its message is gone');
+      return;
+    }
+    final l10n = await L10n.delegate.load(PlatformDispatcher.instance.locale);
+    final event = await _fetchPushEvent(
+      client,
+      retry.notification,
+      progress,
+    ).timeout(pushTimeout);
+    if (event == null) {
+      Logs().i('Push retry: the message has been read');
+      return;
+    }
+    if (event.type == EventTypes.Encrypted) {
+      Logs().w('Push retry: decrypt failed again; the message stays out');
+      return;
+    }
+    progress.step = PushStep.show;
+    await MergedContactsStore.forClient(client).loaded;
+    final shown = await _showMessageNotification(
+      client: client,
+      event: event,
+      notification: retry.notification,
+      body: notificationBodyOf(event, l10n),
+      l10n: l10n,
+      flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
+      replacing: retry,
+    );
+    Logs().i(
+      shown == null
+          ? 'Push retry: the notification without its message is gone'
+          : 'Push retry: the message took the place of its stand-in',
+    );
+  } catch (e) {
+    final cause = PushFailureCause.of(e);
+    Logs().w(
+      'Push retry: ${progress.step.label} '
+      '${cause == PushFailureCause.timeout ? 'timed out' : 'failed'}: '
+      '${pushErrorName(e)}, ${cause.name}; the message stays out',
+    );
+  }
+});
+
+/// Whether the stand-in of [retry] still shows.
+Future<bool> _standInShows(
+  PushRetry retry,
+  FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+) async {
+  if (retry.line == null) {
+    final shown = await flutterLocalNotificationsPlugin
+        .getActiveNotifications();
+    return shown.any((n) => n.id == retry.notificationId);
+  }
+  final style = await shownMessagingStyle(retry.notificationId);
+  return style?.messages?.any(retry.standsIn) ?? false;
+}
+
+/// Retries the notifications of [client] that wait in [pushRetries] once a
+/// sync works. In the app running in the background there is no sync loop
+/// to wait for, so a push syncs once itself, if the account is among those
+/// that [waited] before the push: one the push itself left waiting, as a
+/// message it could not decrypt even after the SDK's own sync, waits for a
+/// later sync. The push then waits for the retries, before the system may
+/// freeze the app again.
+Future<void> _retryWaiting(Client? client, Set<String> waited) async {
+  if (client == null) return;
+  try {
+    if (waited.contains(client.clientName) &&
+        pushRetries.isWaiting(client.clientName) &&
+        !client.syncPending) {
+      final before = client.onSync.value;
+      await client
+          .oneShotSync()
+          .timeout(const Duration(seconds: 8))
+          .catchError((_) {});
+      if (!identical(client.onSync.value, before)) {
+        await pushRetries.run(client);
+      }
+    }
+    await pushRetries.running(client.clientName);
+  } catch (e, s) {
+    Logs().w('Push helper: unable to retry the waiting notifications', e, s);
+  }
 }
 
 /// Loads the event of [notification]. When the homeserver turns down the

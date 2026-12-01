@@ -54,6 +54,12 @@ class _PushClient extends Client {
   /// What `getEventByPushNotification` does; null answers "no event".
   Future<Event?> Function() loadEvent = () async => null;
 
+  /// The push whose event was asked for last.
+  PushNotification? fetching;
+
+  /// How many times an event was asked for.
+  int fetches = 0;
+
   /// What `oneShotSync` does; completes by default without a sync update.
   Future<void> Function() oneShot = () async {};
 
@@ -93,7 +99,11 @@ class _PushClient extends Client {
     bool storeInDatabase = true,
     Duration timeoutForServerRequests = const Duration(seconds: 8),
     bool returnNullIfSeen = true,
-  }) => loadEvent();
+  }) {
+    fetching = notification;
+    fetches++;
+    return loadEvent();
+  }
 
   @override
   Future<void> oneShotSync({Duration? timeout}) => oneShot();
@@ -118,8 +128,30 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
   /// How many notifications fail to show before they show again.
   var failingShows = 0;
 
+  /// The notifications showing, by id, as the system's shade holds them.
+  final active = <int, _Shown>{};
+
   /// The bodies of the notifications shown, in order.
   List<String?> get shown => [for (final n in notifications) n.body];
+
+  /// The messaging style of the notification [id] while it shows, as
+  /// Android reads it back: a copy.
+  MessagingStyleInformation? styleOf(int id) {
+    final style = active[id]?.details?.android?.styleInformation;
+    if (style is! MessagingStyleInformation) return null;
+    return MessagingStyleInformation(
+      style.person,
+      conversationTitle: style.conversationTitle,
+      groupConversation: style.groupConversation,
+      messages: [...?style.messages],
+    );
+  }
+
+  /// The lines of the notification [id] while it shows.
+  List<String> linesOf(int id) => [
+    for (final message in styleOf(id)?.messages ?? const <Message>[])
+      message.text,
+  ];
 
   @override
   Future<void> show({
@@ -133,18 +165,35 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
       failingShows--;
       throw PlatformException(code: 'error', message: 'cannot show');
     }
-    notifications.add((
+    final shown = (
       id: id,
       title: title,
       body: body,
       details: notificationDetails,
       payload: payload,
-    ));
+    );
+    notifications.add(shown);
+    active[id] = shown;
   }
 
   @override
-  Future<void> cancel({required int id, String? tag}) async =>
-      cancelFails ? throw StateError('cancel failed') : cancelled.add(id);
+  Future<void> cancel({required int id, String? tag}) async {
+    if (cancelFails) throw StateError('cancel failed');
+    cancelled.add(id);
+    active.remove(id);
+  }
+
+  @override
+  Future<List<ActiveNotification>> getActiveNotifications() async => [
+    for (final shown in active.values)
+      ActiveNotification(
+        id: shown.id,
+        groupKey: shown.details?.android?.groupKey,
+        title: shown.title,
+        body: shown.body,
+        payload: shown.payload,
+      ),
+  ];
 
   @override
   Future<void> cancelAll() async => cancelledAll = true;
@@ -181,14 +230,40 @@ Room _knownRoom(Client client) {
 }
 
 /// Drew's message [body] in [room].
-Event _message(Room room, String body) => Event(
+Event _message(
+  Room room,
+  String body, {
+  String id = r'$event',
+  DateTime? time,
+}) => Event(
   content: {'msgtype': MessageTypes.Text, 'body': body},
   type: EventTypes.Message,
-  eventId: r'$event',
+  eventId: id,
   senderId: _drew,
-  originServerTs: DateTime(2026, 12, 1, 11, 19),
+  originServerTs: time ?? DateTime(2026, 12, 1, 11, 19),
   room: room,
 );
+
+/// Drew's message in [room] as it comes without its room key.
+Event _undecryptable(Room room, {DateTime? time}) => Event(
+  content: {
+    'msgtype': MessageTypes.BadEncrypted,
+    'body': 'The sender has not sent us the session key.',
+    'can_request_session': true,
+  },
+  type: EventTypes.Encrypted,
+  eventId: r'$event',
+  senderId: _drew,
+  originServerTs: time ?? DateTime(2026, 12, 1, 11, 20),
+  room: room,
+);
+
+/// Waits for [done], checking every few milliseconds for up to 5 seconds.
+Future<void> _until(bool Function() done) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
 
 /// What a homeserver answers to an access token it no longer takes.
 MatrixException _unknownToken() => MatrixException.fromJson({
@@ -222,6 +297,7 @@ SyncUpdate _roomReadSync() => SyncUpdate.fromJson({
 });
 
 void main() {
+  final androidMessagingStyle = shownMessagingStyle;
   late _PushClient client;
   late _FakePlugin plugin;
   late L10n l10n;
@@ -242,12 +318,15 @@ void main() {
       ),
     );
     plugin = _FakePlugin();
+    shownMessagingStyle = (id) async => plugin.styleOf(id);
     l10n = await L10n.delegate.load(const Locale('en'));
     Logs().outputEvents.clear();
   });
 
   tearDown(() async {
     pushTimeout = const Duration(seconds: 30);
+    shownMessagingStyle = androidMessagingStyle;
+    pushRetries.reset();
     MergedContactsStore.disposeFor(client);
     MatrixFeatures.disposeFor(client);
     await client.dispose();
@@ -549,18 +628,7 @@ void main() {
     test('that cannot be decrypted shows its sender with "New '
         'message"', () async {
       final room = _knownRoom(client);
-      client.loadEvent = () async => Event(
-        content: {
-          'msgtype': MessageTypes.BadEncrypted,
-          'body': 'The sender has not sent us the session key.',
-          'can_request_session': true,
-        },
-        type: EventTypes.Encrypted,
-        eventId: r'$event',
-        senderId: _drew,
-        originServerTs: DateTime(2026, 12, 1, 11, 20),
-        room: room,
-      );
+      client.loadEvent = () async => _undecryptable(room);
 
       await push(withEvent);
 
@@ -606,6 +674,188 @@ void main() {
           fallbackWarnings().single.title,
           contains('shown with the generic text'),
         );
+      },
+    );
+  });
+
+  group('a notification shown without its message', () {
+    const lunch = PushNotification(
+      devices: _devices,
+      roomId: _roomId,
+      eventId: r'$lunch',
+    );
+    final offline = http.ClientException(
+      "Failed host lookup: 'element.example.org'",
+    );
+    final conversation = '${_clientName}_$_roomId'.hashCode;
+    late Room room;
+    var online = false;
+
+    /// Drew's messages, by event id, as the homeserver has them.
+    late Map<String, Event> server;
+
+    setUp(() {
+      room = _knownRoom(client);
+      online = false;
+      server = {
+        r'$earlier': _message(
+          room,
+          'Are you around?',
+          id: r'$earlier',
+          time: DateTime(2026, 12, 1, 11, 10),
+        ),
+        r'$lunch': _message(room, 'Lunch at noon?', id: r'$lunch'),
+        r'$later': _message(
+          room,
+          'See you there',
+          id: r'$later',
+          time: DateTime(2026, 12, 1, 11, 25),
+        ),
+      };
+      client.loadEvent = () async {
+        if (!online) throw offline;
+        return server[client.fetching!.eventId];
+      };
+    });
+
+    PushNotification pushOf(String eventId) =>
+        PushNotification(devices: _devices, roomId: _roomId, eventId: eventId);
+
+    /// A sync of the client that worked, and the retries it set off.
+    Future<void> syncWorks() async {
+      client.onSync.add(SyncUpdate(nextBatch: 's${client.fetches}'));
+      await pumpEventQueue();
+      await pushRetries.running(_clientName);
+    }
+
+    test('takes its message in place after the next sync', () async {
+      online = true;
+      await push(pushOf(r'$earlier'));
+      online = false;
+      await expectLater(push(lunch), throwsA(isA<http.ClientException>()));
+      expect(plugin.linesOf(conversation), [
+        'Are you around?',
+        l10n.notificationNewMessage,
+      ]);
+
+      online = true;
+      await syncWorks();
+
+      expect(plugin.active.keys, [conversation]);
+      expect(plugin.linesOf(conversation), [
+        'Are you around?',
+        'Lunch at noon?',
+      ]);
+      // It was showing already: taking the message does not alert again.
+      expect(
+        plugin.active[conversation]!.details!.android!.onlyAlertOnce,
+        isTrue,
+      );
+    });
+
+    test('is left alone when it was dismissed', () async {
+      await expectLater(push(lunch), throwsA(isA<http.ClientException>()));
+      plugin.active.clear();
+
+      online = true;
+      await syncWorks();
+
+      expect(plugin.notifications, hasLength(1));
+      expect(plugin.active, isEmpty);
+      // Gone before it was retried, so the message was not fetched again.
+      expect(client.fetches, 1);
+    });
+
+    test('is retried once', () async {
+      await expectLater(push(lunch), throwsA(isA<http.ClientException>()));
+
+      await syncWorks();
+      await syncWorks();
+
+      expect(client.fetches, 2);
+      expect(plugin.linesOf(conversation), [l10n.notificationNewMessage]);
+      expect(
+        Logs().outputEvents.where((e) => e.title.startsWith('Push retry')),
+        isNotEmpty,
+      );
+    });
+
+    test(
+      'is never shown beside the message of a push that finishes late',
+      () async {
+        pushTimeout = const Duration(milliseconds: 50);
+        final late = Completer<Event?>();
+        client.loadEvent = () => client.fetches == 1
+            ? late.future
+            : Future.value(server[client.fetching!.eventId]);
+
+        await expectLater(push(lunch), throwsA(isA<TimeoutException>()));
+        expect(plugin.linesOf(conversation), [l10n.notificationNewMessage]);
+
+        late.complete(server[r'$lunch']);
+        await _until(
+          () =>
+              plugin.notifications.length > 1 ||
+              Logs().outputEvents.any((e) => e.title.contains('finished late')),
+        );
+        expect(plugin.notifications, hasLength(1));
+        expect(plugin.linesOf(conversation), [l10n.notificationNewMessage]);
+
+        pushTimeout = const Duration(seconds: 30);
+        await syncWorks();
+        expect(plugin.linesOf(conversation), ['Lunch at noon?']);
+      },
+    );
+
+    test('is retried by a later push when no sync loop runs', () async {
+      // Each one-shot sync works once the homeserver can be reached.
+      client.oneShot = () async {
+        if (online) client.onSync.add(SyncUpdate(nextBatch: 'one shot'));
+      };
+      await expectLater(push(lunch), throwsA(isA<http.ClientException>()));
+
+      online = true;
+      await push(pushOf(r'$later'));
+
+      expect(plugin.linesOf(conversation), ['Lunch at noon?', 'See you there']);
+    });
+
+    test('of a message that could not be decrypted takes it once its key '
+        'comes', () async {
+      var keys = false;
+      final time = DateTime(2026, 12, 1, 11, 20);
+      client.loadEvent = () async => keys
+          ? _message(room, 'Lunch at noon?', id: r'$lunch', time: time)
+          : _undecryptable(room, time: time);
+      // The app runs in the background, so a push syncs once itself.
+      client.oneShot = () async =>
+          client.onSync.add(SyncUpdate(nextBatch: 'one shot'));
+
+      await push(lunch);
+      expect(plugin.linesOf(conversation), [l10n.notificationNewMessage]);
+      // The push's own sync came before the failure; the retry waits for
+      // one after it.
+      expect(client.fetches, 1);
+
+      keys = true;
+      await syncWorks();
+
+      expect(plugin.linesOf(conversation), ['Lunch at noon?']);
+    });
+
+    test(
+      'with the generic text takes its message once the room is known',
+      () async {
+        client.rooms.clear();
+        await expectLater(push(lunch), throwsA(isA<http.ClientException>()));
+        expect(plugin.active[conversation]!.body, l10n.openAppToReadMessages);
+
+        client.rooms.add(room);
+        online = true;
+        await syncWorks();
+
+        expect(plugin.active.keys, [conversation]);
+        expect(plugin.linesOf(conversation), ['Lunch at noon?']);
       },
     );
   });
