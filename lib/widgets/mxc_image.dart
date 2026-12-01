@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -10,6 +11,7 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/media_load_watch.dart';
@@ -267,20 +269,102 @@ class _MxcImageState extends State<MxcImage> {
     _watch ??= MediaLoadWatch.start(_describeLoad());
     try {
       await _load();
+      _failures = 0;
       // Nothing to draw (no session, not a picture): nothing left to watch.
       if (_imageData == null) _finishWatch();
     } on IOException catch (_) {
-      if (!mounted) return;
-      _watch?.step = 'waiting to retry';
-      await Future.delayed(widget.retryDuration);
-      _tryLoad();
-    } on MatrixException catch (e) {
+      // Offline: tried again until the network is back.
+      _retryAfter(widget.retryDuration);
+    } catch (e) {
+      final passing =
+          e is Exception &&
+          !(e is MatrixException && _lasting.contains(e.error));
+      if (passing && _failures < _retries) {
+        final retryAfterMs = e is MatrixException ? e.retryAfterMs : null;
+        _retryAfter(
+          retryAfterMs != null
+              ? Duration(milliseconds: retryAfterMs)
+              : _firstRetry * (1 << _failures),
+        );
+        _failures++;
+        return;
+      }
       _finishWatch();
-      Logs().d('Unable to load image', e);
-    } catch (_) {
-      _finishWatch();
-      rethrow;
+      Logs().w(
+        'Unable to load ${_describeLoad()} after ${_failures + 1} tries',
+        e,
+      );
+      if (mounted) setState(() => _failed = true);
     }
+  }
+
+  /// How many times a load that failed for a reason that can pass (a token
+  /// that expired, a server that is busy or down for a moment) is tried
+  /// again, the wait doubling from [_firstRetry] (or as long as the server
+  /// asks), before the image offers to try again (see [_failed]).
+  static const _retries = 4;
+  static const _firstRetry = Duration(seconds: 2);
+
+  /// The server's answers that trying again does not change.
+  static const _lasting = {
+    MatrixError.M_NOT_FOUND,
+    MatrixError.M_FORBIDDEN,
+    MatrixError.M_TOO_LARGE,
+  };
+
+  /// The loads that failed in a row.
+  int _failures = 0;
+
+  /// Whether the load gave up: the image then shows a button that tries
+  /// again in place of its placeholder.
+  bool _failed = false;
+
+  Timer? _retry;
+
+  void _retryAfter(Duration wait) {
+    if (!mounted) return;
+    _watch?.step = 'waiting to retry';
+    _retry?.cancel();
+    _retry = Timer(wait, _tryLoad);
+  }
+
+  /// Loads an image that gave up again, from a tap.
+  void _tryAgain() {
+    _failures = 0;
+    setState(() => _failed = false);
+    _tryLoad();
+  }
+
+  /// What a load that gave up shows: its placeholder, without the default
+  /// spinner, under a refresh icon, as a button that tries again.
+  Widget _failedPicture(BuildContext context) {
+    final height = widget.height;
+    final placeholder = widget.placeholder;
+    return Semantics(
+      button: true,
+      label: Localizations.of<L10n>(context, L10n)?.tryAgain ?? 'Try again',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tryAgain,
+        child: SizedBox(
+          width: widget.width,
+          height: height,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (placeholder != null) placeholder(context),
+              Icon(
+                Icons.refresh_rounded,
+                size: height == null || !height.isFinite
+                    ? 24
+                    : min(24, height / 2),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// Watches this image's load from the request to its first frame, so one
@@ -305,6 +389,7 @@ class _MxcImageState extends State<MxcImage> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     _finishWatch();
     super.dispose();
   }
@@ -381,6 +466,9 @@ class _MxcImageState extends State<MxcImage> {
     _releaseSentPreview();
     if (_sourceOf(oldWidget) == _sourceOf(widget)) return;
     _finishWatch();
+    _retry?.cancel();
+    _failures = 0;
+    _failed = false;
     // Keep the old picture until the new one is loaded.
     _previousData = _shownData ?? _previousData;
     _imageDataNoCache = null;
@@ -392,6 +480,7 @@ class _MxcImageState extends State<MxcImage> {
     final data = _imageData;
     final hasData = data != null && data.isNotEmpty;
     if (!hasData) _skipFade = false;
+    if (_failed && !hasData) return _failedPicture(context);
     final ungzippedLottieData = data == null ? null : _ungzippedLottie(data);
 
     Widget errorFallback(

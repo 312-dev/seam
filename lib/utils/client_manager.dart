@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/custom_image_resizer.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/last_event_keeper.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/media_auth_http_client.dart';
 import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/network_error_log.dart';
@@ -136,9 +137,14 @@ abstract class ClientManager {
     final shareKeysWith = AppSettings.shareKeysWith.value;
     final enableSoftLogout = AppSettings.enableSoftLogout.value;
 
-    final client = SeamClient(
+    late final SeamClient client;
+    client = SeamClient(
       clientName,
-      httpClient: CustomHttpClient.createHTTPClient(),
+      // Media downloads refresh an expired access token first.
+      httpClient: MediaAuthHttpClient(
+        CustomHttpClient.createHTTPClient(),
+        () => client,
+      ),
       verificationMethods: verificationMethods,
       // A reaction becomes a room's latest event, so the chat list can
       // preview it and count it as unread.
