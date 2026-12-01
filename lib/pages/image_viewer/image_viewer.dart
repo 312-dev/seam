@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
+import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
 import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/share_items.dart';
@@ -23,7 +24,9 @@ import 'package:video_player/video_player.dart';
 import '../../utils/matrix_sdk_extensions/event_extension.dart';
 
 /// Opens the media viewer on [event] over a see-through page, so the
-/// picture can fly in from its bubble and back. In a chat, the viewer can
+/// picture can fly in from its bubble and back; what the bubble showed of it
+/// stays on screen until the viewer's own picture has loaded (see
+/// [ShownPicture]). In a chat, the viewer can
 /// answer the picture and find it in the chat.
 Future<void> showImageViewer(
   BuildContext context,
@@ -32,6 +35,7 @@ Future<void> showImageViewer(
   Duration? videoStartPosition,
 }) {
   final chat = context.findAncestorStateOfType<ChatController>();
+  final shown = ShownPicture.of(context, event);
   return Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -43,6 +47,7 @@ Future<void> showImageViewer(
         timeline: timeline,
         outerContext: context,
         videoStartPosition: videoStartPosition,
+        shown: shown,
         onReply: chat == null || !event.room.canSendDefaultMessages
             ? null
             : (event) => chat.replyAction(replyTo: event),
@@ -79,6 +84,11 @@ class ImageViewer extends StatefulWidget {
   /// the viewer does not offer it.
   final void Function(Event event)? onShowInChat;
 
+  /// What the bubble or tile [event] was opened from showed of it, which
+  /// the viewer shows until its own picture has loaded (see
+  /// [ViewerPicture]).
+  final ShownPicture? shown;
+
   const ImageViewer(
     this.event, {
     required this.outerContext,
@@ -86,6 +96,7 @@ class ImageViewer extends StatefulWidget {
     this.videoStartPosition,
     this.onReply,
     this.onShowInChat,
+    this.shown,
     super.key,
   });
 
