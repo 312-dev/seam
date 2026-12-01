@@ -414,7 +414,7 @@ class MatrixState extends State<Matrix> {
       );
     }
     if (backgroundPush == null) {
-      await FlutterLocalNotificationsPlugin().initialize(
+      await ClientManager.initializeNotificationTaps(
         settings: InitializationSettings(
           linux: LinuxInitializationSettings(
             defaultActionName: FluffyChatNotificationActions.open.name,
@@ -424,7 +424,7 @@ class MatrixState extends State<Matrix> {
           iOS: const DarwinInitializationSettings(),
           android: const AndroidInitializationSettings('notifications_icon'),
         ),
-        onDidReceiveNotificationResponse: (response) => notificationTap(
+        onTap: (response) => notificationTap(
           response,
           clients: widget.clients,
           router: FluffyChatApp.router,

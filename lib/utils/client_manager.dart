@@ -207,11 +207,34 @@ abstract class ClientManager {
     );
   }
 
-  static Future<void> sendInitNotification(String title, String body) async {
-    final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+  /// The app's handlers for taps on its notifications, once set.
+  static DidReceiveNotificationResponseCallback? _onTap;
+  static DidReceiveBackgroundNotificationResponseCallback? _onBackgroundTap;
 
-    await flutterLocalNotificationsPlugin.initialize(
-      settings: InitializationSettings(
+  /// Initializes the notification plugin with the app's handlers for taps
+  /// on its notifications.
+  ///
+  /// The plugin's initialize() replaces its handlers with the ones it is
+  /// given, none included, so [sendInitNotification] passes these again.
+  static Future<void> initializeNotificationTaps({
+    required InitializationSettings settings,
+    required DidReceiveNotificationResponseCallback onTap,
+    DidReceiveBackgroundNotificationResponseCallback? onBackgroundTap,
+  }) async {
+    _onTap = onTap;
+    _onBackgroundTap = onBackgroundTap;
+    await FlutterLocalNotificationsPlugin().initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: onTap,
+      onDidReceiveBackgroundNotificationResponse: onBackgroundTap,
+    );
+  }
+
+  /// The settings [sendInitNotification] initializes the plugin with.
+  /// Tests swap them, as the Windows ones register the toast identity.
+  @visibleForTesting
+  static InitializationSettings Function() initNotificationSettings = () =>
+      InitializationSettings(
         android: const AndroidInitializationSettings('notifications_icon'),
         iOS: const DarwinInitializationSettings(),
         linux: LinuxInitializationSettings(
@@ -219,7 +242,17 @@ abstract class ClientManager {
         ),
         windows: windowsNotificationSettings(),
         macOS: const DarwinInitializationSettings(),
-      ),
+      );
+
+  static Future<void> sendInitNotification(String title, String body) async {
+    final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+
+    // With the app's tap handlers, when set: without them, taps on every
+    // notification after this would go unhandled until the app restarts.
+    await flutterLocalNotificationsPlugin.initialize(
+      settings: initNotificationSettings(),
+      onDidReceiveNotificationResponse: _onTap,
+      onDidReceiveBackgroundNotificationResponse: _onBackgroundTap,
     );
 
     if (kIsWeb &&

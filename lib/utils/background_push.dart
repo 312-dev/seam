@@ -15,6 +15,7 @@ import 'dart:ui';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/main.dart';
 import 'package:fluffychat/utils/apple_push.dart';
+import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/utils/unified_push_gateway.dart';
@@ -164,20 +165,21 @@ class BackgroundPush {
           }
         });
       }
-      await _flutterLocalNotificationsPlugin.initialize(
+      await ClientManager.initializeNotificationTaps(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('notifications_icon'),
           iOS: DarwinInitializationSettings(),
         ),
-        onDidReceiveNotificationResponse: (response) => notificationTap(
+        onTap: (response) => notificationTap(
           response,
           clients: clients,
           router: FluffyChatApp.router,
           l10n: l10n,
         ),
-        onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+        onBackgroundTap: notificationTapBackground,
       );
-      Logs().v('Flutter Local Notifications initialized');
+      // At info level so a release log shows when taps got their handler.
+      Logs().i('Notification taps are handled from now on');
       //<GOOGLE_SERVICES>firebase.setListeners(
       //<GOOGLE_SERVICES>  onMessage: (message) => pushHelper(
       //<GOOGLE_SERVICES>    PushNotification.fromJson(

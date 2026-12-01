@@ -536,6 +536,21 @@ Future<void> updateSummaryNotification({
   );
 }
 
+/// What the group summary of [clientName] (see [updateSummaryNotification])
+/// opens when tapped: the payload of the one conversation it stands for, or
+/// null when it stands for several, in which case the chat list opens.
+Future<FluffyChatPushPayload?> summarizedConversation({
+  required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+  required String clientName,
+}) async {
+  final shown = (await flutterLocalNotificationsPlugin.getActiveNotifications())
+      .where((n) => n.groupKey == clientName && n.id != clientName.hashCode)
+      .toList();
+  if (shown.length != 1) return null;
+  final payload = FluffyChatPushPayload.fromString(shown.single.payload ?? '');
+  return payload.roomId == null ? null : payload;
+}
+
 class FluffyChatPushPayload {
   final String? clientName, roomId, eventId;
 
