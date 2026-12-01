@@ -15,12 +15,19 @@ class LinkPreviewData {
   final String? description;
   final String? siteName;
 
-  /// An `mxc://` image. Null when there is none, or when it is an
-  /// encrypted file (`beeper:image:encryption`), which this card does not
-  /// decrypt.
+  /// An `mxc://` image. Null when there is none, when it is an encrypted
+  /// file (`beeper:image:encryption`), which this card does not decrypt, or
+  /// when it is an SVG, which Flutter cannot draw.
   final Uri? image;
   final int? imageWidth;
   final int? imageHeight;
+
+  /// The image's MIME type (`og:image:type`), when the source gives it.
+  final String? imageType;
+
+  /// The image's size in bytes (`matrix:image:size`), when the source
+  /// gives it.
+  final int? imageSize;
 
   const LinkPreviewData({
     required this.url,
@@ -30,7 +37,31 @@ class LinkPreviewData {
     this.image,
     this.imageWidth,
     this.imageHeight,
+    this.imageType,
+    this.imageSize,
   });
+
+  /// Whether [image] is the site's icon rather than a picture of the page:
+  /// an ICO file, one under 200 pixels each way, or, with no dimensions
+  /// known, one under 8 KB. A homeserver falls back to the page's favicon
+  /// when it has no `og:image`, and cannot thumbnail an ICO, so it sends no
+  /// dimensions for one.
+  bool get imageIsIcon {
+    if (image == null) return false;
+    if (_iconTypes.contains(imageType?.toLowerCase())) return true;
+    final width = imageWidth;
+    final height = imageHeight;
+    if (width != null && height != null) return width < 200 && height < 200;
+    final size = imageSize;
+    return size != null && size < 8 * 1024;
+  }
+
+  static const _iconTypes = {
+    'image/vnd.microsoft.icon',
+    'image/x-icon',
+    'image/ico',
+    'image/icon',
+  };
 
   /// Reads OpenGraph keys ([og]) for the link [fallbackUrl]. Returns null
   /// when there is nothing to show beyond the link itself.
@@ -59,10 +90,12 @@ class LinkPreviewData {
     if (url == null) return null;
 
     final imageUri = Uri.tryParse(text('og:image') ?? '');
+    final imageType = text('og:image:type');
     final image =
         imageUri != null &&
             imageUri.scheme == 'mxc' &&
-            og['beeper:image:encryption'] == null
+            og['beeper:image:encryption'] == null &&
+            !(imageType?.toLowerCase().startsWith('image/svg') ?? false)
         ? imageUri
         : null;
 
@@ -78,6 +111,8 @@ class LinkPreviewData {
       image: image,
       imageWidth: number('og:image:width'),
       imageHeight: number('og:image:height'),
+      imageType: imageType,
+      imageSize: number('matrix:image:size'),
     );
   }
 
@@ -158,9 +193,12 @@ Future<LinkPreviewData?> serverLinkPreview(Client client, Uri url) =>
     _serverPreviews.putIfAbsent('${client.userID}|$url', () async {
       try {
         final preview = await client.getUrlPreview(url);
+        // The SDK lifts these two keys out of the other properties.
         return LinkPreviewData.fromOpenGraph({
           ...preview.additionalProperties,
           if (preview.ogImage != null) 'og:image': preview.ogImage.toString(),
+          if (preview.matrixImageSize != null)
+            'matrix:image:size': preview.matrixImageSize,
         }, fallbackUrl: url);
       } catch (e) {
         Logs().v('No link preview from the server for $url', e);
