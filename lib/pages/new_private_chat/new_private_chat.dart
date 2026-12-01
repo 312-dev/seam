@@ -17,6 +17,7 @@ import 'package:fluffychat/pages/new_private_chat/qr_scanner_modal.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -100,8 +101,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Whether the screen holds a share that was not sent yet.
   bool get sharing => widget.share != null;
 
-  /// The composer's focus. Enter sends when the user's setting says so,
-  /// as in a chat.
+  /// The composer's focus. Enter sends when the user's settings say so, as
+  /// in a chat (see ComposerEnter).
   late final FocusNode messageFocus = FocusNode(onKeyEvent: _onMessageKey);
 
   /// The new group's name, offered for two or more people on a network
@@ -1006,11 +1007,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   }
 
   KeyEventResult _onMessageKey(FocusNode node, KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.enter ||
-        HardwareKeyboard.instance.isShiftPressed ||
-        !AppSettings.sendOnEnter.value) {
-      return KeyEventResult.ignored;
-    }
+    if (!ComposerEnter.sends(event)) return KeyEventResult.ignored;
     if (event is KeyDownEvent) send();
     return KeyEventResult.handled;
   }

@@ -213,6 +213,10 @@ void main() {
       l10n.recordVoiceMessagesDescription,
       l10n.convertEmoticonsDescription,
       l10n.emojiSuggestionsSettingDescription,
+      if (PlatformInfos.isAndroid) ...[
+        l10n.sendOnEnterOnScreenKeyboardDescription,
+        l10n.physicalKeyboardEnterSendsDescription,
+      ],
       l10n.doubleTapToReactDescription,
       l10n.doubleTapReaction,
       AppSettings.doubleTapReaction.value,
@@ -238,6 +242,8 @@ void main() {
       if (PlatformInfos.isMobile)
         l10n.autoplayImages: AppSettings.autoplayImages,
       l10n.sendOnEnter: AppSettings.sendOnEnter,
+      if (PlatformInfos.isAndroid)
+        l10n.physicalKeyboardEnterSends: AppSettings.physicalKeyboardEnterSends,
       l10n.recordVoiceMessages: AppSettings.voiceMessages,
       l10n.convertEmoticons: AppSettings.convertEmoticons,
       l10n.emojiSuggestionsSetting: AppSettings.emojiSuggestions,

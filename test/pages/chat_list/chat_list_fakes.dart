@@ -174,6 +174,49 @@ class FakeChatListRoom extends Room {
     return '\$file${sentFiles.length}';
   }
 
+  /// Whether [sendTextEvent] records the messages in [sentTexts] instead of
+  /// sending them.
+  bool recordTexts = false;
+
+  /// The messages [sendTextEvent] was asked to send while [recordTexts],
+  /// with the event each one edits, if any.
+  final sentTexts = <({String text, String? editEventId})>[];
+
+  @override
+  Future<String?> sendTextEvent(
+    String message, {
+    String? txid,
+    Event? inReplyTo,
+    String? editEventId,
+    bool parseMarkdown = true,
+    bool parseCommands = true,
+    String msgtype = MessageTypes.Text,
+    String? threadRootEventId,
+    String? threadLastEventId,
+    StringBuffer? commandStdout,
+    bool addMentions = true,
+    bool displayPendingEvent = true,
+  }) async {
+    if (!recordTexts) {
+      return super.sendTextEvent(
+        message,
+        txid: txid,
+        inReplyTo: inReplyTo,
+        editEventId: editEventId,
+        parseMarkdown: parseMarkdown,
+        parseCommands: parseCommands,
+        msgtype: msgtype,
+        threadRootEventId: threadRootEventId,
+        threadLastEventId: threadLastEventId,
+        commandStdout: commandStdout,
+        addMentions: addMentions,
+        displayPendingEvent: displayPendingEvent,
+      );
+    }
+    sentTexts.add((text: message, editEventId: editEventId));
+    return '\$text${sentTexts.length}';
+  }
+
   /// The messages [getTimeline] returns, oldest first, instead of the
   /// database's, when set.
   List<Event>? timelineEvents;
