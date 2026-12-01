@@ -8,8 +8,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.MotionEvent
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -57,11 +55,6 @@ class BubbleActivity : FlutterFragmentActivity() {
         if (EngineHandoff.ownership.started(this)) recreate()
     }
 
-    override fun onStop() {
-        super.onStop()
-        EngineHandoff.ownership.stopped(this)
-    }
-
     override fun onDestroy() {
         super.onDestroy()
         EngineHandoff.ownership.destroyed(this)
@@ -97,12 +90,7 @@ class BubbleActivity : FlutterFragmentActivity() {
 
 /** Which activity the shared Flutter engine is attached to. */
 object EngineHandoff {
-    val ownership = EngineOwnership<Activity> { activity ->
-        // After the destroying activity's teardown has finished.
-        Handler(Looper.getMainLooper()).post {
-            if (!activity.isFinishing && !activity.isDestroyed) activity.recreate()
-        }
-    }
+    val ownership = EngineOwnership<Activity>()
 
     val holder: Activity? get() = ownership.owner
 }
