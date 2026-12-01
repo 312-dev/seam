@@ -470,11 +470,15 @@ class MergedContactsStore {
   /// added to that contact, after its own. A contact the app made for
   /// same-people groups is not stored, so adding to it stores a new
   /// contact with its rooms and [roomIds], whose ID is returned.
+  ///
+  /// With [undismiss], pairs among the contact's rooms that were remembered
+  /// as not the same person are forgotten, in the same write.
   Future<String> merge(
     List<String> roomIds, {
     String? intoContactId,
     String? name,
     Map<String, Object?>? identifier,
+    bool undismiss = false,
   }) async {
     final automatic = intoContactId == null ? null : _byId[intoContactId];
     if (automatic != null && automatic.automatic) {
@@ -482,6 +486,7 @@ class MergedContactsStore {
         [...automatic.rooms, ...roomIds],
         name: name,
         identifier: identifier,
+        undismiss: undismiss,
       );
     }
     final id = intoContactId ?? _newId();
@@ -506,6 +511,7 @@ class MergedContactsStore {
               : other.copyWith(
                   rooms: left,
                   sendVia: () => other.sendViaIn(left),
+                  onlineStatus: () => other.onlineStatusIn(left),
                   updated: now,
                 ),
         );
@@ -525,7 +531,8 @@ class MergedContactsStore {
               name: name,
               identifier: identifier,
             );
-      return _withContact(result, contact);
+      result = _withContact(result, contact);
+      return undismiss ? result.withoutMergedDismissals() : result;
     });
     return id;
   }
@@ -582,6 +589,7 @@ class MergedContactsStore {
             : contact.copyWith(
                 rooms: left,
                 sendVia: () => contact.sendViaIn(left),
+                onlineStatus: () => contact.onlineStatusIn(left),
                 updated: now,
               ),
       );
@@ -607,6 +615,14 @@ class MergedContactsStore {
   Future<void> setSendMode(String contactId, SendMode mode) => _edit(
     contactId,
     (contact, now) => contact.copyWith(sendMode: mode, updated: now),
+  );
+
+  /// Sets where the person's online status comes from, as
+  /// [MergedContactEntry.onlineStatus] stores it.
+  Future<void> setOnlineStatus(String contactId, String? onlineStatus) => _edit(
+    contactId,
+    (contact, now) =>
+        contact.copyWith(onlineStatus: () => onlineStatus, updated: now),
   );
 
   /// Sets the contact's name, marked as set by the user (see

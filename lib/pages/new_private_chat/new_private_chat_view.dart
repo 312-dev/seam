@@ -186,7 +186,7 @@ class _RecentPeople extends StatelessWidget {
 
 /// What the conversation area shows before anyone is in the To field: the
 /// offer to read the phone's contacts, and the ways to reach someone that
-/// the To field cannot (an invite link, a QR code, a Matrix-only group).
+/// the To field cannot (an invite link, a QR code).
 class _StartList extends StatelessWidget {
   final NewPrivateChatController controller;
 
@@ -202,19 +202,6 @@ class _StartList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
-        // First, always: a group with people on the user's networks starts
-        // by adding them to the To field; an account with no network goes
-        // to the Matrix group page (see NewPrivateChatController.newGroup).
-        ListTile(
-          leading: CircleAvatar(
-            backgroundColor: theme.colorScheme.tertiaryContainer,
-            foregroundColor: theme.colorScheme.onTertiaryContainer,
-            child: const Icon(Icons.group_add_outlined),
-          ),
-          title: Text(L10n.of(context).newGroup),
-          subtitle: Text(L10n.of(context).pickTwoOrMorePeople),
-          onTap: controller.newGroup,
-        ),
         if (showIdentity) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18.0),

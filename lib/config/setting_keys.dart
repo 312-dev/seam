@@ -27,6 +27,13 @@ enum AppSettings<T> {
   showNoGoogle<bool>('chat.fluffy.show_no_google', false),
   unifiedPushRegistered<bool>('chat.fluffy.unifiedpush.registered', false),
   unifiedPushEndpoint<String>('chat.fluffy.unifiedpush.endpoint', ''),
+  // Which route delivers pushes on Android when both are possible: 'firebase'
+  // (Seam's gateway, the default) or 'unifiedPush' (the installed
+  // distributor). Read through AndroidPushPreference.parse.
+  androidPushPreference<String>(
+    'dev.threeonetwo.seam.android_push_preference',
+    'firebase',
+  ),
   // The Matrix push gateway for Firebase Cloud Messaging. Empty unless the
   // build passes --dart-define=SEAM_PUSH_GATEWAY_URL=..., as the Play build
   // does when tools/release/seam-build.ps1 links FCM into it
@@ -42,6 +49,8 @@ enum AppSettings<T> {
   ),
   renderHtml<bool>('chat.fluffy.renderHtml', true),
   fontSizeFactor<double>('chat.fluffy.font_size_factor', 1.0),
+  // The desktop app-wide zoom, as a factor (1.25 is 125%); see AppZoomController.
+  appZoom<double>('chat.fluffy.app_zoom', 1.0),
   hideRedactedEvents<bool>('chat.fluffy.hideRedactedEvents', false),
   hideUnknownEvents<bool>('chat.fluffy.hideUnknownEvents', true),
   autoplayImages<bool>('chat.fluffy.autoplay_images', true),
@@ -58,6 +67,9 @@ enum AppSettings<T> {
   // Off: reads are still marked with a private receipt, which clears unread
   // counts on the account's own devices without telling the other side.
   sendPublicReadReceipts<bool>('chat.fluffy.send_public_read_receipts', false),
+  // Read through OnlineStatus.isEnabled and set through
+  // OnlineStatus.setEnabled, which open screens follow.
+  onlineStatus<bool>('dev.threeonetwo.seam.online_status', true),
   swipeRightToLeftToReply<bool>('chat.fluffy.swipeRightToLeftToReply', false),
   sendOnEnter<bool>('chat.fluffy.send_on_enter', false),
   voiceMessages<bool>('chat.fluffy.voice_messages', true),
@@ -173,11 +185,25 @@ enum AppSettings<T> {
   // JSON object from MatrixFeature name to MatrixFeatureOverride name.
   matrixFeatureOverrides<String>('chat.fluffy.matrix_features.overrides', '{}'),
   showThumbnailsInTimeline<bool>('chat.fluffy.showThumbnailsInTimeline', true),
+
+  /// Whether the videos of an open chat download in the background: `always`,
+  /// `wifi` (not on a metered connection) or `never`. See VideoAutoDownload.
+  autoDownloadVideos<String>('chat.fluffy.autoDownloadVideos', 'always'),
   // Off on every platform. A tap on a bubble shows its time, so two quick
   // taps would otherwise send a reaction by accident. The key is new so a
   // value stored by the earlier phone default (on) no longer applies.
   doubleTapToReact<bool>('chat.fluffy.double_tap_to_react_v2', false),
   doubleTapReaction<String>('chat.fluffy.double_tap_reaction', '❤️'),
+
+  /// Whether sending, receiving and reacting to messages is felt (see
+  /// Haptics). On phones only.
+  hapticFeedback<bool>('chat.fluffy.haptic_feedback', true),
+
+  /// Whether sending, receiving and reacting to messages is heard (see
+  /// UiSounds). On phones only. New message notifications are not governed
+  /// by this: Android's channel settings decide their sound.
+  uiSounds<bool>('chat.fluffy.ui_sounds', true),
+
   benchmarksInLogs<bool>('chat.fluffy.benchmarks_in_logs', false),
   autoSendErrorReports<bool?>('chat.fluffy.auto_send_eror_reports', null),
   knownErrorHashes<List<String>>('chat.fluffy.known_crash_hashes', []),

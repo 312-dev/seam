@@ -63,15 +63,13 @@ class ImageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     var borderRadius =
         this.borderRadius ?? BorderRadius.circular(AppConfig.borderRadius);
 
     final fileDescription = event.fileDescription;
     final textColor = this.textColor;
 
-    if (fileDescription != null) {
+    if (fileDescription != null && textColor != null) {
       borderRadius = borderRadius.copyWith(
         bottomLeft: Radius.zero,
         bottomRight: Radius.zero,
@@ -87,11 +85,6 @@ class ImageBubble extends StatelessWidget {
           clipBehavior: Clip.hardEdge,
           shape: RoundedRectangleBorder(
             borderRadius: borderRadius,
-            side: BorderSide(
-              color: event.messageType == MessageTypes.Sticker
-                  ? Colors.transparent
-                  : theme.dividerColor,
-            ),
           ),
           child: InkWell(
             onTap: onTap,

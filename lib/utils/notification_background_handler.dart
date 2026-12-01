@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/logcat_mirror.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
+import 'package:fluffychat/utils/step_trace.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -184,43 +185,81 @@ Future<void> notificationTap(
   final notificationResponse = PlatformInfos.isWindows
       ? unpackWindowsResponse(response)
       : response;
-  Logs().d(
-    'Notification action handler started',
-    notificationResponse.notificationResponseType.name,
-  );
   final payload = FluffyChatPushPayload.fromString(
     notificationResponse.payload ?? '',
   );
+  // Each step goes to the log at info level, which release builds keep, so
+  // a tap that does not open its chat names the step it stopped at.
+  final trace = StepTrace('Notification tap')
+    ..note(
+      '${notificationResponse.notificationResponseType.name} for client '
+      '${payload.clientName}, room ${payload.roomId}',
+    );
   final client =
       clients.firstWhereOrNull(
         (client) => client.clientName == payload.clientName,
+      ) ??
+      // The group summary has no payload; its ID is the hash of its
+      // client's name (see updateSummaryNotification).
+      clients.firstWhereOrNull(
+        (client) => client.clientName.hashCode == notificationResponse.id,
       ) ??
       clients.first;
 
   updateSummaryNotification(
     flutterLocalNotificationsPlugin: FlutterLocalNotificationsPlugin(),
     clientName: client.clientName,
-    l10n: await lookupL10n(PlatformDispatcher.instance.locale),
+    l10n: await trace.step(
+      'lookupL10n',
+      () => lookupL10n(PlatformDispatcher.instance.locale),
+    ),
   );
 
   switch (notificationResponse.notificationResponseType) {
     case NotificationResponseType.selectedNotification:
-      final roomId = payload.roomId;
-      if (roomId == null) return;
-
       if (router == null) {
-        Logs().v('Ignore select notification action in background mode');
+        trace.note('ignored in background mode');
         return;
       }
-      Logs().v('Open room from notification tap', roomId);
-      await client.roomsLoading;
-      await client.accountDataLoading;
-      if (client.getRoomById(roomId) == null) {
-        await client
-            .waitForRoomInSync(roomId)
-            .timeout(const Duration(seconds: 30));
+      var target = payload;
+      if (target.roomId == null) {
+        // The group summary, posted without a payload: it opens the one
+        // chat it stands for, or else the chat list.
+        final only = await trace.step(
+          'summarizedConversation',
+          () => summarizedConversation(
+            flutterLocalNotificationsPlugin: FlutterLocalNotificationsPlugin(),
+            clientName: client.clientName,
+          ),
+        );
+        if (only == null) {
+          trace.note('go to the chat list');
+          router.go('/rooms');
+          return;
+        }
+        target = only;
       }
-      router.go(_notificationRoute(client, roomId, payload.eventId));
+      final roomId = target.roomId!;
+      await trace.step('roomsLoading', () async {
+        await client.roomsLoading;
+      });
+      await trace.step('accountDataLoading', () async {
+        await client.accountDataLoading;
+      });
+      if (client.getRoomById(roomId) == null) {
+        await trace.step(
+          'waitForRoomInSync',
+          () => client
+              .waitForRoomInSync(roomId)
+              .timeout(const Duration(seconds: 30)),
+        );
+      }
+      final route = _notificationRoute(client, roomId, target.eventId);
+      final current = router.routerDelegate.currentConfiguration;
+      trace.note(
+        'go from ${current.isEmpty ? 'nowhere' : current.uri} to $route',
+      );
+      router.go(route);
       // Closing the window only hides it to the tray, and the toast does not
       // bring it back by itself.
       if (PlatformInfos.isWindows) await WindowsDesktop.showWindow();

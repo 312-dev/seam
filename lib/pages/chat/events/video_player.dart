@@ -5,26 +5,34 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
+import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/media_send_progress.dart';
+import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:fluffychat/utils/video_auto_download.dart';
 import 'package:fluffychat/utils/video_poster.dart';
+import 'package:fluffychat/utils/video_prefetcher.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../utils/error_reporter.dart';
 import '../../image_viewer/image_viewer.dart';
 import '../../image_viewer/video_player.dart' as viewer;
 
@@ -68,7 +76,19 @@ double? sentVideoAspectRatio(Event event) {
     return w / h;
   }
 
-  return ratio(event.thumbnailInfoMap) ?? ratio(event.infoMap);
+  return ratio(event.thumbnailInfoMap) ??
+      ratio(event.infoMap) ??
+      bridgeMediaHint(event)?.aspectRatio;
+}
+
+/// What the Google Messages bridge's debug data says of [event]'s media: its
+/// shape and a small JPEG of it. The bridge's edit that brings the video of
+/// a placeholder has no thumbnail, size or blur hash in its `info`, but
+/// carries the same debug data the placeholder had, so the bubble can keep
+/// the shape and the picture the pending tile showed.
+GmessagesMediaContent? bridgeMediaHint(Event event) {
+  final data = event.content.tryGet<String>(PendingMedia.rawDebugDataKey);
+  return data == null ? null : GmessagesMediaContent.find(data, event.body);
 }
 
 /// Whether [event]'s thumbnail must be read to learn the video's shape: it
@@ -95,7 +115,9 @@ Future<double?> measureVideoThumbnail(Event event) async {
 /// [playInline] is set, the centre button plays and pauses the video in
 /// place, the corner button mutes it, and a tap anywhere else opens the full
 /// screen viewer at the same position. Without [playInline] any tap opens
-/// the viewer. Where playback is unsupported a tap saves the file.
+/// the viewer. Where playback is unsupported a tap saves the file. While the
+/// video downloads for a play or a save, the centre button is a ring filling
+/// with the download's progress.
 class EventVideoPlayer extends StatefulWidget {
   final Event event;
   final Timeline? timeline;
@@ -105,6 +127,9 @@ class EventVideoPlayer extends StatefulWidget {
   /// Whether the video plays inside the message. Set for messages in the
   /// chat timeline.
   final bool playInline;
+
+  /// The bubble's corners; all [AppConfig.borderRadius] where null.
+  final BorderRadius? borderRadius;
 
   /// Makes the player for this video. Defaults to downloading the file;
   /// tests pass a fake.
@@ -118,14 +143,25 @@ class EventVideoPlayer extends StatefulWidget {
   /// Defaults to downloading the thumbnail; tests pass a fake.
   final Future<double?> Function(Event event)? measureThumbnail;
 
+  /// Claims this video's background download and poster. Defaults to
+  /// [VideoPrefetcher.shared]; tests pass a fake.
+  final VideoPrefetch Function(Event event)? prefetch;
+
+  /// Reads the shape of a poster frame. Defaults to reading its header;
+  /// tests pass a fake.
+  final Future<double?> Function(Uint8List poster)? measurePoster;
+
   const EventVideoPlayer(
     this.event, {
     this.timeline,
     this.textColor,
     this.linkColor,
     this.playInline = false,
+    this.borderRadius,
     this.loadController,
     this.measureThumbnail,
+    this.prefetch,
+    this.measurePoster,
     super.key,
   });
 
@@ -150,6 +186,11 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
   bool _controlsVisible = true;
   Timer? _hideControlsTimer;
 
+  VideoPrefetch? _prefetch;
+
+  /// The still cut from the video file when the event has no thumbnail.
+  Uint8List? _poster;
+
   Event get event => widget.event;
 
   bool get _inline => widget.playInline && PlatformInfos.supportsVideoPlayer;
@@ -158,6 +199,60 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
   void initState() {
     super.initState();
     _measureThumbnail();
+    _startPrefetch();
+  }
+
+  @override
+  void didUpdateWidget(EventVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.event;
+    if (old.eventId != event.eventId ||
+        old.status.isSynced != event.status.isSynced) {
+      _prefetch?.cancel();
+      _prefetch = null;
+      _poster = null;
+      _startPrefetch();
+    }
+  }
+
+  /// Has the video downloaded in the background (per the auto-download
+  /// setting), so it plays at once, and has a still cut from it when it came
+  /// without a thumbnail. The still's shape, which is the video's shape as
+  /// shown, then replaces the guess the bubble was sized by.
+  void _startPrefetch() {
+    if (!event.status.isSynced) return;
+    final request =
+        widget.prefetch ??
+        (VideoPrefetcher.isSupported ? VideoPrefetcher.shared.request : null);
+    if (request == null) return;
+    if (videoNeedsPoster(event)) _poster = VideoPoster.cached(event);
+    final poster = _poster;
+    if (poster != null) unawaited(_adoptPoster(event, poster));
+    final prefetch = request(event);
+    _prefetch = prefetch;
+    prefetch.poster.then(
+      (bytes) async {
+        if (!mounted || _prefetch != prefetch || bytes == null) return;
+        await _adoptPoster(event, bytes);
+      },
+      onError: (Object e, StackTrace s) {
+        Logs().d('Unable to prefetch a video', e, s);
+      },
+    );
+  }
+
+  Future<void> _adoptPoster(Event forEvent, Uint8List bytes) async {
+    final ratio = await (widget.measurePoster ?? _posterAspectRatio)(bytes);
+    if (!mounted || forEvent.eventId != event.eventId) return;
+    if (ratio != null && ratio.isFinite && ratio > 0) {
+      _measuredAspectRatios[event.eventId] = ratio;
+    }
+    setState(() => _poster = bytes);
+  }
+
+  static Future<double?> _posterAspectRatio(Uint8List bytes) async {
+    final size = await encodedImageSize(bytes);
+    return size == null ? null : size.width / size.height;
   }
 
   /// Learns the shape from the thumbnail image when the event does not give
@@ -183,6 +278,7 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
 
   @override
   void dispose() {
+    _prefetch?.cancel();
     _hideControlsTimer?.cancel();
     _controller?.removeListener(_onControllerChanged);
     _controller?.dispose();
@@ -194,7 +290,10 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
 
   Future<void> _loadAndPlay() async {
     if (_loading) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _playFailed = false;
+    });
     try {
       final load = widget.loadController ?? viewer.videoControllerForEvent;
       final controller = await load(event, (progress) {
@@ -228,14 +327,38 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
       ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
     } catch (e, s) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      ErrorReporter(context, 'Unable to play video').onErrorCallback(e, s);
+      // A player that cannot start or breaks while playing (a decoder
+      // another transcode holds, an unsupported stream) is not a bug to
+      // report: the poster stays with a note to try again.
+      Logs().w('The video player failed', e, s);
+      setState(() {
+        _loading = false;
+        _playFailed = true;
+      });
     }
   }
+
+  /// Whether the last attempt to play failed, which shows the retry note
+  /// over the poster.
+  bool _playFailed = false;
 
   bool _wasPlaying = false;
 
   void _onControllerChanged() {
+    final controller = _controller;
+    if (controller != null && controller.value.hasError) {
+      // The player broke after it started.
+      Logs().w('The video player broke: ${controller.value.errorDescription}');
+      controller.removeListener(_onControllerChanged);
+      unawaited(controller.dispose());
+      if (mounted) {
+        setState(() {
+          _controller = null;
+          _playFailed = true;
+        });
+      }
+      return;
+    }
     final playing = _controller?.value.isPlaying ?? false;
     if (playing == _wasPlaying) return;
     _wasPlaying = playing;
@@ -282,9 +405,15 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
     if (_controller?.value.isPlaying ?? false) _scheduleHideControls();
   }
 
+  /// Whether this device is still sending the video, compressing it or
+  /// uploading it. The message has no file to download until the server has
+  /// it, so the viewer would only show a blur.
+  bool get _sending => event.status == EventStatus.sending;
+
   Future<void> _openFullScreen() async {
+    if (_sending) return;
     if (!PlatformInfos.supportsVideoPlayer) {
-      event.saveFile(context);
+      event.saveFileWithProgress(context);
       return;
     }
     final controller = _controller;
@@ -311,7 +440,8 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
     final linkColor = widget.linkColor;
     final fileDescription = event.fileDescription;
     final size = videoBubbleSize(_aspectRatio);
-    final borderRadius = BorderRadius.circular(AppConfig.borderRadius);
+    final borderRadius =
+        widget.borderRadius ?? BorderRadius.circular(AppConfig.borderRadius);
 
     return Column(
       mainAxisSize: .min,
@@ -322,22 +452,34 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
           borderRadius: borderRadius,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: _openFullScreen,
-            child: SizedBox.fromSize(
-              size: size,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Hero(
-                    tag: event.eventId,
-                    child: _VideoPoster(event: event, size: size),
-                  ),
-                  if (_controller case final controller?)
-                    _VideoFrame(controller: controller),
-                  _buildControls(context),
-                  if (!event.status.isSynced)
-                    MediaSendingIndicator(event: event),
-                ],
+            onTap: _sending ? null : _openFullScreen,
+            // The bubble moves to the video's real shape when that becomes
+            // known (a poster was cut, or the video was opened), not with a
+            // jump.
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              child: SizedBox.fromSize(
+                size: size,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Hero(
+                      tag: event.eventId,
+                      child: _VideoPoster(
+                        event: event,
+                        size: size,
+                        poster: _poster,
+                      ),
+                    ),
+                    if (_controller case final controller?)
+                      _VideoFrame(controller: controller),
+                    _buildControls(context),
+                    if (_playFailed) _RetryNote(onRetry: _loadAndPlay),
+                    if (!event.status.isSynced)
+                      MediaSendingIndicator(event: event),
+                  ],
+                ),
               ),
             ),
           ),
@@ -381,14 +523,20 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
       return Stack(
         children: [
           Center(
-            child: _RoundButton(
-              icon: PlatformInfos.supportsVideoPlayer
-                  ? Icons.play_arrow_rounded
-                  : Icons.file_download_outlined,
-              tooltip: PlatformInfos.supportsVideoPlayer
-                  ? l10n.playVideo
-                  : l10n.downloadFile,
-              onPressed: _openFullScreen,
+            child: _HiddenWhileCompressing(
+              event: event,
+              child: _SavingRing(
+                event: event,
+                child: _RoundButton(
+                  icon: PlatformInfos.supportsVideoPlayer
+                      ? Icons.play_arrow_rounded
+                      : Icons.file_download_outlined,
+                  tooltip: PlatformInfos.supportsVideoPlayer
+                      ? l10n.playVideo
+                      : l10n.downloadFile,
+                  onPressed: _openFullScreen,
+                ),
+              ),
             ),
           ),
           if (sentDuration != null)
@@ -432,16 +580,22 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
     return Stack(
       children: [
         Center(
-          child: AnimatedOpacity(
-            opacity: showControls ? 1 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: _loading
-                ? _LoadingButton(progress: _downloadProgress)
-                : _RoundButton(
-                    icon: icon,
-                    tooltip: tooltip,
-                    onPressed: _togglePlay,
-                  ),
+          child: _HiddenWhileCompressing(
+            event: event,
+            child: AnimatedOpacity(
+              opacity: showControls ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: _loading
+                  ? _LoadingButton(progress: _downloadProgress)
+                  : _SavingRing(
+                      event: event,
+                      child: _RoundButton(
+                        icon: icon,
+                        tooltip: tooltip,
+                        onPressed: _togglePlay,
+                      ),
+                    ),
+            ),
           ),
         ),
         Positioned(
@@ -482,26 +636,75 @@ class _EventVideoPlayerState extends State<EventVideoPlayer> {
   }
 }
 
+/// Hides [child], the play button, while [event]'s video is compressed
+/// before it sends: the sending ring ([MediaSendingIndicator]) sits in the
+/// middle of the picture then.
+class _HiddenWhileCompressing extends StatelessWidget {
+  final Event event;
+  final Widget child;
+
+  const _HiddenWhileCompressing({required this.event, required this.child});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: MediaSendProgress.changes,
+    builder: (context, _) =>
+        MediaSendProgress.progressOf(event.transactionId ?? event.eventId) ==
+            null
+        ? child
+        : const SizedBox.shrink(),
+  );
+}
+
 /// The still shown until the video plays: the sent thumbnail (or, while
-/// this device sends the video, the poster frame it primed), a frame taken
-/// from the file where the platform can, or the blur hash.
+/// this device sends the video, the poster frame it primed), a frame cut
+/// from the video's file (see VideoPrefetcher) once there is one, and until
+/// then the picture the Google Messages bridge sent in its debug data
+/// ([bridgeMediaHint]), blurred, or the blur hash.
 class _VideoPoster extends StatelessWidget {
   final Event event;
   final Size size;
 
-  const _VideoPoster({required this.event, required this.size});
+  /// The still cut from the video's file, once there is one.
+  final Uint8List? poster;
+
+  const _VideoPoster({required this.event, required this.size, this.poster});
 
   @override
   Widget build(BuildContext context) {
-    final blurHash =
-        event.infoMap.tryGet<String>('xyz.amorgan.blurhash') ??
-        _EventVideoPlayerState.fallbackBlurHash;
-    final placeholder = BlurHash(
-      blurhash: blurHash,
-      width: size.width,
-      height: size.height,
-      fit: BoxFit.cover,
-    );
+    final blurHash = event.infoMap.tryGet<String>('xyz.amorgan.blurhash');
+    final bridgePreview = blurHash == null
+        ? bridgeMediaHint(event)?.preview
+        : null;
+    // The generic blur hash shows only for a video that has nothing of its
+    // own to show: a sent blur hash or the bridge's picture comes first.
+    final placeholder = bridgePreview != null
+        // Blurred as the pending tile blurs it, so the video's arrival
+        // continues the tile's picture.
+        ? ClipRect(
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: PendingMediaTile.previewBlurSigma,
+                sigmaY: PendingMediaTile.previewBlurSigma,
+                tileMode: TileMode.clamp,
+              ),
+              child: Image.memory(
+                bridgePreview,
+                width: size.width,
+                height: size.height,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          )
+        : BlurHash(
+            blurhash: blurHash ?? _EventVideoPlayerState.fallbackBlurHash,
+            width: size.width,
+            height: size.height,
+            fit: BoxFit.cover,
+          );
     if (!AppSettings.showThumbnailsInTimeline.value) return placeholder;
     final cacheKey = event.transactionId ?? event.eventId;
     // A video this device is sending has its poster frame primed under the
@@ -519,23 +722,27 @@ class _VideoPoster extends StatelessWidget {
         placeholder: (_) => placeholder,
       );
     }
-    if (!VideoPoster.isSupported) return placeholder;
-    return FutureBuilder(
-      future: VideoPoster.forEvent(event),
-      builder: (context, snapshot) {
-        final poster = snapshot.data;
-        if (poster == null) return placeholder;
-        return Image.memory(
-          poster,
-          width: size.width,
-          height: size.height,
-          fit: BoxFit.cover,
-          // Posters are full-size frames; decode them at the size they are
-          // shown.
-          cacheWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
-              .round(),
-        );
-      },
+    // The blur stays until the frame exists, then gives way to it.
+    final frame = poster;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: frame == null
+          ? KeyedSubtree(key: const ValueKey('placeholder'), child: placeholder)
+          : Image.memory(
+              frame,
+              key: const ValueKey('poster'),
+              width: size.width,
+              height: size.height,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              // Posters are full-size frames; decode them at the size they
+              // are shown.
+              cacheWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
+              errorBuilder: (_, _, _) => placeholder,
+            ),
     );
   }
 }
@@ -595,19 +802,45 @@ class _LoadingButton extends StatelessWidget {
   const _LoadingButton({required this.progress});
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 52,
-    height: 52,
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.black.withAlpha(110),
-      shape: BoxShape.circle,
-    ),
-    child: CircularProgressIndicator(
-      value: progress,
-      strokeWidth: 3,
-      color: Colors.white,
-    ),
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: L10n.of(context).downloadFile,
+      value: progress == null ? null : '${(progress * 100).round()}%',
+      child: Container(
+        width: 52,
+        height: 52,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withAlpha(110),
+          shape: BoxShape.circle,
+        ),
+        child: CircularProgressIndicator(
+          value: progress,
+          strokeWidth: 3,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+/// [child], the video's play button, or the download ring in its place while
+/// the user saves the video from a menu, which has no icon of its own to
+/// show the progress on.
+class _SavingRing extends StatelessWidget {
+  final Event event;
+  final Widget child;
+
+  const _SavingRing({required this.event, required this.child});
+
+  @override
+  Widget build(BuildContext context) => DownloadProgressBuilder(
+    downloadKey: DownloadProgressHub.saveKey(event),
+    builder: (context, progress) =>
+        progress == null ? child : _LoadingButton(progress: progress.fraction),
   );
 }
 
@@ -630,6 +863,33 @@ class _DurationLabel extends StatelessWidget {
         child: Text(
           text,
           style: const TextStyle(color: Colors.white, fontSize: 12),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Over the poster of a video that could not play: tapping it tries again.
+class _RetryNote extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _RetryNote({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: Material(
+      color: Colors.black54,
+      child: InkWell(
+        onTap: onRetry,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              L10n.of(context).cantPlayVideoNow,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
+          ),
         ),
       ),
     ),

@@ -12,13 +12,14 @@ import 'package:fluffychat/utils/custom_image_resizer.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/last_event_keeper.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/network_error_log.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/seam_client.dart';
-import 'package:fluffychat/utils/session_refresh_lock.dart';
+import 'package:fluffychat/utils/session_token_refresh.dart';
 import 'package:fluffychat/utils/windows_toast_identity.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -109,7 +110,7 @@ abstract class ClientManager {
           Uri.parse('native_executor.js'),
           timeout: const Duration(minutes: 1),
         )
-      : NativeImplementationsIsolate(
+      : _WatchedNativeImplementations(
           compute,
           vodozemacInit: () => vod.init(
             wasmPath:
@@ -172,9 +173,7 @@ abstract class ClientManager {
             (share) => share.name == shareKeysWith,
           ) ??
           ShareKeysWith.all,
-      onSoftLogout: enableSoftLogout
-          ? (c) => SessionRefreshLock.run(c.refreshAccessToken)
-          : null,
+      onSoftLogout: enableSoftLogout ? refreshSessionLocked : null,
       sendTimelineEventTimeout: Duration(
         seconds: AppSettings.sendTimelineEventTimeout.value,
       ),
@@ -208,11 +207,34 @@ abstract class ClientManager {
     );
   }
 
-  static Future<void> sendInitNotification(String title, String body) async {
-    final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+  /// The app's handlers for taps on its notifications, once set.
+  static DidReceiveNotificationResponseCallback? _onTap;
+  static DidReceiveBackgroundNotificationResponseCallback? _onBackgroundTap;
 
-    await flutterLocalNotificationsPlugin.initialize(
-      settings: InitializationSettings(
+  /// Initializes the notification plugin with the app's handlers for taps
+  /// on its notifications.
+  ///
+  /// The plugin's initialize() replaces its handlers with the ones it is
+  /// given, none included, so [sendInitNotification] passes these again.
+  static Future<void> initializeNotificationTaps({
+    required InitializationSettings settings,
+    required DidReceiveNotificationResponseCallback onTap,
+    DidReceiveBackgroundNotificationResponseCallback? onBackgroundTap,
+  }) async {
+    _onTap = onTap;
+    _onBackgroundTap = onBackgroundTap;
+    await FlutterLocalNotificationsPlugin().initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: onTap,
+      onDidReceiveBackgroundNotificationResponse: onBackgroundTap,
+    );
+  }
+
+  /// The settings [sendInitNotification] initializes the plugin with.
+  /// Tests swap them, as the Windows ones register the toast identity.
+  @visibleForTesting
+  static InitializationSettings Function() initNotificationSettings = () =>
+      InitializationSettings(
         android: const AndroidInitializationSettings('notifications_icon'),
         iOS: const DarwinInitializationSettings(),
         linux: LinuxInitializationSettings(
@@ -220,7 +242,17 @@ abstract class ClientManager {
         ),
         windows: windowsNotificationSettings(),
         macOS: const DarwinInitializationSettings(),
-      ),
+      );
+
+  static Future<void> sendInitNotification(String title, String body) async {
+    final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+
+    // With the app's tap handlers, when set: without them, taps on every
+    // notification after this would go unhandled until the app restarts.
+    await flutterLocalNotificationsPlugin.initialize(
+      settings: initNotificationSettings(),
+      onDidReceiveNotificationResponse: _onTap,
+      onDidReceiveBackgroundNotificationResponse: _onBackgroundTap,
     );
 
     if (kIsWeb &&
@@ -243,4 +275,19 @@ abstract class ClientManager {
       ),
     );
   }
+}
+
+/// Decrypts attachments in a background isolate, marking the decryption as
+/// a step of the media load it is made for (see [MediaLoadWatch]).
+class _WatchedNativeImplementations extends NativeImplementationsIsolate {
+  _WatchedNativeImplementations(super.compute, {super.vodozemacInit});
+
+  @override
+  Future<Uint8List?> decryptFile(
+    EncryptedFile file, {
+    bool retryInDummy = true,
+  }) => MediaLoadWatch.during(
+    'decrypt',
+    () => super.decryptFile(file, retryInDummy: retryInDummy),
+  );
 }

@@ -2593,15 +2593,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Enviando {count} archivos... ¡Por favor espere!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Comprimiendo video...",
     "deviceIdentityKey": "Dispositivo de llave de identidad",
     "accountsAndSettings": "Cuentas y ajustes",

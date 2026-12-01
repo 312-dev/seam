@@ -9,6 +9,8 @@ import 'dart:math' as math;
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
+import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
+import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
@@ -22,7 +24,9 @@ import 'package:video_player/video_player.dart';
 import '../../utils/matrix_sdk_extensions/event_extension.dart';
 
 /// Opens the media viewer on [event] over a see-through page, so the
-/// picture can fly in from its bubble and back. In a chat, the viewer can
+/// picture can fly in from its bubble and back; what the bubble showed of it
+/// stays on screen until the viewer's own picture has loaded (see
+/// [ShownPicture]). In a chat, the viewer can
 /// answer the picture and find it in the chat.
 Future<void> showImageViewer(
   BuildContext context,
@@ -31,6 +35,7 @@ Future<void> showImageViewer(
   Duration? videoStartPosition,
 }) {
   final chat = context.findAncestorStateOfType<ChatController>();
+  final shown = ShownPicture.of(context, event);
   return Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -42,6 +47,7 @@ Future<void> showImageViewer(
         timeline: timeline,
         outerContext: context,
         videoStartPosition: videoStartPosition,
+        shown: shown,
         onReply: chat == null || !event.room.canSendDefaultMessages
             ? null
             : (event) => chat.replyAction(replyTo: event),
@@ -78,6 +84,11 @@ class ImageViewer extends StatefulWidget {
   /// the viewer does not offer it.
   final void Function(Event event)? onShowInChat;
 
+  /// What the bubble or tile [event] was opened from showed of it, which
+  /// the viewer shows until its own picture has loaded (see
+  /// [ViewerPicture]).
+  final ShownPicture? shown;
+
   const ImageViewer(
     this.event, {
     required this.outerContext,
@@ -85,6 +96,7 @@ class ImageViewer extends StatefulWidget {
     this.videoStartPosition,
     this.onReply,
     this.onShowInChat,
+    this.shown,
     super.key,
   });
 
@@ -138,6 +150,9 @@ class ImageViewerController extends State<ImageViewer>
     pageController = PageController(initialPage: index);
     _restartIdleTimer();
     if (desktopLayout) {
+      // Plus, minus and 0 zoom the photo here, so they do not zoom the app.
+      AppZoomController.instance.suppress();
+      _suppressesAppZoom = true;
       if (PlatformInfos.isWindows) {
         // After this frame: the title bar rebuilds when told.
         SchedulerBinding.instance.addPostFrameCallback(
@@ -186,11 +201,15 @@ class ImageViewerController extends State<ImageViewer>
 
   bool _coversTitleBar = false;
 
+  /// Whether this viewer holds [AppZoomController.suppress].
+  bool _suppressesAppZoom = false;
+
   /// The players of the videos paged to, by event ID, for the controls the
   /// viewer draws.
   final _videos = <String, VideoPlayerController>{};
 
   final _zoomKeys = <String, GlobalKey<ZoomableMediaState>>{};
+  final _pictureKeys = <String, GlobalKey>{};
 
   /// How long the mouse rests before the desktop's bars hide.
   static const idleDelay = Duration(milliseconds: 2500);
@@ -332,6 +351,12 @@ class ImageViewerController extends State<ImageViewer>
   GlobalKey<ZoomableMediaState> zoomKey(Event event) =>
       _zoomKeys.putIfAbsent(event.eventId, GlobalKey.new);
 
+  /// Keeps one element for [event]'s picture as it moves from its page into
+  /// the flight from its bubble and back, so it is fetched, decoded and faded
+  /// in once.
+  GlobalKey pictureKey(Event event) =>
+      _pictureKeys.putIfAbsent(event.eventId, GlobalKey.new);
+
   ZoomableMediaState? get _zoom =>
       _zoomKeys[currentEvent.eventId]?.currentState;
 
@@ -450,8 +475,10 @@ class ImageViewerController extends State<ImageViewer>
     onShowInChat(event);
   }
 
-  /// Save this file with a system call.
-  void saveFileAction(BuildContext context) => currentEvent.saveFile(context);
+  /// Saves the file shown. The buttons that call it show the download's
+  /// progress in place of their icon, so there is no dialog.
+  void saveFileAction(BuildContext context) =>
+      currentEvent.saveFileWithProgress(context);
 
   /// Save this file with a system call.
   void shareFileAction(BuildContext context) => currentEvent.shareFile(context);
@@ -472,6 +499,7 @@ class ImageViewerController extends State<ImageViewer>
   void dispose() {
     _idleTimer?.cancel();
     if (fullScreen) WindowFullScreen.set(false);
+    if (_suppressesAppZoom) AppZoomController.instance.releaseSuppression();
     if (_coversTitleBar) {
       // After this frame: the tree is locked while it disposes.
       SchedulerBinding.instance.addPostFrameCallback(

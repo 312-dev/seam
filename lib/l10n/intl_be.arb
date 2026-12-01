@@ -2554,15 +2554,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Адпраўка {count} файлаў... Калі ласка, не выходзьце!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Сцісканне відэа...",
     "showMore": "Паказаць больш",
     "showLess": "Паказаць меньш",

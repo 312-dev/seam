@@ -7,6 +7,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
@@ -17,8 +18,13 @@ import 'package:fluffychat/pages/chat/effects/screen_effect_host.dart';
 import 'package:fluffychat/pages/chat/pinned_events.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
+import 'package:fluffychat/utils/edited_mark.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/group_online_status_scope.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/terms_acceptance_views.dart';
@@ -29,12 +35,30 @@ import 'attachment_panel.dart';
 import 'chat_emoji_picker.dart';
 import 'chat_input_row.dart';
 
-enum _EventContextAction { info, report, block }
+enum _EventContextAction { info, editHistory, report, block }
 
 class ChatView extends StatelessWidget {
   final ChatController controller;
 
   const ChatView(this.controller, {super.key});
+
+  /// [chat] with the online status of its people, for its header and its
+  /// messages: a group's, or of all the groups linked in one conversation.
+  /// A conversation's page rebuilds when groups are linked to it or unlinked.
+  Widget _groupOnlineStatus(Widget chat) {
+    final contact = controller.mergedContact;
+    final linked = contact != null && controller.isMerged;
+    return GroupOnlineStatusScope(
+      client: controller.room.client,
+      rooms: linked
+          ? [if (contact.isGroup) ...contact.rooms]
+          : [if (controller.room.isGroupChat) controller.room],
+      // The header of a group that is not linked names all its members,
+      // however many. Other groups need theirs for the status alone.
+      maxMembers: contact == null ? null : GroupAvatar.maxLoadedMembers,
+      child: chat,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +104,7 @@ class ChatView extends StatelessWidget {
             // The scroll down button comes and goes with [scrolledUp] at the
             // start and end of a scroll. Only the Scaffold rebuilds for it;
             // the body, timeline included, is handed through unchanged.
-            return ValueListenableBuilder<bool>(
+            final chat = ValueListenableBuilder<bool>(
               valueListenable: controller.scrolledUp,
               builder: (context, _, body) => Scaffold(
                 key: Key('chat_page'),
@@ -118,7 +142,17 @@ class ChatView extends StatelessWidget {
                             ChatWindowScope.isChatWindow(context)
                       ? null
                       : const Center(child: BackButton()),
-                  titleSpacing: FluffyThemes.isColumnMode(context) ? 24 : 0,
+                  // Without a leading button (a chat bubble or a chat
+                  // window) the title keeps the bar's usual 16 dp inset
+                  // rather than touching its edge.
+                  titleSpacing: FluffyThemes.isColumnMode(context)
+                      ? 24
+                      : !controller.selectMode &&
+                            activeThreadId == null &&
+                            (AndroidBubble.isActive.value ||
+                                ChatWindowScope.isChatWindow(context))
+                      ? 16
+                      : 0,
                   title: ChatAppBarTitle(controller),
                   actions: [
                     if (controller.selectMode) ...[
@@ -158,6 +192,12 @@ class ChatView extends StatelessWidget {
                                 controller.showEventInfo();
                                 controller.clearSelectedEvents();
                                 break;
+                              case _EventContextAction.editHistory:
+                                controller.showEditHistory(
+                                  controller.selectedEvents.single,
+                                );
+                                controller.clearSelectedEvents();
+                                break;
                               case _EventContextAction.report:
                                 controller.reportEventAction();
                                 break;
@@ -182,8 +222,8 @@ class ChatView extends StatelessWidget {
                               ),
                             if (controller.canSaveSelectedEvent)
                               PopupMenuItem(
-                                onTap: () =>
-                                    controller.saveSelectedEvent(context),
+                                onTap: () => controller.selectedEvents.single
+                                    .saveFileFromMenu(context),
                                 value: null,
                                 child: Row(
                                   mainAxisSize: .min,
@@ -191,6 +231,20 @@ class ChatView extends StatelessWidget {
                                     const Icon(Icons.download_outlined),
                                     const SizedBox(width: 12),
                                     Text(L10n.of(context).downloadFile),
+                                  ],
+                                ),
+                              ),
+                            if (controller.timeline case final timeline?
+                                when controller.selectedEvents.single
+                                    .showsEditedMarkIn(timeline))
+                              PopupMenuItem(
+                                value: _EventContextAction.editHistory,
+                                child: Row(
+                                  mainAxisSize: .min,
+                                  children: [
+                                    const Icon(Icons.history),
+                                    const SizedBox(width: 12),
+                                    Text(L10n.of(context).editHistory),
                                   ],
                                 ),
                               ),
@@ -238,6 +292,14 @@ class ChatView extends StatelessWidget {
                           ],
                         ),
                     ] else if (!controller.room.isArchived) ...[
+                      if (AndroidBubble.isActive.value)
+                        IconButton(
+                          icon: const Icon(Icons.open_in_full),
+                          tooltip: L10n.of(
+                            context,
+                          ).openInApp(AppSettings.applicationName.value),
+                          onPressed: AndroidBubble.openInApp,
+                        ),
                       // Keeps a long name, cut short with an ellipsis, clear
                       // of the first network button.
                       Padding(
@@ -249,6 +311,9 @@ class ChatView extends StatelessWidget {
                         true,
                         onChatDetails: controller.isMerged
                             ? controller.openDetails
+                            : null,
+                        mergedContactId: controller.isMerged
+                            ? controller.mergedContact?.id
                             : null,
                         onOpenInNewWindow: controller.chatWindowTarget == null
                             ? null
@@ -566,6 +631,7 @@ class ChatView extends StatelessWidget {
                 ),
               ),
             );
+            return _groupOnlineStatus(chat);
           },
         ),
       ),

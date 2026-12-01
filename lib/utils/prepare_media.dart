@@ -1,0 +1,340 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:fluffychat/utils/local_media_preview.dart';
+import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/media_compression.dart';
+import 'package:fluffychat/utils/media_send_progress.dart';
+import 'package:fluffychat/utils/merged_contacts/networks.dart';
+import 'package:fluffychat/utils/platform_media_compressor.dart';
+import 'package:fluffychat/utils/room_features.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:matrix/matrix.dart';
+
+/// The homeserver's upload limit (`m.upload.size`) in bytes, or null when it
+/// does not say or cannot be asked. Asked once in a while per client; tests
+/// replace it.
+@visibleForTesting
+Future<int?> Function(Client client) serverUploadLimit = _serverUploadLimit;
+
+final _serverLimits = <Client, ({int? limit, DateTime at})>{};
+
+Future<int?> _serverUploadLimit(Client client) async {
+  final known = _serverLimits[client];
+  if (known != null &&
+      DateTime.now().difference(known.at) < const Duration(minutes: 10)) {
+    return known.limit;
+  }
+  try {
+    final limit = (await client.getConfig()).mUploadSize;
+    _serverLimits[client] = (limit: limit, at: DateTime.now());
+    return limit;
+  } catch (e) {
+    Logs().w(
+      '[media] prepare: the server upload limit is unknown (${e.runtimeType})',
+    );
+    return null;
+  }
+}
+
+/// The compressor every send path uses; tests replace it.
+@visibleForTesting
+MediaCompressor? mediaCompressorOverride;
+
+/// Puts the message about to be sent as [txid] in the timeline, sending, so
+/// its bubble can show the compression progress before the upload starts.
+/// Tests replace it.
+@visibleForTesting
+Future<void> Function(
+  Room room,
+  String txid,
+  MatrixFile file,
+  MatrixImageFile? thumbnail,
+)
+showSendingPlaceholder = _showSendingPlaceholder;
+
+/// Removes the placeholder of [txid] when the attachment is refused after
+/// all. Tests replace it.
+@visibleForTesting
+Future<void> Function(Room room, String txid) removeSendingPlaceholder =
+    _removeSendingPlaceholder;
+
+/// Puts the message about to be sent as [txid] in the timeline, sending, the
+/// moment it is picked to send, from what the composer already holds: its
+/// [frame] (the staged picture or a video's first frame), shape and name.
+/// The real message replaces it under the same transaction ID. Tests replace
+/// it.
+@visibleForTesting
+Future<void> Function(Room room, String txid, InstantPlaceholder placeholder)
+showInstantPlaceholder = _showInstantPlaceholder;
+
+/// Shows [placeholder] in the timeline as the sending message [txid].
+Future<void> showSendingBubble(
+  Room room,
+  String txid,
+  InstantPlaceholder placeholder,
+) => showInstantPlaceholder(room, txid, placeholder);
+
+/// Takes the sending message [txid] out of the timeline again.
+Future<void> removeSendingBubble(Room room, String txid) {
+  releaseSendingPlaceholder(room, txid);
+  return removeSendingPlaceholder(room, txid);
+}
+
+/// What the composer knows of a file it is about to send.
+class InstantPlaceholder {
+  /// `m.image` or `m.video`.
+  final String msgType;
+  final String mimeType;
+  final String name;
+
+  /// The picture shown from the first frame, when the composer has one.
+  final Uint8List? frame;
+  final int? width;
+  final int? height;
+
+  /// The caption's content (`body`, and `format` and `formatted_body` for a
+  /// formatted one) when the message goes out with one on the file, so the
+  /// row has its final shape from the first frame and nothing is added
+  /// when the file event replaces it.
+  final Map<String, Object?>? caption;
+
+  const InstantPlaceholder({
+    required this.msgType,
+    required this.mimeType,
+    required this.name,
+    this.frame,
+    this.width,
+    this.height,
+    this.caption,
+  });
+
+  Map<String, Object?> get content => {
+    'msgtype': msgType,
+    'body': name,
+    if (caption != null)
+      for (final MapEntry(:key, :value) in caption!.entries)
+        if (key != 'msgtype') key: value,
+    'filename': name,
+    'info': {'mimetype': mimeType, 'w': ?width, 'h': ?height},
+  };
+}
+
+Future<void> _showInstantPlaceholder(
+  Room room,
+  String txid,
+  InstantPlaceholder placeholder,
+) async {
+  final frame = placeholder.frame;
+  if (frame != null && frame.isNotEmpty) {
+    MxcImage.prime(cacheName: room.id, cacheKey: txid, bytes: frame, pin: true);
+  }
+  await _insertSendingEvent(room, txid, placeholder.content);
+}
+
+Future<void> _showSendingPlaceholder(
+  Room room,
+  String txid,
+  MatrixFile file,
+  MatrixImageFile? thumbnail,
+) async {
+  primeLocalMediaPreview(
+    room: room,
+    txid: txid,
+    file: file,
+    thumbnail: thumbnail,
+  );
+  await _insertSendingEvent(room, txid, {
+    'msgtype': file.msgType,
+    'body': file.name,
+    'filename': file.name,
+    'info': file.info,
+  });
+}
+
+/// Lets the SDK know a send for [txid] is alive behind the placeholder shown
+/// for it. It marks a sending message older than its timeout as failed when
+/// the message is built again (the chat reopened, rotated, resumed) unless
+/// it is in the room's sending queue, and the placeholder of a clip that
+/// waits or compresses for a minute is not in it until `sendFileEvent` takes
+/// over. Ends with [releaseSendingPlaceholder].
+void holdSendingPlaceholder(Room room, String txid) =>
+    room.sendingQueueEventsByTxId.add(txid);
+
+/// Ends [holdSendingPlaceholder]: the send is done, failed or given up.
+void releaseSendingPlaceholder(Room room, String txid) =>
+    room.sendingQueueEventsByTxId.remove(txid);
+
+Future<void> _insertSendingEvent(
+  Room room,
+  String txid,
+  Map<String, Object?> content,
+) async {
+  // Before the event is built, which is when the SDK looks at the queue.
+  holdSendingPlaceholder(room, txid);
+  await room.client.handleSync(
+    SyncUpdate(
+      nextBatch: '',
+      rooms: RoomsUpdate(
+        join: {
+          room.id: JoinedRoomUpdate(
+            timeline: TimelineUpdate(
+              events: [
+                MatrixEvent(
+                  content: content,
+                  type: EventTypes.Message,
+                  eventId: txid,
+                  senderId: room.client.userID!,
+                  originServerTs: DateTime.now(),
+                  unsigned: {
+                    messageSendingStatusKey: EventStatus.sending.intValue,
+                    'transaction_id': txid,
+                  },
+                ),
+              ],
+            ),
+          ),
+        },
+      ),
+    ),
+  );
+}
+
+Future<void> _removeSendingPlaceholder(Room room, String txid) async {
+  final event = await room.getEventById(txid);
+  if (event != null && !event.status.isSent) await event.cancelSend();
+}
+
+/// An attachment ready for `Room.sendFileEvent`, which must be given [txid]
+/// so the message replaces the placeholder that showed its compression (and
+/// [discard] when it ends up not sent).
+class PreparedMedia {
+  final AdaptedMedia adapted;
+  final String txid;
+
+  /// Whether a placeholder message for [txid] is in the timeline.
+  final bool placeholder;
+
+  const PreparedMedia(this.adapted, this.txid, {this.placeholder = false});
+
+  /// Removes the placeholder when the attachment is not sent after all (a
+  /// later check refused it). Nothing to do without one.
+  Future<void> discard(Room room) async {
+    if (!placeholder) return;
+    releaseSendingPlaceholder(room, txid);
+    releaseLocalMediaPreview(room: room, txid: txid);
+    try {
+      await removeSendingPlaceholder(room, txid);
+    } catch (e, s) {
+      Logs().w('Unable to remove the sending placeholder', e, s);
+    }
+  }
+}
+
+/// The one place an attachment is fitted to the room it goes to, whatever
+/// sent it (composer, share sheet, inserted keyboard content, forward, a
+/// failed message sent through another network): it runs
+/// [adaptMediaForRoom] with the platform's compressor, so a photo, GIF or
+/// video over the room's size limit is made small enough instead of
+/// refused, silently. While it is compressed, the message shows in the
+/// timeline as sending and its ring reads [MediaSendProgress].
+///
+/// Throws what [adaptMediaForRoom] throws; any placeholder is removed first.
+Future<PreparedMedia> prepareMediaForRoom({
+  required Room room,
+  required RoomFeatures features,
+  required MatrixFile file,
+  MatrixImageFile? thumbnail,
+  String? msgType,
+  bool hasCaption = false,
+  bool allowFileFallback = true,
+  Future<MatrixFile?> Function()? convertVideo,
+  String? sourcePath,
+  String? txid,
+  bool placeholderShown = false,
+}) async {
+  txid ??= room.client.generateUniqueTransactionId();
+  // The upload is held to the homeserver's limit as well as the network's:
+  // the smaller one sizes the file. An encrypted room uploads the
+  // ciphertext, so 1 percent is left for what the encryption adds.
+  final serverLimit = await serverUploadLimit(room.client);
+  final serverMax = serverLimit == null
+      ? null
+      : room.encrypted
+      ? serverLimit - serverLimit ~/ 100
+      : serverLimit;
+  final effective = effectiveSizeLimit(
+    features,
+    msgType: msgType ?? file.msgType,
+    serverMaxBytes: serverMax,
+  );
+  Logs().w(
+    '[media] prepare: ${msgType ?? file.msgType} ${file.mimeType} '
+    '${file.bytes.length} bytes on ${networkName(room, null)}, '
+    'effective limit ${effective.limit} (set by ${effective.setBy}; room '
+    '${features.maxSize(msgType ?? file.msgType)}, server $serverLimit, '
+    'encrypted ${room.encrypted}), restricted '
+    '${!features.isUnrestricted}, source on disk ${sourcePath != null}, '
+    'can transcode ${convertVideo != null}',
+  );
+  // A placeholder the composer put in the timeline at send (see
+  // [showInstantPlaceholder]) is this message's, whatever happens next.
+  var placeholder = placeholderShown;
+  Future<void>? shown;
+  try {
+    final adapted = await adaptMediaForRoom(
+      features: features,
+      file: file,
+      thumbnail: thumbnail,
+      msgType: msgType,
+      hasCaption: hasCaption,
+      allowFileFallback: allowFileFallback,
+      convertVideo: convertVideo,
+      compressor: mediaCompressorOverride ?? const PlatformMediaCompressor(),
+      sourcePath: sourcePath,
+      serverMaxBytes: serverMax,
+      onCompressionStart: () {
+        Logs().w('[media] prepare: compression starts');
+        MediaSendProgress.begin(txid!);
+        if (placeholder) return;
+        placeholder = true;
+        // Not awaited here, so the encode starts at once; it is awaited
+        // below, before the real message can replace it.
+        shown = showSendingPlaceholder(room, txid, file, thumbnail).catchError((
+          Object e,
+          StackTrace s,
+        ) {
+          Logs().w('Unable to show the sending placeholder', e, s);
+        });
+      },
+      onCompressionProgress: (progress) =>
+          MediaSendProgress.update(txid!, progress),
+    );
+    await shown;
+    Logs().w(
+      '[media] prepare: ready, ${adapted.file.bytes.length} bytes, '
+      'compressed: $placeholder',
+    );
+    return PreparedMedia(adapted, txid, placeholder: placeholder);
+  } catch (e) {
+    Logs().w(
+      '[media] prepare: failed with ${e.runtimeType}, compression '
+      'started: $placeholder',
+    );
+    if (placeholder) {
+      try {
+        await shown;
+        releaseSendingPlaceholder(room, txid);
+        releaseLocalMediaPreview(room: room, txid: txid);
+        await removeSendingPlaceholder(room, txid);
+      } catch (e, s) {
+        Logs().w('Unable to remove the sending placeholder', e, s);
+      }
+    }
+    rethrow;
+  } finally {
+    MediaSendProgress.finish(txid);
+  }
+}

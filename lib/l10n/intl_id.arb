@@ -2754,15 +2754,6 @@
     "doubleTapToReact": "Ketuk dua kali untuk bereaksi",
     "doubleTapToReactDescription": "Ketuk dua kali pada pesan untuk bereaksi alih-alih memilih teks",
     "doubleTapReaction": "Reaksi ketuk dua kali",
-    "sendingFilesDoNotExit": "Mengirim {count} file... Jangan keluar!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Mengompresi video...",
     "shareCrashReports": "Bagikan laporan kerusakan",
     "shareCrashReportsDescription": "Otomatis membagikan laporan kerusakan kepada pengembang?",

@@ -4,18 +4,36 @@
 
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
-/// The user's bridges, their contact lists, the groups they create and
-/// what they look people up by, for New Chat, one per client. Bridges and
-/// contacts are kept for [lifetime] so reopening New Chat does not ask
-/// every bridge again.
+/// The user's bridges, their contact lists and searches, the groups they
+/// create and what they look people up by, for New Chat, one per client.
+/// Bridges and contacts are kept for [lifetime] so reopening New Chat does
+/// not ask every bridge again.
 class BridgeDirectory {
   final BridgeProvisioning api;
 
   BridgeDirectory(this.api);
 
   static const Duration lifetime = Duration(minutes: 10);
+
+  /// How long one bridge's search may take before it counts as finding
+  /// no one.
+  static const Duration searchTimeout = Duration(seconds: 8);
+
+  /// The networks whose `search_users` [search] asks, by bridge name or
+  /// network ID. mautrix-go stores what a search returns on each person's
+  /// ghost, and the LinkedIn bridge returns " (LinkedIn)" for a profile
+  /// without a first or last name, so searching it renames ghosts the user
+  /// already has. A network is added only once its search is known to give
+  /// real names; Xbox's matches the friends list it already holds.
+  static const searchNetworks = {'xbox'};
+
+  /// Whether [search] asks [bridge] ([searchNetworks]).
+  static bool searches(BridgeInfo bridge) =>
+      searchNetworks.contains(bridge.name) ||
+      searchNetworks.contains(bridge.networkId);
 
   static final Expando<BridgeDirectory> _directories = Expando();
 
@@ -55,6 +73,7 @@ class BridgeDirectory {
     if (_stale) {
       _fetched = DateTime.now();
       _contacts = null;
+      _cannotSearch.clear();
       _bridges = api.discover();
     }
     return _bridges!;
@@ -108,5 +127,43 @@ class BridgeDirectory {
         }
       }),
     ).then((lists) => [for (final list in lists) ...list]);
+  }
+
+  /// The bridges that answered `search_users` with `M_UNRECOGNIZED`, which
+  /// are not asked again until [bridges] reads them anew, so a bridge
+  /// updated to search is asked again once [lifetime] has passed.
+  final Set<String> _cannotSearch = {};
+
+  /// The people [bridge] finds for [query] through `search_users`, asked
+  /// only of [searchNetworks] but whatever their capabilities say, since
+  /// bridges under-declare. None for any other bridge, and when it cannot
+  /// search, fails, takes longer than [searchTimeout], or is dropped by
+  /// completing [cancel].
+  Future<List<BridgeContactInput>> search(
+    BridgeInfo bridge,
+    String query, {
+    Future<void>? cancel,
+  }) async {
+    if (!searches(bridge) || _cannotSearch.contains(bridge.name)) {
+      return const [];
+    }
+    try {
+      final users = await api.searchUsers(
+        bridge,
+        query,
+        limit: searchTimeout,
+        abortTrigger: cancel,
+      );
+      if (users == null) {
+        _cannotSearch.add(bridge.name);
+        return const [];
+      }
+      return [for (final user in users) BridgeContactInput(bridge, user)];
+    } on http.RequestAbortedException {
+      return const [];
+    } catch (e) {
+      Logs().w('Unable to search the contacts of ${bridge.name}', e);
+      return const [];
+    }
   }
 }

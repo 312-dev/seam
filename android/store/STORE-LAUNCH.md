@@ -14,7 +14,7 @@ These are the owner's calls, and two of them cannot be undone after the first up
 
 - **Free, for good.** Play's Developer Distribution Agreement (3.7): an app first offered free
   stays free. Seam is planned as free; confirm before the first upload.
-- **Push: FCM through Seam's gateway, UnifiedPush preferred.** Decided; see "Push" below. The
+- **Push: FCM through Seam's gateway by default, UnifiedPush by choice.** Decided; see "Push" below. The
   privacy policy and the data safety form must cover it.
 - **Data safety posture and target audience.** `play-declarations.md` recommends "collected, not
   shared" and 18+, and gives the alternatives.
@@ -118,29 +118,34 @@ as of this commit.
 ## Kept features that need a declaration
 
 These stay in the Play build, and each is a declaration or a decision. Seam has no voice or video
-calls and attaches media only through the system Photo Picker, so Play's foreground service,
-full-screen intent and photo and video permission declarations do not apply to it.
+calls and attaches media only through the system Photo Picker, so Play's full-screen intent and
+photo and video permission declarations do not apply to it. The foreground service declaration
+does, for the one dataSync service below.
 
 | Feature | What Play asks | Status |
 |---|---|---|
+| Sending attachments in the background (`FOREGROUND_SERVICE_DATA_SYNC`, `SendingService`) | Foreground service declaration (Policy, App content): type dataSync, use case "Network transfer: upload or download", what the feature does, the impact if the system defers or interrupts it, and a video of a user starting it. | Needed before the first Play release with `SendingService`. Description: while photos and videos the user chose to send compress and upload, a silent "Sending 2 files" notification keeps them going with Seam in the background; it starts when the user taps send and stops when the last file is through. Impact: a send interrupted in the background stalls until Seam is reopened and then fails, leaving the message to be retried. Video: pick a long video, send it, go to the home screen, show the notification and the message arriving. Play recommends user-initiated data transfer jobs over dataSync for uploads; Seam uses dataSync because only a foreground service keeps the process when the app is swiped from Recents (see `SendingService.kt`). |
 | Contacts in New Chat (`READ_CONTACTS`) | From 2027-01-27 broad contacts access is restricted to apps whose core function needs it; others must use the Contact Picker. | Kept. The request row now says contacts stay on the device and are matched there. Before 2027-01-27, argue the core use or move to the Contact Picker. |
 | Conversation shortcuts to Google (`core-google-shortcuts`) | Not a Play form; a privacy question. | Left out of the release build only (`android/app/build.gradle.kts`): shortcuts, share targets and bubbles use androidx.core's ShortcutManagerCompat and do not need it. Debug and profile builds keep it. |
 | Bridge features for the owner's own server | Not a Play form. The network ids `imessage`, `gmessages`, `telegram`, `linkedin`, `xbox` are compiled in (`lib/utils/bridge_provisioning.dart`, `lib/utils/new_chat/new_chat_people.dart`, `lib/utils/merged_contacts/network_colors.dart`), with iMessage first in the network picker. | Kept. The provisioning calls go through `/_matrix/client/unstable/net.graysons.bridge/`, a proxy that exists only on the owner's homeserver, so for anyone else New Chat's network lookup and the start-chat-on-a-network flow find no bridges and do nothing. None of it appears in the listing. |
 
 ## Push
 
-Push works out of the box in the Play build, with UnifiedPush preferred. On Android:
+Push works out of the box in the Play build, through Firebase by default. On Android:
 
-1. If a UnifiedPush distributor (ntfy or another) is installed, Seam registers with it, and the
-   homeserver sends through that distributor's gateway or the UnifiedPush project's public one at
-   `matrix.gateway.unifiedpush.org`.
-2. Otherwise the Play build uses Firebase Cloud Messaging: the pusher goes to Seam's own push
-   gateway (`$PlayPushGateway` in `tools/release/play-fcm.ps1`, passed as
+1. The Play build uses Firebase Cloud Messaging by default, even when a UnifiedPush distributor is
+   installed. Where both exist, Notifications settings shows a "Delivered by" choice
+   (`AppSettings.androidPushPreference`, `firebase` or `unifiedPush`). Choosing UnifiedPush makes Seam register
+   with the distributor (ntfy or another), and the homeserver sends through that distributor's
+   gateway or the UnifiedPush project's public one at `matrix.gateway.unifiedpush.org`. A switch
+   leaves one Seam pusher per device: the old route's pusher and registration are removed. An
+   install that used UnifiedPush before the default changed moves to Firebase at its next start.
+2. The Firebase route's pusher goes to Seam's own push gateway (`$PlayPushGateway` in `tools/release/play-fcm.ps1`, passed as
    `--dart-define=SEAM_PUSH_GATEWAY_URL`), which holds the credentials of the Firebase project
    `seam-312dev` and accepts the app ids `dev.threeonetwo.seam.*` and `chat.fluffy.fluffychat.*`.
    The pusher format is `event_id_only`, so the gateway sees room ids, event ids and unread
    counts, never message content. Never point at upstream's `push.fluffychat.im`.
-3. The F-Droid build has no FCM. With no distributor it gets no push while Seam is closed, and says
+3. The F-Droid build has no FCM, so it uses a distributor whatever the preference. With none it gets no push while Seam is closed, and says
    so until the user taps "Do not show again". The Play build never shows that notice; when FCM
    gives no token (a phone without Google Play services) it only logs it.
 
@@ -214,7 +219,8 @@ with `aapt2 dump xmltree` from `base/manifest/AndroidManifest.xml`).
 Package `dev.threeonetwo.seam`, label Seam. No `AD_ID`, SMS, call log, accessibility,
 `QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, exact alarm or background location permission,
 no `READ_MEDIA_*` or storage permission, no `USE_FULL_SCREEN_INTENT`, and no foreground service
-type other than `shortService`.
+type other than `shortService`. Builds after it add `FOREGROUND_SERVICE_DATA_SYNC` and the
+dataSync `SendingService` (attachments sending in the background); the table lists them.
 
 | Permission | From | Why | Play form |
 |---|---|---|---|
@@ -227,17 +233,18 @@ type other than `shortService`.
 | `USE_BIOMETRIC`, `USE_FINGERPRINT` | app, plugin | Unlocking the app lock | none |
 | `POST_NOTIFICATIONS` | plugins | Notifications | none (runtime) |
 | `FOREGROUND_SERVICE` | app | `flutter_foreground_task` service, type `shortService` only | none (short service is not a declared type) |
+| `FOREGROUND_SERVICE_DATA_SYNC` | app | `SendingService`, type dataSync, only while attachments send | foreground service declaration (see Kept features) |
 | `RECEIVE_BOOT_COMPLETED` | plugins | Restoring scheduled notifications after a reboot | none |
 | `dev.threeonetwo.seam.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | androidx | Signature permission private to the app | none |
 | Launcher badge permissions (Samsung, HTC, Sony, Huawei, Oppo, Apex and others) | badge plugin | Unread count on the launcher icon | none |
 | `com.google.android.c2dm.permission.RECEIVE` | Firebase Messaging | Receiving FCM pushes; in the Play build with FCM only (see below) | none |
 
 The FCM row is from the merged release manifest of the Play build with FCM linked
-(`processReleaseMainManifest`, 2026-11-28); every other permission in it matches the table.
+(`processReleaseMainManifest`, 2026-11-28); every other permission in it matches the table, which
+since adds `FOREGROUND_SERVICE_DATA_SYNC`.
 
 Removed from the manifest because nothing starts them: `light_compressor_v2`'s
-`CompressionForegroundService` with `FOREGROUND_SERVICE_DATA_SYNC` (the app never asks it for
-background compression) and `geolocator`'s `GeolocatorLocationService` (the app takes one-shot
+`CompressionForegroundService` (the app never asks it for background compression) and `geolocator`'s `GeolocatorLocationService` (the app takes one-shot
 positions), and the `camera`, `microphone` and `mediaProjection` types on the
 `flutter_foreground_task` service (only ever started as `shortService`).
 `core-google-shortcuts` and its `shortcut_listener_impl` are absent from the
@@ -255,7 +262,7 @@ From the legal report (sections 3.3, 4, 5 and 9). "Done" means done in this repo
 | Mascot and banner out of the binary | Done (not bundled; files remain in the GitHub fork's tree, which the report allows) |
 | Branded strings in every language | Done |
 | Upstream store metadata replaced | Done: `android/fastlane/metadata` removed, this kit added |
-| No upstream push gateway or Firebase project | Done for Android: Seam's own Firebase project `seam-312dev` and gateway, UnifiedPush preferred (see "Push"). iOS's `GoogleService-Info.plist` is upstream's; iOS is not published |
+| No upstream push gateway or Firebase project | Done for Android: Seam's own Firebase project `seam-312dev` and gateway, Firebase by default with UnifiedPush by choice (see "Push"). iOS's `GoogleService-Info.plist` is upstream's; iOS is not published |
 | OIDC client metadata (site, logo, privacy, terms) | Done: seam.312.dev URLs. The logo URL `https://seam.312.dev/icon-512.png` must exist when the site goes up |
 | Issue tracker, update check, homeserver list | Done earlier: the fork's own repo. The release build fetches no homeserver list |
 | Donation and tutorial links | Done: ko-fi tutorials and their buttons removed; donation entry removed earlier |

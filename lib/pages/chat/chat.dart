@@ -20,6 +20,8 @@ import 'package:fluffychat/pages/chat/effects/message_effect_picker.dart'
     as effects;
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
+import 'package:fluffychat/pages/chat/failed_send_sheet.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
@@ -30,8 +32,11 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
+import 'package:fluffychat/utils/early_media_picker.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
+import 'package:fluffychat/utils/failed_send.dart';
+import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
@@ -48,6 +53,7 @@ import 'package:fluffychat/utils/native_emoji_picker.dart';
 import 'package:fluffychat/utils/ogg_opus_remuxer.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pasted_file_type.dart';
+import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/read_up_to.dart';
 import 'package:fluffychat/utils/room_features.dart';
@@ -421,11 +427,92 @@ class ChatController extends State<ChatPageWithRoom>
 
   /// Whether the staged files were picked to send at full quality.
 
-  void addPendingAttachments(Iterable<XFile> files) =>
-      setState(() => pendingAttachments.addAll(files));
+  void addPendingAttachments(Iterable<XFile> files) {
+    setState(() => pendingAttachments.addAll(files));
+    _returnToKeyboard();
+  }
 
-  void removePendingAttachment(XFile file) =>
-      setState(() => pendingAttachments.remove(file));
+  /// Takes the composer back to keyboard mode once media is staged: the
+  /// attachment panel closes and the text field is focused, its cursor at
+  /// the end of what is typed. Left alone while the emoji panel is open
+  /// (it keeps its own behaviour), once another page is on top of the chat
+  /// and while the app is in the background, where focus is not the
+  /// chat's to take.
+  void _returnToKeyboard() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || showEmojiPicker) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      if (showAttachmentPanel) setState(() => showAttachmentPanel = false);
+      sendController.selection = TextSelection.collapsed(
+        offset: sendController.text.length,
+      );
+      inputFocus.requestFocus();
+    });
+  }
+
+  /// Gives the text field its focus back after a pick that came back with
+  /// nothing, when it had it before the picker opened.
+  void _restoreFocus(bool hadFocus) {
+    if (hadFocus && mounted) inputFocus.requestFocus();
+  }
+
+  /// Sends [file], a GIF or image the keyboard inserted, at once and on its
+  /// own, as keyboards do in other messengers: the text typed in the
+  /// composer stays there and nothing staged goes with it. A reply being
+  /// written is answered with it.
+  Future<void> sendKeyboardContent(XFile file) async {
+    final target = composerRoom;
+    final inReplyTo = editEvent == null ? replyEvent : null;
+    FeedbackCues.instance.messageSent();
+    if (inReplyTo != null) setState(() => replyEvent = null);
+    await sendAttachments(
+      room: target,
+      files: [file],
+      inReplyTo: inReplyTo,
+      threadRootEventId: activeThreadId,
+      threadLastEventId: threadLastEventId,
+      scaffoldMessenger: ScaffoldMessenger.of(context),
+      l10n: L10n.of(context),
+      onError: _onAttachmentError,
+    );
+  }
+
+  void removePendingAttachment(XFile file) {
+    // A picked file still copying stops, and its partial copy goes.
+    cancelStaged(file);
+    setState(() => pendingAttachments.remove(file));
+  }
+
+  /// The account and chat a gallery pick opened here belongs to.
+  String get _pickOwner => pickOwnerKey(
+    userId: widget.room.client.userID,
+    contactId: widget.contactId,
+    roomId: widget.room.id,
+  );
+
+  /// Stages what the gallery picker returned, each as a tile that shows its
+  /// thumbnail while the file is copied. A file that cannot be read leaves
+  /// its tile with a notice.
+  void stagePicked(List<PickedMedia> picked, EarlyMediaPicker picker) {
+    if (picked.isEmpty) return;
+    final files = [for (final media in picked) PendingPickFile(media, picker)];
+    addPendingAttachments(files);
+    for (final file in files) {
+      file.start();
+      file.ready.then<void>(
+        (_) {},
+        onError: (Object e) {
+          if (e is PickCancelled || !mounted) return;
+          if (pendingAttachments.remove(file)) setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(L10n.of(context).couldntReadPickedMedia)),
+          );
+        },
+      );
+    }
+  }
 
   void toggleAttachmentPanel() {
     if (showAttachmentPanel) {
@@ -443,13 +530,20 @@ class ChatController extends State<ChatPageWithRoom>
   /// and gives the text field its focus back, whether the picker returned
   /// files or was cancelled. What was picked is staged in the composer,
   /// above the text, ready for a caption.
-  Future<void> attachFromPanel(Future<void> Function() pick) async {
+  ///
+  /// With [media] set, staged files take the composer back to the keyboard
+  /// (see [addPendingAttachments]) and a pick that returned nothing closes
+  /// the panel without raising the keyboard.
+  Future<void> attachFromPanel(
+    Future<void> Function() pick, {
+    bool media = false,
+  }) async {
     try {
       await pick();
     } finally {
       if (mounted) {
         if (showAttachmentPanel) setState(() => showAttachmentPanel = false);
-        inputFocus.requestFocus();
+        if (!media) inputFocus.requestFocus();
       }
     }
   }
@@ -695,6 +789,7 @@ class ChatController extends State<ChatPageWithRoom>
         inputTextIsEmpty.value = false;
       }
     });
+    if (share.files.isNotEmpty) _returnToKeyboard();
   }
 
   /// After the staged share went out: a share from the share sheet puts
@@ -859,6 +954,15 @@ class ChatController extends State<ChatPageWithRoom>
   void initState() {
     inputFocus = FocusNode(onKeyEvent: _customEnterKeyHandling);
 
+    // A gallery pick the activity received while it was being recreated.
+    final early = EarlyMediaPicker.instance;
+    if (early != null) {
+      final owner = _pickOwner;
+      early.takeLost(owner: owner).then((lost) {
+        if (mounted && owner == _pickOwner) stagePicked(lost, early);
+      });
+    }
+
     scrollController.addListener(_updateScrollController);
     inputFocus.addListener(_inputFocusListener);
     _ownSends = widget.room.client.onTimelineEvent.stream
@@ -866,6 +970,7 @@ class ChatController extends State<ChatPageWithRoom>
         .listen((_) => _revealOwnSend());
 
     _loadDraft();
+    FeedbackCues.instance.warmUp();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _stageShare();
     });
@@ -1002,6 +1107,18 @@ class ChatController extends State<ChatPageWithRoom>
   /// no longer holds the divider in place.
   void releaseReadMarker() => _holdingReadMarker = false;
 
+  /// What a message has under its bubble (reaction chips, assist chips, the
+  /// status line) opened or closed. The divider held at a chat's bottom
+  /// (see [_placeReadMarker]) is let go when the view is at the bottom, so
+  /// the chat stays at the bottom with the new space in view rather than
+  /// moving back to keep the divider in place and hiding it behind the
+  /// composer. Runs during layout, so it only lets the hold go. A view away
+  /// from the bottom is not touched.
+  void belowBubbleChanged() {
+    if (_heldReadMarkerY == null || !scrollController.hasClients) return;
+    if (scrollController.position.pixels <= 0) releaseReadMarker();
+  }
+
   /// Opens the chat on the divider above the unread messages (the event
   /// at [eventIndex] of the visible events) and holds it there.
   void _landOnReadMarker(int eventIndex) {
@@ -1103,7 +1220,21 @@ class ChatController extends State<ChatPageWithRoom>
 
   String? animateInEventId;
 
+  /// Whether the timeline has finished opening, from when events joining it
+  /// are new ones rather than the history it opened with (see FeedbackCues).
+  bool _timelineLive = false;
+
   Future<void> _insert(int index) async {
+    final inserted = timeline?.events;
+    if (inserted != null && index < inserted.length) {
+      FeedbackCues.instance.eventArrived(
+        inserted[index],
+        timelineLive:
+            _timelineLive &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+        lookup: (id) => inserted.firstWhereOrNull((e) => e.eventId == id),
+      );
+    }
     if (index > 0) return;
     final firstEvent = timeline?.events.firstOrNull;
     final eventId = firstEvent?.transactionId ?? firstEvent?.eventId;
@@ -1115,6 +1246,7 @@ class ChatController extends State<ChatPageWithRoom>
   void updateView() {
     if (!mounted) return;
     setReadMarker();
+    ReactionChanges.notify(timeline);
     setState(() {});
   }
 
@@ -1130,6 +1262,7 @@ class ChatController extends State<ChatPageWithRoom>
       eventContextId = null;
     }
     final contact = isMerged ? mergedContact : null;
+    _timelineLive = false;
     try {
       timeline?.cancelSubscriptions();
       timeline =
@@ -1160,6 +1293,7 @@ class ChatController extends State<ChatPageWithRoom>
         _showScrollUpMaterialBanner(eventContextId!);
       }
     }
+    _timelineLive = true;
     timeline!.requestKeys(onlineKeyBackupOnly: false);
     for (final room in contact?.rooms ?? [room]) {
       if (room.markedUnread) room.markUnread(false);
@@ -1331,6 +1465,9 @@ class ChatController extends State<ChatPageWithRoom>
     HardwareKeyboard.instance.removeHandler(_escapeClearsSelection);
     undoController.dispose();
     if (currentlyTyping) _typingRoom?.setTyping(false);
+    // Files still copying for staged tiles the chat leaves behind stop;
+    // those already sent are waited for by their send.
+    pendingAttachments.forEach(cancelStaged);
     MxcImage.clearCache(widget.room.id);
     super.dispose();
   }
@@ -1534,7 +1671,8 @@ class ChatController extends State<ChatPageWithRoom>
     final target = composerRoom;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
-    if (pendingAttachments.isNotEmpty) {
+    final sentAttachments = pendingAttachments.isNotEmpty;
+    if (sentAttachments) {
       final files = List.of(pendingAttachments);
       final caption = editEvent == null && sendController.text.trim().isNotEmpty
           ? sendController.text
@@ -1542,6 +1680,8 @@ class ChatController extends State<ChatPageWithRoom>
       // A reply with files sends them as the reply, the caption with the
       // last of them.
       final inReplyTo = editEvent == null ? replyEvent : null;
+      // One tap for the whole send, however many files and the caption.
+      FeedbackCues.instance.messageSent();
       setState(() {
         pendingAttachments.clear();
         showAttachmentPanel = false;
@@ -1571,6 +1711,7 @@ class ChatController extends State<ChatPageWithRoom>
       await _afterShareSent(target, null);
       return;
     }
+    if (!sentAttachments) FeedbackCues.instance.messageSent();
     _storeInputTimeoutTimer?.cancel();
     // The chat's own draft stays for later while the text is a share.
     if (!_holdsShare) Matrix.of(context).store.remove(_draftKey);
@@ -1652,7 +1793,22 @@ class ChatController extends State<ChatPageWithRoom>
   /// Picks photos and videos to stage in the composer. On Android this is
   /// the system Photo Picker, which needs no media permission.
   Future<void> openGalleryAction() async {
+    final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
+    // Android answers as soon as the choice is made, and the files copy
+    // while their tiles show (see EarlyMediaPicker).
+    final early = EarlyMediaPicker.instance;
+    if (early != null) {
+      final owner = _pickOwner;
+      final picked = await early.pick(owner: owner);
+      if (picked != null) {
+        // Only the chat that opened the picker gets its choice, not one
+        // this page has since come to show.
+        if (mounted && owner == _pickOwner) stagePicked(picked, early);
+        if (picked.isEmpty) _restoreFocus(hadFocus);
+        return;
+      }
+    }
     // Without this flag image_picker opens the generic document picker on
     // Android rather than the Photo Picker.
     final platform = ImagePickerPlatform.instance;
@@ -1660,16 +1816,17 @@ class ChatController extends State<ChatPageWithRoom>
     final files = await ImagePicker().pickMultipleMedia(
       requestFullMetadata: false,
     );
-    if (files.isEmpty) return;
+    if (files.isEmpty) return _restoreFocus(hadFocus);
     if (!mounted) return;
 
     addPendingAttachments(files);
   }
 
   Future<void> openCameraAction() async {
+    final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
     final file = await ImagePicker().pickImage(source: ImageSource.camera);
-    if (file == null) return;
+    if (file == null) return _restoreFocus(hadFocus);
     if (!mounted) return;
 
     addPendingAttachments([file]);
@@ -1781,12 +1938,13 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> openVideoCameraAction() async {
+    final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
     final file = await ImagePicker().pickVideo(
       source: ImageSource.camera,
       maxDuration: const Duration(minutes: 1),
     );
-    if (file == null) return;
+    if (file == null) return _restoreFocus(hadFocus);
     if (!mounted) return;
 
     addPendingAttachments([file]);
@@ -1837,6 +1995,7 @@ class ChatController extends State<ChatPageWithRoom>
         msgType: CapabilityMsgType.voice,
         allowFileFallback: false,
       );
+      FeedbackCues.instance.messageSent();
       await target.sendFileEvent(
         file,
         inReplyTo: replyEvent,
@@ -2189,29 +2348,76 @@ class ChatController extends State<ChatPageWithRoom>
     );
   }
 
-  /// The room a failed [event] can be sent through instead: in a merged
-  /// contact with the fallback offer turned on, a plain message (not an
-  /// answer to another message) goes to the next network. Null for no
-  /// offer.
+  /// Whether a failed [event] may be sent through another network: in a
+  /// merged contact, any message that is not an edit can (see
+  /// [FailedSend.canMoveToOtherRoom]).
+  bool canMoveToOtherNetwork(Event event) =>
+      isMerged &&
+      event.status == EventStatus.error &&
+      FailedSend.canMoveToOtherRoom(event);
+
+  /// The networks a failed [event] can be sent through instead: every other
+  /// network of the merged contact, or none (see [canMoveToOtherNetwork]).
+  List<MergedNetwork> failedSendTargets(Event event) {
+    if (!canMoveToOtherNetwork(event)) return const [];
+    return [
+      for (final network
+          in mergedNetworks(MatrixLocals(L10n.of(context))) ??
+              const <MergedNetwork>[])
+        if (network.room.id != event.roomId) network,
+    ];
+  }
+
+  /// The name of the network [event] was sent through in a chat linked
+  /// across networks, or null in a chat with one network.
+  String? networkNameOf(Event event) => mergedNetworks(
+    MatrixLocals(L10n.of(context)),
+  )?.firstWhereOrNull((network) => network.room.id == event.roomId)?.name;
+
+  /// Opens the options for a failed [event] (see [FailedSendSheet]).
+  Future<void> showFailedSendOptions(Event event) async {
+    final timeline = this.timeline;
+    if (timeline == null || !event.status.isError) return;
+    final network = networkNameOf(event);
+    final choice = await showAdaptiveBottomSheet<FailedSendChoice>(
+      context: context,
+      builder: (context) => FailedSendSheet(
+        preview: failedSendPreview(context, event),
+        network: network,
+        networkColor: NetworkColors.bubbleColorOf(event.room),
+        others: [
+          for (final other in failedSendTargets(event))
+            FailedSendTarget(
+              room: other.room,
+              name: other.name,
+              color: NetworkColors.bubbleColorOf(other.room),
+            ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case RetryFailedSend():
+        FailedSend.retry(event, timeline);
+      case ResendFailedVia(:final room):
+        await resendVia(event, room);
+      case CancelFailedSend():
+        await FailedSend.cancel(event, timeline);
+      case null:
+        break;
+    }
+  }
+
+  /// The room the selection bar and context menu offer for a failed
+  /// [event]: the next network of the merged contact, or null for no offer.
   Room? fallbackRoomFor(Event event) {
-    if (!isMerged || event.status != EventStatus.error) return null;
-    if (event.type != EventTypes.Message ||
-        !{
-          MessageTypes.Text,
-          MessageTypes.Emote,
-          MessageTypes.Notice,
-        }.contains(event.messageType)) {
+    final roomId = event.roomId;
+    final contact = mergedContact;
+    if (!canMoveToOtherNetwork(event) || contact == null || roomId == null) {
       return null;
     }
-    final contact = mergedContact;
-    final roomId = event.roomId;
-    if (contact == null || roomId == null) return null;
-    final target = sendRouter.fallbackRoomFor(
-      failedRoomId: roomId,
-      content: event.content,
-      enabled: contact.entry.fallback,
-    );
-    return target == null ? null : contact.roomById(target);
+    final next = sendRouter.nextRoomAfter(roomId);
+    return next == null ? null : contact.roomById(next);
   }
 
   /// The name of the network [fallbackRoomFor] offers for [event].
@@ -2229,23 +2435,30 @@ class ChatController extends State<ChatPageWithRoom>
     final target = fallbackRoomFor(event);
     if (target == null) return;
     setState(selectedEvents.clear);
+    await resendVia(event, target);
+  }
+
+  /// Sends the failed [event] through [target] and drops the failed copy,
+  /// after the check that [target]'s people are trusted.
+  Future<void> resendVia(Event event, Room target) async {
+    final timeline = this.timeline;
+    if (timeline == null) return;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
-    await target.sendEvent(event.content.copy(), type: event.type);
-    await event.cancelSend();
+    try {
+      await FailedSend.resendVia(event, target, timeline);
+    } catch (e, s) {
+      if (!mounted) return;
+      ErrorReporter(
+        context,
+        'Error while sending a failed message through another network',
+      ).onErrorCallback(e, s);
+    }
   }
 
   void sendAgainAction() {
-    final event = selectedEvents.first;
-    if (event.status.isError) {
-      event.sendAgain();
-    }
-    final allEditEvents = event
-        .aggregatedEvents(timeline!, RelationshipTypes.edit)
-        .where((e) => e.status.isError);
-    for (final e in allEditEvents) {
-      e.sendAgain();
-    }
+    final timeline = this.timeline;
+    if (timeline != null) FailedSend.retry(selectedEvents.first, timeline);
     setState(() => selectedEvents.clear());
   }
 
@@ -2397,6 +2610,14 @@ class ChatController extends State<ChatPageWithRoom>
       await loadTimelineFuture;
     }
     scrollController.jumpTo(0);
+    // The list's first layout at the new offset can correct it by a few
+    // pixels as the rows at the bottom are measured, leaving the newest
+    // message partly under the composer. Jump again once that has run.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients && scrollController.position.pixels > 0) {
+        scrollController.jumpTo(0);
+      }
+    });
   }
 
   void onEmojiSelected(_, Emoji? emoji) {
@@ -2561,6 +2782,15 @@ class ChatController extends State<ChatPageWithRoom>
         ? null
         : event.eventId,
   );
+
+  /// The edited message whose earlier versions are unfolded above it, if any.
+  String? editHistoryEventId;
+
+  /// Unfolds the earlier versions of [event] above it, or, with null, folds
+  /// them away. One message at a time shows its history, and the rest of the
+  /// timeline dims meanwhile.
+  void showEditHistory(Event? event) =>
+      setState(() => editHistoryEventId = event?.eventId);
 
   void onSelectMessage(Event event) {
     if (!event.redacted) {

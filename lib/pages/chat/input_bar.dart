@@ -15,9 +15,9 @@ import 'package:fluffychat/utils/inserted_content_file.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/markdown_context_builder.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
-import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/native_context_menu.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/spell_check.dart';
@@ -128,8 +128,8 @@ class InputBar extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<Uint8List?>? onSubmitImage;
 
-  /// Receives an image or GIF the keyboard inserted, to stage it as an
-  /// attachment. Without it the file is sent at once.
+  /// Receives an image or GIF the keyboard inserted, for the chat to send
+  /// on its own. Without it the bar sends the file to [room] itself.
   final ValueChanged<XFile>? onInsertFile;
   final FocusNode? focusNode;
   final TextEditingController? controller;
@@ -630,9 +630,10 @@ class InputBar extends StatelessWidget {
                 );
                 if (!context.mounted) return;
                 final scaffoldMessenger = ScaffoldMessenger.of(context);
-                final AdaptedMedia adapted;
+                final PreparedMedia prepared;
                 try {
-                  adapted = await adaptMediaForRoom(
+                  prepared = await prepareMediaForRoom(
+                    room: room,
                     features: await RoomFeatures.load(room),
                     file: file,
                   );
@@ -643,8 +644,10 @@ class InputBar extends StatelessWidget {
                   );
                   return;
                 }
+                final adapted = prepared.adapted;
                 room.sendFileEvent(
                   adapted.file,
+                  txid: prepared.txid,
                   shrinkImageMaxDimension: 1600,
                   extraContent: adapted.extraContent,
                 );

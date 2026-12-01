@@ -8,8 +8,10 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/pointers_listener.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/gestures.dart';
@@ -18,6 +20,7 @@ import 'package:matrix/matrix.dart';
 
 import 'desktop_image_viewer_view.dart';
 import 'image_viewer.dart';
+import 'viewer_picture.dart';
 import 'viewer_video_controls.dart';
 
 /// The media viewer's layout on a phone, after the photo viewer of Apple's
@@ -159,15 +162,15 @@ class ImageViewerView extends StatelessWidget {
               onInteractionEnd: controller.onInteractionEnds,
               child: Hero(
                 tag: event.eventId,
-                child: MxcImage(
-                  key: ValueKey(event.eventId),
+                flightShuttleBuilder: ViewerPicture.flight,
+                child: ViewerPicture(
+                  // One element from its page into the flight and back, so
+                  // it loads and fades in once.
+                  key: controller.pictureKey(event),
                   event: event,
-                  fit: BoxFit.contain,
-                  isThumbnail: false,
-                  animated: true,
-                  // Keeps a 12 MP photo from becoming a 48 MB texture;
-                  // 4096 px still leaves headroom for pinch zoom.
-                  maxDecodeDimension: 4096,
+                  shown: event.eventId == controller.widget.event.eventId
+                      ? controller.widget.shown
+                      : null,
                 ),
               ),
             );
@@ -331,7 +334,17 @@ class _BottomBar extends StatelessWidget {
                     ),
                   IconButton(
                     tooltip: l10n.downloadFile,
-                    icon: const Icon(Icons.download_outlined),
+                    icon: DownloadProgressBuilder(
+                      downloadKey: DownloadProgressHub.saveKey(
+                        controller.currentEvent,
+                      ),
+                      builder: (context, progress) => progress == null
+                          ? const Icon(Icons.download_outlined)
+                          : DownloadProgressRing(
+                              progress: progress.fraction,
+                              size: 24,
+                            ),
+                    ),
                     onPressed: () => controller.saveFileAction(context),
                   ),
                   if (controller.widget.onReply != null)

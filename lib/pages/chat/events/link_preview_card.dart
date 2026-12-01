@@ -11,7 +11,8 @@ import 'package:matrix/matrix.dart';
 
 /// The link preview cards under a text message. Previews the event carries
 /// (`com.beeper.linkpreviews`, set by the bridges) are shown as they are;
-/// otherwise the first link in the body is looked up on the homeserver, as
+/// otherwise the first link in the body (a reply's own text, not the message
+/// it quotes) is looked up on the homeserver, as
 /// [shouldFetchServerPreview] and the link preview settings allow. Shows
 /// nothing when there is no preview.
 class LinkPreviews extends StatelessWidget {
@@ -46,7 +47,11 @@ class LinkPreviews extends StatelessWidget {
     )) {
       return const SizedBox.shrink();
     }
-    final link = firstLinkIn(event.body);
+    // A reply's body starts with the quoted message; its links are not
+    // this message's own.
+    final link = firstLinkIn(
+      event.calcUnlocalizedBody(hideReply: event.inReplyToEventId() != null),
+    );
     if (link == null) return const SizedBox.shrink();
 
     return FutureBuilder<LinkPreviewData?>(

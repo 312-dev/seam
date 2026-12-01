@@ -56,7 +56,8 @@ class Detection {
   final String text;
 
   /// The moment a [DetectionType.dateTime] detection names, as read by
-  /// Seam's own detector; null where the platform keeps it to itself.
+  /// Seam's own detector: device local time, or UTC when the message names
+  /// a time zone. Null when no moment could be read.
   final DateTime? when;
 
   /// Whether [when] names a time of day as well as a date.

@@ -6,9 +6,11 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/download_progress.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -170,8 +172,9 @@ class DesktopImageViewerView extends StatelessWidget {
         onScaleChanged: (scale) => controller.onScaleChanged(event, scale),
         child: Hero(
           tag: event.eventId,
+          flightShuttleBuilder: _flight,
           child: MxcImage(
-            key: ValueKey(event.eventId),
+            key: controller.pictureKey(event),
             event: event,
             fit: BoxFit.contain,
             isThumbnail: false,
@@ -179,11 +182,31 @@ class DesktopImageViewerView extends StatelessWidget {
             // Keeps a 12 MP photo from becoming a 48 MB texture; 4096 px
             // still leaves headroom for zoom.
             maxDecodeDimension: 4096,
+            centered: true,
           ),
         ),
       );
     },
   );
+
+  /// What flies between a bubble and the viewer: the viewer's own picture on
+  /// the way in, and on the way back the bubble's, scaled as a whole. The
+  /// bubble's picture has a size of its own, which it would otherwise keep in
+  /// the corner of the larger box it flies in.
+  static Widget _flight(
+    BuildContext context,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext from,
+    BuildContext to,
+  ) {
+    final child = (to.widget as Hero).child;
+    if (direction == HeroFlightDirection.push) return child;
+    final bubble = to.findRenderObject()! as RenderBox;
+    return FittedBox(
+      child: SizedBox.fromSize(size: bubble.size, child: child),
+    );
+  }
 }
 
 /// Tells [controller] while the mouse is on [child], one of the bars'
@@ -377,10 +400,13 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          Builder(
-            builder: (context) => _BarButton(
+          DownloadProgressBuilder(
+            downloadKey: DownloadProgressHub.saveKey(controller.currentEvent),
+            builder: (context, progress) => _BarButton(
               icon: Icons.download_outlined,
               tooltip: l10n.downloadFile,
+              downloading: progress != null,
+              progress: progress?.fraction,
               onPressed: () => controller.saveFileAction(context),
             ),
           ),
@@ -440,11 +466,18 @@ class _BarButton extends StatelessWidget {
   final VoidCallback onPressed;
   final bool selected;
 
+  /// Whether the button's action is under way: its icon is then a ring
+  /// filling to [progress] (indeterminate when null).
+  final bool downloading;
+  final double? progress;
+
   const _BarButton({
     required this.icon,
     required this.tooltip,
     required this.onPressed,
     this.selected = false,
+    this.downloading = false,
+    this.progress,
   });
 
   @override
@@ -462,7 +495,9 @@ class _BarButton extends StatelessWidget {
               : null,
         ),
         onPressed: onPressed,
-        icon: Icon(icon, size: 22),
+        icon: downloading
+            ? DownloadProgressRing(progress: progress, size: 22)
+            : Icon(icon, size: 22),
       ),
     ),
   );
@@ -564,37 +599,46 @@ class ViewerFilmstrip extends StatefulWidget {
   static const size = 56.0;
   static const gap = 4.0;
   static const height = 76.0;
+  static const margin = 16.0;
 
   @override
   State<ViewerFilmstrip> createState() => _ViewerFilmstripState();
 }
 
 class _ViewerFilmstripState extends State<ViewerFilmstrip> {
-  final _scroll = ScrollController();
+  ScrollController? _scroll;
   int? _shown;
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _scroll?.dispose();
     super.dispose();
   }
 
-  /// Scrolls a row too long for the window to the one shown.
-  void _follow(double viewport) {
+  /// Scrolls a row too long for the window, by [overflow], to the one shown:
+  /// it starts there, and glides to each one paged to.
+  ScrollController _follow(double viewport, double overflow) {
     final index = widget.controller.currentIndex;
-    if (_shown == index) return;
+    const step = ViewerFilmstrip.size + ViewerFilmstrip.gap;
+    final target =
+        (ViewerFilmstrip.margin +
+                index * step +
+                ViewerFilmstrip.size / 2 -
+                viewport / 2)
+            .clamp(0.0, overflow);
+    final shown = _shown;
     _shown = index;
+    final scroll = _scroll ??= ScrollController(initialScrollOffset: target);
+    if (shown == null || shown == index) return scroll;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
-      const step = ViewerFilmstrip.size + ViewerFilmstrip.gap;
-      final target = (index * step + ViewerFilmstrip.size / 2 - viewport / 2)
-          .clamp(0.0, _scroll.position.maxScrollExtent);
-      _scroll.animateTo(
+      if (!scroll.hasClients) return;
+      scroll.animateTo(
         target,
         duration: FluffyThemes.animationDuration,
         curve: FluffyThemes.animationCurve,
       );
     });
+    return scroll;
   }
 
   @override
@@ -619,10 +663,11 @@ class _ViewerFilmstripState extends State<ViewerFilmstrip> {
       height: ViewerFilmstrip.height,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const margin = 16.0;
           final width =
               count * ViewerFilmstrip.size + (count - 1) * ViewerFilmstrip.gap;
-          if (width <= constraints.maxWidth - 2 * margin) {
+          final overflow =
+              width + 2 * ViewerFilmstrip.margin - constraints.maxWidth;
+          if (overflow <= 0) {
             return Center(
               child: widget.hover(
                 Row(
@@ -633,12 +678,11 @@ class _ViewerFilmstripState extends State<ViewerFilmstrip> {
               ),
             );
           }
-          _follow(constraints.maxWidth);
           return ListView(
-            controller: _scroll,
+            controller: _follow(constraints.maxWidth, overflow),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(
-              horizontal: margin,
+              horizontal: ViewerFilmstrip.margin,
               vertical: (ViewerFilmstrip.height - ViewerFilmstrip.size) / 2,
             ),
             children: thumbs,

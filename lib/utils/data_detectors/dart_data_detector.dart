@@ -205,7 +205,9 @@ class DartDataDetector implements DataDetectorPlatform {
   // -------------------------------------------------------------------------
   // Dates and times. A day ("today", "tomorrow", "Friday", "Nov 28",
   // "11/28/2026") optionally followed by a time ("at 7pm", "7:30 pm"), or a
-  // time with am or pm on its own. A bare number never counts as a time.
+  // time with am or pm on its own. A bare number never counts as a time. A
+  // US time zone named after a time ("CT", "America/Chicago") sets its
+  // moment but is not part of the detection.
 
   static const _months = {
     'jan': 1, 'january': 1, 'feb': 2, 'february': 2, 'mar': 3, 'march': 3, //
@@ -269,16 +271,54 @@ class DartDataDetector implements DataDetectorPlatform {
       // A lone time keeps its "at" out of the underline.
       final at = RegExp(r'^at\s+', caseSensitive: false).firstMatch(whole);
       if (at != null) start += at.end;
+      var when = read.$1;
+      // A time zone named right after the time ("5:00 PM America/Chicago
+      // time", "7pm CT") fixes the moment; it stays out of the underline.
+      if (read.$2) {
+        final zone = _zoneAfter.matchAsPrefix(text, match.end);
+        final known = zone == null ? null : _zones[zone[1]!.toLowerCase()];
+        if (known != null) when = known.moment(when);
+      }
       yield Detection(
         type: DetectionType.dateTime,
         start: start,
         end: match.end,
         text: text.substring(start, match.end),
-        when: read.$1,
+        when: when,
         hasTime: read.$2,
       );
     }
   }
+
+  /// A word or IANA name after a time; only those in [_zones] count.
+  static final _zoneAfter = RegExp(
+    r'\s+(?:in\s+)?([A-Za-z]+(?:/[A-Za-z_]+)?)(?![\w/])',
+  );
+
+  static const _zones = <String, _Zone>{
+    'america/new_york': _Zone(-5, dst: true),
+    'america/detroit': _Zone(-5, dst: true),
+    'america/chicago': _Zone(-6, dst: true),
+    'america/denver': _Zone(-7, dst: true),
+    'america/phoenix': _Zone(-7),
+    'america/los_angeles': _Zone(-8, dst: true),
+    'america/anchorage': _Zone(-9, dst: true),
+    'pacific/honolulu': _Zone(-10),
+    'et': _Zone(-5, dst: true),
+    'ct': _Zone(-6, dst: true),
+    'mt': _Zone(-7, dst: true),
+    'pt': _Zone(-8, dst: true),
+    'est': _Zone(-5),
+    'edt': _Zone(-4),
+    'cst': _Zone(-6),
+    'cdt': _Zone(-5),
+    'mst': _Zone(-7),
+    'mdt': _Zone(-6),
+    'pst': _Zone(-8),
+    'pdt': _Zone(-7),
+    'utc': _Zone(0),
+    'gmt': _Zone(0),
+  };
 
   /// The moment [match] names and whether it has a time of day.
   static (DateTime, bool)? _read(RegExpMatch match, DateTime reference) {
@@ -387,5 +427,41 @@ class DartDataDetector implements DataDetectorPlatform {
       return (hour, int.parse(m24), hour <= 12);
     }
     return null;
+  }
+}
+
+/// A time zone with a fixed [offset] in hours from UTC, or one that follows
+/// the US daylight saving rule (second Sunday of March to first Sunday of
+/// November, both at 2:00 local time) on top of it.
+class _Zone {
+  final int offset;
+  final bool dst;
+
+  const _Zone(this.offset, {this.dst = false});
+
+  /// The UTC moment at which a clock in this zone reads [wall].
+  DateTime moment(DateTime wall) {
+    final shift = offset + (dst && _inDst(wall) ? 1 : 0);
+    return DateTime.utc(
+      wall.year,
+      wall.month,
+      wall.day,
+      wall.hour,
+      wall.minute,
+    ).subtract(Duration(hours: shift));
+  }
+
+  static bool _inDst(DateTime wall) {
+    DateTime sunday(int month, int nth) {
+      final first = DateTime(wall.year, month);
+      return DateTime(
+        wall.year,
+        month,
+        1 + (7 - first.weekday) % 7 + 7 * (nth - 1),
+        2,
+      );
+    }
+
+    return !wall.isBefore(sunday(3, 2)) && wall.isBefore(sunday(11, 1));
   }
 }

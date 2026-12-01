@@ -4,7 +4,6 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-
 import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
@@ -171,7 +170,8 @@ void main() {
 
   void expectClosed(ChatController chat, {required bool picked}) {
     expect(chat.showAttachmentPanel, isFalse, reason: 'panel');
-    expect(chat.inputFocus.hasFocus, isTrue, reason: 'focus');
+    // A pick brings the keyboard back; a cancelled one does not raise it.
+    expect(chat.inputFocus.hasFocus, picked, reason: 'focus');
     expect(chat.pendingAttachments, hasLength(picked ? 1 : 0));
   }
 
@@ -222,9 +222,10 @@ void main() {
       // The phone's camera entries, run as the panel runs them; the test
       // host is not a phone, so the panel does not list them here.
       final actions = <String, Future<void> Function(ChatController)>{
-        'camera': (chat) => chat.attachFromPanel(chat.openCameraAction),
+        'camera': (chat) =>
+            chat.attachFromPanel(chat.openCameraAction, media: true),
         'video camera': (chat) =>
-            chat.attachFromPanel(chat.openVideoCameraAction),
+            chat.attachFromPanel(chat.openVideoCameraAction, media: true),
       };
       for (final MapEntry(key: label, value: action) in actions.entries) {
         testWidgets('$label, $outcome, closes the panel, $wide', (

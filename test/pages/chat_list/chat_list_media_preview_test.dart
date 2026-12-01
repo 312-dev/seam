@@ -49,6 +49,7 @@ void main() {
     String type = EventTypes.Message,
     int unread = 0,
     bool redacted = false,
+    DateTime? sentAt,
   }) {
     final id = '!r${rooms++}:x';
     final room = group
@@ -67,7 +68,7 @@ void main() {
       type: type,
       eventId: '\$$id-last',
       senderId: sender,
-      originServerTs: DateTime(2026),
+      originServerTs: sentAt ?? DateTime(2026),
       room: room,
       unsigned: redacted
           ? {
@@ -328,7 +329,7 @@ void main() {
           'msgtype': MessageTypes.Notice,
           'body': 'Waiting for attachment PXL_1.jpg',
           'fi.mau.gmessages.media_pending': true,
-        }),
+        }, sentAt: DateTime.now()),
       );
       // The ghost is not the chat's partner here, so its name leads.
       expect(texts(tester), contains('Gmessages 15551234567: ${_icon}Photo'));
@@ -343,7 +344,7 @@ void main() {
           'msgtype': MessageTypes.Notice,
           'body': 'Waiting for attachment PXL_2.mp4',
           'fi.mau.gmessages.media_pending': true,
-        }),
+        }, sentAt: DateTime.now()),
       );
       expect(texts(tester), contains('Gmessages 15551234567: ${_icon}Video'));
       expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
@@ -375,11 +376,60 @@ void main() {
           'msgtype': MessageTypes.Notice,
           'body': 'Waiting for attachment 4308013893108320279',
           'fi.mau.gmessages.media_pending': true,
-        }),
+        }, sentAt: DateTime.now()),
       );
       expect(texts(tester), contains('${_icon}Attachment'));
       expect(find.byIcon(Icons.attach_file), findsOneWidget);
       expect(texts(tester).where((t) => t.contains('4308')), isEmpty);
+    });
+
+    testWidgets('a placeholder past ten minutes previews its text lines', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        chat('@gmessages_15551234567:x', {
+          'msgtype': MessageTypes.Notice,
+          'body': 'Waiting for attachment \nUnited: Check in now.\nGate B4',
+          'fi.mau.gmessages.media_pending': true,
+        }, sentAt: DateTime.now().subtract(const Duration(minutes: 11))),
+      );
+      expect(
+        texts(tester),
+        contains('Gmessages 15551234567: United: Check in now. Gate B4'),
+      );
+      expect(texts(tester).where((t) => t.contains('Waiting')), isEmpty);
+    });
+
+    testWidgets('a timed-out placeholder with no text reads as not arrived', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        chat('@gmessages_15551234567:x', {
+          'msgtype': MessageTypes.Notice,
+          'body': 'Waiting for attachment PXL_1.jpg',
+          'fi.mau.gmessages.media_pending': true,
+        }, sentAt: DateTime.now().subtract(const Duration(hours: 2))),
+      );
+      expect(
+        texts(tester),
+        contains("Gmessages 15551234567: ${_icon}Photo didn't arrive"),
+      );
+    });
+
+    testWidgets('a fresh placeholder with text still reads as the photo', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        chat('@gmessages_15551234567:x', {
+          'msgtype': MessageTypes.Notice,
+          'body': 'Waiting for attachment PXL_1.jpg\nLook',
+          'fi.mau.gmessages.media_pending': true,
+        }, sentAt: DateTime.now()),
+      );
+      expect(texts(tester), contains('Gmessages 15551234567: ${_icon}Photo'));
     });
 
     testWidgets('the same notice from another sender stays text', (

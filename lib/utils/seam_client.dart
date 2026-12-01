@@ -2,8 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// The map of known presences is deprecated for reading them, which is not
+// what it is used for here.
+// ignore_for_file: deprecated_member_use
+
 import 'dart:collection';
 
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:matrix/matrix.dart';
 
 /// The app's [Client].
@@ -33,7 +38,37 @@ class SeamClient extends Client {
     super.shareKeysWith,
     super.onSoftLogout,
     super.sendTimelineEventTimeout,
-  });
+  }) {
+    OnlineStatus.changes.addListener(_sendPresence);
+  }
+
+  /// What the app's lifecycle asks for, or offline while online status is
+  /// off: whoever sets it, the next sync sends the user's choice.
+  @override
+  PresenceType? get syncPresence =>
+      OnlineStatus.ownPresence(super.syncPresence);
+
+  /// Sends the presence the next sync would, as the running one can take
+  /// half a minute.
+  Future<void> _sendPresence() async {
+    final userId = userID;
+    if (userId == null || !isLogged()) return;
+    try {
+      await setPresence(
+        userId,
+        syncPresence ?? PresenceType.online,
+        statusMsg: presences[userId]?.statusMsg,
+      );
+    } catch (e, s) {
+      Logs().w('Unable to send the presence of $userId', e, s);
+    }
+  }
+
+  @override
+  Future<void> dispose({bool closeDatabase = true}) {
+    if (closeDatabase) OnlineStatus.changes.removeListener(_sendPresence);
+    return super.dispose(closeDatabase: closeDatabase);
+  }
 
   BasicEvent? _directChatsFrom;
   Map<String, List<String>> _directChats = const {};
@@ -52,5 +87,45 @@ class SeamClient extends Client {
       });
     }
     return _directChats;
+  }
+
+  /// The SDK stores a presence it could not fetch as offline, in memory and
+  /// in the database, so a moment without a connection would hide someone's
+  /// status until it next changes. Here only an answer of the server is
+  /// stored: the presence, or its refusal to tell. Anything else is asked
+  /// for again.
+  @override
+  Future<CachedPresence> fetchCurrentPresence(
+    String userId, {
+    bool fetchOnlyFromCached = false,
+  }) async {
+    final stored = await super.fetchCurrentPresence(
+      userId,
+      fetchOnlyFromCached: true,
+    );
+    if (fetchOnlyFromCached || presences.containsKey(userId)) return stored;
+    CachedPresence fetched;
+    try {
+      fetched = CachedPresence.fromPresenceResponse(
+        await getPresence(userId),
+        userId,
+      );
+    } catch (e) {
+      fetched = CachedPresence.neverSeen(userId);
+      final refused =
+          e is MatrixException &&
+          {
+            MatrixError.M_FORBIDDEN,
+            MatrixError.M_NOT_FOUND,
+            MatrixError.M_UNRECOGNIZED,
+          }.contains(e.error);
+      if (!refused) return presences[userId] ?? fetched;
+    }
+    // A sync may have brought something newer meanwhile.
+    final newer = presences[userId];
+    if (newer != null) return newer;
+    presences[userId] = fetched;
+    await database.storePresence(userId, fetched);
+    return fetched;
   }
 }

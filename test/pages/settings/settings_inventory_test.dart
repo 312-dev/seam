@@ -435,6 +435,7 @@ void main() {
       l10n.privacy,
       l10n.sendTypingNotificationsDescription,
       l10n.sendReadReceiptsDescription,
+      l10n.onlineStatusSettingDescription,
       l10n.showErrorReportsDescription,
       l10n.blockedUsers,
       l10n.thereAreCountUsersBlocked(1),
@@ -446,10 +447,11 @@ void main() {
       l10n.deleteAccount,
     ]);
     expect(find.byType(DropdownButton<ShareKeysWith>), findsOneWidget);
-    expectSwitches(3);
+    expectSwitches(4);
     await expectToggles(tester, {
       l10n.sendTypingNotifications: AppSettings.sendTypingNotifications,
       l10n.sendReadReceipts: AppSettings.sendPublicReadReceipts,
+      l10n.onlineStatus: AppSettings.onlineStatus,
       l10n.showErrorReports: AppSettings.autoSendErrorReports,
     });
     await expectLinks(tester, '/rooms/settings/security', {

@@ -26,14 +26,15 @@ import 'package:matrix/matrix.dart';
 
 /// Opens the peek of [room]'s row: the chat's recent messages in a card
 /// over the blurred list, with the chat's menu (see [chatMenuEntries])
-/// under it. A touch long press on a row opens it, see `ChatListItem`.
+/// under it. A firm press kept up on a row or a pinned chat opens it, see
+/// `FirmPressGate`.
 ///
 /// The card grows out of the row, whose [rowContext] gives its place. A
 /// tap on the card opens the chat, and so does dragging it down far enough
 /// or flinging it: it stretches over the whole window and the chat opens
-/// under it. A tap beside it, back or Escape closes the peek. The finger that opened it, [pointer] at [pointerPosition], can
-/// slide onto an entry of the menu and lift to pick it, or lift anywhere
-/// else and tap later.
+/// under it. A tap beside it, back or Escape closes the peek. The finger that
+/// opened it, [pointer] at [pointerPosition], can slide onto an entry of the
+/// menu and lift to pick it, or lift anywhere else and tap later.
 ///
 /// Peeking reads only what is cached and moves no read marker, so an
 /// unread chat stays unread until it is opened.

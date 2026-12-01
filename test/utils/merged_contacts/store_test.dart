@@ -507,6 +507,33 @@ void main() {
       store.dispose();
     });
 
+    test('an older copy does not bring back a dismissal a merge took '
+        'back', () async {
+      final backend = _FakeBackend()..echoWrites = false;
+      final store = MergedContactsStore(backend);
+      await store.dismissSuggestions([('!a', '!b'), ('!c', '!d')]);
+      final old = backend.serverContent!;
+      await store.merge(['!a', '!b'], undismiss: true);
+      backend.remoteWrite(old);
+      await pumpEventQueue();
+      expect(store.contactForRoom('!a'), isNotNull);
+      expect(store.stored.dismissedSuggestions, [
+        ['!c', '!d'],
+      ]);
+    });
+
+    test('a failed merge leaves the dismissal', () async {
+      final backend = _FakeBackend();
+      final store = MergedContactsStore(backend);
+      await store.dismissSuggestion('!a', '!b');
+      backend.failWrites = true;
+      await expectLater(
+        store.merge(['!a', '!b'], undismiss: true),
+        throwsException,
+      );
+      expect(store.stored.dismissedSuggestions, hasLength(1));
+    });
+
     test('dismissed pairs are stored once', () async {
       final backend = _FakeBackend();
       final store = MergedContactsStore(backend);
@@ -515,6 +542,138 @@ void main() {
       expect(store.stored.dismissedSuggestions, [
         ['!a', '!b'],
       ]);
+      store.dispose();
+    });
+  });
+
+  group('online status', () {
+    MergedContactEntry? parse(Object? value) =>
+        MergedContactEntry.fromJson('c_1', {
+          'rooms': ['!a', '!b'],
+          'updated': 1,
+          'online_status': ?value,
+        });
+
+    _FakeBackend pinned(String value, [List<String>? rooms]) => _FakeBackend(
+      serverContent: _event({
+        'c_1': {
+          'rooms': rooms ?? ['!a', '!b', '!c'],
+          'updated': 1,
+          'online_status': value,
+        },
+      }),
+    );
+
+    Object? written(_FakeBackend backend, [String id = 'c_1']) =>
+        ((backend.serverContent!['contacts'] as Map)[id]
+            as Map)['online_status'];
+
+    test('round trips', () {
+      for (final value in [null, '!a', MergedContactEntry.onlineStatusHidden]) {
+        final entry = parse(value)!;
+        expect(entry.onlineStatus, value);
+        expect(entry.toJson()['online_status'], value);
+        expect(entry.toJson().containsKey('online_status'), value != null);
+      }
+    });
+
+    test('anything unknown is no choice', () {
+      for (final value in ['', 'later', 3, true, <String>[], <String, int>{}]) {
+        final entry = parse(value)!;
+        expect(entry.onlineStatus, isNull, reason: '$value');
+        expect(entry.toJson().containsKey('online_status'), isFalse);
+        expect(entry.rooms, ['!a', '!b']);
+      }
+    });
+
+    test('copyWith keeps, sets and clears it', () {
+      final entry = parse('!a')!;
+      expect(entry.copyWith(updated: 2).onlineStatus, '!a');
+      expect(entry.copyWith(onlineStatus: () => '!b').onlineStatus, '!b');
+      expect(entry.copyWith(onlineStatus: () => null).onlineStatus, isNull);
+    });
+
+    test('a room that is not usable shows no choice, and comes back', () {
+      final backend = pinned('!c');
+      final store = MergedContactsStore(backend);
+      expect(store.contactById('c_1')!.onlineStatus, '!c');
+      backend.usableRooms = {'!a', '!b'};
+      backend.roomsChanged();
+      expect(store.contactById('c_1')!.onlineStatus, isNull);
+      expect(store.stored.contacts['c_1']!.onlineStatus, '!c');
+      backend.usableRooms = {'!a', '!b', '!c'};
+      backend.roomsChanged();
+      expect(store.contactById('c_1')!.onlineStatus, '!c');
+      store.dispose();
+    });
+
+    test('is set, cleared and kept by every other edit', () async {
+      final backend = pinned('!c');
+      final store = MergedContactsStore(backend);
+      await store.setOnlineStatus('c_1', '!b');
+      await store.setSendVia('c_1', '!a');
+      await store.setSendMode('c_1', SendMode.lastReceived);
+      await store.rename('c_1', 'Sam');
+      await store.setFallback('c_1', true);
+      await store.reorderRoom('c_1', '!b', 0);
+      await store.removeRoom('!c');
+      await store.merge(['!d'], intoContactId: 'c_1');
+      expect(store.contactById('c_1')!.onlineStatus, '!b');
+      expect(written(backend), '!b');
+      await store.setOnlineStatus('c_1', MergedContactEntry.onlineStatusHidden);
+      await store.removeRoom('!d');
+      expect(written(backend), MergedContactEntry.onlineStatusHidden);
+      await store.setOnlineStatus('c_1', null);
+      expect(written(backend), isNull);
+      store.dispose();
+    });
+
+    test('goes with the room it names', () async {
+      final backend = pinned('!c');
+      final store = MergedContactsStore(backend);
+      await store.removeRoom('!c');
+      expect(written(backend), isNull);
+      await store.setOnlineStatus('c_1', '!b');
+      await store.merge(['!c'], intoContactId: 'c_1');
+      await store.merge(['!b', '!d']);
+      expect(store.contactById('c_1')!.rooms, ['!a', '!c']);
+      expect(written(backend), isNull);
+      store.dispose();
+    });
+
+    test('a tombstone keeps nothing of it', () async {
+      final backend = pinned('!c');
+      final store = MergedContactsStore(backend);
+      await store.unmerge('c_1');
+      expect(written(backend), isNull);
+      store.dispose();
+    });
+
+    test('survives another device overwriting the event', () async {
+      final backend = pinned('!c');
+      final store = MergedContactsStore(backend);
+      backend.clock = 10;
+      await store.setOnlineStatus('c_1', '!b');
+      backend.remoteWrite(
+        _event({
+          'c_1': {
+            'rooms': ['!a', '!b', '!c'],
+            'updated': 1,
+          },
+        }),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(store.contactById('c_1')!.onlineStatus, '!b');
+      expect(written(backend), '!b');
+      store.dispose();
+    });
+
+    test('a change to it alone is shown', () async {
+      final backend = pinned('!c');
+      final store = MergedContactsStore(backend);
+      final before = store.revision.value;
+      await store.setOnlineStatus('c_1', '!b');
+      expect(store.revision.value, greaterThan(before));
       store.dispose();
     });
   });

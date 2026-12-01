@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fluffychat/utils/video_poster.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart';
+
+import 'message_search/search_test_client.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('meanLuma', () {
+    test('is 0 for black and 255 for white', () {
+      expect(meanLuma(Uint8List.fromList([0, 0, 0, 255, 0, 0, 0, 255])), 0);
+      expect(
+        meanLuma(Uint8List.fromList([255, 255, 255, 255])),
+        closeTo(255, 0.01),
+      );
+      expect(meanLuma(Uint8List(0)), 0);
+    });
+  });
+
+  group('pickPosterFrame', () {
+    final black = Uint8List.fromList([0]);
+    final lit = Uint8List.fromList([1]);
+    final lit2 = Uint8List.fromList([2]);
+
+    Future<bool> isBlack(Uint8List frame) async => frame[0] == 0;
+
+    test('takes the frame one second in', () async {
+      final asked = <int>[];
+      final frame = await pickPosterFrame(
+        grab: (position) async {
+          asked.add(position);
+          return lit;
+        },
+        isBlack: isBlack,
+      );
+      expect(frame, lit);
+      expect(asked, [1000]);
+    });
+
+    test('moves on past a black frame', () async {
+      final frames = {1000: black, 3000: lit2, 0: lit};
+      final frame = await pickPosterFrame(
+        grab: (position) async => frames[position],
+        isBlack: isBlack,
+      );
+      expect(frame, lit2);
+    });
+
+    test('settles for the first frame it could read when all are black', () async {
+      final frame = await pickPosterFrame(
+        grab: (position) async => position == 1000 ? null : black,
+        isBlack: isBlack,
+      );
+      expect(frame, black);
+    });
+
+    test('is null when no frame can be read', () async {
+      expect(
+        await pickPosterFrame(grab: (_) async => null, isBlack: isBlack),
+        isNull,
+      );
+    });
+  });
+
+  group('VideoPoster', () {
+    late Directory directory;
+    late Event event;
+    var extractions = 0;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('video_poster_test');
+      VideoPoster.debugDirectory = directory;
+      extractions = 0;
+      VideoPoster.debugExtract = (path) async {
+        extractions++;
+        return Uint8List.fromList([9, 9, 9]);
+      };
+      final client = await createSearchTestClient();
+      event = Event(
+        content: {
+          'msgtype': MessageTypes.Video,
+          'body': 'clip.mp4',
+          'url': 'mxc://example.org/posterclip',
+        },
+        type: EventTypes.Message,
+        eventId: r'$posterclip',
+        senderId: client.userID!,
+        originServerTs: DateTime(2026, 11, 29),
+        room: client.rooms.firstWhere((room) => !room.isSpace),
+      );
+    });
+
+    tearDown(() async {
+      VideoPoster.debugDirectory = null;
+      VideoPoster.debugExtract = null;
+      MxcImage.clearCache(event.room.id);
+      await directory.delete(recursive: true);
+    });
+
+    test('a miss is null everywhere', () async {
+      expect(VideoPoster.cached(event), isNull);
+      expect(await VideoPoster.stored(event), isNull);
+      expect(extractions, 0);
+    });
+
+    test('a poster cut from a file is then a hit in the media cache and on '
+        'disk', () async {
+      final made = await VideoPoster.fromFile(event, '/video.mp4');
+      expect(made, [9, 9, 9]);
+      expect(VideoPoster.cached(event), [9, 9, 9]);
+
+      // Gone from memory, it comes back from disk without a new cut.
+      MxcImage.clearCache(event.room.id);
+      expect(VideoPoster.cached(event), isNull);
+      expect(await VideoPoster.stored(event), [9, 9, 9]);
+      expect(VideoPoster.cached(event), [9, 9, 9]);
+      expect(extractions, 1);
+    });
+
+    test('a file that gives no frame leaves nothing stored', () async {
+      VideoPoster.debugExtract = (_) async => null;
+      expect(await VideoPoster.fromFile(event, '/video.mp4'), isNull);
+      expect(await VideoPoster.stored(event), isNull);
+    });
+  });
+}

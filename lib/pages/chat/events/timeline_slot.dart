@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/state_event_summary.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +25,13 @@ class TimelineSlot {
   /// Whether a separator naming [separatorTime] goes above what is drawn.
   final bool displayDate;
 
+  /// Whether a pause names its time above what is drawn: a message more
+  /// than [pauseGap] after the message before it, with no [displayDate]
+  /// separator there already. Messages closer than that join as one run
+  /// (see [DateTimeExtension.sameEnvironment]), so a pause is what keeps
+  /// two bubbles apart without a line of its own.
+  final bool displayPause;
+
   /// The time the separator names: a run's oldest event's.
   final DateTime separatorTime;
 
@@ -31,8 +39,11 @@ class TimelineSlot {
     required this.stateRun,
     required this.drawn,
     required this.displayDate,
+    required this.displayPause,
     required this.separatorTime,
   });
+
+  static const _messageTypes = {EventTypes.Message, EventTypes.Sticker};
 
   /// The slot of the event at [index] in [events], newest first as a
   /// timeline lists them.
@@ -54,10 +65,17 @@ class TimelineSlot {
                 .difference(olderEvent.originServerTs)
                 .abs() >=
             const Duration(hours: 1);
+    final displayPause =
+        !displayDate &&
+        stateRun == null &&
+        _messageTypes.contains(event.type) &&
+        _messageTypes.contains(olderEvent.type) &&
+        !event.originServerTs.sameEnvironment(olderEvent.originServerTs);
     return TimelineSlot._(
       stateRun: stateRun,
       drawn: stateRun == null || identical(stateRun.last, event),
       displayDate: displayDate,
+      displayPause: displayPause,
       separatorTime: separatorEvent.originServerTs,
     );
   }
@@ -89,4 +107,32 @@ class TimelineDateSeparator extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The time of a message that follows a pause, in the line a date
+/// separator has ([TimelineDateSeparator]). While the message's own time is
+/// shown under it the line folds away, so the time is not on screen twice.
+class PauseTimeSeparator extends StatelessWidget {
+  final DateTime time;
+
+  /// Whether the message's own time is shown under its bubble.
+  final bool timeShownBelow;
+
+  const PauseTimeSeparator(
+    this.time, {
+    required this.timeShownBelow,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : FluffyThemes.animationDuration,
+    curve: FluffyThemes.animationCurve,
+    alignment: Alignment.topCenter,
+    child: timeShownBelow
+        ? const SizedBox(width: double.infinity)
+        : TimelineDateSeparator(time),
+  );
 }

@@ -1,0 +1,365 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import '../pages/chat_list/chat_list_fakes.dart';
+import 'join_chat_harness.dart';
+
+/// Joining any chat to the open one through the header's dashed plus.
+void main() {
+  late JoinFixture fix;
+  late MergedContactsStore store;
+
+  setUp(() async {
+    fix = await JoinFixture.create();
+    store = fix.store;
+  });
+  tearDown(() => tearDownFakeChatList(fix.client));
+
+  Finder row(String roomId) => find.byKey(ValueKey('join-$roomId'));
+  // A subclass on this platform, so not by type.
+  final dialog = find.byWidgetPredicate((w) => w is AlertDialog);
+
+  String nextRoom(WidgetTester tester) => tester
+      .state<ChatController>(find.byType(ChatPageWithRoom))
+      .composerRoom
+      .id;
+
+  Set<String>? roomsOfNick() => store.contactForRoom('!nick:x')?.rooms.toSet();
+
+  testWidgets('the plus opens the sheet with nothing to suggest', (
+    tester,
+  ) async {
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    expect(dialog, findsNothing);
+    expect(find.byType(SearchBar), findsOneWidget);
+    expect(find.text('Add a chat to Nick Andrist'), findsOneWidget);
+    expect(find.text('No suggestions'), findsOneWidget);
+    expect(find.text('Suggested'), findsNothing);
+    final field = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byType(SearchBar),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(field.focusNode.hasFocus, isFalse);
+  });
+
+  testWidgets('a suggested chat says why and joins straight away', (
+    tester,
+  ) async {
+    fix.addNicksSms();
+    await fix.open(tester);
+    expect(nextRoom(tester), '!nick:x');
+    await fix.tapPlus(tester);
+    expect(find.text('Suggested'), findsOneWidget);
+    expect(find.text('Google Messages, same number'), findsOneWidget);
+    await fix.tapText(tester, 'Add');
+    expect(dialog, findsNothing);
+    expect(roomsOfNick(), {'!nick:x', '!sms:x'});
+    expect(nextRoom(tester), '!nick:x');
+  });
+
+  testWidgets('a query lists every chat of the kind that matches', (
+    tester,
+  ) async {
+    fix.add('!group:x', 'Shadow group', 'Xbox');
+    addFakeChat(fix.client, '!plain:x', 'Shadow Matrix', partner: '@s:x');
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'SHADOW');
+    expect(find.text('All chats'), findsOneWidget);
+    expect(row('!wolf:x'), findsOneWidget);
+    expect(row('!mia:x'), findsOneWidget);
+    expect(find.text('Shadow group'), findsNothing);
+    expect(find.text('Shadow Matrix'), findsNothing);
+    for (final (query, found) in [
+      ('mia@x', '!mia:x'),
+      ('xbox_1', '!wolf:x'),
+      ('zzz', null),
+      ('nick', null),
+    ]) {
+      await fix.search(tester, query);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is ListTile && '${w.key}'.contains('join-'),
+        ),
+        found == null ? findsNothing : findsOneWidget,
+        reason: query,
+      );
+      if (found != null) expect(row(found), findsOneWidget);
+    }
+    expect(find.text('No chats found'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear'));
+    await fix.settle(tester);
+    expect(find.text('No suggestions'), findsOneWidget);
+  });
+
+  testWidgets('a number is found however it is written', (tester) async {
+    final sms = fix.addNicksSms();
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, '(404) 555-0101');
+    expect(row(sms.id), findsOneWidget);
+  });
+
+  testWidgets('a chat on a network already there is greyed', (tester) async {
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'mia');
+    expect(find.text('Nick already has an iMessage chat'), findsOneWidget);
+    expect(tester.widget<ListTile>(row('!mia:x')).enabled, isFalse);
+    expect(find.text('Add'), findsNothing);
+    await tester.tap(row('!mia:x'), warnIfMissed: false);
+    await fix.settle(tester);
+    expect(dialog, findsNothing);
+    expect(find.byType(SearchBar), findsOneWidget);
+  });
+
+  Future<void> askAboutWolf(WidgetTester tester) async {
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'wolf');
+    await tester.tap(find.text('Add'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+  }
+
+  testWidgets('an unlikely pair is asked about, with the real reasons', (
+    tester,
+  ) async {
+    await askAboutWolf(tester);
+    for (final text in [
+      'Same person?',
+      'Nick Andrist (iMessage)',
+      'ShadowWolf88 (Xbox)',
+      'Their names are different',
+      'No phone number or email to compare',
+      'Their messages will show together as one conversation, and your ' +
+          'replies may go to either one. You can separate them later.',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.text('No phone number or email in common'), findsNothing);
+    await fix.tapText(tester, 'Same person');
+    expect(roomsOfNick(), {'!nick:x', '!wolf:x'});
+    expect(store.contactForRoom('!nick:x')!.identifier, isNull);
+    expect(nextRoom(tester), '!nick:x');
+    expect(
+      fix.router.routerDelegate.currentConfiguration.uri.path,
+      '/rooms/contact/${store.contactForRoom('!nick:x')!.id}',
+    );
+  });
+
+  for (final (how, act) in <(String, Future<void> Function(WidgetTester))>[
+    ('Cancel', (tester) => tester.tap(find.text('Cancel'))),
+    ('the scrim', (tester) => tester.tapAt(const Offset(195, 20))),
+    ('back', (tester) => tester.binding.handlePopRoute().then((_) {})),
+    (
+      'Escape',
+      (tester) => tester.sendKeyEvent(LogicalKeyboardKey.escape).then((_) {}),
+    ),
+  ]) {
+    testWidgets('$how merges nothing and keeps the sheet', (tester) async {
+      await askAboutWolf(tester);
+      await act(tester);
+      await fix.settle(tester);
+      expect(dialog, findsNothing);
+      expect(find.byType(SearchBar), findsOneWidget);
+      expect(fix.client.accountDataWrites, isEmpty);
+      // And can be asked again.
+      await tester.tap(find.text('Add'));
+      await fix.settle(tester);
+      expect(dialog, findsOneWidget);
+    });
+  }
+
+  testWidgets('Enter confirms nothing by itself', (tester) async {
+    await askAboutWolf(tester);
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await tester.sendKeyEvent(key);
+      await fix.settle(tester);
+    }
+    expect(fix.client.accountDataWrites, isEmpty);
+    expect(dialog, findsOneWidget);
+  });
+
+  testWidgets('the second press of a double press does not confirm', (
+    tester,
+  ) async {
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'wolf');
+    await tester.tap(find.text('Add'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('Same person'));
+    await fix.settle(tester);
+    expect(dialog, findsOneWidget);
+    expect(fix.client.accountDataWrites, isEmpty);
+    await fix.tapText(tester, 'Same person');
+    expect(roomsOfNick(), {'!nick:x', '!wolf:x'});
+  });
+
+  testWidgets('a double press on a likely chat closes only the sheet', (
+    tester,
+  ) async {
+    fix.addNicksSms();
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    final add = tester.widget<FilledButton>(
+      find.ancestor(of: find.text('Add'), matching: find.byType(FilledButton)),
+    );
+    add.onPressed!();
+    add.onPressed!();
+    await fix.settle(tester);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byType(ChatPageWithRoom), findsOneWidget);
+    expect(roomsOfNick(), {'!nick:x', '!sms:x'});
+  });
+
+  testWidgets('a network taken while the dialog is open stops the join', (
+    tester,
+  ) async {
+    await askAboutWolf(tester);
+    final other = fix.add('!xb2:x', 'Nick', 'Xbox', partner: '@xbox_2:x');
+    await store.merge(['!nick:x', other.id]);
+    final writes = fix.client.accountDataWrites.length;
+    await fix.tapText(tester, 'Same person');
+    expect(roomsOfNick(), {'!nick:x', '!xb2:x'});
+    expect(fix.client.accountDataWrites, hasLength(writes));
+    expect(
+      find.text('These chats have changed, so nothing was added. Try again.'),
+      findsOneWidget,
+    );
+  });
+
+  group('a chat of another contact', () {
+    setUp(() async {
+      final sms = fix.add(
+        '!wolfsms:x',
+        'Jordan Reyes',
+        'Google Messages',
+        partner: '@gmessages_tel=3a+14045550199:x',
+      );
+      await store.merge(['!wolf:x', sms.id], name: 'Jordan');
+      await store.loaded;
+    });
+
+    testWidgets('is asked about with every chat that comes along', (
+      tester,
+    ) async {
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'reyes');
+      expect(find.text('Jordan'), findsOneWidget);
+      expect(find.text('Xbox, Google Messages'), findsOneWidget);
+      await tester.tap(find.text('Add'));
+      await fix.settle(tester);
+      for (final text in [
+        "All of Jordan's chats will be added:",
+        'ShadowWolf88 (Xbox)',
+        'Jordan Reyes (Google Messages)',
+        'No phone number or email in common',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await fix.tapText(tester, 'Same person');
+      expect(roomsOfNick(), {'!nick:x', '!wolf:x', '!wolfsms:x'});
+    });
+
+    testWidgets('is greyed when it shares a network', (tester) async {
+      await store.merge(['!nick:x', fix.addNicksSms().id]);
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'wolf');
+      expect(
+        find.text('Nick already has a Google Messages chat'),
+        findsOneWidget,
+      );
+      expect(find.text('Add'), findsNothing);
+    });
+  });
+
+  testWidgets('groups are asked about by name', (tester) async {
+    fix.add('!g1:x', 'Weekend crew', 'iMessage');
+    fix.add('!g2:x', 'Lake house', 'Xbox');
+    await fix.open(tester, room: '!g1:x');
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'lake');
+    await tester.tap(find.text('Add'));
+    await fix.settle(tester);
+    expect(find.text('Same group?'), findsOneWidget);
+    expect(find.text('Their names are different'), findsOneWidget);
+    expect(find.textContaining('phone number'), findsNothing);
+    await fix.tapText(tester, 'Same group');
+    expect(store.contactForRoom('!g1:x')!.rooms, ['!g1:x', '!g2:x']);
+  });
+
+  testWidgets('a pair marked as different people is asked about', (
+    tester,
+  ) async {
+    fix.addNicksSms();
+    await store.dismissSuggestion('!nick:x', '!sms:x');
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await tester.tap(find.text('Add'));
+    await fix.settle(tester);
+    expect(find.text('You said they are not the same person'), findsOneWidget);
+    expect(find.text('Their names are different'), findsNothing);
+    expect(store.stored.dismissedSuggestions, hasLength(1));
+    await fix.tapText(tester, 'Same person');
+    expect(store.stored.dismissedSuggestions, isEmpty);
+    expect(roomsOfNick(), {'!nick:x', '!sms:x'});
+  });
+
+  testWidgets('the sheet stays above the keyboard', (tester) async {
+    for (var i = 0; i < 30; i++) {
+      fix.add('!c$i:x', 'Shadow $i', 'Xbox', partner: '@xbox_c$i:x');
+    }
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'shadow');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+    await fix.settle(tester);
+    expect(tester.takeException(), isNull);
+    final list = find.ancestor(
+      of: row('!wolf:x'),
+      matching: find.byType(ListView),
+    );
+    expect(tester.getRect(list).bottom, lessThanOrEqualTo(844 - 300));
+    expect(tester.getRect(find.byType(SearchBar)).top, greaterThan(0));
+    expect(row('!wolf:x').hitTestable(), findsOneWidget);
+    // Built as needed, not all at once.
+    expect(row('!c29:x'), findsNothing);
+  });
+
+  testWidgets('a wide window shows a dialog', (tester) async {
+    await fix.open(tester, size: const Size(1200, 800));
+    await fix.tapPlus(tester);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.getSize(find.byType(SearchBar)).width, lessThan(480));
+  });
+
+  testWidgets('a chat left while the sheet is open is not joined', (
+    tester,
+  ) async {
+    await fix.open(tester);
+    await fix.tapPlus(tester);
+    await fix.search(tester, 'wolf');
+    fix.wolf.membership = Membership.leave;
+    await tester.tap(find.text('Add'));
+    await fix.settle(tester);
+    expect(dialog, findsNothing);
+    expect(row('!wolf:x'), findsNothing);
+    expect(fix.client.accountDataWrites, isEmpty);
+  });
+}

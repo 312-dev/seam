@@ -7,6 +7,7 @@ package chat.fluffy.fluffychat
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -27,6 +28,11 @@ import io.flutter.plugin.common.MethodChannel
  * - `waveform` plays `timings` (milliseconds) with `amplitudes` (0 to 255)
  *   one for one, or without them as off and on times in turn, off first.
  * - `predefined` plays `click`, `heavyClick` or `tick`.
+ * - `peekRamp` plays the vibration that builds while a firm press in the
+ *   chat list rises towards its peek, from progress `from` over
+ *   `durationMs`, the time left at the press's pace (see [PeekRamp]), in
+ *   place of the one playing. It needs amplitude control; without it
+ *   nothing plays. `peekRampStop` stops it at once, if it is still playing.
  *
  * Each effect goes to the vibrator as one vibration, so its beats keep time
  * with the animation. The vibration is touch feedback, so it follows the
@@ -44,6 +50,9 @@ class EffectHaptics(private val context: Context) : MethodChannel.MethodCallHand
         }
     }
 
+    /** When the ramp playing now ends, on [SystemClock.uptimeMillis]; 0 when none plays. */
+    private var riseEnd = 0L
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "capabilities" -> result.success(capabilities())
@@ -56,6 +65,16 @@ class EffectHaptics(private val context: Context) : MethodChannel.MethodCallHand
                 result.success(vibrate(waveform(timings, amplitudes)))
             }
             "predefined" -> result.success(vibrate(predefined(call.arguments as? String)))
+            "peekRamp" -> result.success(
+                peekRamp(
+                    call.argument<Number>("from")?.toFloat() ?: 0f,
+                    call.argument<Number>("durationMs")?.toInt() ?: 0,
+                ),
+            )
+            "peekRampStop" -> {
+                stopRise()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -107,6 +126,37 @@ class EffectHaptics(private val context: Context) : MethodChannel.MethodCallHand
             return false
         }
         return true
+    }
+
+    private fun peekRamp(from: Float, durationMs: Int): Boolean {
+        val vibrator = vibrator
+        if (vibrator == null || !vibrator.hasVibrator() || durationMs <= 0 ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !vibrator.hasAmplitudeControl()
+        ) {
+            stopRise()
+            return false
+        }
+        val (timings, amplitudes) = PeekRamp.waveform(from, durationMs)
+        // The vibrator service lets a new waveform take over from the one
+        // playing; no cancel is sent first, which would stop the motor.
+        if (!vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))) {
+            stopRise()
+            return false
+        }
+        riseEnd = SystemClock.uptimeMillis() + durationMs
+        return true
+    }
+
+    /**
+     * Cancels a ramp that is still playing. [Vibrator.cancel] only stops
+     * what this app's vibrator plays; the peek's heavy click goes through
+     * the view's haptic feedback, which it leaves alone, and a ramp that has
+     * ended is not cancelled at all.
+     */
+    private fun stopRise() {
+        val end = riseEnd
+        riseEnd = 0
+        if (end > SystemClock.uptimeMillis()) vibrator?.cancel()
     }
 
     private fun composition(steps: List<*>): VibrationEffect? {

@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'media_browser_source.dart';
+
+/// How a grid tile or a link card gets its picture without ever loading
+/// more than a thumbnail's worth of bytes.
+enum MediaTilePicture {
+  /// From the homeserver's thumbnail endpoint, by [MediaItemTile.tileAddress]:
+  /// `MxcImage(uri: address, width: tile, height: tile, isThumbnail: true)`
+  /// asks for the tile's size in device pixels, so the server sends a
+  /// picture of about that size.
+  byAddress,
+
+  /// From the event, because the file is encrypted and the server cannot
+  /// scale it: `MxcImage(event: source.eventFor(item), width: tile,
+  /// height: tile)` downloads and decrypts the sender's thumbnail, or for
+  /// an image without one the image itself, and decodes it at the tile's
+  /// size.
+  byEvent,
+
+  /// There is nothing small enough to show: a video without a thumbnail, a
+  /// link without a preview image, audio, a file, a location. The tile
+  /// draws an icon. Loading the attachment for a tile is never an option.
+  none,
+}
+
+extension MediaItemTile on MediaItem {
+  MediaTilePicture get tilePicture {
+    if (encrypted) {
+      return thumbnailMxc != null || kind == MediaKind.image
+          ? MediaTilePicture.byEvent
+          : MediaTilePicture.none;
+    }
+    return tileAddress == null
+        ? MediaTilePicture.none
+        : MediaTilePicture.byAddress;
+  }
+
+  /// The `mxc://` address the server scales for a tile: an unencrypted
+  /// image itself, and for a video or a link the thumbnail or preview
+  /// picture that came with it. Null when [tilePicture] is not
+  /// [MediaTilePicture.byAddress].
+  Uri? get tileAddress {
+    if (encrypted) return null;
+    return switch (kind) {
+      MediaKind.image => mxc ?? thumbnailMxc,
+      MediaKind.video || MediaKind.link => thumbnailMxc,
+      _ => null,
+    };
+  }
+}

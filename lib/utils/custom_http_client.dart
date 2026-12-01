@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:fluffychat/config/isrg_x1.dart';
 import 'package:fluffychat/config/isrg_x2.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -35,7 +36,11 @@ class CustomHttpClient {
     return HttpClient(context: context);
   }
 
-  static http.Client createHTTPClient() => retry.RetryClient(
-    PlatformInfos.isAndroid ? IOClient(customHttpClient()) : http.Client(),
+  /// The client every request of the app goes through. It marks a media
+  /// load's request as a step of that load (see [MediaLoadWatch]).
+  static http.Client createHTTPClient() => MediaLoadHttpClient(
+    retry.RetryClient(
+      PlatformInfos.isAndroid ? IOClient(customHttpClient()) : http.Client(),
+    ),
   );
 }

@@ -740,7 +740,12 @@ Standing rules that many scenarios lean on, stated once:
 - **Trigger:** Review of the Seam app notices bridge-related UI (a "Get a server" link, bridge login flows that any Matrix client shows, contact-start flows that mention bridged networks).
 - **Rules:** Apple guideline 5.2.2 requires that an app using a third-party service be "specifically permitted to do so under the service's terms of use" [Reported via third-party copy: https://developer.apple.com/app-store/review/guidelines/]. Google Play prohibits apps that "access or use a service or API in a manner that violates its terms of service" [Reported: https://support.google.com/googleplay/android-developer/answer/16559646].
 - **Handling:** Prepared, truthful answer: "Seam is a client for the Matrix open standard. It connects to a homeserver the user chooses. It contains no code that talks to any other messaging network. Some homeserver operators run their own bridges; that is server-side software outside this app."
-- **Prevention:** That statement must stay true. No bridge binaries, no network logos, no network names in store text or screenshots. Bridge-specific helpers in the app (for example the phone-contacts flow mentioned in the privacy policy that starts chats through "your bridges") should be generic Matrix features described generically. The in-app link says "Get a server" and opens the website in the browser; no purchase flow in the app (Apple's in-app purchase rules are a separate problem).
+- **Prevention:** That statement must stay true. No bridge binaries, no network logos, no network names in store text or screenshots. Bridge-specific helpers in the app (for example the phone-contacts flow mentioned in the privacy policy that starts chats through "your bridges") should be generic Matrix features; since the ruling below they may name the networks they reach. The in-app link says "Get a server" and opens the website in the browser; no purchase flow in the app (Apple's in-app purchase rules are a separate problem).
+- **Ruling, 2026-11-29 (Grayson):** inside the app, network names are used openly, as the site
+  does: "name the apps openly and willingly in the app interface like the site dont be shy about
+  it just make it clear we are not the host". Every in-app mention of a network says or shows that
+  the user's server, not Seam, runs that connection. Logos, any suggestion of endorsement, and
+  network names in store text and screenshots remain out.
 - **Liability:** Loss of store presence is the realistic harm. Keep the app's developer account, the website and the template as separable as honesty allows.
 - **Sev / Lik:** Medium to High / Low to Medium.
 

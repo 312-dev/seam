@@ -167,6 +167,34 @@ class DetectionLauncher {
   void openRoom(BuildContext context, String roomId) =>
       context.go('/rooms/$roomId');
 
+  /// Opens the Calendar app's new-event screen (Android's
+  /// `Intent.ACTION_INSERT` on `CalendarContract.Events`). False where no
+  /// app handles it, or off Android.
+  Future<bool> insertCalendarEvent({
+    required DateTime begin,
+    required DateTime end,
+    required bool allDay,
+    required String title,
+    required String description,
+  }) async {
+    try {
+      return await ChannelDataDetector.channel
+              .invokeMethod<bool>('insertEvent', {
+                'begin': begin.millisecondsSinceEpoch,
+                'end': end.millisecondsSinceEpoch,
+                'allDay': allDay,
+                'title': title,
+                'description': description,
+              }) ??
+          false;
+    } on PlatformException catch (e) {
+      Logs().w('Calendar insert failed', e);
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Writes [ics] to a file and opens it in the default calendar app.
   Future<bool> openCalendarFile(String ics) async {
     final dir = await getTemporaryDirectory();
@@ -227,13 +255,48 @@ abstract class DetectionActions {
           }),
         );
       case SeamActionKind.addToCalendar:
-        final when = detection.when;
-        if (when == null) return;
-        if (kIsWeb || Platform.isAndroid || Platform.isIOS) {
-          await launcher.openUri(webCalendarUri(detection, messageText));
-        } else {
-          await launcher.openCalendarFile(icsFor(detection, messageText));
+        final opened = await _addToCalendar(detection, messageText);
+        if (!opened && context.mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).dataDetectorCalendarFailed),
+            ),
+          );
         }
+    }
+  }
+
+  /// Opens a new calendar event for [detection]; false when its moment is
+  /// unknown or nothing opened.
+  static Future<bool> _addToCalendar(
+    Detection detection,
+    String messageText,
+  ) async {
+    final when = detection.when;
+    if (when == null) return false;
+    try {
+      if (!kIsWeb && Platform.isAndroid) {
+        // The Calendar app's own new-event screen, else Google Calendar on
+        // the web.
+        final end = when.add(Duration(hours: detection.hasTime ? 1 : 24));
+        if (await launcher.insertCalendarEvent(
+          begin: when,
+          end: end,
+          allDay: !detection.hasTime,
+          title: _title(messageText),
+          description: messageText,
+        )) {
+          return true;
+        }
+        return await launcher.openUri(webCalendarUri(detection, messageText));
+      }
+      if (kIsWeb || Platform.isIOS) {
+        return await launcher.openUri(webCalendarUri(detection, messageText));
+      }
+      return await launcher.openCalendarFile(icsFor(detection, messageText));
+    } on Exception catch (e) {
+      Logs().w('Add to calendar failed', e);
+      return false;
     }
   }
 

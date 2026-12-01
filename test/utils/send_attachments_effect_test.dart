@@ -69,6 +69,29 @@ class _RecordingRoom extends Room {
   }
 }
 
+/// A room whose uploads fail, after the pending event with the file's
+/// content (its caption among it) is in the timeline as a failed one.
+class _FailingRoom extends _RecordingRoom {
+  _FailingRoom(super.client);
+
+  @override
+  Future<String?> sendFileEvent(
+    MatrixFile file, {
+    String? txid,
+    Event? inReplyTo,
+    String? editEventId,
+    int? shrinkImageMaxDimension,
+    MatrixImageFile? thumbnail,
+    Map<String, dynamic>? extraContent,
+    String? threadRootEventId,
+    String? threadLastEventId,
+    bool displayPendingEvent = true,
+  }) async {
+    await super.sendFileEvent(file, extraContent: extraContent);
+    throw const SocketException('upload failed');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Client client;
@@ -183,6 +206,23 @@ void main() {
     expect(room.messages, hasLength(1));
     expect(room.messages.single['body'], 'Hi');
     expect(room.messages.single.containsKey(messageEffectKey), isFalse);
+  });
+
+  test('a captioned photo whose upload fails is not followed by a copy of '
+      'its caption', () async {
+    // The failed event carries the caption and can be retried; a text
+    // message of its own as well would send the text twice.
+    final room = _FailingRoom(client);
+    final errors = <Object>[];
+    await sendAttachments(
+      room: room,
+      files: [photo('fail.png')],
+      caption: 'Did you see that?',
+      onError: (error, _) => errors.add(error),
+    );
+    expect(room.files.single['body'], 'Did you see that?');
+    expect(room.messages, isEmpty);
+    expect(errors.single, isA<SocketException>());
   });
 
   testWidgets('a share of a photo with text sends the text as its caption', (

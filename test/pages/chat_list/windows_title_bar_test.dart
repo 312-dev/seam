@@ -15,7 +15,9 @@ import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
+import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
 import 'package:fluffychat/utils/windows_shell_ffi.dart';
+import 'package:fluffychat/widgets/app_zoom_scope.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/gestures.dart';
@@ -32,6 +34,15 @@ import 'chat_list_fakes.dart';
 void main() {
   late FakeChatListClient client;
   late GoRouter router;
+
+  /// Whether [pumpWindow] wraps the chrome in [AppZoomScope], as the app does.
+  var underZoomScope = false;
+
+  /// The zoom [pumpWindow] lays the window out at, when [underZoomScope].
+  var zoomLevel = 1.0;
+
+  /// The controller of the [AppZoomScope] [pumpWindow] builds.
+  late AppZoomController zoomController;
 
   setUp(() async {
     client = await setUpFakeChatList('windows title bar test');
@@ -51,6 +62,8 @@ void main() {
   });
 
   tearDown(() {
+    underZoomScope = false;
+    zoomLevel = 1.0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('window_manager'), null);
     tearDownFakeChatList(client);
@@ -63,8 +76,12 @@ void main() {
   /// above the router, with the chat list at `/rooms` and a settings page
   /// that covers it.
   Future<void> pumpWindow(WidgetTester tester, double width) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = Size(width, 800);
+    // The zoom binding lays the window out at a device pixel ratio of the
+    // zoom, while the platform still reports its own, a ratio of 1 here.
+    final zoom = underZoomScope ? zoomLevel : 1.0;
+    zoomController = AppZoomController(enabled: true, initial: zoom);
+    tester.view.devicePixelRatio = zoom;
+    tester.view.physicalSize = Size(width * zoom, 800 * zoom);
     addTearDown(tester.view.reset);
     final prefs = await SharedPreferences.getInstance();
     router = GoRouter(
@@ -104,10 +121,22 @@ void main() {
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           routerConfig: router,
-          builder: (context, child) => WindowsChrome(
-            showChatList: () => router.go('/rooms'),
-            child: child!,
-          ),
+          builder: (context, child) {
+            final chrome = WindowsChrome(
+              showChatList: () => router.go('/rooms'),
+              child: child!,
+            );
+            // The app puts the zoom scope around the chrome.
+            if (!underZoomScope) return chrome;
+            final platform = MediaQuery.of(context);
+            return MediaQuery(
+              data: platform.copyWith(
+                size: platform.size * zoom,
+                devicePixelRatio: 1,
+              ),
+              child: AppZoomScope(controller: zoomController, child: chrome),
+            );
+          },
         ),
       ),
     );
@@ -280,6 +309,118 @@ void main() {
     );
     await finish(tester);
   });
+
+  testWidgets('the app zoom scope at 100% leaves the layout as it was', (
+    tester,
+  ) async {
+    for (var i = 0; i < 12; i++) {
+      addFakeChat(
+        client,
+        '!pin$i:x',
+        'Pin $i',
+        partner: '@pin$i:x',
+      ).pin(i.toDouble());
+    }
+    Future<Map<String, Rect>> measure() async {
+      await pumpWindow(tester, 1280);
+      final rects = {
+        'title': tester.getRect(
+          find.descendant(
+            of: find.byType(ChatFilterButton),
+            matching: find.text('Chats'),
+          ),
+        ),
+        'rail': tester.getRect(find.byType(NaviRailItem).first),
+        'chat': tester.getRect(find.byType(ChatListItem).first),
+        'avatar': tester.getRect(
+          find.byWidgetPredicate((w) => w is Avatar && w.size == 76).first,
+        ),
+        'bar': tester.getRect(find.byType(TitleBarSearchField)),
+      };
+      await tester.pumpWidget(const SizedBox());
+      return rects;
+    }
+
+    final without = await measure();
+    underZoomScope = true;
+    final within = await measure();
+    expect(within, without);
+    await finish(tester);
+  });
+
+  for (final change in [
+    ('in', (AppZoomController c) => c.zoomIn()),
+    ('out', (AppZoomController c) => c.zoomOut()),
+    (
+      'back to 100%',
+      (AppZoomController c) => c
+        ..zoomIn()
+        ..reset(),
+    ),
+  ]) {
+    testWidgets('zooming ${change.$1} while the app runs keeps the title bar '
+        'on the chat list', (tester) async {
+      underZoomScope = true;
+      await pumpWindow(tester, 1280);
+      Finder title() => find.descendant(
+        of: find.byType(ChatFilterButton),
+        matching: find.text('Chats'),
+      );
+      expect(title(), findsOneWidget);
+      final rail = tester.getRect(find.byType(NaviRailItem).first);
+
+      change.$2(zoomController);
+      await tester.pumpAndSettle();
+
+      // The title bar still acts on the chat list, so it shows its title
+      // and leaves the rail's top uncovered.
+      expect(title(), findsOneWidget);
+      expect(tester.getRect(find.byType(NaviRailItem).first).top, rail.top);
+      expect(tester.getRect(find.byType(DragToMoveArea)).left, greaterThan(0));
+      await finish(tester);
+    });
+  }
+
+  for (final level in [1.25, 0.8, 2.0]) {
+    testWidgets('zoomed to $level the layout is the same in logical pixels', (
+      tester,
+    ) async {
+      for (var i = 0; i < 12; i++) {
+        addFakeChat(
+          client,
+          '!pin$i:x',
+          'Pin $i',
+          partner: '@pin$i:x',
+        ).pin(i.toDouble());
+      }
+      Future<Map<String, Rect>> measure() async {
+        await pumpWindow(tester, 1280);
+        final rects = {
+          'title': tester.getRect(
+            find.descendant(
+              of: find.byType(ChatFilterButton),
+              matching: find.text('Chats'),
+            ),
+          ),
+          'rail': tester.getRect(find.byType(NaviRailItem).first),
+          'chat': tester.getRect(find.byType(ChatListItem).first),
+          'avatar': tester.getRect(
+            find.byWidgetPredicate((w) => w is Avatar && w.size == 76).first,
+          ),
+          'bar': tester.getRect(find.byType(TitleBarSearchField)),
+        };
+        await tester.pumpWidget(const SizedBox());
+        return rects;
+      }
+
+      final without = await measure();
+      underZoomScope = true;
+      zoomLevel = level;
+      final within = await measure();
+      expect(within, without);
+      await finish(tester);
+    });
+  }
 
   testWidgets('the list has no header and the chats start under the bar', (
     tester,

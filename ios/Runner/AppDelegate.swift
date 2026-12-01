@@ -1,5 +1,6 @@
 import UIKit
 import Flutter
+import Network
 import flutter_local_notifications
 
 @main
@@ -22,6 +23,7 @@ import flutter_local_notifications
     ApnsTokenChannel.shared.attach(to: engineBridge.applicationRegistrar.messenger())
     EffectHaptics.shared.attach(to: engineBridge.applicationRegistrar.messenger())
     DataDetectors.shared.attach(to: engineBridge.applicationRegistrar.messenger())
+    NetworkMetering.shared.attach(to: engineBridge.applicationRegistrar.messenger())
 
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
@@ -41,5 +43,37 @@ import flutter_local_notifications
   ) {
     ApnsTokenChannel.shared.didFail(error: error)
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+}
+
+/// Answers `isMetered` on the `chat.fluffy.fluffychat/network` channel that
+/// lib/utils/network_metering.dart asks: true on cellular, on a personal
+/// hotspot or in Low Data Mode, and when there is no connection.
+final class NetworkMetering {
+  static let shared = NetworkMetering()
+
+  private let monitor = NWPathMonitor()
+  private var path: NWPath?
+
+  func attach(to messenger: FlutterBinaryMessenger) {
+    monitor.pathUpdateHandler = { [weak self] path in
+      DispatchQueue.main.async { self?.path = path }
+    }
+    monitor.start(queue: DispatchQueue(label: "dev.threeonetwo.seam.network"))
+    let channel = FlutterMethodChannel(
+      name: "chat.fluffy.fluffychat/network",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "isMetered" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let path = self?.path else {
+        result(true)
+        return
+      }
+      result(path.status != .satisfied || path.isExpensive || path.isConstrained)
+    }
   }
 }

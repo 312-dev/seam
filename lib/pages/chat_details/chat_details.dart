@@ -7,10 +7,12 @@ import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_details/chat_details_view.dart';
+import 'package:fluffychat/pages/media_browser/media_tiles.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -19,7 +21,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
+import 'package:matrix/matrix.dart' hide MediaKind;
 
 class ChatDetails extends StatefulWidget {
   final String roomId;
@@ -42,6 +44,61 @@ class ChatDetailsController extends State<ChatDetails> {
       setState(() => displaySettings = !displaySettings);
 
   String? get roomId => widget.roomId;
+
+  /// Makes the media source of the details' media card, in place of the
+  /// room's own, for tests and screenshots.
+  @visibleForTesting
+  static MediaBrowserSource Function(Room room)? debugMediaSource;
+
+  final scrollController = ScrollController();
+
+  /// Whether the large avatar and name have scrolled away, so the app bar
+  /// shows a small copy of them.
+  final titleCollapsed = ValueNotifier(false);
+
+  /// How far the page scrolls before the app bar takes the title.
+  static const collapseOffset = 200.0;
+
+  /// The media of the room, for the media card; null until the room is
+  /// known.
+  MediaBrowserSource? mediaSource;
+  MediaTileScope? mediaScope;
+
+  @override
+  void initState() {
+    super.initState();
+    scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    titleCollapsed.value = scrollController.offset > collapseOffset;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (mediaSource != null) return;
+    final room = Matrix.of(context).client.getRoomById(widget.roomId);
+    if (room == null) return;
+    final source = mediaSource =
+        debugMediaSource?.call(room) ?? MediaBrowserSource.room(room);
+    mediaScope = MediaTileScope(room.client, source);
+  }
+
+  @override
+  void dispose() {
+    scrollController.dispose();
+    titleCollapsed.dispose();
+    mediaSource?.dispose();
+    super.dispose();
+  }
+
+  /// Opens the media browser of this room, on [kind] or on its overview.
+  void openMediaBrowser(MediaKind? kind) => context.push(
+    kind == null
+        ? '/rooms/${widget.roomId}/media'
+        : '/rooms/${widget.roomId}/media?kind=${kind.name}',
+  );
 
   Future<void> setDisplaynameAction() async {
     final l10n = L10n.of(context);

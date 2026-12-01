@@ -5,19 +5,26 @@
 import 'dart:async';
 
 import 'package:fluffychat/widgets/seam_stitch_loader.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The screen the app opens on while it loads: the stitch loader, white on
-/// Seam Cobalt, where the Android 12+ system splash screen has the logo.
+/// Seam Cobalt, where the Android launch screen has the mark.
 ///
-/// The system splash screen draws the launcher foreground at 288 dp, and
-/// that artboard holds the icon's at two thirds, so the icon artboard is
-/// [loaderSize] dp, centred in the window. The loader begins on the logo
-/// pose, so taking over from the splash screen shows no change; then it
-/// sews. When the app is ready the loader finishes its pass, settles on the
-/// logo and the whole screen fades into the app, unless a page has asked
-/// to take over from it ([handOff]).
+/// The Android 12+ system splash screen draws its icon,
+/// `seam_splash_icon.xml`, at 288 dp with the icon artboard in its middle
+/// 192 dp, so the loader's artboard is [loaderSize] dp, centred in the
+/// window. That icon plays the opening of the loader's loop and then rests
+/// (see [SeamStitchMotion.splashEnd]); when the splash screen is ready to
+/// go, MainActivity asks this screen to take over (`SplashHandoff.kt`), and
+/// the loader draws the moment the icon is at before the splash screen is
+/// removed, so the stitch being sewn carries on rather than starting over.
+/// Before Android 12 the launch screen shows the mark still
+/// (`seam_splash_mark.xml`, the same size and place) and the loader begins
+/// on that logo pose. When the app is ready the loader finishes its pass,
+/// settles on the logo and the whole screen fades into the app, unless a
+/// page has asked to take over from it ([handOff]).
 class SeamStartup extends StatefulWidget {
   final Future<Widget> app;
 
@@ -34,6 +41,9 @@ class SeamStartup extends StatefulWidget {
   /// Runs [app] once it has loaded, with the loader in front of it if that
   /// takes longer than [grace].
   static Future<void> run(Future<Widget> app) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      splashChannel.setMethodCallHandler(onSplash);
+    }
     final ready = await app
         .then<Widget?>((widget) => widget)
         .timeout(grace, onTimeout: () => null);
@@ -42,6 +52,61 @@ class SeamStartup extends StatefulWidget {
 
   static bool _showing = false;
   static VoidCallback? _takeOver;
+
+  /// MainActivity's hand-off from the Android 12+ system splash screen
+  /// (`SplashHandoff.kt`).
+  @visibleForTesting
+  static const MethodChannel splashChannel = MethodChannel(
+    'chat.fluffy.fluffychat/splash',
+  );
+  static final GlobalKey<SeamStitchLoaderState> _loader = GlobalKey();
+  static Timer? _splashGone;
+
+  /// The splash screen is ready to go: `takeOver`, with the moment its icon
+  /// began to animate in milliseconds since the epoch (null when it has no
+  /// animated icon). Answers `drawn` once the loader shows the pose the
+  /// icon is at, for the splash screen to be removed at once, or `fade`
+  /// for it to fade out instead: the app is already showing, the splash
+  /// screen had no icon, or the loader is held still by reduced motion.
+  /// `released` says the splash screen has gone, and the loader runs on.
+  @visibleForTesting
+  static Future<Object?> onSplash(MethodCall call) async {
+    switch (call.method) {
+      case 'takeOver':
+        final start = call.arguments as int?;
+        final loader = _loader.currentState;
+        if (!_showing || start == null || loader == null || !loader.canFollow) {
+          return 'fade';
+        }
+        // Past its end the icon rests on its last pose, and so does the
+        // loader until the splash screen has gone.
+        loader.follow(
+          () => clampDouble(
+            (DateTime.now().millisecondsSinceEpoch - start) / 1000,
+            0,
+            SeamStitchMotion.splashEnd,
+          ),
+        );
+        // The pose is painted, and on the screen, before the splash screen
+        // goes.
+        await WidgetsBinding.instance.endOfFrame;
+        await WidgetsBinding.instance.endOfFrame;
+        // Should `released` never come, the loader runs on all the same.
+        _splashGone?.cancel();
+        _splashGone = Timer(const Duration(milliseconds: 500), _releaseLoader);
+        return 'drawn';
+      case 'released':
+        _releaseLoader();
+        return null;
+    }
+    throw MissingPluginException();
+  }
+
+  static void _releaseLoader() {
+    _splashGone?.cancel();
+    _splashGone = null;
+    _loader.currentState?.release();
+  }
 
   /// For a page whose first frame matches the start screen's last one (the
   /// welcome page, which begins as a full screen of cobalt with the mark at
@@ -119,6 +184,7 @@ class _SeamStartupState extends State<SeamStartup> {
                     color: SeamStartup.cobalt,
                     child: Center(
                       child: SeamStitchLoader(
+                        key: SeamStartup._loader,
                         size: SeamStartup.loaderSize,
                         pale: SeamStitchPainter.periwinkle,
                         loading: app == null,

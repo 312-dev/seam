@@ -10,6 +10,7 @@ import 'package:fluffychat/utils/merged_contacts/model.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/same_groups.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -17,12 +18,14 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
+import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Opens the sheet to manage the merged contact [contactId]: its name, its
-/// networks and which one sends by default, how replies pick a network,
-/// adding and removing chats, and unmerging.
+/// networks and which one sends by default, where its online status comes
+/// from, how replies pick a network, adding and removing chats, and
+/// unmerging.
 Future<void> showManageMergedContactSheet(
   BuildContext context,
   String contactId,
@@ -40,9 +43,9 @@ class ManageMergedContactSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final client = Matrix.of(context).client;
     final store = MergedContactsStore.forClient(client);
-    return ValueListenableBuilder(
-      valueListenable: store.revision,
-      builder: (context, _, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([store.revision, OnlineStatus.changes]),
+      builder: (context, _) {
         final entry = store.contactById(contactId);
         final contact = entry == null
             ? null
@@ -244,6 +247,18 @@ class _ManageContact extends StatelessWidget {
             title: Text(l10n.addChatToContact),
             onTap: () => _addChats(context),
           ),
+          if (OnlineStatus.canChooseFor(contact)) ...[
+            const Divider(),
+            ListTile(
+              title: Text(
+                l10n.onlineStatus,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            OnlineStatusChoice(contact: contact),
+          ],
           const Divider(),
           ListTile(
             title: Text(
@@ -273,15 +288,6 @@ class _ManageContact extends StatelessWidget {
                   title: Text(l10n.sendModeLastReceived),
                 ),
               ],
-            ),
-          ),
-          SwitchListTile.adaptive(
-            value: contact.entry.fallback,
-            title: Text(l10n.offerFallback),
-            subtitle: Text(l10n.offerFallbackDescription),
-            onChanged: (value) => showFutureLoadingDialog(
-              context: context,
-              future: () => store.setFallback(contact.id, value),
             ),
           ),
           const Divider(),

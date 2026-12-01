@@ -11,11 +11,14 @@ import 'package:fluffychat/config/routes.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
+import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
+import 'package:fluffychat/widgets/app_zoom_scope.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/mac_menu_bar.dart';
 import 'package:fluffychat/widgets/theme_builder.dart';
@@ -57,8 +60,14 @@ class FluffyChatApp extends StatelessWidget {
   // the current path.
   static final GoRouter router = GoRouter(
     routes: AppRoutes.routes,
+    // Entering or leaving a chat bubble changes what the routes show.
+    refreshListenable: AndroidBubble.isActive,
     debugLogDiagnostics: kDebugMode,
     redirect: (context, state) {
+      // A chat bubble shows its one conversation and nothing else.
+      final inBubble = AndroidBubble.redirect(state.uri);
+      if (inBubble != null) return inBubble;
+
       // Workaround for content sharings passed to go router:
       if ({
         'content',
@@ -68,6 +77,15 @@ class FluffyChatApp extends StatelessWidget {
         Logs().d('Ignore content sharing handling in go router', state.uri);
         return '/';
       }
+
+      // A matrix.to link the platform pushes is opened by the chat list.
+      final held = matrixToPushedLocation(
+        state.uri,
+        current: router.routerDelegate.currentConfiguration.isEmpty
+            ? null
+            : router.routerDelegate.currentConfiguration.uri,
+      );
+      if (held != null) return held;
 
       if (state.uri.scheme == 'matrix') {
         // A matrix: URI names its target as <type>/<id>; anything shorter
@@ -151,10 +169,12 @@ class FluffyChatApp extends StatelessWidget {
             child: Matrix(clients: clients, store: store, child: content),
           );
           if (PlatformInfos.isMacOS) {
-            return MacMenuBar(router: router, child: app);
+            return AppZoomScope(
+              child: MacMenuBar(router: router, child: app),
+            );
           }
-          if (!PlatformInfos.isWindows) return app;
-          return WindowsTitleBarSync(child: app);
+          if (!PlatformInfos.isWindows) return AppZoomScope(child: app);
+          return AppZoomScope(child: WindowsTitleBarSync(child: app));
         },
       ),
     );
@@ -251,7 +271,8 @@ class _ChatWindowAppState extends State<_ChatWindowApp> {
     ],
     supportedLocales: L10n.supportedLocales,
     routerConfig: _router,
-    builder: (context, child) =>
-        ChatWindowTitleBarSync(child: child ?? const SizedBox.shrink()),
+    builder: (context, child) => AppZoomScope(
+      child: ChatWindowTitleBarSync(child: child ?? const SizedBox.shrink()),
+    ),
   );
 }

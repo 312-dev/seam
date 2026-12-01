@@ -15,13 +15,17 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/shown_sync_status.dart';
 import 'package:fluffychat/utils/sync_status_localization.dart';
 import 'package:fluffychat/utils/verified_room_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/group_online_status_scope.dart';
+import 'package:fluffychat/widgets/online_status_text.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
+import 'package:fluffychat/widgets/presence_dot.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -63,6 +67,49 @@ class ChatAppBarTitle extends StatelessWidget {
         ),
       );
     }
+    // The network buttons show the room being answered while replying, so
+    // the status follows the composer rather than [room].
+    final sources = OnlineStatus.sourcesFor(
+      contact != null && controller.isMerged ? controller.composerRoom : room,
+      contact,
+    );
+    return PresencesBuilder(
+      client: room.client,
+      userIds: {for (final source in sources) source.userId},
+      builder: (context, presences) {
+        final shown = OnlineStatus.pick(sources, presences);
+        final from = shown?.source;
+        return _title(
+          context,
+          title: title,
+          contact: contact,
+          networkSpaces: networkSpaces,
+          statusColor: OnlineStatus.colorOf(shown?.presence),
+          statusLine: OnlineStatus.shortLineFor(
+            L10n.of(context),
+            shown?.presence,
+            network: from != null && from.elsewhere
+                ? networkName(
+                    from.room,
+                    spacesByChild(room.client)[from.room.id],
+                    MatrixLocals(L10n.of(context)),
+                  )
+                : null,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _title(
+    BuildContext context, {
+    required String title,
+    required MergedContact? contact,
+    required List<Room?> networkSpaces,
+    required Color? statusColor,
+    required OnlineStatusShortLine? statusLine,
+  }) {
+    final room = controller.room;
     return InkWell(
       hoverColor: Colors.transparent,
       splashColor: Colors.transparent,
@@ -72,18 +119,16 @@ class ChatAppBarTitle extends StatelessWidget {
           : controller.openDetails,
       child: Row(
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Hero(
-                tag: 'content_banner',
-                child: ChatHeaderAvatar(
-                  room: room,
-                  contact: contact,
-                  name: title,
-                ),
+          PresenceDot(
+            color: statusColor,
+            child: Hero(
+              tag: 'content_banner',
+              child: ChatHeaderAvatar(
+                room: room,
+                contact: contact,
+                name: title,
               ),
-            ],
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -110,14 +155,16 @@ class ChatAppBarTitle extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (contact != null && controller.isMerged)
-                  const SizedBox.shrink()
+                if (contact != null && controller.isMerged && contact.isGroup)
+                  const GroupOnlineLine()
+                else if (contact != null && controller.isMerged)
+                  OnlineStatusLine(statusLine)
                 else if (contact != null)
                   _MergedRoomSwitcher(room: room, contact: contact)
                 else if (room.isGroupChat)
                   GroupMembersLine(room: room)
                 else if (networkSpaces.isNotEmpty)
-                  const SizedBox.shrink()
+                  OnlineStatusLine(statusLine)
                 else
                   // The status as the app shows it, without a failure
                   // from while the app was away (see ShownSyncStatus).
@@ -223,69 +270,94 @@ class ChatAppBarTitle extends StatelessWidget {
   }
 }
 
-/// Under a group's title: who is in it, the user first and the others by
-/// name, as "You, Drew Andersen, Harrison Young", cut off with an ellipsis.
-/// The full member list is asked for once per room; until it arrives the
-/// members in memory are shown.
-class GroupMembersLine extends StatefulWidget {
+/// Under a bridged one-to-one chat's title: its online status on one line.
+/// Takes no room without a [line], and makes it as the status comes and goes.
+class OnlineStatusLine extends StatelessWidget {
+  final OnlineStatusShortLine? line;
+  final TextStyle style;
+
+  const OnlineStatusLine(
+    this.line, {
+    this.style = const TextStyle(fontSize: 11),
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final line = this.line;
+    return AnimatedSize(
+      duration: FluffyThemes.animationDuration,
+      curve: FluffyThemes.animationCurve,
+      alignment: Alignment.topLeft,
+      // Full width, so only the height animates.
+      child: SizedBox(
+        width: double.infinity,
+        child: line == null ? null : OnlineStatusText(line, style: style),
+      ),
+    );
+  }
+}
+
+/// How many people in a group are online, as its header shows it.
+TextStyle _onlineCountStyle(BuildContext context) => TextStyle(
+  fontSize: 12,
+  fontWeight: FontWeight.w500,
+  color: Theme.of(context).colorScheme.onSurface,
+);
+
+/// Under the title of a conversation of linked groups: how many of their
+/// people are online, and nothing when nobody is. The chat's
+/// [GroupOnlineStatusScope] knows.
+class GroupOnlineLine extends StatelessWidget {
+  const GroupOnlineLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final online = GroupOnlineStatusScope.onlineCountOf(context);
+    return OnlineStatusLine(
+      online == 0
+          ? null
+          : (start: '', game: L10n.of(context).countOnline(online), end: ''),
+      style: _onlineCountStyle(context),
+    );
+  }
+}
+
+/// Under a group's title: how many of its people are online, if any are,
+/// then who is in it, the user first and the others by name, as "2 online ·
+/// You, Drew Andersen, Harrison Young", cut off with an ellipsis. The members
+/// and the count come from the chat's [GroupOnlineStatusScope].
+class GroupMembersLine extends StatelessWidget {
   final Room room;
 
   const GroupMembersLine({required this.room, super.key});
 
   @override
-  State<GroupMembersLine> createState() => _GroupMembersLineState();
-}
-
-class _GroupMembersLineState extends State<GroupMembersLine> {
-  static const _memberships = [Membership.join, Membership.invite];
-
-  /// Members the server listed that memory may lack, by user ID.
-  Map<String, User> _requested = const {};
-
-  @override
-  void initState() {
-    super.initState();
-    _request();
-  }
-
-  @override
-  void didUpdateWidget(covariant GroupMembersLine oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.room.id != widget.room.id) {
-      _requested = const {};
-      _request();
-    }
-  }
-
-  Future<void> _request() async {
-    final room = widget.room;
-    try {
-      final members = await room.requestParticipants(_memberships, true);
-      if (!mounted || widget.room.id != room.id) return;
-      setState(() => _requested = {for (final m in members) m.id: m});
-    } catch (e, s) {
-      Logs().w('Unable to load the members of ${room.id}', e, s);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final room = widget.room;
+    final l10n = L10n.of(context);
+    final members = GroupOnlineStatusScope.membersOf(context, room);
+    final online = GroupOnlineStatusScope.onlineCountOf(context);
     final skip = {
       room.client.userID,
       MatrixFeatures.forClient(room.client).bridgeOf(room)?.bot,
     };
-    // Memory is current; the server's list fills in who memory lacks.
-    final members =
-        {
-          ..._requested,
-          for (final m in room.getParticipants(_memberships)) m.id: m,
-        }.values.where(
-          (m) => !skip.contains(m.id) && _memberships.contains(m.membership),
-        );
-    final names = members.map((m) => m.calcDisplayname()).toList()..sort();
-    return Text(
-      [L10n.of(context).you, ...names].join(', '),
+    final names = [
+      for (final m in members)
+        if (!skip.contains(m.id)) m.calcDisplayname(),
+    ]..sort();
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (online > 0) ...[
+            TextSpan(
+              text: l10n.countOnline(online),
+              style: _onlineCountStyle(context),
+            ),
+            const TextSpan(text: ' · '),
+          ],
+          TextSpan(text: [l10n.you, ...names].join(', ')),
+        ],
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(

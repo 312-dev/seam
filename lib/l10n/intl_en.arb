@@ -227,6 +227,31 @@
       }
     }
   },
+  "autoDownloadVideos": "Download videos automatically",
+  "@autoDownloadVideos": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadVideosDescription": "Videos in the chat you are reading download in the background, so they play at once and show a picture.",
+  "@autoDownloadVideosDescription": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadAlways": "Always",
+  "@autoDownloadAlways": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadWifiOnly": "On Wi-Fi only",
+  "@autoDownloadWifiOnly": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "autoDownloadNever": "Never",
+  "@autoDownloadNever": {
+    "type": "String",
+    "placeholders": {}
+  },
   "autoplayImages": "Automatically play animated stickers and emotes",
   "@autoplayImages": {
     "type": "String",
@@ -1250,6 +1275,21 @@
     "type": "String",
     "placeholders": {}
   },
+  "couldntOpenSharedFile": "Couldn't open the shared file",
+  "@couldntOpenSharedFile": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "couldntReadPickedMedia": "Couldn't read that photo or video",
+  "@couldntReadPickedMedia": {
+    "type": "String",
+    "placeholders": {}
+  },
+  "cantPlayVideoNow": "Can't play right now. Tap to retry",
+  "@cantPlayVideoNow": {
+    "type": "String",
+    "placeholders": {}
+  },
   "oopsSomethingWentWrong": "Oops, something went wrong…",
   "@oopsSomethingWentWrong": {
     "type": "String",
@@ -1516,8 +1556,9 @@
     "type": "String",
     "placeholders": {}
   },
-  "sendingFilesDoNotExit": "Sending {count} files... Please do not exit!",
-  "@sendingFilesDoNotExit": {
+  "sendingFilesNotification": "{count, plural, =1{Sending 1 file} other{Sending {count} files}}",
+  "@sendingFilesNotification": {
+    "description": "Title of the Android notification shown while files send with the app in the background.",
     "type": "String",
     "placeholders": {
       "count": {
@@ -1525,8 +1566,16 @@
       }
     }
   },
+  "sendingFilesChannel": "Sending files",
+  "@sendingFilesChannel": {
+    "description": "Name of the Android notification category for the notification shown while files send, as listed in the app's notification settings."
+  },
   "roomVersion": "Room version",
   "compressingVideo": "Compressing video...",
+  "compressingMedia": "Compressing",
+  "@compressingMedia": {
+    "description": "Label on the sending ring of a photo or video that is being made smaller to fit the chat's size limit."
+  },
   "@roomVersion": {
     "type": "String",
     "placeholders": {}
@@ -2305,6 +2354,15 @@
   "discover": "Discover",
   "commandHint_ignore": "Ignore the given matrix ID",
   "commandHint_unignore": "Unignore the given matrix ID",
+  "openInApp": "Open in {appname}",
+  "@openInApp": {
+    "type": "String",
+    "placeholders": {
+      "appname": {
+        "type": "String"
+      }
+    }
+  },
   "unreadChatsInApp": "{appname}: {unread} unread chats",
   "@unreadChatsInApp": {
     "type": "String",
@@ -2865,6 +2923,26 @@
   "encrypting": "Encrypting",
   "uploading": "Uploading",
   "edited": "(edited)",
+  "editHistory": "Edit history",
+  "@editHistory": {
+    "description": "Message action that unfolds the earlier versions of an edited message above it"
+  },
+  "editHistoryOriginal": "Original",
+  "@editHistoryOriginal": {
+    "description": "Label under the first version of an edited message, before its time"
+  },
+  "editHistoryEdited": "Edited",
+  "@editHistoryEdited": {
+    "description": "Label under an earlier edited version of a message, before its time"
+  },
+  "editHistoryCurrent": "Current",
+  "@editHistoryCurrent": {
+    "description": "Label under the latest version of an edited message while its history is unfolded, before its time"
+  },
+  "hideEdits": "Hide edits",
+  "@hideEdits": {
+    "description": "Link that folds the earlier versions of an edited message away"
+  },
   "couldNotBeSent": "Could not be sent",
   "yesterday": "Yesterday",
   "resetRecoveryKey": "Reset recovery key",
@@ -2889,9 +2967,17 @@
   "buildDoesNotSupportFirebase": "This build does not support firebase cloud messaging.",
   "unableToRegisterDeviceForFirebase": "Unable to register device for firebase cloud messaging.",
   "unifiedPushDistributors": "Unified Push distributors:",
+  "pushDeliveredBy": "Delivered by",
+  "pushDeliveredBySeam": "Seam (Firebase)",
+  "pushDeliveredBySeamDescription": "Works on any network. Recommended.",
+  "pushDeliveredByUnifiedPushDescription": "Your UnifiedPush app",
   "doubleTapToReact": "Double-tap to react",
   "doubleTapToReactDescription": "Double-tap a message to react instead of selecting text",
   "doubleTapReaction": "Double-tap reaction",
+  "hapticFeedback": "Haptic feedback",
+  "hapticFeedbackDescription": "Feel sending, receiving and reacting to messages",
+  "uiSounds": "Sounds",
+  "uiSoundsDescription": "Hear sending, receiving and reacting to messages in the open chat",
   "shareCrashReports": "Share crash reports",
   "shareCrashReportsDescription": "Automatically share crash reports with the developers?",
   "decline": "Decline",
@@ -3093,6 +3179,39 @@
       }
     }
   },
+  "notSentViaNetwork": "Not sent via {network}. Tap for options",
+  "@notSentViaNetwork": {
+    "description": "Status line under an own message that failed to send, in a chat linked across networks; network is the one it was sent through.",
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "notSentTapForOptions": "Not sent. Tap for options",
+  "@notSentTapForOptions": {
+    "description": "Status line under an own message that failed to send, in a chat with one network."
+  },
+  "messageNotSent": "Message not sent",
+  "@messageNotSent": {
+    "description": "Heading of the sheet of options for a message that failed to send."
+  },
+  "tryAgainVia": "Try again via {network}",
+  "@tryAgainVia": {
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "sameNetworkAsBefore": "Same network as before",
+  "failedCopyIsRemoved": "The failed copy is removed",
+  "cancelMessage": "Cancel message",
+  "@cancelMessage": {
+    "description": "Removes a message that failed to send, without sending it."
+  },
   "offerFallback": "Offer another network when sending fails",
   "offerFallbackDescription": "A message that could not be sent can be resent through the next network. Never automatic: the next network may not be encrypted.",
   "noMessagesFound": "No messages found",
@@ -3165,26 +3284,89 @@
       }
     }
   },
-  "sameNumberOtherNetworks": "Same number, other networks",
-  "@sameNumberOtherNetworks": {
-    "description": "Caption of the add-a-chat sheet in a one-to-one chat: which chats it lists."
+  "searchAllChats": "Search all chats",
+  "suggestedChats": "Suggested",
+  "@suggestedChats": {
+    "description": "Heading over the chats suggested for joining to the open chat."
   },
-  "sameGroupNameOtherNetworks": "Same group name, other networks",
-  "@sameGroupNameOtherNetworks": {
-    "description": "Caption of the add-a-chat sheet in a group chat: which chats it lists."
+  "noSuggestedChats": "No suggestions",
+  "noChatsMatch": "No chats found",
+  "networkSameNumber": "{network}, same number",
+  "@networkSameNumber": {
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
-  "noChatsToAdd": "No other chats found",
-  "noMatchingChatByNumber": "You don't have a chat with this number on any other network.",
-  "@noMatchingChatByNumber": {
-    "description": "Body of the dialog shown when the add-chat plus of a one-to-one chat finds nothing to merge in."
+  "networkSameName": "{network}, same name",
+  "@networkSameName": {
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
-  "noMatchingChatByGroupName": "You don't have a group with this name on any other network.",
-  "@noMatchingChatByGroupName": {
-    "description": "Body of the dialog shown when the add-chat plus of a group chat finds nothing to merge in."
+  "alreadyHasNetworkChat": "{name} already has {article, select, an{an} other{a}} {network} chat",
+  "@alreadyHasNetworkChat": {
+    "description": "Why a chat cannot join the open one. The article is the one the network's name takes, an or a.",
+    "type": "String",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "article": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
   },
-  "@noChatsToAdd": {
-    "description": "Title of the dialog shown when no chat can be merged into the open chat."
+  "hasTwoNetworkChats": "Has two {network} chats",
+  "@hasTwoNetworkChats": {
+    "description": "Why a merged contact cannot join the open chat.",
+    "type": "String",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
+  "samePerson": "Same person",
+  "sameGroupQuestion": "Same group?",
+  "sameGroup": "Same group",
+  "namesAreDifferent": "Their names are different",
+  "noNameToCompare": "No name to compare",
+  "noIdentifierInCommon": "No phone number or email in common",
+  "noIdentifierToCompare": "No phone number or email to compare",
+  "markedNotSamePerson": "You said they are not the same person",
+  "markedNotSameGroup": "You said they are not the same group",
+  "nameOnNetwork": "{name} ({network})",
+  "@nameOnNetwork": {
+    "type": "String",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "allChatsOfContactJoin": "All of {name}'s chats will be added:",
+  "@allChatsOfContactJoin": {
+    "type": "String",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "joinChatsDescription": "Their messages will show together as one conversation, and your replies may go to either one. You can separate them later.",
+  "joinChatsChanged": "These chats have changed, so nothing was added. Try again.",
   "addChat": "Add",
   "@addChat": {
     "description": "Button that merges a listed chat into the open chat."
@@ -4919,7 +5101,7 @@
   },
   "attachmentDidNotArrive": "Attachment didn't arrive",
   "@attachmentDidNotArrive": {
-    "description": "Under the tile of a file a bridge failed to transfer."
+    "description": "Under the tile of a file a bridge failed to transfer, and on a bridge's placeholder for an attachment that has not come in ten minutes."
   },
   "messageInSeam": "Message in Seam",
   "@messageInSeam": {
@@ -4936,6 +5118,10 @@
   "dataDetectorAddToCalendar": "Add to calendar",
   "@dataDetectorAddToCalendar": {
     "description": "Action on a date or time found in a message: makes a calendar event for it."
+  },
+  "dataDetectorCalendarFailed": "Could not add this to your calendar",
+  "@dataDetectorCalendarFailed": {
+    "description": "Snackbar when Add to calendar on a date in a message could not open a calendar."
   },
   "dataDetectorTrackFlight": "Track flight",
   "@dataDetectorTrackFlight": {
@@ -5004,5 +5190,108 @@
       "count": {"type": "int"},
       "network": {"type": "String"}
     }
+  },
+  "mediaLinksAndFiles": "Media, links & files",
+  "@mediaLinksAndFiles": {"description": "Title of the media browser, and its entry in the chat menu"},
+  "videosLinksAndMore": "Videos, links & more",
+  "@videosLinksAndMore": {"description": "Row in a chat's details that opens the media browser"},
+  "images": "Images",
+  "videos": "Videos",
+  "links": "Links",
+  "audio": "Audio",
+  "places": "Places",
+  "seeAll": "See all",
+  "searchMedia": "Search media, links & files",
+  "noMediaYet": "Nothing shared yet",
+  "@noMediaYet": {"description": "The media browser of a chat with no pictures, videos, links or files"},
+  "noMediaMatches": "Nothing matches your search",
+  "mediaCountMore": "{count}+",
+  "@mediaCountMore": {
+    "description": "How many images a chat has when more may still load, such as '99+'",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "countOtherPeople": "{count, plural, =0{No other people} =1{1 other person} other{{count} other people}}",
+  "@countOtherPeople": {
+    "description": "Heading of a chat's member list, not counting the user",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "endToEndEncryption": "End-to-end encryption",
+  "encryptionStateOn": "On",
+  "encryptionStateOff": "Off",
+  "encryptionOnDescription": "Messages in this chat can only be read by the people in it.",
+  "encryptionOffDescription": "Messages in this chat are not end-to-end encrypted.",
+  "bridgedEncryptionDescription": "Messages are encrypted between your devices and the {network} bridge on your server, which hands them to {network}.",
+  "@bridgedEncryptionDescription": {
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "bridgedConnectionNote": "Your server connects this chat to {network}. Seam does not run that connection.",
+  "@bridgedConnectionNote": {
+    "description": "Under a bridged chat's network identity in its details",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "editName": "Edit name",
+  "media": "Media",
+  "@media": {"description": "Action button in a chat's details that opens its media, links and files"},
+  "onlineStatusOnline": "Online",
+  "@onlineStatusOnline": {"description": "Under a chat's title: the other person is online"},
+  "onlineStatusOffline": "Offline",
+  "@onlineStatusOffline": {"description": "In a group member's menu: the person is not online, or it is not known"},
+  "onlineStatusAway": "Away",
+  "@onlineStatusAway": {"description": "Under a chat's title: the other person is signed in but away"},
+  "onlineStatusOnlineOnNetwork": "Online on {network}",
+  "@onlineStatusOnlineOnNetwork": {
+    "description": "Under a chat's title: the other person is online on a network other than the one being viewed",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "onlineStatusAwayOnNetwork": "Away on {network}",
+  "@onlineStatusAwayOnNetwork": {
+    "description": "Under a chat's title: the other person is away on a network other than the one being viewed",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "playingGame": "Playing {game}",
+  "@playingGame": {
+    "description": "Under a chat's title: the game the other person is playing",
+    "placeholders": {"game": {"type": "String"}}
+  },
+  "playingGameOnNetwork": "Playing {game} on {network}",
+  "@playingGameOnNetwork": {
+    "description": "Under a chat's title or a group member's name, or in the member's menu: the game the other person is playing on a network other than the one being viewed. Under the title and in the menu only the game is cut off when the line does not fit",
+    "placeholders": {
+      "game": {"type": "String"},
+      "network": {"type": "String"}
+    }
+  },
+  "onlineStatus": "Online status",
+  "@onlineStatus": {"description": "Section of a merged contact's settings: which network's online status its chat shows"},
+  "onlineStatusSettingDescription": "Show when people are online, and let others see when you are.",
+  "@onlineStatusSettingDescription": {"description": "Under the Online status switch in the privacy settings"},
+  "onlineStatusAutomatic": "Automatic",
+  "@onlineStatusAutomatic": {"description": "Choice under Online status: the status of whichever network provides one"},
+  "onlineStatusAutomaticDescription": "Whichever network has a status",
+  "@onlineStatusAutomaticDescription": {"description": "Under Automatic"},
+  "noOnlineStatus": "No online status",
+  "@noOnlineStatus": {"description": "Under a network that cannot be chosen because it does not say who is online"},
+  "countOnline": "{count, plural, =1{1 online} other{{count} online}}",
+  "@countOnline": {
+    "description": "How many of a group's other people are online: before their names under the group's title, and after the heading of its member list",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "dontShowOnlineStatus": "Don't show",
+  "@dontShowOnlineStatus": {"description": "Choice under Online status: never show it for this person"},
+  "reactorsAll": "All {count}",
+  "@reactorsAll": {
+    "description": "First tab of the sheet that lists who reacted to a message: every reaction, with their number",
+    "type": "String",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "tapToRemove": "Tap to remove",
+  "@tapToRemove": {"description": "Under the user's own name in the sheet that lists who reacted: tapping the row removes their reaction"},
+  "customEmoji": "Custom emoji",
+  "@customEmoji": {"description": "Spoken name of a reaction that is an image instead of an emoji"},
+  "reactionChipLabel": "{reaction}, {count, plural, =1{1 reaction} other{{count} reactions}}. Tap to show who reacted",
+  "@reactionChipLabel": {
+    "description": "Spoken label of a reaction under a message",
+    "type": "String",
+    "placeholders": {"reaction": {"type": "String"}, "count": {"type": "int"}}
   }
 }

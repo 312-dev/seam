@@ -51,16 +51,6 @@ bool Function(Room room) mergeCandidateTest(
       keys.contains(keyOf(room));
 }
 
-/// The chats of [client] that may be merged into the conversation made of
-/// [current], by the rules of [mergeCandidateTest].
-List<Room> mergeCandidates(Client client, List<Room> current) {
-  final accepts = mergeCandidateTest(client, current);
-  return [
-    for (final room in client.rooms)
-      if (accepts(room)) room,
-  ];
-}
-
 /// Whether the chats in [chats] can be merged into one conversation. Each
 /// entry is the rooms of one chat: a single room, or every room of a merged
 /// contact.

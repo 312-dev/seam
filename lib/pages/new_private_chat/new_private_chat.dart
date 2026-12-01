@@ -114,7 +114,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   static const Duration _coolDown = Duration(milliseconds: 500);
 
-  /// The bridges' contact lists and the phone's address book.
+  /// The bridges' contact lists and searches, and the phone's address
+  /// book.
   late final NewChatSources sources = NewChatSources(onChanged: _rebuildPeople);
 
   /// The user's bridges, once their `whoami` answered.
@@ -565,7 +566,9 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Each updates the results when it arrives.
   Future<void> _loadSources() async {
     final client = Matrix.of(context).client;
+    final locals = MatrixLocals(L10n.of(context));
     sources.networkOf = (bridge) => bridgeNetworkRef(client, bridge);
+    sources.nameOf = (userId) => nameInChats(client, userId, locals);
     if (widget.startGroup) {
       final hasBridges = await widget.delivery.hasBridges(client);
       if (!mounted) return;
@@ -575,21 +578,6 @@ class NewPrivateChatController extends State<NewPrivateChat> {
       }
     }
     await widget.delivery.loadSources(client, sources);
-  }
-
-  /// Starts a group from the New group row: on an account with networks,
-  /// by putting the cursor in the To field, where a second person makes
-  /// the chat a group; on one with none, on the Matrix group page.
-  Future<void> newGroup() async {
-    final hasBridges = await widget.delivery.hasBridges(
-      Matrix.of(context).client,
-    );
-    if (!mounted) return;
-    if (!hasBridges) {
-      context.go('/rooms/newgroup');
-      return;
-    }
-    textFieldFocus.requestFocus();
   }
 
   /// Asks for the contacts permission from the offer row.
@@ -617,6 +605,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   Future<void> searchUsers([String? input]) async {
     final searchTerm = input ?? controller.text;
+    sources.search(searchTerm);
     if (searchTerm.isEmpty) {
       _searchCoolDown?.cancel();
       setState(() {

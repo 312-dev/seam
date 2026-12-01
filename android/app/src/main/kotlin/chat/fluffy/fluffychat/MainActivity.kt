@@ -8,8 +8,12 @@ import io.flutter.plugin.common.MethodChannel
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : FlutterFragmentActivity() {
 
@@ -22,15 +26,41 @@ class MainActivity : FlutterFragmentActivity() {
         return provideEngine(getApplicationContext())
     }
 
+    /**
+     * The system Photo Picker, registered before the activity starts so a
+     * pick made before the activity is recreated is still delivered.
+     */
+    private val photoPicker = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris -> MediaPickerBridge.instance?.onPicked(uris) }
+
+    fun launchPhotoPicker() {
+        photoPicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         rememberShareTarget(intent)
+        SendingService.rememberTap(intent)
         super.onCreate(savedInstanceState)
-        EngineHandoff.holder = this
+        EngineHandoff.ownership.attached(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The start screen takes over from the system splash screen (see
+            // SplashHandoff); then put back the system bars Dart set.
+            splashScreen.setOnExitAnimationListener(
+                SplashHandoff(provideEngine(applicationContext).dartExecutor.binaryMessenger) {
+                    (supportFragmentManager.findFragmentByTag(FLUTTER_FRAGMENT_TAG) as? FlutterFragment)
+                        ?.updateSystemUiOverlays()
+                },
+            )
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         // Before super, which hands the share to receive_sharing_intent.
         rememberShareTarget(intent)
+        SendingService.rememberTap(intent)
         super.onNewIntent(intent)
     }
 
@@ -44,10 +74,31 @@ class MainActivity : FlutterFragmentActivity() {
         pendingShareShortcutId = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
     }
 
-    override fun onRestart() {
-        super.onRestart()
-        // A chat bubble took the shared engine; recreate to take it back.
-        if (EngineHandoff.holder !== this) recreate()
+    // Lets the firm press bridge see each touch; the touch is dispatched as
+    // it would be without it.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        FirmPressBridge.observe(ev, resources.displayMetrics.density)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // A chat bubble took the shared engine, or a destroyed one detached
+        // it; recreate to take it back (see EngineOwnership).
+        if (EngineHandoff.ownership.started(this)) recreate()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        EngineHandoff.ownership.stopped(this)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // The window is gone for good: a Dart call still waiting on the
+        // picker would otherwise wait for ever.
+        if (isFinishing) MediaPickerBridge.instance?.abandon()
+        EngineHandoff.ownership.destroyed(this)
     }
 
     override fun onResume() {
@@ -56,6 +107,8 @@ class MainActivity : FlutterFragmentActivity() {
             MethodChannel(it.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
                 .invokeMethod("leaveBubble", null)
         }
+        // After leaving the bubble, so the chat opens in the full app.
+        SendingService.openTapped()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -73,6 +126,9 @@ class MainActivity : FlutterFragmentActivity() {
 
         const val SHARE_CHANNEL_NAME = "chat.fluffy.fluffychat/share"
 
+        /** FlutterFragmentActivity's tag for its fragment, which it keeps private. */
+        private const val FLUTTER_FRAGMENT_TAG = "flutter_fragment"
+
         /** The shortcut a Direct Share picked, until Dart takes it. */
         var pendingShareShortcutId: String? = null
         fun provideEngine(context: Context): FlutterEngine {
@@ -88,16 +144,33 @@ class MainActivity : FlutterFragmentActivity() {
                 .setMethodCallHandler(ConversationNotifications(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, EffectHaptics.CHANNEL_NAME)
                 .setMethodCallHandler(EffectHaptics(context.applicationContext))
+            MethodChannel(eng.dartExecutor.binaryMessenger, NetworkMetering.CHANNEL_NAME)
+                .setMethodCallHandler(NetworkMetering(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, DataDetectors.CHANNEL_NAME)
                 .setMethodCallHandler(DataDetectors(context.applicationContext))
+            MethodChannel(eng.dartExecutor.binaryMessenger, FirmPressBridge.CHANNEL_NAME)
+                .setMethodCallHandler(FirmPressBridge())
+            val mediaPicker = MediaPickerBridge(context.applicationContext)
+            MethodChannel(eng.dartExecutor.binaryMessenger, MediaPickerBridge.CHANNEL_NAME)
+                .also { mediaPicker.channel = it }
+                .setMethodCallHandler(mediaPicker)
             MethodChannel(eng.dartExecutor.binaryMessenger, SpellCheckBridge.CHANNEL_NAME)
                 .setMethodCallHandler(SpellCheckBridge(context.applicationContext))
+            MethodChannel(eng.dartExecutor.binaryMessenger, SendingService.CHANNEL_NAME)
+                .also { SendingService.channel = it }
+                .setMethodCallHandler(SendingService.Bridge(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
                 .setMethodCallHandler { call, result ->
                     when (call.method) {
                         "takePendingRoom" -> {
                             result.success(BubbleActivity.pendingRoomId)
                             BubbleActivity.pendingRoomId = null
+                        }
+                        // The bubble's "Open in app": the full app takes the
+                        // conversation Dart already shows, and the bubble closes.
+                        "openInApp" -> {
+                            (EngineHandoff.holder as? BubbleActivity)?.openInApp()
+                            result.success(null)
                         }
                         else -> result.notImplemented()
                     }

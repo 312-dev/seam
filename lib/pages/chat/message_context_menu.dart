@@ -5,6 +5,8 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/utils/edited_mark.dart';
+import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -25,6 +27,7 @@ enum _MessageAction {
   block,
   resendViaFallback,
   replayEffect,
+  editHistory,
 }
 
 /// A quick reaction picked from the row at the top of the menu.
@@ -65,7 +68,12 @@ Future<void> showMessageContextMenu(
             .whereType<String>()
             .toSet();
 
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  // showMenu below opens in the root navigator's overlay, which in the
+  // two-pane layout is wider than the chat pane's own overlay and starts at
+  // the window's left edge.
+  final overlay =
+      Overlay.of(context, rootOverlay: true).context.findRenderObject()
+          as RenderBox;
   final local = overlay.globalToLocal(position);
   final canSend = room.canSendDefaultMessages;
   final fallbackNetwork = controller.fallbackNetworkName(event);
@@ -156,6 +164,8 @@ Future<void> showMessageContextMenu(
           Icons.replay_outlined,
           l10n.replayEffect,
         ),
+      if (timeline != null && event.showsEditedMarkIn(timeline))
+        item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
       item(_MessageAction.info, Icons.info_outlined, l10n.messageInfo),
       if (event.status.isSent)
         item(
@@ -179,6 +189,7 @@ Future<void> showMessageContextMenu(
   switch (picked) {
     case _React(:final emoji):
       controller.clearSelectedEvents();
+      FeedbackCues.instance.reactionChosen(emoji);
       await room.sendReaction(event.eventId, emoji);
     case _MessageAction.reply:
       controller.replyAction(replyTo: event);
@@ -195,7 +206,7 @@ Future<void> showMessageContextMenu(
       controller.pinEvent();
     case _MessageAction.download:
       controller.clearSelectedEvents();
-      event.saveFile(controller.context);
+      event.saveFileFromMenu(controller.context);
     case _MessageAction.delete:
       await controller.redactEventsAction();
     case _MessageAction.info:
@@ -207,6 +218,9 @@ Future<void> showMessageContextMenu(
       await controller.blockSenderAction();
     case _MessageAction.resendViaFallback:
       await controller.resendViaFallback(event);
+    case _MessageAction.editHistory:
+      controller.clearSelectedEvents();
+      controller.showEditHistory(event);
     case _MessageAction.replayEffect:
       controller.clearSelectedEvents();
       replayMessageEffect(event);

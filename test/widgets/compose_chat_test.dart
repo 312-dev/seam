@@ -1518,57 +1518,23 @@ void main() {
     expect(chip('+14045550103'), findsOneWidget);
   });
 
-  group('New group row', () {
-    final newGroup = find.text('New group');
+  // A group starts from the To field (a second person makes it one) or from
+  // Create group; the empty screen has no row of its own for it.
+  testWidgets('the empty screen has no New group row', (tester) async {
+    delivery.sourcesGate = Completer();
+    await pump(tester);
+    expect(find.text('New group'), findsNothing);
+    expect(find.text('Pick two or more people'), findsNothing);
+    delivery.sourcesGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('New group'), findsNothing);
+  });
 
-    testWidgets('comes first whether the networks are loading, have some or '
-        'have none', (tester) async {
-      delivery.sourcesGate = Completer();
-      await pump(tester);
-      expect(newGroup, findsOneWidget);
-      expect(find.text('Pick two or more people'), findsOneWidget);
-      final share = find.text('Share invite link');
-      if (share.evaluate().isNotEmpty) {
-        expect(
-          tester.getTopLeft(newGroup).dy,
-          lessThan(tester.getTopLeft(share).dy),
-        );
-      }
-      delivery.sourcesGate!.complete();
-      await tester.pumpAndSettle();
-      expect(newGroup, findsOneWidget);
-    });
-
-    testWidgets('shown on an account with no networks too', (tester) async {
-      delivery.bridgeList = const [];
-      await pump(tester);
-      expect(newGroup, findsOneWidget);
-    });
-
-    testWidgets('with networks, puts the cursor in the To field', (
-      tester,
-    ) async {
-      await pump(tester);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump();
-      expect(tester.widget<TextField>(toField).focusNode!.hasFocus, isFalse);
-      await tester.tap(newGroup);
-      await tester.pumpAndSettle();
-      // The To field has the focus on opening, so it is taken away first.
-      expect(tester.widget<TextField>(toField).focusNode!.hasFocus, isTrue);
-      expect(find.text('matrix group'), findsNothing);
-    });
-
-    testWidgets('without networks, opens the Matrix group page', (
-      tester,
-    ) async {
-      delivery.bridges = false;
-      delivery.bridgeList = const [];
-      await pump(tester);
-      await tester.tap(newGroup);
-      await tester.pumpAndSettle();
-      expect(find.text('matrix group'), findsOneWidget);
-    });
+  testWidgets('nor on an account with no networks', (tester) async {
+    delivery.bridges = false;
+    delivery.bridgeList = const [];
+    await pump(tester);
+    expect(find.text('New group'), findsNothing);
   });
 
   testWidgets('Create group on an account without bridges goes to Matrix', (

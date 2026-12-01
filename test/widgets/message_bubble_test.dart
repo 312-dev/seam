@@ -351,19 +351,18 @@ void main() {
       expect(sentMark(), findsNothing);
     });
 
-    testWidgets('a failed message says so instead', (tester) async {
+    testWidgets('a failed message has no mark; its own line says so', (
+      tester,
+    ) async {
       await pumpMessage(
         tester,
         textEvent('\$msg', 'Failed', status: EventStatus.error),
         deliveryStatus: true,
       );
       expect(sentMark(), findsNothing);
-      expect(find.text('Could not be sent'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outlined), findsOneWidget);
-      expect(
-        tester.widget<StatusMark>(find.byType(StatusMark)).state,
-        StatusMarkState.failed,
-      );
+      expect(find.byType(StatusMark), findsNothing);
+      expect(find.text('Could not be sent'), findsNothing);
+      expect(find.text('Not sent. Tap for options'), findsOneWidget);
     });
   });
 }

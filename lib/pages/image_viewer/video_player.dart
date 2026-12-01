@@ -3,22 +3,27 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:chewie/chewie.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart'
     show sentVideoAspectRatio;
+import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/video_auto_download.dart';
+import 'package:fluffychat/utils/video_file_cache.dart';
+import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../utils/error_reporter.dart';
 import '../../widgets/mxc_image.dart';
 
 /// A video in the image viewer, looping, at its upright shape (see
@@ -60,6 +65,10 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
 
   double? _downloadProgress;
 
+  /// Whether the player failed to start; the poster then says so, and a tap
+  /// tries again.
+  bool _failed = false;
+
   final _supportsVideoPlayer = PlatformInfos.supportsVideoPlayer;
 
   Future<void> _downloadAction() async {
@@ -68,6 +77,7 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
       return;
     }
 
+    if (_failed) setState(() => _failed = false);
     try {
       final videoPlayerController = await EventVideoPlayer.load(widget.event, (
         progress,
@@ -99,7 +109,9 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
       ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
     } catch (e, s) {
       if (!mounted) return;
-      ErrorReporter(context, 'Unable to play video').onErrorCallback(e, s);
+      // Not a bug to report: say it and let the viewer retry.
+      Logs().w('The video player failed', e, s);
+      setState(() => _failed = true);
     }
   }
 
@@ -126,7 +138,9 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
   static const String fallbackBlurHash = 'L5H2EC=PM+yV0g-mq.wG9c010J}I';
 
   /// The video's first frame or its blur hash, under a spinner, until the
-  /// player is ready.
+  /// player is ready. The first frame is the one its chat bubble drew, from
+  /// the same cache, so it shows at once and flies in from the bubble over
+  /// the bubble's own (see [ViewerPicture.flight]).
   Widget _poster({required double width, required double height}) {
     final blurHash =
         (widget.event.infoMap as Map<String, dynamic>).tryGet<String>(
@@ -138,9 +152,14 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
         Center(
           child: Hero(
             tag: widget.event.eventId,
+            flightShuttleBuilder: ViewerPicture.flight,
             child: widget.event.hasThumbnail
                 ? MxcImage(
                     event: widget.event,
+                    // The bubble's poster, drawn at once when it has one.
+                    cacheKey:
+                        widget.event.transactionId ?? widget.event.eventId,
+                    cacheName: widget.event.room.id,
                     isThumbnail: true,
                     width: width,
                     height: height,
@@ -155,9 +174,24 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
                 : BlurHash(blurhash: blurHash, width: width, height: height),
           ),
         ),
-        Center(
-          child: CircularProgressIndicator.adaptive(value: _downloadProgress),
-        ),
+        if (_failed)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _downloadAction,
+              child: Center(
+                child: Text(
+                  L10n.of(context).cantPlayVideoNow,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          )
+        else
+          Center(
+            child: CircularProgressIndicator.adaptive(value: _downloadProgress),
+          ),
       ],
     );
   }
@@ -206,38 +240,68 @@ double? uprightVideoAspectRatio(Event event, VideoPlayerValue? value) {
 /// Downloads [event]'s video and returns an initialized player for it,
 /// reporting the download's progress from 0 to 1 to [onProgress] while the
 /// size is known and null once it is done. The chat message and the image
-/// viewer both play through it.
+/// viewer both play through it. A load that hangs is reported with its step
+/// (see [MediaLoadWatch]).
 Future<VideoPlayerController> videoControllerForEvent(
   Event event,
   void Function(double? progress) onProgress,
 ) async {
+  final watch = MediaLoadWatch.start('video ${event.eventId}');
+  try {
+    return await _videoControllerForEvent(event, onProgress, watch);
+  } finally {
+    watch.finish();
+  }
+}
+
+Future<VideoPlayerController> _videoControllerForEvent(
+  Event event,
+  void Function(double? progress) onProgress,
+  MediaLoadWatch watch,
+) async {
   final fileSize = event.content
       .tryGetMap<String, Object?>('info')
       ?.tryGet<int>('size');
-  final videoFile = await event.downloadAndDecryptAttachment(
-    onDownloadProgress: fileSize == null
-        ? null
-        : (progress) {
-            final fraction = progress / fileSize;
-            onProgress(fraction < 1 ? fraction : null);
-          },
-  );
-
   final VideoPlayerController controller;
   if (kIsWeb) {
+    final videoFile = await watch.run(
+      'download',
+      () => event.downloadAndDecryptAttachment(
+        onDownloadProgress: fileSize == null
+            ? null
+            : (progress) {
+                final fraction = progress / fileSize;
+                onProgress(fraction < 1 ? fraction : null);
+              },
+      ),
+    );
     controller = VideoPlayerController.networkUrl(
       Uri.dataFromBytes(videoFile.bytes, mimeType: videoFile.mimeType),
     );
   } else {
-    final tempDir = await getTemporaryDirectory();
-    final fileNameStr = event.attachmentMxcUrl?.pathSegments.last ?? event.body;
-    final fileName = Uri.encodeComponent(fileNameStr);
-    final file = File('${tempDir.path}/${fileName}_${videoFile.name}');
-    if (await file.exists() == false) {
-      await file.writeAsBytes(videoFile.bytes);
+    // The file the background download left, or one downloaded now.
+    final file = await watch.run(
+      VideoFileCache.isFetching(event)
+          ? 'video file, joined a download under way'
+          : 'video file',
+      () => VideoFileCache.fetch(
+        event,
+        onDownloadProgress: fileSize == null
+            ? null
+            : (progress) {
+                final fraction = progress / fileSize;
+                onProgress(fraction < 1 ? fraction : null);
+              },
+      ),
+    );
+    // A video that came without a thumbnail gets its still from the file it
+    // was just played from, so the tile has one the next time it shows.
+    if (VideoPoster.cached(event) == null && videoNeedsPoster(event)) {
+      unawaited(VideoPoster.fromFile(event, file.path));
     }
     controller = VideoPlayerController.file(file, viewType: eventVideoViewType);
   }
+  watch.step = 'player start';
   await controller.initialize();
   return controller;
 }

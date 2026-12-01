@@ -70,8 +70,9 @@ abstract final class NativeContextMenu {
     return true;
   }
 
-  /// Opens [entries] at [globalPosition], in logical pixels of [context]'s
-  /// view, and runs the chosen item. The menu follows the app's brightness.
+  /// Opens [entries] at [globalPosition], in logical pixels of [context]
+  /// (zoomed ones when the app is zoomed), and runs the chosen item. The
+  /// menu follows the app's brightness.
   static Future<bool> show(
     BuildContext context,
     List<NativeMenuEntry> entries, {
@@ -79,7 +80,7 @@ abstract final class NativeContextMenu {
   }) async {
     final arguments = encode(
       entries,
-      position: globalPosition * View.of(context).devicePixelRatio,
+      position: globalPosition * MediaQuery.devicePixelRatioOf(context),
       dark: Theme.of(context).brightness == Brightness.dark,
     );
     final chosen = await channel.invokeMethod<int>('show', arguments);

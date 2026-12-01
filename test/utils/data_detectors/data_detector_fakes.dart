@@ -65,10 +65,25 @@ class FakeDetector implements DataDetectorPlatform {
 class FakeLauncher extends DetectionLauncher {
   final List<Object> calls = [];
 
+  /// Whether launches succeed.
+  bool opens = true;
+
   @override
   Future<bool> openUri(Uri uri) async {
     calls.add(uri);
-    return true;
+    return opens;
+  }
+
+  @override
+  Future<bool> insertCalendarEvent({
+    required DateTime begin,
+    required DateTime end,
+    required bool allDay,
+    required String title,
+    required String description,
+  }) async {
+    calls.add('insert $begin $end $allDay');
+    return opens;
   }
 
   @override
@@ -85,6 +100,6 @@ class FakeLauncher extends DetectionLauncher {
   @override
   Future<bool> openCalendarFile(String ics) async {
     calls.add(ics);
-    return true;
+    return opens;
   }
 }

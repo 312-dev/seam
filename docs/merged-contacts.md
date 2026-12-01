@@ -49,6 +49,10 @@ One account data event, `im.fluffychat.merged_contacts`:
   it, is not used, so the name follows the rooms.
 - `fallback` (optional, default false) turns on the offer to resend a failed
   message through the next network (see SendRouter).
+- `online_status` (optional) is where the person's online status comes
+  from: a room ID for always that room, or `hidden`. Absent, unknown or
+  naming a room not in the contact, it is whichever network provides one. A
+  build that does not know the field drops it on its next write.
 - Conflicts between devices: last write wins per contact, by `updated`. The
   whole event is small, so it is rewritten on every change. Since account
   data is replaced whole, a device that sees its own edit (made within the
@@ -81,8 +85,8 @@ UI                         chat list tile, merged chat screen, app bar network b
   event type, exposes `contactForRoom(roomId)` in O(1) and a change
   notifier (`revision`).
 - All writes go through it: `merge(rooms)`, `unmerge(contactId)`,
-  `removeRoom`, `setSendVia`, `setSendMode`, `rename`, `reorderRoom`,
-  `dismissSuggestion`. A write shows at once and is undone if the server
+  `removeRoom`, `setSendVia`, `setSendMode`, `setOnlineStatus`, `rename`,
+  `reorderRoom`, `dismissSuggestion`. A write shows at once and is undone if the server
   rejects it.
 - One store per client, reached through `MergedContactsStore.forClient`
   rather than the `Matrix` widget, so the push handler, which runs without
@@ -291,7 +295,7 @@ that shares a phone number or email is a strong suggestion; one that shares
 only a name is weak, since two people can share a name. Both are offered in
 the banner, strong ones first. The identifier a suggestion matched on is
 shown with it ("Same number: +1 404 ..."). Dismissals are stored in
-`dismissed_suggestions`.
+`dismissed_suggestions`; joining such a pair from the chat's "+" takes the dismissal back.
 
 #### Phone number normalisation
 
@@ -364,10 +368,11 @@ pass.
   chat list" in style settings (`AppSettings.chatListNetworkBadges`, on by
   default) hides both, in the main chat list and its pinned row only.
 - Search matches the contact name and each member room's name.
-- A long press on a row's avatar selects chats, as in Google Messages
-  (`lib/pages/chat_list/chat_list_selection.dart`); so does a mouse's long
-  press on the row. A tap on the avatar opens the chat. A finger's long
-  press elsewhere on the row peeks instead (`lib/pages/chat_list/chat_peek.dart`):
+- A long press on a row selects chats, as in Google Messages
+  (`lib/pages/chat_list/chat_list_selection.dart`), with Android's long press
+  haptic. A tap on the avatar opens the chat. A firm press on a row, avatar
+  or pinned chat peeks instead (`lib/pages/chat_list/chat_peek.dart`), with a
+  heavy haptic:
   the list blurs and the chat's recent messages show in a card, read-only
   and without moving the read marker, over the chat's menu, the
   right-click menu's entries with icons. A tap on the card opens the chat,
@@ -377,7 +382,44 @@ pass.
   (`lib/utils/handoff_page.dart`); short of that it springs back. The
   finger that opened the peek can slide onto an entry and lift to pick it. A right-click
   opens the menu itself. While chats are selected, a long press anywhere on
-  a row picks it. In the pinned row,
+  a row picks it and a firm press is not told apart from it.
+  A touch is armed for a firm press when its pressure reaches 185/255 of the
+  screen's
+  range within 400 ms of going down without the finger moving (read from
+  Flutter's pointer events; the threshold and the Pixel 10 Pro measurements
+  behind it are on `FirmPress.pressureThreshold`), or by Android's deep press
+  (API 29 and later), which `android/.../FirmPressBridge.kt` reports over the
+  `chat.fluffy.fluffychat/firm_press` channel; either one counts.
+  `lib/utils/firm_press.dart` matches the deep press to the finger that is
+  down. Armed, it builds up progress towards the peek, faster the harder it
+  is pressed: about 1.3 s just over 160/255, 0.45 s at 218/255 (the hardest
+  press measured), rising with the square of the pressure between the two,
+  so the measured firm press opens at about 0.86 s and a light firm one no
+  sooner than about 1.2 s. Under 160/255 the progress drains (in 0.3 s from
+  full), and pressing harder again rises on from what is left. Where the
+  screen reports no usable pressure, a deep press opens 900 ms after the
+  finger went down. A long press that falls due while the touch is armed
+  waits: if the press is kept up the peek opens and the chat stays
+  unselected and unopened (the row's tap and long press are dropped until
+  the finger lifts); if its progress drains, or it is moved, lifted or
+  joined by another finger first, the touch becomes that long press, from
+  which the finger can drag. A long press of a touch that is
+  not armed fires at the usual 500 ms and ignores a later firm press. On
+  touch, rows and pins draw none of Material's ink; their only press effect
+  is a hard-edged circle in the primary colour at 16%, clipped to the row or
+  pin (`lib/widgets/firm_press_circle.dart`). It shows at 18 dp under the
+  finger as it goes down. A tap spreads it to the far corner and fades it
+  in about 300 ms. While the touch is armed it follows the progress,
+  reaching the far corner as the peek opens and shrinking back while the
+  progress drains, with a vibration whose strength follows it (Android);
+  released, it shrinks back and fades in 150 ms. A scroll or an ordinary long press fades
+  it at once. A mouse, a trackpad and the keyboard keep Material's ink.
+  With animations off an armed touch only tints the row, and a tap flashes
+  the tint. Until the
+  screen has reported pressures that vary (an older Android, iOS, desktop),
+  holding a long
+  press on for another 600 ms peeks and puts the selection back. In the
+  pinned row, a hold selects the chat,
   moving the finger after the hold lifts the chat to drag it and undoes the
   hold's selection; a mouse drags at once. The selection bar replaces the
   search header: close, count, then pin, mute, mark read or
@@ -390,19 +432,104 @@ pass.
   which opens a picker of direct chats where several can be ticked at once;
   select several chats -> More -> "Merge these chats"; and the suggestion
   banner.
-- Which chats may merge is decided in one place
+- Which chats are suggested, and which selected chats may merge, is
+  decided in one place
   (`lib/utils/merged_contacts/merge_rules.dart`): a one-to-one conversation
   takes one-to-one chats with the same phone number, a group takes group
   chats with the same name, never both kinds, and either way only on a
-  network the conversation does not span yet. `mergeCandidates` lists the
-  chats that qualify for one conversation; `canMergeTogether` checks a set
+  network the conversation does not span yet. `mergeCandidateTest` tells
+  which chats qualify for one conversation; `canMergeTogether` checks a set
   of selected chats, treating a selected contact as its rooms and merging
   into the first selected contact.
 - The chat's app bar ends its network switcher with a dashed "+" that
-  lists `mergeCandidates` (`lib/pages/chat/add_merged_chat.dart`). With
-  none, the "+" opens a dialog saying so. The "+" and "Merge these chats"
-  are the ways a group chat joins a contact; suggestions and the picker
-  list one-to-one chats only.
+  opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
+  a dialog in a wide window). It always opens: a search field on top, not
+  focused, and with an empty query the chats `mergeCandidateTest` suggests,
+  each saying why ("Google Messages, same number"), or "No suggestions". A
+  query lists under "All chats" every joined chat of the same kind (one-to-one
+  or group) whose name, merged contact name, other person's user ID, phone
+  number (however it is typed) or email matches. Never listed: the
+  conversation's own rooms, spaces, invites, chats in no network's space,
+  the user's own chat, and chats with a bridge bot or with nobody but the
+  bot (management rooms). The "+" and "Merge these chats" are the ways a
+  group chat joins a contact; suggestions and the picker list one-to-one
+  chats only.
+- The rules for joining live in `ChatJoinRules`
+  (`lib/utils/merged_contacts/join_rules.dart`), which the sheet and the
+  write both use. One room per network stays the rule: a chat on a network
+  the conversation has is greyed, "Nick already has an iMessage chat". A
+  chat of another merged contact is listed once, under that contact's name,
+  and brings all of that contact's rooms; it is greyed when any of them is
+  on a network the conversation has, or when the contact has two rooms on
+  one network (same-people groups). `joinChat` checks the plan again just
+  before the store writes and merges nothing ("These chats have changed")
+  when its rooms differ or a network was taken meanwhile.
+- A pair is unlikely when no phone number or email is shared (across every
+  room of both sides, and the contact's stored identifier) and no name
+  matches by the suggester's `normalizeName`. A name made only of a number,
+  an address, punctuation or what an unnamed chat shows never matches.
+  Groups go by name alone. An unlikely pair, a pair in
+  `dismissed_suggestions`, and a chat that brings another contact along are
+  asked about first: "Same person?" ("Same group?") with both avatars,
+  names and networks, the reasons that hold ("Their names are different",
+  "No name to compare", "No phone number or email in common" when both
+  sides have some, "No phone number or email to compare" when a side has
+  none, "You said they are not the same person"), every chat that comes
+  along, and Cancel / Same person. Nothing is focused, so Enter does not
+  confirm, and the confirming button ignores presses for 400 ms after the
+  dialog opens, so the second press of a double press on Add confirms
+  nothing. A likely pair joins at once. A join stores no `identifier`, and
+  drops the dismissed pairs among the contact's rooms in the same write;
+  `MergedContactsData.reconcile` keeps them dropped against an older copy.
+- Joining keeps the network the next message goes out on for a contact in
+  `preferred` mode and for a single chat (its room becomes `send_via`). In
+  `last_received` mode the next message follows the newest incoming
+  message, which may now be in the joined room.
+
+### Online status
+
+The header of a one-to-one chat shows the other person's presence as a dot
+on the avatar and a line under the title ("Online", "Away", "Playing Halo").
+`OnlineStatus` (`lib/utils/online_status.dart`) decides where it comes from.
+Only the networks in `OnlineStatus.supportedNetworks` count, the bridges
+whose ghosts' presence can be trusted: Xbox alone, whose bridge also sends
+the game being played as the status message.
+
+- A contact with an `online_status` choice has that room as the only
+  source, and one set to `hidden` has none.
+- Any other contact is automatic: of its rooms on supported networks, the
+  one providing a status. Online goes before away, and of two alike the
+  network being viewed, then the contact's order.
+- A status from another network than the one viewed names it ("Online on
+  Xbox"). A 1:1 header and the member menu, which have little room, shorten
+  the game rather than the network ("Playing Halo Inf... on Xbox").
+- A linked chat shown on its own keeps its network line and shows just the
+  dot. Offline or unknown, the header shows neither.
+
+Groups follow the same rule for each member who is a person
+(`GroupOnlineStatusBuilder`): a member who is in a one-to-one contact, by a
+direct chat with exactly that user (`ContactOfUser`), has the contact's
+status, and anyone else that of their own ghost. A group's header starts
+with how many people are online, each counted once ("2 online · You, ..."),
+and that of linked groups shows only the count. The details and the member
+list show a dot and the status line on each member who is online or away,
+and so does the sender's avatar beside a group's messages, with the line as
+a tooltip under a mouse. The chat's header and messages share one watch,
+`GroupOnlineStatusScope`, and a change rebuilds only what shows that person.
+Groups with more than `GroupAvatar.maxLoadedMembers` members show none, and
+only members with a source are ever asked about.
+
+"Online status" in the manage sheet sets the choice, as does the member
+menu of a group, whose row says what the status is now ("Offline" for
+neither online nor away, and just "Online status" while hidden). Both are
+there only for a one-to-one contact with a supported network. Nothing of it
+is in the chat list, nor on typing indicators, read receipts, replies and
+reactions.
+
+"Online status" in the privacy settings (`AppSettings.onlineStatus`, per
+device) turns all of it off: `OnlineStatus.isEnabled` keeps every presence
+from being asked for, followed or shown, and the user's own presence
+offline on this device (`SeamClient.syncPresence`). The choices are kept.
 
 ### New chat
 
@@ -415,10 +542,16 @@ row per person (`mergeNewChatPeople` in
 `lib/utils/new_chat/new_chat_people.dart`), followed by the server's user
 directory:
 
-1. The user's chats the search finds, a merged contact as one row.
-2. The contacts each bridge lists through its provisioning API
-   (`lib/utils/bridge_provisioning.dart`). The homeserver's front end
-   proxies `{homeserver}/_matrix/client/unstable/net.graysons.bridge/{name}/v3/...`
+1. The user's chats whose name, or other person's Matrix ID, contains the
+   typed text (`searchExistingChats`), a merged contact as one row, found
+   by its own name or any of its chats'. Names ignore case and `#`, as
+   below.
+2. The people each bridge knows, through its provisioning API
+   (`lib/utils/bridge_provisioning.dart`): its contact list (`contacts`),
+   read when the screen opens and kept for ten minutes
+   (`BridgeDirectory.lifetime`), and on Xbox what its `search_users`
+   finds for the typed text. The homeserver's front end proxies
+   `{homeserver}/_matrix/client/unstable/net.graysons.bridge/{name}/v3/...`
    to the bridge's `/_matrix/provision/v3/...`; the bridges tried are the
    `provisionedBridgeNames` list, and one whose `whoami` fails is skipped.
    A bridge that answers `contacts` with `M_UNRECOGNIZED` (iMessage) has
@@ -427,11 +560,51 @@ directory:
    user allows it from a row in the list. Saying no is remembered
    (`phoneContactsDeclined`) and the row is not shown again.
 
-A bridge contact or address book entry joins a row with the same phone
-number (`normalizePhone`), then email, then bridge ghost; two chats are
-never merged here. Each row ends with the logos of the networks that reach
-the person. A typed phone number nobody has gets a row of its own (Add
-people also gives a typed email one).
+Contact list and address book entries are matched here
+(`matchesPersonQuery`): the name, an email, or a contact's handle (an
+identifier other than `tel:` or `mailto:`, such as Xbox's
+`xbox-gamertag:runnerkid#777`) contains the typed text, or, for three or
+more digits, a number contains them. Names and handles ignore case and
+`#` (`nameContains`), so a classic Xbox gamertag ("runnerkid777") finds
+the modern one ("runnerkid#777"); the chat list's own search does not.
+
+A bridge contact's name counts only when it names someone
+(`personName`): an empty or blank name, or one that is only a label in
+brackets such as the " (LinkedIn)" the LinkedIn bridge makes of a
+profile without a first or last name, is missing. The row then takes
+what the user's chats call the contact's ghost (`nameInChats`: the
+direct chat's name, else the ghost's display name in any room), else
+its number or email; a contact nothing names is left out rather than
+listed as a bare label.
+
+The bridges' search (`NewChatSources.search`) asks only the bridges in
+`BridgeDirectory.searchNetworks`, Xbox for now, whatever `search` their
+`GET /v3/capabilities` declares, since a bridge may under-declare.
+mautrix-go stores what `search_users` returns on each person's ghost,
+and the LinkedIn bridge returns " (LinkedIn)" for profiles LinkedIn
+gives no name, so searching it renamed ghosts the user already had; a
+network joins the list only once its search is known to give real
+names. The search starts once the text is three or more characters and
+typing pauses for 500 ms. Each bridge answers on its own
+within eight seconds (`BridgeDirectory.searchTimeout`), and one that
+fails or times out finds no one without holding up the rest. A new query
+aborts the searches for the one before, and an answer that comes in
+anyway is dropped, so it never replaces a newer one. A bridge that
+answers `M_UNRECOGNIZED` cannot search and is not asked again until the
+bridges are read anew, once the ten minutes have passed. The people a
+bridge found for the text are listed as they are; those it found for an earlier text stay
+while they still match it. A person the bridge both lists and found (the
+same `id`) is one entry, the record with more fields
+(`BridgeUser.fullerWith`), since the contact list may leave out an
+avatar the search has.
+
+Rows are only joined where the user linked them: a merged contact is
+one row, and a bridge contact joins the chat with its own ghost (the
+same Matrix ID). Other chats and address book entries with the same
+number, email or name stay rows of their own; linking them is offered
+in the chat list. Each row ends with the logos of the networks that
+reach the person. A typed phone number nobody has gets a row of its own
+(Add people also gives a typed email one).
 
 While a name is typed, the suggestions cover the conversation. A tap on
 a row, or Enter (the top row for the typed text, a typed number or email
@@ -449,12 +622,12 @@ the account menu (`?group=1`) goes straight there on such an account.
 Each person put in the To field is asked about on every network
 (`PersonReach` in `lib/utils/new_chat/compose.dart`): a bridge that lists
 them answers by itself, one with nothing it can look them up by does not
-reach them, and the rest get `resolve_identifier` with the ghost's ID when
-that bridge listed them, else the number, else the email, else the ghost
-of their chat on that network. A number or email goes only to a bridge
-that takes one (`BridgeLookups`): what `resolve_identifier` in its
-`GET /v3/capabilities` declares (`lookup_phone` or `any_phone`,
-`lookup_email`), else, for a bridge that declares no lookups, the networks
+reach them, and the rest get `resolve_identifier` with the number, else
+the email, else the ghost of their chat on that network. A number or
+email goes only to a bridge that takes one (`BridgeLookups`): what
+`resolve_identifier` in its `GET /v3/capabilities` declares
+(`lookup_phone` or `any_phone`, `lookup_email`), else, for a bridge that
+declares no lookups, the networks
 known to take numbers (iMessage, Google Messages, Signal, WhatsApp,
 Telegram) and email (iMessage). LinkedIn declares none and gets neither;
 asked about a number, it answers 500 "Internal error resolving
@@ -504,9 +677,12 @@ a run there; in the peek a tap opens the chat instead.
 Sending the first message with a chat sends it there and opens the
 person's conversation (the merged contact, for one). Without one, it goes
 out on the selected network: the direct chat the bridge reports, else
-`create_dm`; the screen waits for the room, sends the message, and adds
-the room to the merged contact with the same number when there is one
-(opening that contact), else opens the room. A Matrix user from the
+`create_dm` with what that network was asked about. For a person the
+bridge lists, that is their ghost's Matrix ID, or on Xbox their own `id`
+(the xuid), which Xbox's `resolve_identifier` takes
+(`BridgeLookups.userIdNetworks`). The screen waits for the room, sends
+the message, and adds the room to the merged contact with the same
+number when there is one (opening that contact), else opens the room. A Matrix user from the
 directory gets a Matrix direct chat instead.
 
 The search, the sources and starting a chat live in
@@ -668,6 +844,10 @@ with a `SharedDraft` (`lib/utils/share_items.dart`) as the route's `extra`.
   row opens the manage sheet. The details page is pushed over the merged
   chat, so going back returns to the merged view with the send-via pick
   unchanged. A chat on one network opens its details directly.
+- Media: "Media, links & files" in the chat menu opens the media browser
+  over every room of the contact (`/rooms/contact/<id>/media`), each
+  picture, video, link and file marked with its network's badge. Each
+  room's details page has a media card and browser of its own room only.
 
 ### Settings
 
@@ -754,9 +934,13 @@ is the largest and carries the risk.
 - Suggester: phone normalisation, dismissed pairs.
 - Widget: tile shows summed unread and newest preview.
 - New chat: the provisioning API wrapper against a fake HTTP client
-  (`test/utils/bridge_provisioning_test.dart`), the merge of the three
-  sources and typed numbers (`test/utils/new_chat_people_test.dart`), and
-  the result rows (`test/widgets/new_chat_people_test.dart`).
+  (`test/utils/bridge_provisioning_test.dart`), the bridges' search
+  (`test/utils/new_chat/bridge_directory_test.dart`), the merge of the
+  three sources, gamertags and typed numbers
+  (`test/utils/new_chat_people_test.dart`), the result rows
+  (`test/widgets/new_chat_people_test.dart`), and searching an Xbox
+  friends list end to end through a fake bridge proxy
+  (`test/widgets/new_chat_bridge_search_test.dart`).
 - Compose screen: chips and their fit at phone width, the network switcher
   (its default, swapping the history and hint, faded networks in a
   group, a network that fails to answer), the group title and the

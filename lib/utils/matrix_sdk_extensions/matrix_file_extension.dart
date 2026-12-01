@@ -11,16 +11,22 @@ import 'package:matrix/matrix.dart';
 import 'package:share_plus/share_plus.dart';
 
 extension MatrixFileExtension on MatrixFile {
-  Future<void> save(BuildContext context) async {
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final l10n = L10n.of(context);
+  Future<void> save(BuildContext context) => saveWith(
+    ScaffoldMessenger.of(context),
+  );
+
+  /// Saves the file and tells where it went in a snack bar of [scaffoldMessenger].
+  /// The messenger belongs to the app, not to the screen that asked, so a
+  /// save finishes after that screen is gone.
+  Future<void> saveWith(ScaffoldMessengerState scaffoldMessenger) async {
+    final l10n = L10n.of(scaffoldMessenger.context);
     final downloadPath = await FilePicker.saveFile(
       dialogTitle: l10n.saveFile,
       fileName: name,
       mimeType: mimeType,
       bytes: bytes,
     );
-    if (downloadPath == null) return;
+    if (downloadPath == null || !scaffoldMessenger.mounted) return;
 
     scaffoldMessenger.showSnackBar(
       SnackBar(

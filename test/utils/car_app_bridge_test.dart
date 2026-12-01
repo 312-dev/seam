@@ -71,12 +71,16 @@ void main() {
       Map<String, Object?> content,
       int second, {
       String sender = puppet,
+      bool recent = false,
     }) => MatrixEvent(
       type: EventTypes.Message,
       content: content,
       senderId: sender,
       eventId: id,
-      originServerTs: DateTime.utc(2026, 11, 26, 15, 12, second),
+      // A placeholder not yet ten minutes old still reads as awaited.
+      originServerTs: recent
+          ? DateTime.now().subtract(Duration(seconds: 10 - second))
+          : DateTime.utc(2026, 11, 26, 15, 12, second),
     );
 
     Future<void> sync(List<MatrixEvent> events) => client.handleSync(
@@ -139,20 +143,35 @@ void main() {
 
     test('a placeholder still waiting reads as the photo or video', () async {
       await sync([
-        event(r'$photo', {
-          'msgtype': 'm.notice',
-          'body': 'Waiting for attachment PXL_1.jpg',
-          'fi.mau.gmessages.media_pending': true,
-        }, 0),
-        event(r'$video', {
-          'msgtype': 'm.notice',
-          'body': 'Waiting for attachment PXL_2.mp4',
-          'fi.mau.gmessages.media_pending': true,
-        }, 1),
-        event(r'$failed', {
-          'msgtype': 'm.notice',
-          'body': 'Failed to transfer attachment PXL_3.jpg',
-        }, 2),
+        event(
+          r'$photo',
+          {
+            'msgtype': 'm.notice',
+            'body': 'Waiting for attachment PXL_1.jpg',
+            'fi.mau.gmessages.media_pending': true,
+          },
+          0,
+          recent: true,
+        ),
+        event(
+          r'$video',
+          {
+            'msgtype': 'm.notice',
+            'body': 'Waiting for attachment PXL_2.mp4',
+            'fi.mau.gmessages.media_pending': true,
+          },
+          1,
+          recent: true,
+        ),
+        event(
+          r'$failed',
+          {
+            'msgtype': 'm.notice',
+            'body': 'Failed to transfer attachment PXL_3.jpg',
+          },
+          2,
+          recent: true,
+        ),
       ]);
 
       final messages = await carRoomMessages(

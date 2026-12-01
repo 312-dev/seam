@@ -6,11 +6,21 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/pending_media.dart';
+import 'package:fluffychat/utils/video_file_cache.dart';
+import 'package:fluffychat/utils/video_poster.dart';
+import 'package:fluffychat/utils/video_prefetcher.dart';
+import 'package:fluffychat/widgets/blur_hash.dart';
+import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -18,7 +28,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import '../utils/download_progress_fixtures.dart';
 import '../utils/message_search/search_test_client.dart';
+import '../utils/pending_media_fixtures.dart';
 
 /// Plays nothing, reporting a ready video of [size] and recording the calls
 /// the bubble makes.
@@ -96,6 +108,9 @@ void main() {
     // Blur hashes stand in for posters, which would need a real file.
     SharedPreferences.setMockInitialValues({
       AppSettings.showThumbnailsInTimeline.key: false,
+      // The background download is tested on its own; the bubble tests hand
+      // it a fake where they need one.
+      AppSettings.autoDownloadVideos.key: 'never',
     });
     await AppSettings.init(loadWebConfigFile: false);
     client = await createSearchTestClient();
@@ -152,6 +167,10 @@ void main() {
     WidgetTester tester,
     Event event, {
     Future<double?> Function(Event)? measureThumbnail,
+    VideoPrefetch Function(Event)? prefetch,
+    Future<double?> Function(Uint8List)? measurePoster,
+    Future<VideoPlayerController> Function(Event, void Function(double?))?
+    loadController,
   }) async {
     loads = 0;
     await tester.pumpWidget(
@@ -163,8 +182,10 @@ void main() {
             child: EventVideoPlayer(
               event,
               playInline: true,
-              loadController: fakeLoad,
+              loadController: loadController ?? fakeLoad,
               measureThumbnail: measureThumbnail,
+              prefetch: prefetch,
+              measurePoster: measurePoster,
             ),
           ),
         ),
@@ -256,6 +277,147 @@ void main() {
     expect(bubbleSize(tester), const Size(280, 157.5));
   });
 
+  testWidgets('a bridge\'s video with no thumbnail, size or blur hash keeps '
+      'the placeholder\'s shape and picture, not the generic blur', (
+    tester,
+  ) async {
+    // What mautrix-gmessages' edit brings for a video it had sent as a
+    // placeholder: only the file and the debug data the placeholder had.
+    final event = Event(
+      content: {
+        'msgtype': MessageTypes.Video,
+        'body': 'clip.mp4',
+        'url': 'mxc://example.org/clip',
+        'info': {'mimetype': 'video/mp4', 'size': 12815071},
+        PendingMedia.rawDebugDataKey: rawDebugData([
+          mediaContent(
+            name: 'clip.mp4',
+            mimeType: 'video/mp4',
+            width: 1080,
+            height: 1920,
+            preview: previewJpeg(width: 36, height: 63),
+          ),
+        ]),
+      },
+      type: EventTypes.Message,
+      eventId: r'$bridgevideo',
+      senderId: client.userID!,
+      originServerTs: DateTime(2026, 11, 29),
+      room: room,
+    );
+    await pumpBubble(tester, event);
+    expect(bubbleSize(tester), const Size(180, 320));
+    expect(find.byType(BlurHash), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(EventVideoPlayer),
+        matching: find.byType(ImageFiltered),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  group('a video without a thumbnail', () {
+    // A 1x1 PNG, a stand-in for a frame cut from the video.
+    final frame = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
+      'hgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+
+    Event noThumbnail(String id) => Event(
+      content: {
+        'msgtype': MessageTypes.Video,
+        'body': 'clip.mp4',
+        'url': 'mxc://example.org/$id',
+        'info': {'mimetype': 'video/mp4', 'size': 2000000},
+      },
+      type: EventTypes.Message,
+      eventId: '\$$id',
+      senderId: client.userID!,
+      originServerTs: DateTime(2026, 11, 29),
+      room: room,
+    );
+
+    setUp(() => AppSettings.showThumbnailsInTimeline.setItem(true));
+    tearDown(() => AppSettings.showThumbnailsInTimeline.setItem(false));
+
+    testWidgets('keeps the blur until its frame exists, then shows the frame '
+        'at the frame\'s own shape', (tester) async {
+      final ready = Completer<Uint8List?>();
+      var cancelled = false;
+      await pumpBubble(
+        tester,
+        noThumbnail('late'),
+        prefetch: (_) => VideoPrefetch(ready.future, () => cancelled = true),
+        measurePoster: (_) async => 9 / 16,
+      );
+      expect(find.byType(BlurHash), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      // No size, thumbnail or bridge data: the generic shape.
+      expect(bubbleSize(tester), const Size(280, 157.5));
+
+      ready.complete(frame);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('poster')), findsOneWidget);
+      expect(find.byType(BlurHash), findsNothing);
+      // The bubble took the portrait shape the frame has.
+      expect(bubbleSize(tester), const Size(180, 320));
+
+      await tester.pumpWidget(const SizedBox());
+      expect(cancelled, isTrue);
+    });
+
+    testWidgets('a frame the media cache already holds shows at once, at '
+        'its shape, with no blur', (tester) async {
+      final event = noThumbnail('cached');
+      VideoPoster.debugExtract = null;
+      MxcImage.prime(
+        cacheName: room.id,
+        cacheKey: 'poster:${event.eventId}',
+        bytes: Uint8List.fromList(frame),
+      );
+      addTearDown(() => MxcImage.clearCache(room.id));
+      await pumpBubble(
+        tester,
+        event,
+        prefetch: (_) => VideoPrefetch(Completer<Uint8List?>().future, () {}),
+        measurePoster: (_) async => 9 / 16,
+      );
+      expect(find.byKey(const ValueKey('poster')), findsOneWidget);
+      expect(find.byType(BlurHash), findsNothing);
+      expect(bubbleSize(tester), const Size(180, 320));
+    });
+
+    testWidgets('a video that has a thumbnail is not asked for a frame', (
+      tester,
+    ) async {
+      var asked = false;
+      await pumpBubble(
+        tester,
+        videoEvent(
+          w: 1920,
+          h: 1080,
+          thumbnailUrl: 'mxc://example.org/thumb',
+          thumbnailInfo: {'w': 320, 'h': 180},
+        ),
+        prefetch: (_) {
+          asked = true;
+          return VideoPrefetch(Future.value(null), () {});
+        },
+      );
+      // Still claimed, for the download, but nothing replaces its thumbnail.
+      expect(asked, isTrue);
+      expect(find.byKey(const ValueKey('poster')), findsNothing);
+    });
+  });
+
+  testWidgets('a video with nothing to show still gets the generic blur', (
+    tester,
+  ) async {
+    await pumpBubble(tester, videoEvent(w: 1920, h: 1080));
+    expect(find.byType(BlurHash), findsOneWidget);
+  });
+
   testWidgets('a landscape clip is landscape', (tester) async {
     await pumpBubble(tester, videoEvent(w: 1920, h: 1080));
     expect(bubbleSize(tester), const Size(280, 157.5));
@@ -315,5 +477,153 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
     await tester.pump(const Duration(milliseconds: 10));
+  });
+
+  group('a video that downloads', () {
+    late Directory cacheDirectory;
+
+    setUp(() {
+      cacheDirectory = Directory.systemTemp.createTempSync('bubble_cache');
+      VideoFileCache.debugDirectory = cacheDirectory;
+    });
+
+    tearDown(() {
+      VideoFileCache.debugDirectory = null;
+      cacheDirectory.deleteSync(recursive: true);
+    });
+
+    GatedDownloadEvent gatedVideo(String id) => GatedDownloadEvent(
+      id: id,
+      room: room,
+      msgtype: MessageTypes.Video,
+      body: 'clip.mp4',
+      info: {'w': 1920, 'h': 1080, 'duration': 5000},
+    );
+
+    // The real player, which plays through the video cache, and a prefetch
+    // that claims nothing, so the test starts the background download.
+    Future<void> pumpReal(WidgetTester tester, Event event) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: EventVideoPlayer(
+                event,
+                playInline: true,
+                prefetch: (_) => VideoPrefetch(Future.value(null), () {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    double? ringValue(WidgetTester tester) => tester
+        .widget<CircularProgressIndicator>(
+          find.byType(CircularProgressIndicator),
+        )
+        .value;
+
+    testWidgets('pressing play on a video the background is fetching shows '
+        'the real progress at once, and an idle video has no ring', (
+      tester,
+    ) async {
+      final event = gatedVideo('joined');
+      // What the prefetcher does: fetch with no one listening.
+      late Future<File> background;
+      await tester.runAsync(() async {
+        background = VideoFileCache.fetch(event);
+        await event.started();
+      });
+      await pumpReal(tester, event);
+      event.emit(4000);
+      await tester.pump();
+      // Downloading in the background, nobody has tapped: no ring.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byTooltip('Play video'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Play video'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(ringValue(tester), closeTo(0.4, 0.001));
+
+      event.emit(7000);
+      await tester.pump();
+      expect(ringValue(tester), closeTo(0.7, 0.001));
+
+      event.finish();
+      await tester.runAsync(() async {
+        await background;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pumpAndSettle();
+      expect(event.downloads, 1);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(platform.calls, contains('play'));
+    });
+
+    testWidgets('a save from a menu shows its progress on the play '
+        'button', (tester) async {
+      final event = gatedVideo('saved');
+      await pumpReal(tester, event);
+      final context = tester.element(find.byType(EventVideoPlayer));
+      final saved = event.saveFileWithProgress(context);
+      await tester.pump();
+      expect(find.byTooltip('Play video'), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
+      expect(ringValue(tester), 0.0);
+
+      await tester.runAsync(event.started);
+      event.emit(2500);
+      await tester.pump();
+      expect(ringValue(tester), closeTo(0.25, 0.001));
+
+      event.fail(Exception('offline'));
+      await tester.runAsync(() => saved);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play video'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+  });
+
+  group('a player that fails', () {
+    final codecBusy = PlatformException(
+      code: 'VideoError',
+      message:
+          'Video player had error qc0: MediaCodecVideoRenderer error, '
+          'index=0, format=Format(1, null, video/mp4, video/avc, '
+          'avc1.640034, 16124627)',
+    );
+
+    testWidgets('shows a retry note over the poster, not the bug report '
+        'dialog', (tester) async {
+      var attempts = 0;
+      await pumpBubble(
+        tester,
+        videoEvent(w: 1920, h: 1080),
+        loadController: (event, onProgress) async {
+          attempts++;
+          if (attempts == 1) throw codecBusy;
+          return fakeLoad(event, onProgress);
+        },
+      );
+      await tester.tap(find.byTooltip('Play video'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('PlatformException'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing, reason: 'no report');
+      expect(find.text("Can't play right now. Tap to retry"), findsOneWidget);
+
+      // Tapping the note tries again, and this time it plays.
+      await tester.tap(find.text("Can't play right now. Tap to retry"));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text("Can't play right now. Tap to retry"), findsNothing);
+      expect(platform.calls, contains('play'));
+    });
   });
 }

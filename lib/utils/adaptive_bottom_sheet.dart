@@ -15,6 +15,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
   bool isDismissible = true,
   bool isScrollControlled = true,
   bool useRootNavigator = true,
+  bool showDragHandle = false,
 }) {
   if (FluffyThemes.isColumnMode(context)) {
     return showDialog<T>(
@@ -53,6 +54,7 @@ Future<T?> showAdaptiveBottomSheet<T>({
     useRootNavigator: useRootNavigator,
     isDismissible: isDismissible,
     isScrollControlled: isScrollControlled,
+    showDragHandle: showDragHandle,
     clipBehavior: Clip.hardEdge,
   );
 }

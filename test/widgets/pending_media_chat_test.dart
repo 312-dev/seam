@@ -7,6 +7,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/image_bubble.dart';
+import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -39,6 +40,13 @@ void main() {
     // A chat of its own per test: with one ID for all, the second test's
     // tile stayed off screen.
     room = addFakeChat(client, '!sms${++rooms}:x', 'Parla', partner: ghost);
+    // The chat's sounds have no plugin here; without an answer their
+    // errors fail the test before its own checks run.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.ryanheise.just_audio.methods'),
+          (_) async => <String, Object?>{},
+        );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
           'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
@@ -90,26 +98,36 @@ void main() {
 
   final start = DateTime.now().subtract(const Duration(minutes: 5));
 
-  MatrixEvent placeholder(String id, String name, {bool flag = true}) =>
-      MatrixEvent(
-        type: EventTypes.Message,
-        content: {
-          'msgtype': MessageTypes.Notice,
-          'body': 'Waiting for attachment $name',
-          PendingMedia.pendingKey: ?(flag ? true : null),
-          PendingMedia.rawDebugDataKey: rawDebugData([
-            mediaContent(
-              name: name,
-              width: 4032,
-              height: 3024,
-              preview: previewJpeg(width: 63, height: 47),
-            ),
-          ]),
-        },
-        senderId: ghost,
-        eventId: id,
-        originServerTs: start,
-      );
+  MatrixEvent placeholder(
+    String id,
+    String name, {
+    bool flag = true,
+    Duration? age,
+    String text = '',
+    String? sender,
+  }) => MatrixEvent(
+    type: EventTypes.Message,
+    content: {
+      'msgtype': MessageTypes.Notice,
+      'body': 'Waiting for attachment $name${text.isEmpty ? '' : '\n$text'}',
+      PendingMedia.pendingKey: ?(flag ? true : null),
+      // How the bridge marks what it sends as the user.
+      PendingMedia.doublePuppetSourceKey: ?(sender == null
+          ? null
+          : 'mautrix-gmessages'),
+      PendingMedia.rawDebugDataKey: rawDebugData([
+        mediaContent(
+          name: name,
+          width: 4032,
+          height: 3024,
+          preview: previewJpeg(width: 63, height: 47),
+        ),
+      ]),
+    },
+    senderId: sender ?? ghost,
+    eventId: id,
+    originServerTs: age == null ? start : DateTime.now().subtract(age),
+  );
 
   MatrixEvent edit(String id, String target, Map<String, Object?> media) =>
       MatrixEvent(
@@ -206,6 +224,20 @@ void main() {
     expect(find.text('(edited)'), findsNothing);
   });
 
+  testWidgets('a placeholder the user sent from the Google Messages app is '
+      'a tile too, not a bubble of text', (tester) async {
+    await openChat(tester);
+    await receive(tester, [
+      placeholder(r'$own', '640015918218902900', flag: false, sender: client.userID),
+    ]);
+    await settleUntil(tester, find.byType(PendingMediaTile));
+    expect(find.byType(PendingMediaTile), findsOneWidget);
+    expect(
+      find.textContaining('Waiting for attachment', findRichText: true),
+      findsNothing,
+    );
+  });
+
   testWidgets('a placeholder whose transfer fails shows the failed tile', (
     tester,
   ) async {
@@ -223,6 +255,98 @@ void main() {
     await settleUntil(tester, find.text("Video didn't arrive"));
     expect(find.byType(PendingMediaTile), findsOneWidget);
     expect(find.text("Video didn't arrive"), findsOneWidget);
+  });
+
+  testWidgets('a placeholder ten minutes old shows its text and a label', (
+    tester,
+  ) async {
+    await openChat(tester);
+    await receive(tester, [
+      placeholder(
+        r'$p1',
+        '',
+        age: const Duration(minutes: 11),
+        text: 'United: Check in now.',
+      ),
+    ]);
+    final label = find.text("Attachment didn't arrive");
+    await settleUntil(tester, label);
+    expect(label, findsOneWidget);
+    expect(
+      find.text('United: Check in now.', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.byType(PendingMediaTile), findsNothing);
+    expect(find.byType(MediaProgressDisc), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final style = tester.widget<Text>(label).style!;
+    expect(
+      style.color,
+      Theme.of(tester.element(label)).colorScheme.onSurfaceVariant,
+    );
+  });
+
+  testWidgets('a timed-out placeholder with no text shows only the label', (
+    tester,
+  ) async {
+    await openChat(tester);
+    await receive(tester, [
+      placeholder(r'$p1', 'PXL_1.jpg', age: const Duration(hours: 3)),
+    ]);
+    final label = find.text("Attachment didn't arrive");
+    await settleUntil(tester, label);
+    expect(label, findsOneWidget);
+    expect(find.byType(PendingMediaTile), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('a placeholder switches when it crosses ten minutes', (
+    tester,
+  ) async {
+    await openChat(tester);
+    await receive(tester, [
+      placeholder(
+        r'$p1',
+        '',
+        age: const Duration(minutes: 10) - const Duration(milliseconds: 600),
+        text: 'United: Check in now.',
+      ),
+    ]);
+    await settleUntil(tester, find.byType(PendingMediaTile));
+    expect(find.byType(PendingMediaTile), findsOneWidget);
+    expect(find.text("Attachment didn't arrive"), findsNothing);
+
+    // Real time has to pass for the message to be ten minutes old; the
+    // pumps then run its timer.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 700)),
+    );
+    await settleUntil(tester, find.text("Attachment didn't arrive"));
+    expect(find.text("Attachment didn't arrive"), findsOneWidget);
+    expect(find.byType(PendingMediaTile), findsNothing);
+  });
+
+  testWidgets('the edit of a timed-out placeholder swaps the photo in', (
+    tester,
+  ) async {
+    await openChat(tester);
+    await receive(tester, [
+      placeholder(r'$p1', 'PXL_1.jpg', age: const Duration(minutes: 30)),
+    ]);
+    await settleUntil(tester, find.text("Attachment didn't arrive"));
+    expect(find.text("Attachment didn't arrive"), findsOneWidget);
+    await receive(tester, [
+      edit(r'$e1', r'$p1', {
+        'msgtype': MessageTypes.Image,
+        'body': 'PXL_1.jpg',
+        'info': {'mimetype': 'image/jpeg', 'w': 4032, 'h': 3024},
+        'url': 'mxc://x/one',
+      }),
+    ]);
+    await settleUntil(tester, find.byType(ImageBubble));
+    await settle(tester);
+    expect(find.byType(ImageBubble), findsOneWidget);
+    expect(find.text("Attachment didn't arrive"), findsNothing);
   });
 
   testWidgets('an ordinary notice from another sender stays text', (

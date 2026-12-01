@@ -8,7 +8,6 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
-import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -27,12 +26,16 @@ import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
+import 'package:fluffychat/utils/firm_press.dart';
+import 'package:fluffychat/utils/incoming_media.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
+import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
@@ -269,7 +272,7 @@ class ChatListController extends State<ChatList>
       mergedContactFor(room)?.matchesSearch(filter, locals) ??
       room.chatDisplayname(locals).toLowerCase().contains(filter);
 
-  /// The chats picked by a long press on a row's avatar or a pinned chat,
+  /// The chats picked by a long press on a row or a pinned chat,
   /// by [selectionKey]. While any are picked, the selection bar replaces
   /// the header and a tap on a chat picks or drops it instead of opening
   /// it.
@@ -813,17 +816,17 @@ class ChatListController extends State<ChatList>
       onLongPress: (context, [position]) => position != null && !selectionMode
           ? showChatContextMenu(this, room, position)
           : toggleSelection(room),
-      // A finger's long press on the row peeks at the chat, unless chats
-      // are being selected, when it picks this one too.
-      onPeek: (context, pointer, position) => selectionMode
-          ? toggleSelection(room)
-          : showChatPeek(
-              this,
-              room,
-              context,
-              pointer: pointer,
-              pointerPosition: position,
-            ),
+      // A firm press on the row peeks at the chat, unless chats are being
+      // selected, when a long press picks it (and a firm press is not told
+      // apart from it).
+      canPeek: () => !selectionMode,
+      onPeek: (context, pointer, position) => showChatPeek(
+        this,
+        room,
+        context,
+        pointer: pointer,
+        pointerPosition: position,
+      ),
       activeChat: active,
       selected: isSelected(room),
       highlight: highlight,
@@ -842,12 +845,34 @@ class ChatListController extends State<ChatList>
     return tile;
   }
 
+  /// Opens the target of a matrix.to link the app was started with: the chat
+  /// of a joined room or of a user, else the join, profile and lookup flows
+  /// that tapping the link in a message opens.
+  Future<void> _openMatrixToLink(String link) async {
+    final client = Matrix.of(context).client;
+    final route = matrixToRoute(
+      link,
+      roomIdOf: (id) =>
+          (id.startsWith('#')
+                  ? client.getRoomByAlias(id)
+                  : client.getRoomById(id))
+              ?.id,
+      directChatOf: client.getDirectChatFromUserId,
+    );
+    if (route != null) {
+      context.go(route);
+      return;
+    }
+    await UrlLauncher(context, link).launchUrl();
+  }
+
   Future<void> _processIncomingSharedMedia(List<SharedMediaFile> files) async {
     // Links the app opens itself are not shared content: deep links, matrix:
-    // links, and the address a notification bubble starts with (one per
-    // conversation, see bubbleActivity in third_party/flutter_local_notifications),
-    // which the plugin reports as shared text because it reads every VIEW
-    // intent's data.
+    // links (matrix.to ones are opened below), and the address a
+    // notification bubble starts with (one per conversation, see
+    // bubbleActivity in third_party/flutter_local_notifications), which the
+    // plugin reports as shared text because it reads every VIEW intent's
+    // data.
     files.removeWhere(
       (file) =>
           file.path.startsWith(AppConfig.deepLinkPrefix) ||
@@ -858,14 +883,18 @@ class ChatListController extends State<ChatList>
     );
     if (files.isEmpty) return;
 
-    final items = files.map<ShareItem>((file) {
-      if ({SharedMediaType.text, SharedMediaType.url}.contains(file.type)) {
-        return TextShareItem(file.path);
-      }
-      return FileShareItem(
-        XFile(file.path.replaceFirst('file://', ''), mimeType: file.mimeType),
+    final incoming = incomingMediaItems(files);
+    if (incoming.hadUnreadable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).couldntOpenSharedFile)),
       );
-    }).toList();
+    }
+    if (incoming.matrixLinks.isNotEmpty) {
+      await _openMatrixToLink(incoming.matrixLinks.first);
+      if (!mounted) return;
+    }
+    final items = incoming.items;
+    if (items.isEmpty) return;
 
     // A chat picked in the Android share sheet skips the To field.
     final shortcutId = await AndroidDirectShare.takeTargetShortcutId();
@@ -1002,6 +1031,7 @@ class ChatListController extends State<ChatList>
   @override
   void initState() {
     titleBarSearch = TitleBarSearch.maybeOf(context)?..register(this);
+    FirmPress.instance.ensureInitialized().ignore();
     _initReceiveSharingIntent();
 
     scrollController.addListener(_onScroll);
@@ -1232,7 +1262,7 @@ class ChatListController extends State<ChatList>
       context: context,
       future: () => client.setPresence(
         client.userID!,
-        PresenceType.online,
+        OnlineStatus.ownPresence(null) ?? PresenceType.online,
         statusMsg: input,
       ),
     );

@@ -14,6 +14,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/forward_content.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart' as add_people;
@@ -209,7 +210,7 @@ class NewChatDelivery {
   const NewChatDelivery();
 
   /// Starts reading the bridges' contact lists and the phone's contacts
-  /// into [sources], for the search.
+  /// into [sources], and gives it the bridges' search, for the search.
   Future<void> loadSources(Client client, NewChatSources sources) =>
       sources.load(client);
 
@@ -314,7 +315,7 @@ class NewChatDelivery {
       }
     }
     for (final content in payload.contents) {
-      await room.sendEvent(content.copy());
+      await sendForwardedContent(room, content);
     }
     if (!captioned && payload.text.trim().isNotEmpty) {
       await sendText(room, payload.text, effect: effect);

@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'contact_identifiers.dart';
 import 'networks.dart';
+import 'phone_number.dart';
 import 'store.dart';
 import 'suggester.dart';
 
@@ -242,6 +243,24 @@ class MergeSuggestionService {
       defaultRegion: phoneRegion(),
     );
     return identifier?.type == IdentifierType.phone ? identifier : null;
+  }
+
+  /// Every phone number and email address the other person of the direct
+  /// chat [room] is known by, from the same sources as [phoneOf]. Empty for
+  /// a group chat.
+  Set<ContactIdentifier> identifiersOf(Room room) {
+    final partner = room.oneToOnePartnerId;
+    if (partner == null) return const {};
+    final region = phoneRegion();
+    final named = normalizePhone(room.chatDisplayname(), defaultRegion: region);
+    return {
+      ...identifiersFromUserId(partner, defaultRegion: region),
+      ...identifiersFromProfileList(
+        _cachedProfile(partner),
+        defaultRegion: region,
+      ),
+      if (named != null) ContactIdentifier(IdentifierType.phone, named),
+    };
   }
 
   Object? _cachedProfile(String userId) {

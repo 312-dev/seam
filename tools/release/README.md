@@ -36,12 +36,17 @@ From WSL, inside a `sandbroker-production` `run` call that maps `SEAM_KS_B64` an
 The build runs detached and writes to `%TEMP%\seam-build.log` (`-Log` to change it), which ends
 with `flutter rc=`, the keydir line and `DONE`. Install a phone APK with `adb install -r`.
 
+Every phone build that goes onto Grayson's phone is followed by a Windows release build of the
+same commit, run and relaunched on GRAYTHINKPAD, so the two never drift apart (his ruling,
+2026-11-29).
+
 ## Push
 
 Both modes are the Play build: `play-fcm.ps1` links Firebase Cloud Messaging for the length of the
 build and takes it out again in the end, so the tree in git never holds it, as the F-Droid build
 requires. In between, `pubspec.yaml`, `pubspec.lock`, `lib/utils/background_push.dart` and
-`FcmPushService.kt` are edited and `android/app/google-services.json` exists (the log says `FCM
+`FcmPushService.kt` are edited, `flutter pub get` regenerates the desktop plugin registrants with
+`firebase_core`, and `android/app/google-services.json` exists (the log says `FCM
 linked` and `FCM taken out again`); a build that is killed before its `finally` block runs
 leaves them so, and `git checkout` of those files plus deleting the JSON file undoes it. The build
 passes `--dart-define=SEAM_PUSH_GATEWAY_URL=` with `-PushGateway`, by default the

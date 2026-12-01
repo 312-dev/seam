@@ -9,6 +9,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
+import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/size_string.dart';
 import 'package:fluffychat/utils/video_poster.dart';
@@ -46,7 +47,9 @@ const double _hitTarget = 48;
 /// Each file becomes a rounded square tile: a picture for images, the first
 /// frame for videos (a placeholder until it is read), and an icon with the
 /// file name for anything else. Tapping a picture opens it full screen, and
-/// tapping a video plays it full screen.
+/// tapping a video plays it full screen. A file picked in the gallery that
+/// is still being copied ([PendingPickFile]) shows the platform's thumbnail
+/// with a progress ring over it until the copy is done.
 /// A small round badge on the tile's top-right corner removes it through
 /// [onRemove]. The strip collapses to nothing when [files] is empty and
 /// animates its height as the first file arrives or the last one leaves.
@@ -118,7 +121,28 @@ class _AttachmentChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? '';
     final Widget preview;
-    if (mimeType.startsWith('image/')) {
+    if (file case final PendingPickFile pending) {
+      // The tile of a file still being copied: its thumbnail now, a ring
+      // over it until the copy is done, then it opens like any other.
+      final isVideo = mimeType.startsWith('video/');
+      final tile = _PendingPreview(file: pending, isVideo: isVideo);
+      preview = ListenableBuilder(
+        listenable: pending.progress,
+        builder: (context, _) => !pending.isReady || !_isOnDisk(pending)
+            ? tile
+            : GestureDetector(
+                onTap: () => Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute<void>(
+                    fullscreenDialog: true,
+                    builder: (_) => isVideo
+                        ? _FullScreenVideo(file: pending)
+                        : _FullScreenImage(file: pending),
+                  ),
+                ),
+                child: tile,
+              ),
+      );
+    } else if (mimeType.startsWith('image/')) {
       // Tapping a picture opens it full screen, as a sent one would.
       preview = GestureDetector(
         onTap: () => Navigator.of(context, rootNavigator: true).push(
@@ -234,6 +258,85 @@ class _RemoveBadge extends StatelessWidget {
 /// the name survives, and nothing exists on disk at that path.
 bool _isOnDisk(XFile file) =>
     !kIsWeb && file.path.isNotEmpty && File(file.path).existsSync();
+
+/// The tile of a [PendingPickFile]: the platform's thumbnail of the picked
+/// photo or video (a plain tile until it has made one), a play badge on a
+/// video, and while the file copies a small ring over a scrim, filling with
+/// the copy's progress.
+class _PendingPreview extends StatelessWidget {
+  final PendingPickFile file;
+  final bool isVideo;
+
+  const _PendingPreview({required this.file, required this.isVideo});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final cacheWidth = (_tileSize * MediaQuery.devicePixelRatioOf(context))
+        .round();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ValueListenableBuilder<Uint8List?>(
+          valueListenable: file.frameNotifier,
+          builder: (context, frame, _) => frame == null
+              ? _IconTile(
+                  icon: isVideo ? Icons.videocam : Icons.image_outlined,
+                  colorScheme: colorScheme,
+                )
+              : Image.memory(
+                  frame,
+                  fit: BoxFit.cover,
+                  cacheWidth: cacheWidth,
+                  gaplessPlayback: true,
+                  errorBuilder: (context, _, _) => _IconTile(
+                    icon: isVideo ? Icons.videocam : Icons.image_outlined,
+                    colorScheme: colorScheme,
+                  ),
+                ),
+        ),
+        if (isVideo)
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: colorScheme.inverseSurface,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.play_arrow,
+                size: 14,
+                color: colorScheme.onInverseSurface,
+              ),
+            ),
+          ),
+        ListenableBuilder(
+          listenable: file.progress,
+          builder: (context, _) => file.isReady
+              ? const SizedBox.shrink()
+              : ColoredBox(
+                  key: const ValueKey('copy-ring'),
+                  color: Colors.black38,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 28,
+                      child: CircularProgressIndicator(
+                        value: file.progress.value,
+                        strokeWidth: 3,
+                        color: Colors.white,
+                        backgroundColor: Colors.white24,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
 
 /// Image thumbnail, decoded at tile size to keep memory low.
 ///

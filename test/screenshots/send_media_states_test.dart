@@ -22,6 +22,7 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/image_bubble.dart';
 import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/utils/local_media_preview.dart';
+import 'package:fluffychat/utils/media_send_progress.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/rendering.dart';
@@ -286,6 +287,22 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 300));
       await capture(tester, 'video_uploading_${brightness.name}');
+
+      // Compressing first: the same ring, centred, filling with a label;
+      // then, as compression ends, the upload ring in the corner again.
+      MediaSendProgress.begin('txn-video');
+      MediaSendProgress.update('txn-video', 0.42);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Compressing'), findsOneWidget);
+      expect(find.text('42%'), findsOneWidget);
+      // The ring has the middle of the picture to itself.
+      expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+      await capture(tester, 'video_compressing_${brightness.name}');
+      MediaSendProgress.finish('txn-video');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Compressing'), findsNothing);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.byType(MediaSendingIndicator), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));

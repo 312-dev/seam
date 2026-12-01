@@ -2755,15 +2755,6 @@
     "doubleTapToReact": "轻按两次回应",
     "doubleTapToReactDescription": "轻按消息两次进行回应而非选中文本",
     "doubleTapReaction": "轻按两次回应",
-    "sendingFilesDoNotExit": "正发送 {count} 个文件… 请不要退出！",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "正在压缩视频…",
     "shareCrashReports": "分享崩溃报告",
     "shareCrashReportsDescription": "自动与开发者分享崩溃报告？",

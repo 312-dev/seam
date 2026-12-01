@@ -29,6 +29,7 @@ import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/one_time_code.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
+import 'package:fluffychat/utils/session_token_refresh.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -43,6 +44,13 @@ final Map<String, DateTime> lastReceivedPushNotification = {};
 
 final _pushLock = Lock();
 
+/// What `_tryPushHelper` has learned about a push, for the failure handling
+/// in [pushHelper].
+class _PushProgress {
+  /// The push carried no event to show: it only asked to clear notifications.
+  bool isClearing = false;
+}
+
 Future<void> pushHelper(
   PushNotification notification, {
   List<Client>? clients,
@@ -52,6 +60,7 @@ Future<void> pushHelper(
 }) async {
   l10n ??= await lookupL10n(PlatformDispatcher.instance.locale);
 
+  final progress = _PushProgress();
   try {
     await _pushLock.synchronized(
       () => _tryPushHelper(
@@ -60,6 +69,7 @@ Future<void> pushHelper(
         l10n: l10n,
         activeRoomId: activeRoomId,
         flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
+        progress: progress,
       ).timeout(const Duration(seconds: 30)),
     );
   } catch (e, s) {
@@ -79,7 +89,8 @@ Future<void> pushHelper(
       ]);
     }
 
-    if (notification.roomId != null) {
+    // A clearing push has no message to stand in for.
+    if (notification.roomId != null && !progress.isClearing) {
       await flutterLocalNotificationsPlugin.show(
         id: notification.notificationId,
         title: l10n.newMessageInFluffyChat,
@@ -118,6 +129,7 @@ Future<void> _tryPushHelper(
   L10n? l10n,
   String? activeRoomId,
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+  required _PushProgress progress,
 }) async {
   final isBackgroundMessage = clients == null;
   Logs().v(
@@ -145,6 +157,10 @@ Future<void> _tryPushHelper(
 
   l10n ??= await L10n.delegate.load(PlatformDispatcher.instance.locale);
 
+  // A client that is not running holds an access token that may have
+  // expired, which the SDK does not notice by itself.
+  if (clients == null) await refreshExpiredStoredToken(client);
+
   Logs().v('Load event...');
   final event = await client.getEventByPushNotification(
     notification,
@@ -155,8 +171,13 @@ Future<void> _tryPushHelper(
 
   if (event == null) {
     Logs().v('Notification is a clearing indicator.');
+    progress.isClearing = true;
     if (client.syncPending) return;
-    if (clients?.length == 1 && (notification.counts?.unread == 0)) {
+    // With a bubble open, its notification must outlive the clearing: the
+    // per-room path below skips it.
+    if (clients?.length == 1 &&
+        (notification.counts?.unread == 0) &&
+        AndroidBubble.notificationId == null) {
       await flutterLocalNotificationsPlugin.cancelAll();
     } else {
       // Make sure client is fully loaded and synced before dismiss notifications:
@@ -165,8 +186,15 @@ Future<void> _tryPushHelper(
           .oneShotSync()
           .timeout(const Duration(seconds: 8))
           .catchError((_) => null);
+      // Without a completed sync there is nothing to clear from; the next
+      // sync clears the notifications of rooms read elsewhere.
+      final syncUpdate = client.onSync.value;
+      if (syncUpdate == null) {
+        Logs().i('Push helper: sync did not complete, nothing to clear.');
+        return;
+      }
       await cancelNotificationsOnSync(
-        client.onSync.value!,
+        syncUpdate,
         clientName!,
         client.userID!,
         l10n,
@@ -307,17 +335,23 @@ Future<void> _tryPushHelper(
 
   if (PlatformInfos.isAndroid) {
     await AndroidConversationNotifications.createConversationChannel(
-      id: conversation,
+      id: AndroidConversationNotifications.channelIdOf(conversation),
       name: roomName,
       groupId: notificationGroupId,
       parentChannelId: AppConfig.pushNotificationsChannelId,
       shortcutId: conversation,
+      legacyId: AndroidConversationNotifications.legacyChannelId(conversation),
+      sound: AndroidConversationNotifications.newMessageSound,
     );
   }
 
   final androidPlatformChannelSpecifics = AndroidNotificationDetails(
-    conversation,
+    AndroidConversationNotifications.channelIdOf(conversation),
     roomName,
+    // Before Android 8 there are no channels; the sound is the notification's.
+    sound: const RawResourceAndroidNotificationSound(
+      AndroidConversationNotifications.newMessageSound,
+    ),
     number: notification.counts?.unread,
     category: AndroidNotificationCategory.message,
     shortcutId: conversation,
@@ -530,6 +564,21 @@ Future<void> updateSummaryNotification({
   );
 }
 
+/// What the group summary of [clientName] (see [updateSummaryNotification])
+/// opens when tapped: the payload of the one conversation it stands for, or
+/// null when it stands for several, in which case the chat list opens.
+Future<FluffyChatPushPayload?> summarizedConversation({
+  required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+  required String clientName,
+}) async {
+  final shown = (await flutterLocalNotificationsPlugin.getActiveNotifications())
+      .where((n) => n.groupKey == clientName && n.id != clientName.hashCode)
+      .toList();
+  if (shown.length != 1) return null;
+  final payload = FluffyChatPushPayload.fromString(shown.single.payload ?? '');
+  return payload.roomId == null ? null : payload;
+}
+
 class FluffyChatPushPayload {
   final String? clientName, roomId, eventId;
 
@@ -634,6 +683,11 @@ Future<void> cancelNotificationsOnSync(
     final conversation = client == null
         ? roomId
         : notificationConversation(client, roomId);
+    // Cancelling the notification of the conversation in an open bubble
+    // would close the bubble.
+    if (keepsNotificationForBubble(conversation, AndroidBubble.conversation)) {
+      continue;
+    }
     final id = '${clientName}_$conversation'.hashCode;
     await flutterLocalNotificationsPlugin.cancel(id: id);
   }

@@ -13,6 +13,7 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_header.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
+import 'package:fluffychat/pages/chat_list/chat_peek.dart';
 import 'package:fluffychat/pages/chat_list/dummy_chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/floating_control_transition.dart';
 import 'package:fluffychat/pages/chat_list/hold_then_drag.dart';
@@ -23,14 +24,17 @@ import 'package:fluffychat/pages/chat_list/scroll_to_top_button.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:fluffychat/pages/chat_list/space_view.dart';
+import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/utils/pin_preview_hyphenation.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/public_room_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/firm_press_circle.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_suggestion_banner.dart';
 import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
@@ -919,6 +923,138 @@ class _PinnedRowState extends State<_PinnedRow> {
   }
 }
 
+/// The touch handling of a pinned chat: a firm press peeks at the chat, and
+/// a hold selects it, after which moving the finger lifts the chat to drag
+/// it to a new place in the row, with the selection put back as it was.
+///
+/// Only one of the two takes the touch (see [FirmPressGate]): the hold of a
+/// finger that presses firmly waits, and is dropped when the press is kept up
+/// and peeks, so the chat is neither selected nor lifted. Let up before that,
+/// the press becomes a hold after all. A hold that has begun drops a later
+/// firm press.
+/// Where the phone cannot tell a firm press, holding a few moments longer
+/// without moving peeks, and puts the selection back.
+class _PinPress extends StatefulWidget {
+  final ChatListController controller;
+  final Room room;
+
+  /// The chat's position in the row, for dragging it.
+  final int index;
+
+  /// Builds the pin; [gate] is the press's, for the pin to show it (see
+  /// [FirmPressCircle] and [FirmPressInk]), and [firmTouch] is true while a firm press
+  /// has the touch, when the pin must leave out its tap so that lifting the
+  /// finger does not open the chat.
+  final Widget Function(
+    BuildContext context,
+    FirmPressGate gate,
+    bool firmTouch,
+  )
+  builder;
+
+  const _PinPress({
+    required this.controller,
+    required this.room,
+    required this.index,
+    required this.builder,
+  });
+
+  @override
+  State<_PinPress> createState() => _PinPressState();
+}
+
+class _PinPressState extends State<_PinPress> {
+  late final FirmPressGate _gate = FirmPressGate(
+    enabled: () => !widget.controller.selectionMode,
+    touchSlop: () => MediaQuery.maybeGestureSettingsOf(context)?.touchSlop,
+    onPeek: _peek,
+  );
+
+  /// The recognizer of the touch that is down, to drop when a peek takes
+  /// it.
+  HoldThenDragGestureRecognizer? _recognizer;
+
+  bool get _firmTouch => _gate.firmFired && _gate.touching;
+
+  /// Hands a press to the row's reordering: a hold selects the chat as a
+  /// long press does, and moving after it lifts the chat to drag it, with
+  /// the selection put back as it was.
+  void _pointerDown(PointerDownEvent event) {
+    _gate.pointerDown(event);
+    final list = SliverReorderableList.maybeOf(context);
+    if (list == null) return;
+    void select() {
+      Feedback.forLongPress(context);
+      widget.controller.toggleSelection(widget.room);
+    }
+
+    final recognizer = HoldThenDragGestureRecognizer(
+      debugOwner: this,
+      onHold: () {
+        if (_gate.claimLongPress(select)) select();
+      },
+      onLift: () {
+        widget.controller.toggleSelection(widget.room);
+        HapticFeedback.selectionClick();
+      },
+    );
+    _recognizer = recognizer;
+    list.startItemDragReorder(
+      index: widget.index,
+      event: event,
+      recognizer: recognizer,
+    );
+  }
+
+  void _pointerMove(PointerMoveEvent event) {
+    _gate.pointerMove(event);
+    ChatPeekGesture.move(event);
+  }
+
+  void _pointerUp(PointerUpEvent event) {
+    final firm = _firmTouch;
+    _gate.pointerUp(event);
+    if (firm && mounted) setState(() {});
+    ChatPeekGesture.up(event);
+  }
+
+  void _pointerCancel(PointerCancelEvent event) {
+    final firm = _firmTouch;
+    _gate.pointerCancel(event);
+    if (firm && mounted) setState(() {});
+    ChatPeekGesture.cancel(event);
+  }
+
+  void _peek(int pointer, Offset position, {required bool afterLongPress}) {
+    // The hold selected the chat; the peek takes that back.
+    if (afterLongPress) widget.controller.toggleSelection(widget.room);
+    _recognizer?.cancel();
+    setState(() {});
+    showChatPeek(
+      widget.controller,
+      widget.room,
+      context,
+      pointer: pointer,
+      pointerPosition: position,
+    );
+  }
+
+  @override
+  void dispose() {
+    _gate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _pointerDown,
+    onPointerMove: _pointerMove,
+    onPointerUp: _pointerUp,
+    onPointerCancel: _pointerCancel,
+    child: widget.builder(context, _gate, _firmTouch),
+  );
+}
+
 /// A pinned chat in the row above the list: a large avatar with the chat's
 /// name under it, in bold with its newest message in a bubble over the
 /// avatar while it has unread messages.
@@ -974,28 +1110,9 @@ class _PinnedChat extends StatelessWidget {
   /// over the top of the avatar.
   static const double bubbleOverhang = 19;
 
-  /// Hands a press to the row's reordering: a hold selects the chat as a
-  /// long press does, and moving after it lifts the chat to drag it, with
-  /// the selection put back as it was.
-  void _startDrag(BuildContext context, PointerDownEvent event) {
-    final list = SliverReorderableList.maybeOf(context);
-    if (list == null) return;
-    list.startItemDragReorder(
-      index: index,
-      event: event,
-      recognizer: HoldThenDragGestureRecognizer(
-        debugOwner: this,
-        onHold: () {
-          Feedback.forLongPress(context);
-          controller.toggleSelection(room);
-        },
-        onLift: () {
-          controller.toggleSelection(room);
-          HapticFeedback.selectionClick();
-        },
-      ),
-    );
-  }
+  /// The width a preview's text has: the avatar and 10 on either side of
+  /// it, less the bubble's 8 of padding on each.
+  static const double bubbleTextWidth = _avatarSize + 2 * 10 - 2 * 8;
 
   @override
   Widget build(BuildContext context) {
@@ -1031,14 +1148,26 @@ class _PinnedChat extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: Semantics(
           onLongPress: () => controller.toggleSelection(room),
-          child: Listener(
-            onPointerDown: (event) => _startDrag(context, event),
+          child: _PinPress(
+            controller: controller,
+            room: room,
+            index: index,
             // A preview bubble may stand over the top of this area; it is
             // drawn above the state layer, which it does not clip.
-            child: InkWell(
+            builder: (context, gate, firmTouch) => InkWell(
               key: const ValueKey('pinned_chat_ink'),
               customBorder: _shape,
-              onTap: () => controller.onListedChatTap(room),
+              // A touch's press is shown by the [FirmPressCircle] alone; a
+              // mouse, a trackpad and the keyboard keep the theme's ink and
+              // pressed highlight.
+              splashFactory: FirmPressInk(gate, theme.splashFactory),
+              overlayColor: WidgetStateProperty.resolveWith(
+                (states) =>
+                    gate.touchInput && states.contains(WidgetState.pressed)
+                    ? Colors.transparent
+                    : null,
+              ),
+              onTap: firmTouch ? null : () => controller.onListedChatTap(room),
               // A right-click opens the chat's menu at the cursor, as on a
               // row in the list, unless chats are being selected, when it
               // picks this one too.
@@ -1049,158 +1178,191 @@ class _PinnedChat extends StatelessWidget {
                       room,
                       details.globalPosition,
                     ),
-              child: Padding(
-                padding: _padding,
-                child: SizedBox(
-                  width: _width,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          SelectableAvatar(
-                            selected: selected,
-                            size: _avatarSize,
-                            // A group without a picture shows its members.
-                            child:
-                                GroupAvatar.shows(contact?.sendViaRoom ?? room)
-                                ? GroupAvatar(
-                                    room: contact?.sendViaRoom ?? room,
-                                    name: name,
-                                    size: _avatarSize,
+              // The press circle of a touch, in the state layer's shape.
+              child: FirmPressCircle(
+                gate: gate,
+                shape: _shape,
+                child: Padding(
+                  padding: _padding,
+                  child: SizedBox(
+                    width: _width,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            SelectableAvatar(
+                              selected: selected,
+                              size: _avatarSize,
+                              // A group without a picture shows its members.
+                              child:
+                                  GroupAvatar.shows(
+                                    contact?.sendViaRoom ?? room,
                                   )
-                                : Avatar(
-                                    mxContent:
-                                        contact?.avatar ?? room.chatAvatar,
-                                    name: name,
-                                    size: _avatarSize,
-                                    presenceUserId:
-                                        (contact?.sendViaRoom ?? room)
-                                            .directChatMatrixID,
-                                  ),
-                          ),
-                          // An unread pin shows its newest message in a small speech
-                          // bubble over the top of the avatar, its tail pointing
-                          // down at it.
-                          if (preview != null)
-                            Positioned(
-                              top: -bubbleOverhang,
-                              left: -10,
-                              right: -10,
-                              child: Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
+                                  ? GroupAvatar(
+                                      room: contact?.sendViaRoom ?? room,
+                                      name: name,
+                                      size: _avatarSize,
+                                    )
+                                  : Avatar(
+                                      mxContent:
+                                          contact?.avatar ?? room.chatAvatar,
+                                      name: name,
+                                      size: _avatarSize,
+                                      presenceUserId:
+                                          (contact?.sendViaRoom ?? room)
+                                              .directChatMatrixID,
+                                    ),
+                            ),
+                            // An unread pin shows its newest message in a small speech
+                            // bubble over the top of the avatar, its tail pointing
+                            // down at it.
+                            if (preview != null)
+                              Positioned(
+                                top: -bubbleOverhang,
+                                left: -10,
+                                right: -10,
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: theme.colorScheme.shadow
+                                                  .withAlpha(60),
+                                              blurRadius: 4,
+                                              offset: const Offset(0, 1),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Builder(
+                                          builder: (context) {
+                                            final style = theme
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurface,
+                                                  height: 1.15,
+                                                );
+                                            return Text(
+                                              hyphenatePreview(
+                                                preview,
+                                                style: DefaultTextStyle.of(
+                                                  context,
+                                                ).style.merge(style),
+                                                maxWidth: bubbleTextWidth,
+                                                textScaler:
+                                                    MediaQuery.textScalerOf(
+                                                      context,
+                                                    ),
+                                                textDirection:
+                                                    Directionality.of(context),
+                                                languageCode:
+                                                    Localizations.localeOf(
+                                                      context,
+                                                    ).languageCode,
+                                              ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              style: style,
+                                            );
+                                          },
+                                        ),
                                       ),
-                                      decoration: BoxDecoration(
+                                      _BubbleTail(
                                         color: theme
                                             .colorScheme
                                             .surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(12),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: theme.colorScheme.shadow
-                                                .withAlpha(60),
-                                            blurRadius: 4,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ],
                                       ),
-                                      child: Text(
-                                        preview,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color:
-                                                  theme.colorScheme.onSurface,
-                                              height: 1.15,
-                                            ),
-                                      ),
-                                    ),
-                                    _BubbleTail(
-                                      color: theme
-                                          .colorScheme
-                                          .surfaceContainerHighest,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                          // A selected chat shows only the check, without badges.
-                          if (selected ||
-                              !AppSettings.chatListNetworkBadges.value)
-                            const SizedBox.shrink()
-                          else if (contact != null && contact.spansNetworks)
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: MergedBadge(
-                                contact: contact,
-                                size: 24,
-                                outlineColor: theme.colorScheme.surface,
-                              ),
-                            )
-                          else if (space != null)
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: Avatar(
-                                shapeBorder: RoundedSuperellipseBorder(
-                                  side: BorderSide(
-                                    width: 2,
-                                    color: theme.colorScheme.surface,
+                            // A selected chat shows only the check, without badges.
+                            if (selected ||
+                                !AppSettings.chatListNetworkBadges.value)
+                              const SizedBox.shrink()
+                            else if (contact != null && contact.spansNetworks)
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: MergedBadge(
+                                  contact: contact,
+                                  size: 24,
+                                  outlineColor: theme.colorScheme.surface,
+                                ),
+                              )
+                            else if (space != null)
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Avatar(
+                                  shapeBorder: RoundedSuperellipseBorder(
+                                    side: BorderSide(
+                                      width: 2,
+                                      color: theme.colorScheme.surface,
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      AppConfig.spaceBorderRadius * 0.5,
+                                    ),
                                   ),
                                   borderRadius: BorderRadius.circular(
                                     AppConfig.spaceBorderRadius * 0.5,
                                   ),
+                                  mxContent: space.avatar,
+                                  size: 24,
+                                  name: space.chatDisplayname(locals),
                                 ),
-                                borderRadius: BorderRadius.circular(
-                                  AppConfig.spaceBorderRadius * 0.5,
-                                ),
-                                mxContent: space.avatar,
-                                size: 24,
-                                name: space.chatDisplayname(locals),
                               ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // An unread pin shows in its bold name and its bubble,
-                      // so the name sits centred under the avatar with nothing
-                      // before it. A screen reader hears it as the chat list
-                      // tiles' unread count says it.
-                      Semantics(
-                        label: !unread
-                            ? null
-                            : notificationCount > 0
-                            ? '${L10n.of(context).unread}: $notificationCount'
-                            : L10n.of(context).unread,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            // Bold on surface when unread; a read pin
-                            // recedes like a read row in the list.
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: unread ? FontWeight.w700 : null,
-                              color: unread
-                                  ? theme.colorScheme.onSurface
-                                  : theme.colorScheme.onSurfaceVariant,
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        // An unread pin shows in its bold name and its bubble,
+                        // so the name sits centred under the avatar with nothing
+                        // before it. A screen reader hears it as the chat list
+                        // tiles' unread count says it.
+                        Semantics(
+                          label: !unread
+                              ? null
+                              : notificationCount > 0
+                              ? '${L10n.of(context).unread}: $notificationCount'
+                              : L10n.of(context).unread,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              // Bold on surface when unread; a read pin
+                              // recedes like a read row in the list.
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: unread ? FontWeight.w700 : null,
+                                color: unread
+                                    ? theme.colorScheme.onSurface
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

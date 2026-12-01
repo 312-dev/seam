@@ -12,6 +12,7 @@ import 'package:archive/archive.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image_byte_cache.dart';
 import 'package:flutter/foundation.dart';
@@ -46,6 +47,12 @@ class MxcImage extends StatefulWidget {
   /// huge texture. The aspect ratio is kept and nothing is upscaled.
   final int? maxDecodeDimension;
 
+  /// Keeps the image in the middle of a box larger than it, for an image
+  /// drawn without a [width] and [height]: the box a [Hero] flies it in, and
+  /// its own while that shrinks from the placeholder's size. Otherwise the
+  /// image starts in the box's top left corner.
+  final bool centered;
+
   /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
   /// 100 MB or 3000 images at most, the least recently used let go first.
   @visibleForTesting
@@ -60,11 +67,31 @@ class MxcImage extends StatefulWidget {
   /// [MxcImage] with that key draws them from its first frame instead of
   /// its placeholder. A file being sent is primed this way under its
   /// transaction ID, which the event keeps once the server has it.
+  ///
+  /// With [pin] the bytes stay until [unpin], even when a chat page empties
+  /// its room's cache or other images push them out: the picture of media
+  /// still being sent exists nowhere else.
   static void prime({
     required String cacheName,
     required String cacheKey,
     required Uint8List bytes,
-  }) => byteCache.put(cacheName, cacheKey, bytes);
+    bool pin = false,
+  }) {
+    byteCache.put(cacheName, cacheKey, bytes);
+    if (pin) byteCache.pin(cacheName, cacheKey);
+  }
+
+  /// Lets go of a [prime] pin; the bytes stay as an ordinary entry.
+  static void unpin(String cacheName, String cacheKey) =>
+      byteCache.unpin(cacheName, cacheKey);
+
+  static bool isPinned(String cacheName, String cacheKey) =>
+      byteCache.isPinned(cacheName, cacheKey);
+
+  /// The bytes [prime] or an earlier load left under [cacheName] and
+  /// [cacheKey], which counts as a use of them.
+  static Uint8List? cachedBytes(String cacheName, String cacheKey) =>
+      byteCache.get(cacheName, cacheKey);
 
   /// Whether [prime] or an earlier load left bytes under [cacheName] and
   /// [cacheKey].
@@ -90,6 +117,7 @@ class MxcImage extends StatefulWidget {
     this.cacheName,
     this.opacity,
     this.maxDecodeDimension,
+    this.centered = false,
     super.key,
   });
 
@@ -160,15 +188,19 @@ class _MxcImageState extends State<MxcImage> {
       final height = widget.height;
       final realHeight = height == null ? null : height * devicePixelRatio;
 
-      final remoteData = await client.downloadMxcCached(
-        uri,
-        width: realWidth,
-        height: realHeight,
-        thumbnailMethod: widget.thumbnailMethod,
-        isThumbnail: widget.isThumbnail,
-        animated: widget.animated,
+      final remoteData = await _watched(
+        'download',
+        () => client.downloadMxcCached(
+          uri,
+          width: realWidth,
+          height: realHeight,
+          thumbnailMethod: widget.thumbnailMethod,
+          isThumbnail: widget.isThumbnail,
+          animated: widget.animated,
+        ),
       );
       if (!mounted) return;
+      _watch?.step = 'decode';
       setState(() {
         _imageData = remoteData;
       });
@@ -183,17 +215,46 @@ class _MxcImageState extends State<MxcImage> {
           }.contains(event.messageType)) {
         Logs().e('Event of type ${event.messageType} has no thumbnail!');
       }
-      final data = await event.downloadAndDecryptAttachment(
-        getThumbnail: useThumbnail,
+      // A message still being sent reads its file from the SDK's local
+      // cache; where the file is not cached yet (the chat shows the message
+      // the moment it is sent, see showSendingBubble) the SDK would cancel
+      // the send and throw. Nothing to load then: the primed picture or
+      // the placeholder shows until the real event arrives.
+      if (!event.status.isSent &&
+          !await _watched(
+            'local file check',
+            () => _hasLocalFile(event, thumbnail: useThumbnail),
+          )) {
+        return;
+      }
+      final data = await _watched(
+        'download',
+        () => event.downloadAndDecryptAttachment(getThumbnail: useThumbnail),
       );
       if (data.detectFileType is MatrixImageFile) {
         if (!mounted) return;
+        _watch?.step = 'decode';
         setState(() {
           _imageData = data.bytes;
         });
         return;
       }
     }
+  }
+
+  /// Whether the SDK's local cache holds the file (or thumbnail) of [event],
+  /// a message not sent yet; true for one without a transaction ID, which the
+  /// SDK loads from the server as any other.
+  static Future<bool> _hasLocalFile(
+    Event event, {
+    required bool thumbnail,
+  }) async {
+    final txid = event.transactionId;
+    if (txid == null) return true;
+    final bytes = await event.room.client.database.getFile(
+      Uri(scheme: 'cache', host: thumbnail ? 'thumbnail' : 'file', path: txid),
+    );
+    return bytes != null;
   }
 
   Future<void> _tryLoad() async {
@@ -203,15 +264,49 @@ class _MxcImageState extends State<MxcImage> {
         (cacheKey != null && _shownKey == cacheKey && _shownData != null)) {
       return;
     }
+    _watch ??= MediaLoadWatch.start(_describeLoad());
     try {
       await _load();
+      // Nothing to draw (no session, not a picture): nothing left to watch.
+      if (_imageData == null) _finishWatch();
     } on IOException catch (_) {
       if (!mounted) return;
+      _watch?.step = 'waiting to retry';
       await Future.delayed(widget.retryDuration);
       _tryLoad();
     } on MatrixException catch (e) {
+      _finishWatch();
       Logs().d('Unable to load image', e);
+    } catch (_) {
+      _finishWatch();
+      rethrow;
     }
+  }
+
+  /// Watches this image's load from the request to its first frame, so one
+  /// that hangs is reported with the step it waits in (see
+  /// [MediaLoadWatch]).
+  MediaLoadWatch? _watch;
+
+  Future<T> _watched<T>(String step, Future<T> Function() action) =>
+      _watch?.run(step, action) ?? action();
+
+  void _finishWatch() {
+    _watch?.finish();
+    _watch = null;
+  }
+
+  String _describeLoad() {
+    final event = widget.event;
+    final thumbnail = widget.isThumbnail && (event?.hasThumbnail ?? true);
+    final source = event == null ? '${widget.uri}' : 'event ${event.eventId}';
+    return thumbnail ? '$source, thumbnail' : source;
+  }
+
+  @override
+  void dispose() {
+    _finishWatch();
+    super.dispose();
   }
 
   /// Whether the image is drawn without the cross fade from the
@@ -254,7 +349,18 @@ class _MxcImageState extends State<MxcImage> {
     super.initState();
     final data = _imageData;
     _skipFade = data != null && data.isNotEmpty;
+    _releaseSentPreview();
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryLoad());
+  }
+
+  /// The server has the message this image shows: a local preview primed
+  /// under its transaction ID (see [MxcImage.prime]) no longer needs to be
+  /// kept out of eviction.
+  void _releaseSentPreview() {
+    final key = widget.cacheKey;
+    if (key != null && (widget.event?.status.isSynced ?? false)) {
+      MxcImage.unpin(widget.cacheName ?? '', key);
+    }
   }
 
   /// What this image shows, to tell when it is given another picture: an
@@ -272,7 +378,9 @@ class _MxcImageState extends State<MxcImage> {
   @override
   void didUpdateWidget(MxcImage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _releaseSentPreview();
     if (_sourceOf(oldWidget) == _sourceOf(widget)) return;
+    _finishWatch();
     // Keep the old picture until the new one is loaded.
     _previousData = _shownData ?? _previousData;
     _imageDataNoCache = null;
@@ -331,9 +439,22 @@ class _MxcImageState extends State<MxcImage> {
                   filterQuality: widget.isThumbnail
                       ? FilterQuality.low
                       : FilterQuality.medium,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _withOpacity(errorFallback(context, error, stackTrace)),
+                  // The first frame ends a watched load.
+                  frameBuilder: _watch == null
+                      ? null
+                      : (context, child, frame, synchronous) {
+                          if (frame != null || synchronous) _finishWatch();
+                          return child;
+                        },
+                  errorBuilder: (context, error, stackTrace) {
+                    _finishWatch();
+                    return _withOpacity(
+                      errorFallback(context, error, stackTrace),
+                    );
+                  },
                 ));
+    // An animation is not decoded ahead: it shows once it has its bytes.
+    if (ungzippedLottieData != null) _finishWatch();
 
     if (_skipFade) {
       // The same layout the cross fade gives a shown first child: a Stack
@@ -341,6 +462,9 @@ class _MxcImageState extends State<MxcImage> {
       // animation controller.
       return Stack(
         clipBehavior: Clip.none,
+        alignment: widget.centered
+            ? Alignment.center
+            : AlignmentDirectional.topStart,
         children: [
           ClipRRect(borderRadius: widget.borderRadius, child: imageChild),
         ],
@@ -349,6 +473,10 @@ class _MxcImageState extends State<MxcImage> {
 
     return AnimatedCrossFade(
       duration: FluffyThemes.animationDuration,
+      alignment: widget.centered ? Alignment.center : Alignment.topCenter,
+      layoutBuilder: widget.centered
+          ? _centeredLayout
+          : AnimatedCrossFade.defaultLayoutBuilder,
       firstChild: ClipRRect(
         borderRadius: widget.borderRadius,
         child: imageChild,
@@ -363,6 +491,22 @@ class _MxcImageState extends State<MxcImage> {
           : CrossFadeState.showSecond,
     );
   }
+
+  /// [AnimatedCrossFade.defaultLayoutBuilder], with both children in the
+  /// middle.
+  static Widget _centeredLayout(
+    Widget topChild,
+    Key topChildKey,
+    Widget bottomChild,
+    Key bottomChildKey,
+  ) => Stack(
+    clipBehavior: Clip.none,
+    alignment: Alignment.center,
+    children: [
+      Positioned.fill(key: bottomChildKey, child: bottomChild),
+      Positioned(key: topChildKey, child: topChild),
+    ],
+  );
 
   /// Applies [MxcImage.opacity] to content that cannot paint with an
   /// opacity of its own.

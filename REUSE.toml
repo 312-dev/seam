@@ -33,12 +33,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2019-Present Christian Kußowski"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The interface and notification sounds are original works made for Seam.
 [[annotations]]
 path = [
     "assets/sounds/**"
 ]
-SPDX-FileCopyrightText = "Pixabay"
-SPDX-License-Identifier = "CC-BY-4.0"
+SPDX-FileCopyrightText = "2026-Present Grayson Adams"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
 path = [
@@ -74,7 +75,8 @@ path = [
     "android/app/src/main/res/drawable-*/ic_launcher_foreground.png",
     "android/app/src/main/res/drawable-*/ic_launcher_monochrome.png",
     "android/app/src/main/res/drawable/notifications_icon.xml",
-    "android/app/src/main/res/drawable-*/splash.png",
+    "android/app/src/main/res/drawable/seam_splash_icon.xml",
+    "android/app/src/main/res/drawable/seam_splash_mark.xml",
     "web/icons/**",
     "web/favicon.png",
     "windows/runner/resources/app_icon.ico",
