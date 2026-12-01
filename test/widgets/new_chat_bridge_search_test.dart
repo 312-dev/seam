@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/pages/new_private_chat/new_private_chat_view.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
@@ -64,7 +65,7 @@ Map<String, Object?> _whoami(String name, String displayName) => {
 };
 
 /// The homeserver's bridge proxy as New chat reaches it: Telegram, Google
-/// Messages and Xbox are logged in, the other bridges are not set up.
+/// Messages, LinkedIn and Xbox are logged in, iMessage is not set up.
 /// Each bridge's `search_users` answers through [search], by bridge name.
 class _FakeBridges {
   /// Every bridge request: method, bridge and endpoint, then the query
@@ -76,12 +77,19 @@ class _FakeBridges {
   /// cannot search does.
   final Map<String, Future<http.Response> Function(String query)> search = {};
 
-  static final _contacts = <String, List<Object?>>{
+  /// Each logged-in bridge's contact list; null for LinkedIn, which has
+  /// none.
+  static final _contacts = <String, List<Object?>?>{
     'xbox': [_runnerkid],
     'telegram': [
       {'id': '77', 'name': 'Spencer Tg', 'mxid': '@telegram_77:x'},
+      // Names that name nobody.
+      {'id': '91', 'name': ' (Telegram)', 'mxid': '@telegram_91:x'},
+      {'id': '92', 'name': '  ', 'mxid': '@telegram_92:x'},
+      {'id': '93', 'name': '(Telegram) ', 'mxid': '@telegram_93:x'},
     ],
     'gmessages': [],
+    'linkedin': null,
   };
 
   /// What each bridge declares. Xbox declares neither its contact list nor
@@ -99,6 +107,9 @@ class _FakeBridges {
     'gmessages': {
       'resolve_identifier': {'any_phone': true},
     },
+    'linkedin': {
+      'resolve_identifier': {'lookup_username': true, 'search': true},
+    },
   };
 
   Future<http.Response> handle(http.Request request) async {
@@ -112,10 +123,10 @@ class _FakeBridges {
     final segments = path.substring(_proxy.length + 1).split('/');
     final bridge = segments.first;
     final endpoint = segments.skip(2).join('/');
-    final contacts = _contacts[bridge];
-    if (contacts == null) {
+    if (!_contacts.containsKey(bridge)) {
       return _json(404, {'errcode': 'M_UNRECOGNIZED'});
     }
+    final contacts = _contacts[bridge];
     if (endpoint == 'search_users') {
       final query =
           (jsonDecode(request.body) as Map<String, Object?>)['query'] as String;
@@ -131,7 +142,10 @@ class _FakeBridges {
     requests.add('${request.method} $bridge $endpoint');
     return switch (endpoint) {
       'whoami' => _json(200, _whoami(bridge, bridge)),
-      'contacts' => _json(200, {'contacts': contacts}),
+      'contacts' =>
+        contacts == null
+            ? _json(404, {'errcode': 'M_UNRECOGNIZED'})
+            : _json(200, {'contacts': contacts}),
       'capabilities' => _json(200, _capabilities[bridge]!),
       _ => _json(404, {'errcode': 'M_NOT_FOUND'}),
     };
@@ -295,35 +309,98 @@ void main() {
     expect(find.text('runnerkid#777'), findsOneWidget);
   });
 
-  testWidgets('a bridge whose search fails does not hide the others', (
+  testWidgets('a search that fails does not hide the contact lists', (
     tester,
   ) async {
-    bridges.search['telegram'] = (_) async =>
+    bridges.search['xbox'] = (_) async =>
         _json(500, {'errcode': 'M_UNKNOWN', 'error': 'boom'});
+    await pump(tester);
+    await type(tester, 'spe');
+    expect(searches('xbox'), ['POST xbox search_users spe']);
+    expect(find.text('Spencer Tg'), findsOneWidget);
+  });
+
+  testWidgets('only Xbox is searched: a search can rename a ghost', (
+    tester,
+  ) async {
+    // As LinkedIn answers for a profile without a first or last name, a
+    // name its bridge then stores on the ghost.
+    for (final bridge in ['linkedin', 'telegram', 'gmessages']) {
+      bridges.search[bridge] = (_) async => _json(200, {
+        'results': [
+          {'id': 'ACoAA1', 'name': ' (LinkedIn)', 'mxid': '@linkedin_1:x'},
+        ],
+      });
+    }
     bridges.search['xbox'] = (_) async => _json(200, {
       'results': [_speedy],
     });
     await pump(tester);
-    await type(tester, 'spe');
-    expect(searches('telegram'), ['POST telegram search_users spe']);
-    // Telegram's own contact list still counts.
-    expect(find.text('Spencer Tg'), findsOneWidget);
+    await type(tester, 'spee');
+    await type(tester, 'speedy');
+    expect(searches('linkedin'), isEmpty);
+    expect(searches('telegram'), isEmpty);
+    expect(searches('gmessages'), isEmpty);
+    expect(searches('xbox'), [
+      'POST xbox search_users spee',
+      'POST xbox search_users speedy',
+    ]);
     expect(find.text('Speedy#4321'), findsOneWidget);
   });
 
   testWidgets('a bridge that cannot search is not asked again', (tester) async {
     await pump(tester);
-    await type(tester, 'sp');
     await type(tester, 'spe');
+    await type(tester, 'spee');
     await type(tester, 'speedy');
-    expect(searches('gmessages'), ['POST gmessages search_users sp']);
+    expect(searches('xbox'), ['POST xbox search_users spe']);
   });
 
-  testWidgets('a single letter does not search the bridges', (tester) async {
+  testWidgets('two letters do not search the bridges', (tester) async {
     bridges.search['xbox'] = (_) async => _json(200, {'results': []});
     await pump(tester);
     await type(tester, 's');
+    await type(tester, 'sp');
     expect(searches('xbox'), isEmpty);
+  });
+
+  testWidgets('the search waits for typing to pause half a second', (
+    tester,
+  ) async {
+    bridges.search['xbox'] = (_) async => _json(200, {'results': []});
+    await pump(tester);
+    await tester.enterText(toField, 'runner');
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(searches('xbox'), isEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(searches('xbox'), ['POST xbox search_users runner']);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a contact whose name names nobody is not listed', (
+    tester,
+  ) async {
+    await pump(tester);
+    await type(tester, 'telegram');
+    expect(find.byType(NewChatPersonTile), findsNothing);
+    expect(find.textContaining('(Telegram)'), findsNothing);
+  });
+
+  testWidgets("a contact without a name goes by its ghost's name in a chat", (
+    tester,
+  ) async {
+    final club = addFakeChat(client, '!club:x', 'Book club');
+    club.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'join', 'displayname': 'Priya Raman'},
+        senderId: '@telegram_91:x',
+        stateKey: '@telegram_91:x',
+      ),
+    );
+    await pump(tester);
+    await type(tester, 'priya');
+    expect(find.text('Priya Raman'), findsOneWidget);
   });
 
   testWidgets("an older query's answer does not replace a newer one's", (
@@ -334,7 +411,7 @@ void main() {
         (answers[query] = Completer<http.Response>()).future;
     await pump(tester);
     await tester.enterText(toField, 'spe');
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 550));
     await tester.enterText(toField, 'speedy');
     await tester.pump(const Duration(milliseconds: 600));
     expect(searches('xbox'), [

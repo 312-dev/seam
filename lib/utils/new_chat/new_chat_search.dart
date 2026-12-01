@@ -197,10 +197,10 @@ class NewChatSources {
   BridgeSearch? searchBridge;
 
   /// How long typing pauses before [search] asks the bridges.
-  static const Duration searchDelay = Duration(milliseconds: 300);
+  static const Duration searchDelay = Duration(milliseconds: 500);
 
   /// The shortest query [search] asks the bridges about.
-  static const int searchMinLength = 2;
+  static const int searchMinLength = 3;
 
   /// The query the bridges are asked about, trimmed; null when none is.
   String? _query;
@@ -273,9 +273,10 @@ class NewChatSources {
     await PhoneContacts.decline();
   }
 
-  /// Asks every bridge's search about [query], the typed text, once
-  /// typing pauses for [searchDelay] and when it is at least
-  /// [searchMinLength] characters long. A new query drops the searches
+  /// Asks the bridges' search about [query], the typed text, once typing
+  /// pauses for [searchDelay] and when it is at least [searchMinLength]
+  /// characters long. Only the bridges [BridgeDirectory.searchNetworks]
+  /// names are asked. A new query drops the searches
   /// for the one before, so an older answer never replaces a newer one.
   /// Each bridge's answer calls [onChanged] on its own.
   void search(String query) {
@@ -338,8 +339,15 @@ class NewChatSources {
       defaultRegion: MergeSuggestionService.defaultPhoneRegion(),
       typedEmail: typedEmail,
       networkOf: networkOf,
+      nameOf: nameOf,
     );
   }
+
+  /// What the user's chats call a bridge contact's ghost, for a contact the
+  /// bridge gives no name; the screens set it to [nameInChats].
+  String? Function(String userId) nameOf = _noName;
+
+  static String? _noName(String userId) => null;
 
   /// The network a bridge contact is on, for the row's logos: by default
   /// the bridge's own icon; the compose screen gives the network's space
@@ -350,6 +358,23 @@ class NewChatSources {
     _disposed = true;
     _dropSearches();
   }
+}
+
+/// What [client]'s chats call [userId], such as a bridge ghost: the name of
+/// the direct chat with them, else their display name in any room. Null
+/// when none of these names them ([personName]).
+String? nameInChats(Client client, String userId, MatrixLocals locals) {
+  for (final room in client.rooms) {
+    if (room.directChatMatrixID != userId) continue;
+    final name = personName(room.chatDisplayname(locals));
+    if (name != null) return name;
+  }
+  for (final room in client.rooms) {
+    final member = room.getState(EventTypes.RoomMember, userId);
+    final name = personName(member?.content.tryGet<String>('displayname'));
+    if (name != null) return name;
+  }
+  return null;
 }
 
 /// How long [awaitBridgedRoom] waits for a new room to come down the sync.

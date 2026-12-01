@@ -566,7 +566,9 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Each updates the results when it arrives.
   Future<void> _loadSources() async {
     final client = Matrix.of(context).client;
+    final locals = MatrixLocals(L10n.of(context));
     sources.networkOf = (bridge) => bridgeNetworkRef(client, bridge);
+    sources.nameOf = (userId) => nameInChats(client, userId, locals);
     if (widget.startGroup) {
       final hasBridges = await widget.delivery.hasBridges(client);
       if (!mounted) return;
@@ -577,7 +579,6 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     }
     await widget.delivery.loadSources(client, sources);
   }
-
 
   /// Asks for the contacts permission from the offer row.
   Future<void> allowPhoneContacts() => sources.allowPhoneContacts();

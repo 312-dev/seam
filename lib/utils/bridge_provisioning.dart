@@ -120,6 +120,14 @@ class BridgeInfo {
   }
 }
 
+final _bareLabel = RegExp(r'^\s*(\([^()]*\))?\s*$');
+
+/// [name] when it names someone; null when it is missing, blank, or only a
+/// label in brackets, such as the " (LinkedIn)" the LinkedIn bridge makes
+/// of a profile with no first or last name.
+String? personName(String? name) =>
+    name == null || _bareLabel.hasMatch(name) ? null : name;
+
 /// A person on a bridge's network: an entry of `contacts`, or the answer of
 /// `resolve_identifier` and `create_dm` (`RespResolveIdentifier` in
 /// mautrix-go).
@@ -170,21 +178,23 @@ class BridgeUser {
     );
   }
 
-  /// How many of the optional fields this record has.
+  /// How many of the optional fields this record has, a name only when it
+  /// names someone ([personName]).
   int get _detail =>
-      [name, avatarUrl, mxid, dmRoomId].nonNulls.length +
+      [personName(name), avatarUrl, mxid, dmRoomId].nonNulls.length +
       (identifiers.isEmpty ? 0 : 1);
 
   /// This record and [other], two answers about the same person: the one
   /// with more fields (this one when they have as many), with the fields
-  /// it lacks taken from the other.
+  /// it lacks taken from the other. A name that names nobody counts as
+  /// missing.
   BridgeUser fullerWith(BridgeUser other) {
     final (main, rest) = other._detail > _detail
         ? (other, this)
         : (this, other);
     return BridgeUser(
       id: main.id,
-      name: main.name ?? rest.name,
+      name: personName(main.name) ?? personName(rest.name) ?? main.name,
       avatarUrl: main.avatarUrl ?? rest.avatarUrl,
       identifiers: main.identifiers.isNotEmpty
           ? main.identifiers

@@ -67,6 +67,8 @@ class AddPeopleController extends State<AddPeople> {
     final client = Matrix.of(context).client;
     final room = this.room;
     if (room == null) return;
+    final locals = MatrixLocals(L10n.of(context));
+    sources.nameOf = (userId) => nameInChats(client, userId, locals);
     widget.delivery.loadSources(client, sources);
     final BridgeInfo? bridge;
     try {
