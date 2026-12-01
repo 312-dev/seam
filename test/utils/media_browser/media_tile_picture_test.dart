@@ -10,6 +10,7 @@ MediaItem _item(
   MediaKind kind, {
   String? mxc = 'mxc://x/full',
   String? thumbnail,
+  bool thumbnailIsIcon = false,
   bool encrypted = false,
 }) => MediaItem(
   eventId: r'$e',
@@ -19,6 +20,7 @@ MediaItem _item(
   senderId: '@a:x',
   mxc: mxc == null ? null : Uri.parse(mxc),
   thumbnailMxc: thumbnail == null ? null : Uri.parse(thumbnail),
+  thumbnailIsIcon: thumbnailIsIcon,
   encrypted: encrypted,
 );
 
@@ -64,5 +66,16 @@ void main() {
     for (final kind in [MediaKind.file, MediaKind.audio, MediaKind.location]) {
       expect(_item(kind).tilePicture, MediaTilePicture.none);
     }
+  });
+
+  test('a link whose preview picture is the site icon draws the file', () {
+    final item = _item(
+      MediaKind.link,
+      mxc: null,
+      thumbnail: 'mxc://x/favicon',
+      thumbnailIsIcon: true,
+    );
+    expect(item.tilePicture, MediaTilePicture.icon);
+    expect(item.tileAddress, Uri.parse('mxc://x/favicon'));
   });
 }

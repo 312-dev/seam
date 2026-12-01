@@ -53,6 +53,14 @@ class MxcImage extends StatefulWidget {
   /// image starts in the box's top left corner.
   final bool centered;
 
+  /// Called once when this image cannot be shown: the server refuses the
+  /// download (a thumbnail it has none of, a file that is gone) or the
+  /// bytes do not decode. A network error is retried instead. The
+  /// placeholder stays up, for the caller to try another source or take the
+  /// image away. Without it, a refused download keeps the placeholder and
+  /// bytes that do not decode show a broken image icon.
+  final VoidCallback? onError;
+
   /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
   /// 100 MB or 3000 images at most, the least recently used let go first.
   @visibleForTesting
@@ -118,6 +126,7 @@ class MxcImage extends StatefulWidget {
     this.opacity,
     this.maxDecodeDimension,
     this.centered = false,
+    this.onError,
     super.key,
   });
 
@@ -277,10 +286,21 @@ class _MxcImageState extends State<MxcImage> {
     } on MatrixException catch (e) {
       _finishWatch();
       Logs().d('Unable to load image', e);
+      _reportError();
     } catch (_) {
       _finishWatch();
+      _reportError();
       rethrow;
     }
+  }
+
+  /// Whether [MxcImage.onError] was called for the current source.
+  bool _errorReported = false;
+
+  void _reportError() {
+    if (_errorReported || !mounted) return;
+    _errorReported = true;
+    widget.onError?.call();
   }
 
   /// Watches this image's load from the request to its first frame, so one
@@ -381,6 +401,7 @@ class _MxcImageState extends State<MxcImage> {
     _releaseSentPreview();
     if (_sourceOf(oldWidget) == _sourceOf(widget)) return;
     _finishWatch();
+    _errorReported = false;
     // Keep the old picture until the new one is loaded.
     _previousData = _shownData ?? _previousData;
     _imageDataNoCache = null;
@@ -400,6 +421,16 @@ class _MxcImageState extends State<MxcImage> {
       StackTrace? stackTrace,
     ) {
       Logs().d('Unable to render mxc image', error, stackTrace);
+      if (widget.onError != null) {
+        // Told after this frame: the caller rebuilds without this image,
+        // which it cannot do during this build.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _reportError());
+        return _MxcImagePlaceholder(
+          width: widget.width,
+          height: widget.height,
+          placeholder: widget.placeholder,
+        );
+      }
       return SizedBox(
         width: widget.width,
         height: widget.height,

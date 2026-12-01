@@ -52,6 +52,82 @@ void main() {
       expect(preview.imageHeight, 630);
     });
 
+    test('reads the image type and byte size', () {
+      final preview = LinkPreviewData.fromOpenGraph({
+        'matched_url': 'https://metrp.io/i/a',
+        'og:title': 'Metropolis',
+        'og:image': 'mxc://hs/favicon',
+        'og:image:type': 'image/vnd.microsoft.icon',
+        'matrix:image:size': 666,
+      })!;
+      expect(preview.imageType, 'image/vnd.microsoft.icon');
+      expect(preview.imageSize, 666);
+    });
+
+    test('tells a site icon from a picture of the page', () {
+      bool icon(Map<String, Object?> image) => LinkPreviewData.fromOpenGraph({
+        'matched_url': 'https://example.com',
+        'og:title': 't',
+        'og:image': 'mxc://hs/i',
+        ...image,
+      })!.imageIsIcon;
+
+      // A homeserver's favicon fallback: an ICO it could not thumbnail, so
+      // it has no dimensions to send.
+      expect(
+        icon({
+          'og:image:type': 'image/vnd.microsoft.icon',
+          'matrix:image:size': 666,
+        }),
+        isTrue,
+      );
+      expect(
+        icon({'og:image:type': 'image/x-icon', 'matrix:image:size': 40000}),
+        isTrue,
+      );
+      // An apple-touch-icon the server did measure.
+      expect(
+        icon({
+          'og:image:type': 'image/png',
+          'og:image:width': 180,
+          'og:image:height': 180,
+        }),
+        isTrue,
+      );
+      // Small, and nothing else known.
+      expect(
+        icon({'og:image:type': 'image/png', 'matrix:image:size': 3000}),
+        isTrue,
+      );
+      // Measured and large wins over a small file.
+      expect(
+        icon({
+          'og:image:width': 1200,
+          'og:image:height': 630,
+          'matrix:image:size': 3000,
+        }),
+        isFalse,
+      );
+      expect(icon({'og:image:width': 1200, 'og:image:height': 120}), isFalse);
+      expect(
+        icon({'og:image:type': 'image/jpeg', 'matrix:image:size': 90000}),
+        isFalse,
+      );
+      // Nothing known: a picture, until it fails to load.
+      expect(icon({}), isFalse);
+    });
+
+    test('drops an SVG image, which Flutter cannot draw', () {
+      final preview = LinkPreviewData.fromOpenGraph({
+        'matched_url': 'https://example.com',
+        'og:title': 't',
+        'og:image': 'mxc://hs/logo',
+        'og:image:type': 'image/svg+xml',
+      })!;
+      expect(preview.image, isNull);
+      expect(preview.title, 't');
+    });
+
     test('drops an encrypted or non-mxc image', () {
       expect(
         LinkPreviewData.fromOpenGraph({
@@ -223,6 +299,7 @@ void main() {
           'og:title': 'Matrix',
           'og:description': 'An open network',
           'og:image': 'mxc://hs/img',
+          'og:image:type': 'image/png',
           'matrix:image:size': 1024,
         }),
       );
@@ -231,6 +308,9 @@ void main() {
       expect(preview.title, 'Matrix');
       expect(preview.description, 'An open network');
       expect(preview.image, Uri.parse('mxc://hs/img'));
+      expect(preview.imageType, 'image/png');
+      // The SDK lifts this key out of the answer's other properties.
+      expect(preview.imageSize, 1024);
       expect(preview.url, link);
 
       await serverLinkPreview(client, link);
