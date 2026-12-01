@@ -450,7 +450,8 @@ class _MergedRoomSwitcher extends StatelessWidget {
 /// inner corners 8. The selected button is the network the next message goes
 /// out on and takes the brighter fill; tapping another one switches
 /// to it. While replying, editing or in a thread the network is fixed by the
-/// message being answered, so the buttons do not respond.
+/// message being answered, so the buttons do not respond. In the share
+/// sheet the group sits in the sheet's header ([ChatInSheet]).
 class ChatNetworkIcons extends StatelessWidget {
   final ChatController controller;
 
@@ -500,11 +501,15 @@ class ChatNetworkIcons extends StatelessWidget {
               controller.pickSendViaRoom(roomId);
             }
           : null,
-      trailing: AddMergedChatButton(
-        controller,
-        width: NetworkSwitcherChips.width,
-        height: NetworkSwitcherChips.height,
-      ),
+      // Adding a chat opens the conversation it makes, which the share
+      // sheet's window cannot show.
+      trailing: controller.widget.sheet != null
+          ? null
+          : AddMergedChatButton(
+              controller,
+              width: NetworkSwitcherChips.width,
+              height: NetworkSwitcherChips.height,
+            ),
     );
   }
 }

@@ -91,6 +91,21 @@ import '../../utils/localized_exception_extension.dart';
 import '../../utils/stream_extension.dart';
 import 'send_location_dialog.dart';
 
+/// How a chat shows inside the share sheet ([ChatPage.sheet]) instead of as
+/// a page: under the sheet's own header, which takes the chat's network
+/// switcher, with no app bar. Once the staged share went out the sheet is
+/// told, and it puts Seam behind the app that shared.
+class ChatInSheet {
+  /// The sheet's header, given the chat's network switcher to show in it.
+  final Widget Function(BuildContext context, Widget networkSwitcher) header;
+
+  /// Called once everything staged went out, with the room it went to and
+  /// the chat's name.
+  final void Function(Room target, String name) onShareSent;
+
+  const ChatInSheet({required this.header, required this.onShareSent});
+}
+
 class ChatPage extends StatelessWidget {
   final String roomId;
 
@@ -107,6 +122,9 @@ class ChatPage extends StatelessWidget {
   /// there without asking each room.
   final String? eventRoomId;
 
+  /// Set when the chat shows inside the share sheet.
+  final ChatInSheet? sheet;
+
   const ChatPage({
     super.key,
     required this.roomId,
@@ -115,6 +133,7 @@ class ChatPage extends StatelessWidget {
     this.timeline,
     this.contactId,
     this.eventRoomId,
+    this.sheet,
   });
 
   @override
@@ -141,6 +160,7 @@ class ChatPage extends StatelessWidget {
       share: share,
       eventId: eventId,
       timeline: timeline,
+      sheet: sheet,
     );
   }
 
@@ -174,6 +194,7 @@ class ChatPage extends StatelessWidget {
           share: share,
           eventId: eventId,
           eventRoomId: eventRoomId,
+          sheet: sheet,
         );
       },
     );
@@ -191,6 +212,9 @@ class ChatPageWithRoom extends StatefulWidget {
   final String? contactId;
   final String? eventRoomId;
 
+  /// Set when the chat shows inside the share sheet (see [ChatPage.sheet]).
+  final ChatInSheet? sheet;
+
   const ChatPageWithRoom({
     super.key,
     required this.room,
@@ -199,6 +223,7 @@ class ChatPageWithRoom extends StatefulWidget {
     this.timeline,
     this.contactId,
     this.eventRoomId,
+    this.sheet,
   });
 
   @override
@@ -795,11 +820,13 @@ class ChatController extends State<ChatPageWithRoom>
 
   /// After the staged share went out: a share from the share sheet puts
   /// Seam behind the app that shared, with a toast naming the chat and
-  /// network.
+  /// network. Inside the share sheet ([ChatPageWithRoom.sheet]) the sheet
+  /// is told instead.
   Future<void> _afterShareSent(Room target, Future<void>? textSent) async {
     if (!_holdsShare) return;
     _holdsShare = false;
-    if (widget.share?.fromShareIntent != true) return;
+    final sheet = widget.sheet;
+    if (sheet == null && widget.share?.fromShareIntent != true) return;
     final l10n = L10n.of(context);
     final name =
         mergedContact?.displayName(MatrixLocals(l10n)) ??
@@ -809,6 +836,10 @@ class ChatController extends State<ChatPageWithRoom>
       await textSent;
     } catch (e, s) {
       Logs().w('Unable to send the shared text', e, s);
+      return;
+    }
+    if (sheet != null) {
+      sheet.onShareSent(target, name);
       return;
     }
     await AndroidDirectShare.returnToSourceApp(toast: toast);
@@ -3072,7 +3103,10 @@ class ChatController extends State<ChatPageWithRoom>
   @override
   Widget build(BuildContext context) {
     final page = _buildPage(context);
-    if (widget.share?.fromShareIntent != true) return page;
+    // Inside the share sheet, the sheet sees to leaving.
+    if (widget.share?.fromShareIntent != true || widget.sheet != null) {
+      return page;
+    }
     // Leaving a share from the share sheet unsent drops it with the page
     // and goes back to the app that shared.
     return PopScope(

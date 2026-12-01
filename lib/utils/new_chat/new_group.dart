@@ -15,7 +15,6 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/forward_content.dart';
-import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart' as add_people;
@@ -326,10 +325,6 @@ class NewChatDelivery {
     }
     if (failure case final error?) throw error;
   }
-
-  /// The preview of a link that was shared, for the share sheet.
-  Future<LinkPreviewData?> linkPreview(Client client, Uri url) =>
-      serverLinkPreview(client, url);
 
   /// The timeline of [chat], read-only on the compose screen: every room of
   /// a merged contact as one, else the chat's room. [onUpdate] fires when

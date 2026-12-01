@@ -6,7 +6,6 @@ import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
-import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/incoming_media.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
 import 'package:fluffychat/utils/share_items.dart';
@@ -28,6 +27,19 @@ class ShareSheetPage extends StatefulWidget {
   /// The confirmation's strip above the navigation bar, for a snack bar and
   /// its margin.
   static const double confirmationHeight = 96;
+
+  /// How much of the app that shared shows above the sheet, under the
+  /// status bar.
+  static const double hostPeek = 48;
+
+  /// The sheet's one height: from [hostPeek] under the status bar to the
+  /// bottom of the screen, whoever is picked. The keyboard covers its
+  /// lower part, and what is between the To field and the composer gives
+  /// way to it.
+  static double sheetHeight(BuildContext context) =>
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.paddingOf(context).top -
+      hostPeek;
 
   @override
   State<ShareSheetPage> createState() => _ShareSheetPageState();
@@ -68,13 +80,18 @@ class _ShareSheetPageState extends State<ShareSheetPage> {
 
   Future<void> _show(SharedDraft share) async {
     _showing = true;
-    final sent = await showAdaptiveBottomSheet<({String route, String name})>(
+    final height = ShareSheetPage.sheetHeight(context);
+    // One height, so it does not jump as a chat's history comes in, with
+    // no drag handle: there are no other heights to drag it to. A swipe
+    // down still closes it, as do the close button and the scrim.
+    final sent = await showModalBottomSheet<({String route, String name})>(
       context: context,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      useRootNavigator: true,
+      clipBehavior: Clip.hardEdge,
+      builder: (context) => SizedBox(
+        height: height,
         child: NewPrivateChat(
           deeplink: null,
           asSheet: true,

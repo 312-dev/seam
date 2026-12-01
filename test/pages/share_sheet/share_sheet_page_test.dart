@@ -2,33 +2,50 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// ignore_for_file: depend_on_referenced_packages, implementation_imports
+// ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/chat_app_bar_title.dart';
+import 'package:fluffychat/pages/chat/chat_event_list.dart';
+import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/pages/chat/composer_attachments.dart';
 import 'package:fluffychat/pages/chat/events/link_preview_card.dart';
 import 'package:fluffychat/pages/new_private_chat/compose_widgets.dart';
+import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
-import 'package:fluffychat/utils/link_preview.dart';
+import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix/src/models/timeline_chunk.dart';
 import 'package:provider/provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../utils/merged_contacts/fake_rooms.dart' show setMergedContacts;
 import '../chat_list/chat_list_fakes.dart';
+
+class _Matrix extends FakeMatrix {
+  _Matrix(super.fakeClient, super.prefs);
+
+  @override
+  bool get isMultiAccount => false;
+}
 
 /// New chat with nothing to load and a send that only notes what went.
 class _Delivery extends NewChatDelivery {
@@ -40,23 +57,6 @@ class _Delivery extends NewChatDelivery {
 
   @override
   Future<bool> hasBridges(Client client) async => false;
-
-  @override
-  Future<Timeline> openTimeline(
-    ExistingChat chat, {
-    void Function()? onUpdate,
-  }) async => Timeline(
-    room: chat.room,
-    chunk: TimelineChunk(events: []),
-  );
-
-  @override
-  Future<LinkPreviewData?> linkPreview(Client client, Uri url) async =>
-      LinkPreviewData(
-        url: url,
-        title: 'The 14 best bowls of ramen in Chicago',
-        siteName: 'chicago.eater.com',
-      );
 
   @override
   Future<void> sendShare(
@@ -71,31 +71,184 @@ class _Delivery extends NewChatDelivery {
   }
 }
 
+/// New chat's iMessage bridge, which starts groups and reaches anyone
+/// asked about.
+class _GroupDelivery extends _Delivery {
+  static const _imessage = BridgeInfo(
+    name: 'imessage',
+    networkId: 'imessage',
+    displayName: 'iMessage',
+    icon: null,
+    loginId: 'l-imessage',
+    bridgeBot: '@imessagebot:x',
+    spaceRoomId: '!im-space:x',
+  );
+
+  @override
+  Future<void> loadSources(Client client, NewChatSources sources) async {
+    sources.bridges = const [_imessage];
+    sources.onChanged();
+  }
+
+  @override
+  Future<bool> hasBridges(Client client) async => true;
+
+  @override
+  Future<BridgeLookups> lookupsOn(Client client, BridgeInfo bridge) async =>
+      BridgeLookups.knownFor(bridge);
+
+  @override
+  Future<BridgeGroupType?> groupTypeOn(
+    Client client,
+    BridgeInfo bridge,
+  ) async => const BridgeGroupType(id: 'group', nameAllowed: true);
+
+  @override
+  Future<BridgeUser?> resolveOnNetwork(
+    Client client,
+    BridgeInfo bridge,
+    String identifier,
+  ) async => BridgeUser(
+    id: identifier,
+    mxid: identifier.startsWith('@') ? identifier : null,
+  );
+}
+
 const _link = 'https://chicago.eater.com/ramen';
 
+/// A phone: 412 by 915, with a 24 high status bar.
+const _screen = Size(412, 915);
+const _statusBar = 24.0;
+
+/// The share sheet: New chat over the app that shared, for a new person or
+/// group, and the chat page itself for a chat that is already there.
 void main() {
   late FakeChatListClient client;
   late _Delivery delivery;
+  late FakeChatListRoom mia;
+  late FakeChatListRoom squad;
+  late FakeChatListRoom drewOnIMessage;
+  late FakeChatListRoom drewOnGoogle;
   final calls = <MethodCall>[];
   const channel = MethodChannel('chat.fluffy.fluffychat/share_sheet');
 
   setUp(() async {
     client = await setUpFakeChatList('share sheet page');
-    addFakeChat(client, '!mia:x', 'Mia Chen', partner: '@imessage_mia:x');
-    addFakeChat(client, '!jordan:x', 'Jordan Lee', partner: '@jordan:x');
+    final now = DateTime.now();
+    mia = addFakeChat(
+      client,
+      '!mia:x',
+      'Mia Chen',
+      partner: '@imessage_mia:x',
+      lastMessageTime: now,
+    );
+    addFakeBridge(mia);
+    mia.setMessages(
+      ['Dinner tonight?', 'See you at 7'],
+      partner: '@imessage_mia:x',
+      end: now,
+    );
+    squad = addFakeChat(
+      client,
+      '!squad:x',
+      'Squad Goals',
+      lastMessageTime: now.subtract(const Duration(minutes: 1)),
+    );
+    addFakeBridge(squad);
+    for (final member in ['@imessage_mia:x', '@imessage_dad:x', '@me:x']) {
+      squad.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': member},
+          senderId: member,
+          stateKey: member,
+        ),
+      );
+    }
+    squad.setMessages([
+      'Who is in for Sunday?',
+      'Me!',
+    ], end: now.subtract(const Duration(minutes: 1)));
+    drewOnIMessage = addFakeChat(
+      client,
+      '!drew-im:x',
+      'Drew Andersen',
+      partner: '@imessage_drew:x',
+      lastMessageTime: now.subtract(const Duration(minutes: 2)),
+    );
+    drewOnGoogle = addFakeChat(
+      client,
+      '!drew-gm:x',
+      'Drew Andersen',
+      partner: '@gmessages_drew:x',
+      lastMessageTime: now.subtract(const Duration(minutes: 3)),
+    );
+    addFakeBridge(drewOnIMessage);
+    addFakeBridge(
+      drewOnGoogle,
+      bot: '@gmessagesbot:x',
+      network: 'Google Messages',
+    );
+    final quinn = addFakeChat(
+      client,
+      '!quinn:x',
+      'Quinn Imsg',
+      partner: '@imessage_quinn:x',
+      lastMessageTime: now.subtract(const Duration(minutes: 6)),
+    );
+    addFakeBridge(quinn);
+    // The bridges' spaces, which the chat page's network switcher shows.
+    addFakeSpace(client, '!im-space:x', 'iMessage', [
+      mia.id,
+      squad.id,
+      drewOnIMessage.id,
+      quinn.id,
+    ]);
+    addFakeSpace(client, '!gm-space:x', 'Google Messages', [drewOnGoogle.id]);
+    setMergedContacts(client, {
+      'c_drew': {
+        'rooms': [drewOnIMessage.id, drewOnGoogle.id],
+        'send_via': drewOnIMessage.id,
+        'updated': 1,
+      },
+    });
+    addFakeChat(
+      client,
+      '!jordan:x',
+      'Jordan Lee',
+      partner: '@jordan:x',
+      lastMessageTime: now.subtract(const Duration(minutes: 4)),
+    );
+    addFakeChat(
+      client,
+      '!sam:x',
+      'Sam Rivera',
+      partner: '@sam:x',
+      lastMessageTime: now.subtract(const Duration(minutes: 5)),
+    );
+    for (final room in [mia, squad, drewOnIMessage, drewOnGoogle]) {
+      room.recordTexts = true;
+    }
     delivery = _Delivery();
     calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          calls.add(call);
-          return null;
-        });
+      ..setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      })
+      // The chat page keeps the screen on while it is open.
+      ..setMockMessageHandler(
+        'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+        (_) async =>
+            const StandardMessageCodec().encodeMessage(<Object?>[null]),
+      );
   });
 
-  tearDown(() {
+  tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
     ShareSheet.target = null;
+    await AppSettings.chatListNetworkBadges.setItem(true);
     tearDownFakeChatList(client);
   });
 
@@ -108,13 +261,17 @@ void main() {
     }
   }
 
-  /// The share page with [shared] as what another app shared, sent to the
-  /// chat [target] picked in Android's Direct Share, if any.
+  /// The share page on a phone with [shared] as what another app shared,
+  /// sent to the chat [target] picked in Android's Direct Share, if any.
   Future<void> open(
     WidgetTester tester,
     List<SharedMediaFile> shared, {
     String? target,
   }) async {
+    tester.view.physicalSize = _screen;
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: _statusBar);
+    addTearDown(tester.view.reset);
     ReceiveSharingIntent.setMockValues(
       initialMedia: shared,
       mediaStream: const Stream.empty(),
@@ -123,7 +280,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       Provider<MatrixState>.value(
-        value: FakeMatrix(client, prefs),
+        value: _Matrix(client, prefs),
         child: MaterialApp(
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
@@ -140,88 +297,294 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   }
 
-  testWidgets('a link sent with Direct Share opens with the person and its '
-      'preview', (tester) async {
-    await open(tester, [
-      SharedMediaFile(path: _link, type: SharedMediaType.url),
-    ], target: '!mia:x');
-    expect(find.text('Send to'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(RecipientField),
-        matching: find.text('Mia Chen'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byType(LinkPreviewCard), findsOneWidget);
-    expect(find.byKey(const ValueKey('share-sheet-recent')), findsOneWidget);
-    expect(find.byType(ComposeBar), findsOneWidget);
-    await done(tester);
+  final link = [SharedMediaFile(path: _link, type: SharedMediaType.url)];
+  final recent = find.byKey(const ValueKey('share-sheet-recent'));
+  final sheet = find.byType(BottomSheet);
+
+  Color? sendColor(WidgetTester tester) => tester
+      .widget<IconButton>(find.byKey(const Key('send_button')))
+      .style
+      ?.backgroundColor
+      ?.resolve({});
+
+  group('nobody picked', () {
+    testWidgets('the recent chats show, and the link waits in the message '
+        'field', (tester) async {
+      await open(tester, link);
+      expect(recent, findsOneWidget);
+      expect(find.byType(ChatPageWithRoom), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ComposeBar),
+          matching: find.text(_link),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(LinkPreviewCard), findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('a photo is staged in the composer, text is in its field', (
+      tester,
+    ) async {
+      await open(tester, [
+        SharedMediaFile(
+          path: 'C:/shared/ramen.png',
+          type: SharedMediaType.image,
+          mimeType: 'image/png',
+        ),
+        SharedMediaFile(path: 'Look at this', type: SharedMediaType.text),
+      ]);
+      final strip = tester.widget<ComposerAttachmentStrip>(
+        find.byType(ComposerAttachmentStrip),
+      );
+      expect(
+        [for (final XFile file in strip.files) file.path.split('/').last],
+        ['ramen.png'],
+      );
+      expect(find.text('Look at this'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('a long name under a recent chat wraps to two lines and '
+        'ends in an ellipsis', (tester) async {
+      const long = 'The Saturday Morning Run Club of Chicago';
+      addFakeChat(client, '!run:x', long, lastMessageTime: DateTime.now());
+      await open(tester, link);
+      // It is the last of the recent chats.
+      await tester.scrollUntilVisible(
+        find.descendant(of: recent, matching: find.text(long)),
+        200,
+        scrollable: find.descendant(
+          of: recent,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      RenderParagraph label(String name) => tester.renderObject(
+        find.descendant(of: recent, matching: find.text(name)),
+      );
+      final longLabel = label(long);
+      final text = tester.widget<Text>(
+        find.descendant(of: recent, matching: find.text(long)),
+      );
+      expect(text.maxLines, 2);
+      expect(text.overflow, TextOverflow.ellipsis);
+      expect(text.textAlign, TextAlign.center);
+      final style = text.style!;
+      expect(longLabel.didExceedMaxLines, isTrue);
+      expect(
+        longLabel.size.height,
+        closeTo(2 * style.fontSize! * style.height!, 1),
+      );
+      // The avatars stay in line, so the names start level.
+      expect(
+        tester.getTopLeft(find.text(long)).dy,
+        tester.getTopLeft(find.text('Sam Rivera')).dy,
+      );
+      await done(tester);
+    });
+
+    testWidgets('the recent chats carry network badges while the chat list '
+        'does', (tester) async {
+      await open(tester, link);
+      expect(
+        find.descendant(of: recent, matching: find.byType(MergedBadge)),
+        findsOneWidget,
+      );
+      await done(tester);
+    });
+
+    testWidgets('the recent chats carry no network badges while the chat '
+        'list does not', (tester) async {
+      await AppSettings.chatListNetworkBadges.setItem(false);
+      await open(tester, link);
+      expect(
+        find.descendant(of: recent, matching: find.byType(MergedBadge)),
+        findsNothing,
+      );
+      await done(tester);
+    });
+
+    testWidgets('a new group has no history to show, so the sheet says the '
+        'first message creates it', (tester) async {
+      delivery = _GroupDelivery();
+      await open(tester, link);
+      final controller = tester.state<NewPrivateChatController>(
+        find.byType(NewPrivateChat),
+      );
+      // Picking asks the networks about the person on timers, which only
+      // settling runs.
+      for (final name in ['Mia Chen', 'Quinn Imsg']) {
+        unawaited(
+          controller.pickPerson(
+            controller.recentPeople.firstWhere((person) => person.name == name),
+          ),
+        );
+        await settle(tester);
+      }
+      expect(find.text('Your first message creates the group'), findsOneWidget);
+      expect(find.byType(ChatPageWithRoom), findsNothing);
+      expect(find.byType(ComposeBar), findsOneWidget);
+      await done(tester);
+    });
   });
 
-  testWidgets('a photo is staged in the composer, text is in its field', (
-    tester,
-  ) async {
-    await open(tester, [
-      SharedMediaFile(
-        path: 'C:/shared/ramen.png',
-        type: SharedMediaType.image,
-        mimeType: 'image/png',
-      ),
-      SharedMediaFile(path: 'Look at this', type: SharedMediaType.text),
-    ]);
-    final strip = tester.widget<ComposerAttachmentStrip>(
-      find.byType(ComposerAttachmentStrip),
-    );
-    expect(
-      [for (final XFile file in strip.files) file.path.split('/').last],
-      ['ramen.png'],
-    );
-    expect(find.text('Look at this'), findsOneWidget);
-    await done(tester);
+  group('an existing chat', () {
+    testWidgets('a link sent with Direct Share opens the chat page with the '
+        'link in its message field', (tester) async {
+      await open(tester, link, target: '!mia:x');
+      expect(
+        find.descendant(
+          of: find.byType(RecipientField),
+          matching: find.text('Mia Chen'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ChatComposer),
+          matching: find.text(_link),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ComposeBar), findsNothing);
+      expect(find.byType(LinkPreviewCard), findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('its history shows as the chat page shows it, in place of '
+        'the recent chats', (tester) async {
+      await open(tester, link, target: '!mia:x');
+      expect(find.byType(ChatEventList), findsOneWidget);
+      expect(find.text('Dinner tonight?'), findsOneWidget);
+      expect(find.text('See you at 7'), findsOneWidget);
+      expect(recent, findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('an iMessage group shows its network and a send button in '
+        'iMessage\'s colour', (tester) async {
+      await open(tester, link, target: '!squad:x');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('compose-to-locked')),
+          matching: find.byType(GroupAvatar),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Who is in for Sunday?'), findsOneWidget);
+      expect(find.byType(ChatNetworkIcons), findsOneWidget);
+      expect(find.byKey(const ValueKey('network-!squad:x')), findsOneWidget);
+      expect(sendColor(tester), NetworkColors.defaults['imessage']);
+      await done(tester);
+    });
+
+    testWidgets('switching a merged contact to Google Messages turns the '
+        'send button its colour and sends there', (tester) async {
+      await open(tester, link, target: 'contact_c_drew');
+      expect(sendColor(tester), NetworkColors.defaults['imessage']);
+      await tester.tap(find.byKey(const ValueKey('network-!drew-gm:x')));
+      await settle(tester);
+      expect(sendColor(tester), NetworkColors.defaults['gmessages']);
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      expect(drewOnGoogle.sentTexts.map((sent) => sent.text), [_link]);
+      expect(drewOnIMessage.sentTexts, isEmpty);
+      expect(calls.map((c) => c.method), ['confirm']);
+      expect(find.text('Sent to Drew Andersen'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('sending folds the sheet away and confirms over the app '
+        'that shared', (tester) async {
+      await open(tester, link, target: '!mia:x');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      expect(mia.sentTexts.map((sent) => sent.text), [_link]);
+      expect(find.byType(ChatPageWithRoom), findsNothing);
+      expect(calls.map((c) => c.method), ['confirm']);
+      expect(find.text('Sent to Mia Chen'), findsOneWidget);
+      await tester.tap(find.text('View'));
+      await settle(tester);
+      expect(calls.last.method, 'openChat');
+      expect(calls.last.arguments, '/rooms/!mia:x');
+      await done(tester);
+    });
+
+    testWidgets('closing the sheet sends nothing and closes the window', (
+      tester,
+    ) async {
+      await open(tester, link, target: '!mia:x');
+      await tester.tap(find.byKey(const ValueKey('share-sheet-close')));
+      await settle(tester);
+      expect(mia.sentTexts, isEmpty);
+      expect(calls.map((c) => c.method), ['finish']);
+      await done(tester);
+    });
+
+    testWidgets('with no drag handle, swiping the header down sends nothing '
+        'and closes the window', (tester) async {
+      await open(tester, link, target: '!mia:x');
+      expect(tester.widget<BottomSheet>(sheet).showDragHandle, isNot(true));
+      await tester.fling(find.text('Send to'), const Offset(0, 600), 2000);
+      await settle(tester);
+      expect(mia.sentTexts, isEmpty);
+      expect(calls.map((c) => c.method), ['finish']);
+      await done(tester);
+    });
   });
 
-  testWidgets('sending folds the sheet away and confirms over the app that '
-      'shared', (tester) async {
-    await open(tester, [
-      SharedMediaFile(path: _link, type: SharedMediaType.url),
-    ], target: '!mia:x');
-    await tester.tap(find.byKey(const ValueKey('compose-send')));
-    await settle(tester);
-    expect(delivery.sent, ['!mia:x: 0 "$_link"']);
-    expect(find.byType(ComposeBar), findsNothing);
-    expect(calls.map((c) => c.method), ['confirm']);
-    expect(find.text('Sent to Mia Chen'), findsOneWidget);
-    await tester.tap(find.text('View'));
-    await settle(tester);
-    expect(calls.last.method, 'openChat');
-    expect(calls.last.arguments, startsWith('/rooms/'));
-    await done(tester);
-  });
+  group('the sheet\'s height', () {
+    /// Where the sheet's top edge stands: 48 under the status bar.
+    const top = _statusBar + 48;
 
-  testWidgets('closing the sheet sends nothing and closes the window', (
-    tester,
-  ) async {
-    await open(tester, [
-      SharedMediaFile(path: _link, type: SharedMediaType.url),
-    ], target: '!mia:x');
-    await tester.tap(find.byKey(const ValueKey('share-sheet-close')));
-    await settle(tester);
-    expect(delivery.sent, isEmpty);
-    expect(calls.map((c) => c.method), ['finish']);
-    await done(tester);
-  });
+    testWidgets('it stands 48 under the status bar, and stays there as a '
+        'chat is picked', (tester) async {
+      await open(tester, link);
+      expect(tester.getRect(sheet).top, closeTo(top, 0.5));
+      expect(tester.getRect(sheet).bottom, closeTo(_screen.height, 0.5));
+      await tester.tap(
+        find.descendant(of: recent, matching: find.text('Mia Chen')),
+      );
+      await settle(tester);
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      expect(tester.getRect(sheet).top, closeTo(top, 0.5));
+      await done(tester);
+    });
 
-  testWidgets('swiping the sheet down sends nothing and closes the window', (
-    tester,
-  ) async {
-    await open(tester, [
-      SharedMediaFile(path: _link, type: SharedMediaType.url),
-    ], target: '!mia:x');
-    await tester.fling(find.text('Send to'), const Offset(0, 600), 2000);
-    await settle(tester);
-    expect(delivery.sent, isEmpty);
-    expect(calls.map((c) => c.method), ['finish']);
-    await done(tester);
+    testWidgets('with the keyboard up it keeps its top, and the To field and '
+        'the chat\'s composer stay in view', (tester) async {
+      const keyboard = 320.0;
+      await open(tester, link, target: '!mia:x');
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      await settle(tester);
+      expect(tester.getRect(sheet).top, closeTo(top, 0.5));
+      final above = _screen.height - keyboard;
+      expect(
+        tester.getRect(find.byType(RecipientField)).bottom,
+        lessThan(above),
+      );
+      expect(
+        tester.getRect(find.byType(ChatComposer)).bottom,
+        lessThanOrEqualTo(above + 0.5),
+      );
+      await done(tester);
+    });
+
+    testWidgets('with the keyboard up New chat\'s composer stays in view', (
+      tester,
+    ) async {
+      const keyboard = 320.0;
+      await open(tester, link);
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      await settle(tester);
+      expect(tester.getRect(sheet).top, closeTo(top, 0.5));
+      expect(
+        tester.getRect(find.byType(ComposeBar)).bottom,
+        lessThanOrEqualTo(_screen.height - keyboard + 0.5),
+      );
+      await done(tester);
+    });
   });
 }

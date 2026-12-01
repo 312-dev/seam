@@ -68,6 +68,8 @@ class ChatView extends StatelessWidget {
     final scrollUpBannerEventId = controller.scrollUpBannerEventId;
 
     final accountConfig = Matrix.of(context).client.applicationAccountConfig;
+    // In the share sheet its header stands in for the app bar.
+    final sheet = controller.widget.sheet;
 
     return PopScope(
       canPop:
@@ -109,270 +111,284 @@ class ChatView extends StatelessWidget {
               builder: (context, _, body) => Scaffold(
                 key: Key('chat_page'),
                 extendBodyBehindAppBar: true,
-                appBar: AppBar(
-                  actionsIconTheme: IconThemeData(
-                    color: controller.selectedEvents.isEmpty
-                        ? null
-                        : theme.colorScheme.onTertiaryContainer,
-                  ),
-                  backgroundColor: controller.selectedEvents.isEmpty
-                      ? controller.activeThreadId != null
-                            ? theme.colorScheme.secondaryContainer
-                            : theme.colorScheme.surface
-                      : theme.colorScheme.tertiaryContainer,
-                  automaticallyImplyLeading: false,
-                  leading: controller.selectMode
-                      ? IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: controller.clearSelectedEvents,
-                          tooltip: L10n.of(context).close,
-                          color: theme.colorScheme.onTertiaryContainer,
-                        )
-                      : activeThreadId != null
-                      ? IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: controller.closeThread,
-                          tooltip: L10n.of(context).backToMainChat,
-                          color: theme.colorScheme.onSecondaryContainer,
-                        )
-                      // A chat bubble and a chat window show only this
-                      // chat, so there is nothing to go back to.
-                      : FluffyThemes.isColumnMode(context) ||
-                            AndroidBubble.isActive.value ||
-                            ChatWindowScope.isChatWindow(context)
-                      ? null
-                      : const Center(child: BackButton()),
-                  // Without a leading button (a chat bubble or a chat
-                  // window) the title keeps the bar's usual 16 dp inset
-                  // rather than touching its edge.
-                  titleSpacing: FluffyThemes.isColumnMode(context)
-                      ? 24
-                      : !controller.selectMode &&
-                            activeThreadId == null &&
-                            (AndroidBubble.isActive.value ||
-                                ChatWindowScope.isChatWindow(context))
-                      ? 16
-                      : 0,
-                  title: ChatAppBarTitle(controller),
-                  actions: [
-                    if (controller.selectMode) ...[
-                      if (controller.canEditSelectedEvents)
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined),
-                          tooltip: L10n.of(context).edit,
-                          onPressed: controller.editSelectedEventAction,
+                appBar: sheet != null
+                    ? null
+                    : AppBar(
+                        actionsIconTheme: IconThemeData(
+                          color: controller.selectedEvents.isEmpty
+                              ? null
+                              : theme.colorScheme.onTertiaryContainer,
                         ),
-                      if (controller.selectedEvents.length == 1 &&
-                          controller.activeThreadId == null &&
-                          controller.room.canSendDefaultMessages)
-                        IconButton(
-                          icon: const Icon(Icons.message_outlined),
-                          tooltip: L10n.of(context).replyInThread,
-                          onPressed: () => controller.enterThread(
-                            controller.selectedEvents.single.eventId,
-                          ),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.copy_outlined),
-                        tooltip: L10n.of(context).copyToClipboard,
-                        onPressed: controller.copyEventsAction,
-                      ),
-                      if (controller.canRedactSelectedEvents)
-                        IconButton(
-                          icon: const Icon(Icons.delete_outlined),
-                          tooltip: L10n.of(context).redactMessage,
-                          onPressed: controller.redactEventsAction,
-                        ),
-                      if (controller.selectedEvents.length == 1)
-                        PopupMenuButton<_EventContextAction>(
-                          useRootNavigator: true,
-                          onSelected: (action) {
-                            switch (action) {
-                              case _EventContextAction.info:
-                                controller.showEventInfo();
-                                controller.clearSelectedEvents();
-                                break;
-                              case _EventContextAction.editHistory:
-                                controller.showEditHistory(
-                                  controller.selectedEvents.single,
-                                );
-                                controller.clearSelectedEvents();
-                                break;
-                              case _EventContextAction.report:
-                                controller.reportEventAction();
-                                break;
-                              case _EventContextAction.block:
-                                controller.blockSenderAction();
-                                break;
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            if (controller.canPinSelectedEvents)
-                              PopupMenuItem(
-                                onTap: controller.pinEvent,
-                                value: null,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(Icons.push_pin_outlined),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).pinMessage),
-                                  ],
+                        backgroundColor: controller.selectedEvents.isEmpty
+                            ? controller.activeThreadId != null
+                                  ? theme.colorScheme.secondaryContainer
+                                  : theme.colorScheme.surface
+                            : theme.colorScheme.tertiaryContainer,
+                        automaticallyImplyLeading: false,
+                        leading: controller.selectMode
+                            ? IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: controller.clearSelectedEvents,
+                                tooltip: L10n.of(context).close,
+                                color: theme.colorScheme.onTertiaryContainer,
+                              )
+                            : activeThreadId != null
+                            ? IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: controller.closeThread,
+                                tooltip: L10n.of(context).backToMainChat,
+                                color: theme.colorScheme.onSecondaryContainer,
+                              )
+                            // A chat bubble and a chat window show only this
+                            // chat, so there is nothing to go back to.
+                            : FluffyThemes.isColumnMode(context) ||
+                                  AndroidBubble.isActive.value ||
+                                  ChatWindowScope.isChatWindow(context)
+                            ? null
+                            : const Center(child: BackButton()),
+                        // Without a leading button (a chat bubble or a chat
+                        // window) the title keeps the bar's usual 16 dp inset
+                        // rather than touching its edge.
+                        titleSpacing: FluffyThemes.isColumnMode(context)
+                            ? 24
+                            : !controller.selectMode &&
+                                  activeThreadId == null &&
+                                  (AndroidBubble.isActive.value ||
+                                      ChatWindowScope.isChatWindow(context))
+                            ? 16
+                            : 0,
+                        title: ChatAppBarTitle(controller),
+                        actions: [
+                          if (controller.selectMode) ...[
+                            if (controller.canEditSelectedEvents)
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined),
+                                tooltip: L10n.of(context).edit,
+                                onPressed: controller.editSelectedEventAction,
+                              ),
+                            if (controller.selectedEvents.length == 1 &&
+                                controller.activeThreadId == null &&
+                                controller.room.canSendDefaultMessages)
+                              IconButton(
+                                icon: const Icon(Icons.message_outlined),
+                                tooltip: L10n.of(context).replyInThread,
+                                onPressed: () => controller.enterThread(
+                                  controller.selectedEvents.single.eventId,
                                 ),
                               ),
-                            if (controller.canSaveSelectedEvent)
-                              PopupMenuItem(
-                                onTap: () => controller.selectedEvents.single
-                                    .saveFileFromMenu(context),
-                                value: null,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(Icons.download_outlined),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).downloadFile),
-                                  ],
-                                ),
+                            IconButton(
+                              icon: const Icon(Icons.copy_outlined),
+                              tooltip: L10n.of(context).copyToClipboard,
+                              onPressed: controller.copyEventsAction,
+                            ),
+                            if (controller.canRedactSelectedEvents)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outlined),
+                                tooltip: L10n.of(context).redactMessage,
+                                onPressed: controller.redactEventsAction,
                               ),
-                            if (controller.timeline case final timeline?
-                                when controller.selectedEvents.single
-                                    .showsEditedMarkIn(timeline))
-                              PopupMenuItem(
-                                value: _EventContextAction.editHistory,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(Icons.history),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).editHistory),
-                                  ],
-                                ),
-                              ),
-                            PopupMenuItem(
-                              value: _EventContextAction.info,
-                              child: Row(
-                                mainAxisSize: .min,
-                                children: [
-                                  const Icon(Icons.info_outlined),
-                                  const SizedBox(width: 12),
-                                  Text(L10n.of(context).messageInfo),
+                            if (controller.selectedEvents.length == 1)
+                              PopupMenuButton<_EventContextAction>(
+                                useRootNavigator: true,
+                                onSelected: (action) {
+                                  switch (action) {
+                                    case _EventContextAction.info:
+                                      controller.showEventInfo();
+                                      controller.clearSelectedEvents();
+                                      break;
+                                    case _EventContextAction.editHistory:
+                                      controller.showEditHistory(
+                                        controller.selectedEvents.single,
+                                      );
+                                      controller.clearSelectedEvents();
+                                      break;
+                                    case _EventContextAction.report:
+                                      controller.reportEventAction();
+                                      break;
+                                    case _EventContextAction.block:
+                                      controller.blockSenderAction();
+                                      break;
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  if (controller.canPinSelectedEvents)
+                                    PopupMenuItem(
+                                      onTap: controller.pinEvent,
+                                      value: null,
+                                      child: Row(
+                                        mainAxisSize: .min,
+                                        children: [
+                                          const Icon(Icons.push_pin_outlined),
+                                          const SizedBox(width: 12),
+                                          Text(L10n.of(context).pinMessage),
+                                        ],
+                                      ),
+                                    ),
+                                  if (controller.canSaveSelectedEvent)
+                                    PopupMenuItem(
+                                      onTap: () => controller
+                                          .selectedEvents
+                                          .single
+                                          .saveFileFromMenu(context),
+                                      value: null,
+                                      child: Row(
+                                        mainAxisSize: .min,
+                                        children: [
+                                          const Icon(Icons.download_outlined),
+                                          const SizedBox(width: 12),
+                                          Text(L10n.of(context).downloadFile),
+                                        ],
+                                      ),
+                                    ),
+                                  if (controller.timeline case final timeline?
+                                      when controller.selectedEvents.single
+                                          .showsEditedMarkIn(timeline))
+                                    PopupMenuItem(
+                                      value: _EventContextAction.editHistory,
+                                      child: Row(
+                                        mainAxisSize: .min,
+                                        children: [
+                                          const Icon(Icons.history),
+                                          const SizedBox(width: 12),
+                                          Text(L10n.of(context).editHistory),
+                                        ],
+                                      ),
+                                    ),
+                                  PopupMenuItem(
+                                    value: _EventContextAction.info,
+                                    child: Row(
+                                      mainAxisSize: .min,
+                                      children: [
+                                        const Icon(Icons.info_outlined),
+                                        const SizedBox(width: 12),
+                                        Text(L10n.of(context).messageInfo),
+                                      ],
+                                    ),
+                                  ),
+                                  if (controller
+                                      .selectedEvents
+                                      .single
+                                      .status
+                                      .isSent)
+                                    PopupMenuItem(
+                                      value: _EventContextAction.report,
+                                      child: Row(
+                                        mainAxisSize: .min,
+                                        children: [
+                                          const Icon(
+                                            Icons.shield_outlined,
+                                            color: Colors.red,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Text(L10n.of(context).reportMessage),
+                                        ],
+                                      ),
+                                    ),
+                                  if (controller.canBlockSelectedSender)
+                                    PopupMenuItem(
+                                      value: _EventContextAction.block,
+                                      child: Row(
+                                        mainAxisSize: .min,
+                                        children: [
+                                          const Icon(
+                                            Icons.block_outlined,
+                                            color: Colors.red,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Text(L10n.of(context).blockUser),
+                                        ],
+                                      ),
+                                    ),
                                 ],
                               ),
+                          ] else if (!controller.room.isArchived) ...[
+                            if (AndroidBubble.isActive.value)
+                              IconButton(
+                                icon: const Icon(Icons.open_in_full),
+                                tooltip: L10n.of(
+                                  context,
+                                ).openInApp(AppSettings.applicationName.value),
+                                onPressed: AndroidBubble.openInApp,
+                              ),
+                            // Keeps a long name, cut short with an ellipsis, clear
+                            // of the first network button.
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: ChatNetworkIcons(controller),
                             ),
-                            if (controller.selectedEvents.single.status.isSent)
-                              PopupMenuItem(
-                                value: _EventContextAction.report,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(
-                                      Icons.shield_outlined,
-                                      color: Colors.red,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).reportMessage),
-                                  ],
-                                ),
-                              ),
-                            if (controller.canBlockSelectedSender)
-                              PopupMenuItem(
-                                value: _EventContextAction.block,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(
-                                      Icons.block_outlined,
-                                      color: Colors.red,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).blockUser),
-                                  ],
-                                ),
-                              ),
+                            ChatSettingsPopupMenu(
+                              controller.room,
+                              true,
+                              onChatDetails: controller.isMerged
+                                  ? controller.openDetails
+                                  : null,
+                              mergedContactId: controller.isMerged
+                                  ? controller.mergedContact?.id
+                                  : null,
+                              onOpenInNewWindow:
+                                  controller.chatWindowTarget == null
+                                  ? null
+                                  : controller.openInNewWindow,
+                            ),
                           ],
-                        ),
-                    ] else if (!controller.room.isArchived) ...[
-                      if (AndroidBubble.isActive.value)
-                        IconButton(
-                          icon: const Icon(Icons.open_in_full),
-                          tooltip: L10n.of(
-                            context,
-                          ).openInApp(AppSettings.applicationName.value),
-                          onPressed: AndroidBubble.openInApp,
-                        ),
-                      // Keeps a long name, cut short with an ellipsis, clear
-                      // of the first network button.
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: ChatNetworkIcons(controller),
-                      ),
-                      ChatSettingsPopupMenu(
-                        controller.room,
-                        true,
-                        onChatDetails: controller.isMerged
-                            ? controller.openDetails
-                            : null,
-                        mergedContactId: controller.isMerged
-                            ? controller.mergedContact?.id
-                            : null,
-                        onOpenInNewWindow: controller.chatWindowTarget == null
-                            ? null
-                            : controller.openInNewWindow,
-                      ),
-                    ],
-                  ],
-                  bottom: PreferredSize(
-                    preferredSize: Size.fromHeight(appbarBottomHeight),
-                    child: Column(
-                      mainAxisSize: .min,
-                      children: [
-                        PinnedEvents(controller),
-                        if (activeThreadId != null)
-                          SizedBox(
-                            height: ChatAppBarListTile.fixedHeight,
-                            child: Center(
-                              child: TextButton.icon(
-                                onPressed: () =>
-                                    controller.scrollToEventId(activeThreadId),
-                                icon: const Icon(Icons.message),
-                                label: Text(L10n.of(context).replyInThread),
-                                style: TextButton.styleFrom(
-                                  foregroundColor:
-                                      theme.colorScheme.onSecondaryContainer,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
+                        ],
+                        bottom: PreferredSize(
+                          preferredSize: Size.fromHeight(appbarBottomHeight),
+                          child: Column(
+                            mainAxisSize: .min,
+                            children: [
+                              PinnedEvents(controller),
+                              if (activeThreadId != null)
+                                SizedBox(
+                                  height: ChatAppBarListTile.fixedHeight,
+                                  child: Center(
+                                    child: TextButton.icon(
+                                      onPressed: () => controller
+                                          .scrollToEventId(activeThreadId),
+                                      icon: const Icon(Icons.message),
+                                      label: Text(
+                                        L10n.of(context).replyInThread,
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: theme
+                                            .colorScheme
+                                            .onSecondaryContainer,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              if (scrollUpBannerEventId != null &&
+                                  activeThreadId == null)
+                                ChatAppBarListTile(
+                                  leading: IconButton(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    icon: const Icon(Icons.close),
+                                    tooltip: L10n.of(context).close,
+                                    onPressed: () {
+                                      controller.discardScrollUpBannerEventId();
+                                      controller.setReadMarker();
+                                    },
+                                  ),
+                                  title: L10n.of(context).jumpToLastReadMessage,
+                                  trailing: TextButton(
+                                    onPressed: () {
+                                      controller.scrollToEventId(
+                                        scrollUpBannerEventId,
+                                      );
+                                      controller.discardScrollUpBannerEventId();
+                                    },
+                                    child: Text(L10n.of(context).jump),
+                                  ),
+                                ),
+                            ],
                           ),
-                        if (scrollUpBannerEventId != null &&
-                            activeThreadId == null)
-                          ChatAppBarListTile(
-                            leading: IconButton(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              icon: const Icon(Icons.close),
-                              tooltip: L10n.of(context).close,
-                              onPressed: () {
-                                controller.discardScrollUpBannerEventId();
-                                controller.setReadMarker();
-                              },
-                            ),
-                            title: L10n.of(context).jumpToLastReadMessage,
-                            trailing: TextButton(
-                              onPressed: () {
-                                controller.scrollToEventId(
-                                  scrollUpBannerEventId,
-                                );
-                                controller.discardScrollUpBannerEventId();
-                              },
-                              child: Text(L10n.of(context).jump),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                        ),
+                      ),
                 floatingActionButton:
                     controller.showScrollDownButton &&
                         controller.selectedEvents.isEmpty
@@ -631,7 +647,14 @@ class ChatView extends StatelessWidget {
                 ),
               ),
             );
-            return _groupOnlineStatus(chat);
+            final page = _groupOnlineStatus(chat);
+            if (sheet == null) return page;
+            return Column(
+              children: [
+                sheet.header(context, ChatNetworkIcons(controller)),
+                Expanded(child: page),
+              ],
+            );
           },
         ),
       ),
