@@ -1107,6 +1107,18 @@ class ChatController extends State<ChatPageWithRoom>
   /// no longer holds the divider in place.
   void releaseReadMarker() => _holdingReadMarker = false;
 
+  /// What a message has under its bubble (reaction chips, assist chips, the
+  /// status line) opened or closed. The divider held at a chat's bottom
+  /// (see [_placeReadMarker]) is let go when the view is at the bottom, so
+  /// the chat stays at the bottom with the new space in view rather than
+  /// moving back to keep the divider in place and hiding it behind the
+  /// composer. Runs during layout, so it only lets the hold go. A view away
+  /// from the bottom is not touched.
+  void belowBubbleChanged() {
+    if (_heldReadMarkerY == null || !scrollController.hasClients) return;
+    if (scrollController.position.pixels <= 0) releaseReadMarker();
+  }
+
   /// Opens the chat on the divider above the unread messages (the event
   /// at [eventIndex] of the visible events) and holds it there.
   void _landOnReadMarker(int eventIndex) {
