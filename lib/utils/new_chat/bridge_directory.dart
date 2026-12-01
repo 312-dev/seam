@@ -63,6 +63,7 @@ class BridgeDirectory {
 
   Future<List<BridgeInfo>>? _bridges;
   Future<List<BridgeContactInput>>? _contacts;
+  final Map<String, Future<List<BridgeContactInput>>> _contactsOf = {};
   DateTime? _fetched;
 
   bool get _stale =>
@@ -73,6 +74,7 @@ class BridgeDirectory {
     if (_stale) {
       _fetched = DateTime.now();
       _contacts = null;
+      _contactsOf.clear();
       _cannotSearch.clear();
       _bridges = api.discover();
     }
@@ -110,12 +112,19 @@ class BridgeDirectory {
         BridgeLookups.knownFor(bridge);
   }
 
-  /// Every contact of every bridge that lists them. A bridge that fails or
-  /// has no contact list adds none.
+  /// Every contact of every bridge that lists them, once all have
+  /// answered; [contactsOf] has each bridge's as soon as it answers.
   Future<List<BridgeContactInput>> contacts() async {
     final bridges = await this.bridges();
     return _contacts ??= Future.wait(
-      bridges.map((bridge) async {
+      bridges.map(contactsOf),
+    ).then((lists) => [for (final list in lists) ...list]);
+  }
+
+  /// [bridge]'s contacts, asked once per directory. A bridge that fails or
+  /// has no contact list has none.
+  Future<List<BridgeContactInput>> contactsOf(BridgeInfo bridge) =>
+      _contactsOf[bridge.name] ??= () async {
         try {
           final contacts = await api.contacts(bridge) ?? const [];
           return [
@@ -125,9 +134,7 @@ class BridgeDirectory {
           Logs().w('Unable to list the contacts of ${bridge.name}', e);
           return const <BridgeContactInput>[];
         }
-      }),
-    ).then((lists) => [for (final list in lists) ...list]);
-  }
+      }();
 
   /// The bridges that answered `search_users` with `M_UNRECOGNIZED`, which
   /// are not asked again until [bridges] reads them anew, so a bridge

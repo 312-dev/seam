@@ -23,6 +23,7 @@ import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/phone_contacts.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:matrix/matrix.dart';
 
 /// A chat the user already has, as a search result.
@@ -190,6 +191,15 @@ class NewChatSources {
 
   List<PhoneBookEntry> phoneBook = const [];
 
+  /// The sources of people besides the chats, bridge names and
+  /// [phoneBookSource], in the order they answered.
+  final List<String> _answered = [];
+
+  int _rankOf(String source) {
+    final index = _answered.indexOf(source);
+    return index < 0 ? _answered.length : index;
+  }
+
   /// Whether to offer reading the phone's contacts.
   bool offerPhoneContacts = false;
 
@@ -228,20 +238,7 @@ class NewChatSources {
       bridges = const [];
       _changed();
     } else {
-      searchBridge = directory.search;
-      directory.bridges().then((value) {
-        bridges = value;
-        _changed();
-        // A query typed before the bridges answered is asked about now.
-        final query = _query;
-        if (query != null && !(_searchTimer?.isActive ?? false)) {
-          _searchBridges(query);
-        }
-      });
-      directory.contacts().then((value) {
-        bridgeContacts = value;
-        _changed();
-      });
+      loadBridges(directory);
     }
     if (await PhoneContacts.shouldOffer()) {
       offerPhoneContacts = true;
@@ -251,9 +248,37 @@ class NewChatSources {
     }
   }
 
+  /// Starts reading [directory]'s bridges and their contact lists, and
+  /// sets [searchBridge].
+  @visibleForTesting
+  void loadBridges(BridgeDirectory directory) {
+    searchBridge = directory.search;
+    directory.bridges().then((value) {
+      bridges = value;
+      _changed();
+      // A query typed before the bridges answered is asked about now.
+      final query = _query;
+      if (query != null && !(_searchTimer?.isActive ?? false)) {
+        _searchBridges(query);
+      }
+      // Each bridge's contacts as soon as it answers, below those of the
+      // bridges that answered before, so a slow one holds up no other and
+      // moves no row already shown.
+      for (final bridge in value) {
+        directory.contactsOf(bridge).then((contacts) {
+          if (_disposed || contacts.isEmpty) return;
+          _answered.add(bridge.name);
+          bridgeContacts = [...bridgeContacts, ...contacts];
+          _changed();
+        });
+      }
+    });
+  }
+
   Future<void> _loadPhoneBook() async {
     final entries = await PhoneContacts.load();
     if (entries.isEmpty) return;
+    _answered.add(phoneBookSource);
     phoneBook = entries;
     _changed();
   }
@@ -340,6 +365,7 @@ class NewChatSources {
       typedEmail: typedEmail,
       networkOf: networkOf,
       nameOf: nameOf,
+      sourceRank: _rankOf,
     );
   }
 
