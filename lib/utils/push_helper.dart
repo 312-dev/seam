@@ -58,6 +58,9 @@ class _PushProgress {
 
   /// The step running when the push failed or ran out of time.
   PushStep step = PushStep.loadClient;
+
+  /// The push's account, once known.
+  Client? client;
 }
 
 Future<void> pushHelper(
@@ -67,7 +70,7 @@ Future<void> pushHelper(
   String? activeRoomId,
   required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
 }) async {
-  l10n ??= await lookupL10n(PlatformDispatcher.instance.locale);
+  final strings = l10n ?? await lookupL10n(PlatformDispatcher.instance.locale);
 
   final progress = _PushProgress();
   try {
@@ -75,7 +78,7 @@ Future<void> pushHelper(
       () => _tryPushHelper(
         notification,
         clients: clients,
-        l10n: l10n,
+        l10n: strings,
         activeRoomId: activeRoomId,
         flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
         progress: progress,
@@ -100,38 +103,15 @@ Future<void> pushHelper(
 
     // A clearing push has no message to stand in for.
     if (notification.roomId != null && !progress.isClearing) {
-      final cause = PushFailureCause.of(e);
-      Logs().w(
-        pushFallbackLog(
+      // Under the lock, as it may update the conversation's notification.
+      await _pushLock.synchronized(
+        () => _showWithoutMessage(
+          notification,
+          error: e,
           step: progress.step,
-          error: pushErrorName(e),
-          cause: cause,
-          shown: 'with the generic text',
-        ),
-      );
-      await flutterLocalNotificationsPlugin.show(
-        id: notification.notificationId,
-        title: l10n.newMessageInFluffyChat,
-        body: l10n.openAppToReadMessages,
-        notificationDetails: NotificationDetails(
-          iOS: DarwinNotificationDetails(
-            threadIdentifier:
-                '${notification.clientName}_${notification.roomId}',
-          ),
-          android: AndroidNotificationDetails(
-            AppConfig.pushNotificationsChannelId,
-            l10n.incomingMessages,
-            number: notification.counts?.unread,
-            ticker: l10n.unreadChatsInApp(
-              AppSettings.applicationName.value,
-              (notification.counts?.unread ?? 0).toString(),
-            ),
-            importance: Importance.high,
-            priority: Priority.max,
-            shortcutId: notification.roomId,
-            category: AndroidNotificationCategory.message,
-            groupKey: notification.clientName,
-          ),
+          client: progress.client,
+          l10n: strings,
+          flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
         ),
       );
     }
@@ -171,6 +151,7 @@ Future<void> _tryPushHelper(
             ) ??
             await ClientManager.createClient(clientName, store));
 
+  progress.client = client;
   lastReceivedPushNotification[client.clientName] = DateTime.now();
 
   l10n ??= await L10n.delegate.load(PlatformDispatcher.instance.locale);
@@ -265,38 +246,102 @@ Future<void> _tryPushHelper(
     if (!backfillDetector.firstBackfill(event.room.id)) return;
   }
 
-  final body = event.type == EventTypes.Encrypted
-      ? l10n.newMessageInFluffyChat
+  // A message that could not be decrypted shows as one that could not be
+  // fetched: under its room and sender, reading "New message".
+  final undecryptable = event.type == EventTypes.Encrypted;
+  final body = undecryptable
+      ? l10n.notificationNewMessage
       : notificationBodyOf(event, l10n);
 
-  // The person object for the android message style notification
-  final avatar = event.room.chatAvatar;
-  final senderAvatar = event.room.isOneToOne
-      ? avatar
-      : event.senderFromMemoryOrFallback.avatarUrl;
-
-  final ownUser = event.room.unsafeGetUserFromMemoryOrFallback(client.userID!);
-
-  final userAvatarFile = await client.tryDownloadNotificationAvatar(
-    ownUser.avatarUrl,
+  await _showMessageNotification(
+    client: client,
+    event: event,
+    notification: notification,
+    body: body,
+    l10n: l10n,
+    flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
+    backfill: backfill,
   );
-  final senderAvatarFile = await client.tryDownloadNotificationAvatar(
-    senderAvatar,
-  );
+  if (undecryptable) {
+    Logs().w(
+      pushFallbackLog(
+        step: PushStep.decrypt,
+        // A failed decryption leaves its reason as the event's text,
+        // which, like any message text, stays out of the log.
+        error: event.content['msgtype'] == MessageTypes.BadEncrypted
+            ? MessageTypes.BadEncrypted
+            : 'not decrypted',
+        cause: PushFailureCause.undecryptable,
+        shown: 'in the conversation',
+      ),
+    );
+  }
+  Logs().v('Push helper has been completed!');
+}
+
+/// Shows [event] with the text [body] in the notification of its
+/// conversation: on Android one notification per conversation, its
+/// messaging style holding the messages shown so far; on Apple platforms
+/// one per message. Returns the notification's id.
+///
+/// An event without a sender stands for a message whose sender is not
+/// known: its line goes under the conversation's name and picture.
+/// [senderName] names the sender where the room's members do not.
+///
+/// With [localOnly] nothing is asked of the homeserver: pictures come from
+/// the cache or are drawn, photos are left out, and the conversation's
+/// shortcut stays as its earlier notifications and the share targets
+/// published it.
+Future<int> _showMessageNotification({
+  required Client client,
+  required Event event,
+  required PushNotification notification,
+  required String body,
+  required L10n l10n,
+  required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+  String? senderName,
+  BackfillReason? backfill,
+  bool localOnly = false,
+}) async {
+  final room = event.room;
+  final senderKnown = event.senderId.isNotEmpty;
 
   // A room in a merged contact shares one conversation (notification,
   // channel, shortcut) with the contact's other rooms.
-  final conversation = notificationConversation(client, event.room.id);
+  final conversation = notificationConversation(client, room.id);
   final id = '${client.clientName}_$conversation'.hashCode;
 
-  final senderName = event.senderFromMemoryOrFallback.calcDisplayname();
+  final roomName =
+      notificationConversationName(client, room.id, MatrixLocals(l10n)) ??
+      room.chatDisplayname(MatrixLocals(l10n));
+
+  // The person object for the android message style notification
+  final avatar = room.chatAvatar;
+  final senderAvatar = room.isOneToOne || !senderKnown
+      ? avatar
+      : event.senderFromMemoryOrFallback.avatarUrl;
+
+  final ownUser = room.unsafeGetUserFromMemoryOrFallback(client.userID!);
+
+  Future<Uint8List?> picture(Uri? uri) => localOnly
+      ? client.cachedNotificationAvatar(uri)
+      : client.tryDownloadNotificationAvatar(uri);
+  final userAvatarFile = await picture(ownUser.avatarUrl);
+  final senderAvatarFile = await picture(senderAvatar);
+
+  final shownSenderName =
+      senderName ??
+      (senderKnown
+          ? event.senderFromMemoryOrFallback.calcDisplayname()
+          : roomName);
   // A sender without a picture gets their initials, as in the app.
-  final senderIcon = senderAvatarFile ?? await renderFallbackAvatar(senderName);
+  final senderIcon =
+      senderAvatarFile ?? await renderFallbackAvatar(shownSenderName);
   // Show notification
 
   // Photos and videos show in the notification. Anything that goes wrong
   // getting one leaves the text, never no notification.
-  final media = PlatformInfos.isAndroid
+  final media = PlatformInfos.isAndroid && !localOnly
       ? await notificationMediaOf(event)
       : null;
 
@@ -305,8 +350,8 @@ Future<void> _tryPushHelper(
     body: body,
     person: Person(
       bot: notificationSenderIsBot(event),
-      key: event.senderId,
-      name: senderName,
+      key: senderKnown ? event.senderId : null,
+      name: shownSenderName,
       icon: senderIcon == null ? null : ByteArrayAndroidIcon(senderIcon),
     ),
     media: media,
@@ -332,14 +377,8 @@ Future<void> _tryPushHelper(
       ..addAll(merged);
   }
 
-  final roomName =
-      notificationConversationName(client, event.room.id, MatrixLocals(l10n)) ??
-      event.room.chatDisplayname(MatrixLocals(l10n));
-
-  final notificationGroupId = event.room.isOneToOne
-      ? 'directChats'
-      : 'groupChats';
-  final groupName = event.room.isOneToOne ? l10n.directChats : l10n.groups;
+  final notificationGroupId = room.isOneToOne ? 'directChats' : 'groupChats';
+  final groupName = room.isOneToOne ? l10n.directChats : l10n.groups;
 
   final messageRooms = AndroidNotificationChannelGroup(
     notificationGroupId,
@@ -384,13 +423,13 @@ Future<void> _tryPushHelper(
             icon: userAvatarFile == null
                 ? null
                 : ByteArrayAndroidIcon(userAvatarFile),
-            key: event.room.client.userID,
+            key: client.userID,
           ),
-          conversationTitle: event.room.isOneToOne ? null : roomName,
-          groupConversation: !event.room.isOneToOne,
+          conversationTitle: room.isOneToOne ? null : roomName,
+          groupConversation: !room.isOneToOne,
           messages: [newMessage],
         ),
-    ticker: event.room.isOneToOne ? body : l10n.senderMessage(senderName, body),
+    ticker: room.isOneToOne ? body : l10n.senderMessage(shownSenderName, body),
     importance: Importance.high,
     priority: Priority.max,
     // Backfill posts without sound, vibration or heads-up, and a repost of
@@ -400,8 +439,8 @@ Future<void> _tryPushHelper(
     groupKey: client.clientName,
     actions: androidNotificationActions(event, l10n),
   );
-  final iOSAttachmentPath = PlatformInfos.isIOS
-      ? await client.getIosNotificationAvatar(event.room.chatAvatar)
+  final iOSAttachmentPath = PlatformInfos.isIOS && !localOnly
+      ? await client.getIosNotificationAvatar(room.chatAvatar)
       : null;
   final iOSPlatformChannelSpecifics = DarwinNotificationDetails(
     threadIdentifier: '${notification.clientName}_$conversation',
@@ -421,31 +460,34 @@ Future<void> _tryPushHelper(
 
   final title = roomName;
 
-  if (PlatformInfos.isAndroid) {
+  if (PlatformInfos.isAndroid && !localOnly) {
     await AndroidConversationNotifications.publishShortcut(
       id: conversation,
       name: roomName,
-      roomUrl: AppConfig.inviteLinkPrefix + event.room.id,
+      roomUrl: AppConfig.inviteLinkPrefix + room.id,
       // The shortcut's picture is the conversation icon of this
       // notification, so it is pushed with the chat list's picture before
       // the notification is shown.
-      avatar: await conversationShortcutIcon(client, event.room, roomName),
-      isImportant: event.room.isFavourite,
+      avatar: await conversationShortcutIcon(client, room, roomName),
+      isImportant: room.isFavourite,
     );
   }
 
   final needsTitleAndBody = !PlatformInfos.isAndroid;
 
+  // Apple platforms show one notification per message; elsewhere one per
+  // conversation, updated as messages come in.
+  final shownId = PlatformInfos.isCupertinoStyle
+      ? notification.notificationId
+      : id;
   await flutterLocalNotificationsPlugin.show(
-    // Apple platforms show one notification per message; elsewhere one per
-    // conversation, updated as messages come in.
-    id: PlatformInfos.isCupertinoStyle ? notification.notificationId : id,
+    id: shownId,
     title: needsTitleAndBody ? title : null,
     body: needsTitleAndBody ? body : null,
     notificationDetails: platformChannelSpecifics,
     payload: FluffyChatPushPayload(
       client.clientName,
-      event.room.id,
+      room.id,
       event.eventId,
     ).toString(),
   );
@@ -458,7 +500,118 @@ Future<void> _tryPushHelper(
       flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
     );
   }
-  Logs().v('Push helper has been completed!');
+  return shownId;
+}
+
+/// Shows [notification] without its message, which [error] kept from
+/// loading at [step], from what this device already knows, as the
+/// homeserver is likely what failed: in the notification of the message's
+/// conversation when the room is known here, under its name and picture and
+/// the sender if the push or the database names them, the message reading
+/// "New message"; with the generic text when the room is not known, or the
+/// conversation's notification cannot be shown. Logs why.
+Future<void> _showWithoutMessage(
+  PushNotification notification, {
+  required Object error,
+  required PushStep step,
+  required Client? client,
+  required L10n l10n,
+  required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+}) async {
+  var inConversation = false;
+  if (client != null) {
+    try {
+      inConversation = await _showInConversation(
+        notification,
+        client: client,
+        l10n: l10n,
+        flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
+      );
+    } catch (e, s) {
+      Logs().w('Push helper: unable to show the conversation', e, s);
+    }
+  }
+  Logs().w(
+    pushFallbackLog(
+      step: step,
+      error: pushErrorName(error),
+      cause: PushFailureCause.of(error),
+      shown: inConversation ? 'in the conversation' : 'with the generic text',
+    ),
+  );
+  if (inConversation) return;
+  await flutterLocalNotificationsPlugin.show(
+    id: notification.notificationId,
+    title: l10n.newMessageInFluffyChat,
+    body: l10n.openAppToReadMessages,
+    notificationDetails: NotificationDetails(
+      iOS: DarwinNotificationDetails(
+        threadIdentifier: '${notification.clientName}_${notification.roomId}',
+      ),
+      android: AndroidNotificationDetails(
+        AppConfig.pushNotificationsChannelId,
+        l10n.incomingMessages,
+        number: notification.counts?.unread,
+        ticker: l10n.unreadChatsInApp(
+          AppSettings.applicationName.value,
+          (notification.counts?.unread ?? 0).toString(),
+        ),
+        importance: Importance.high,
+        priority: Priority.max,
+        shortcutId: notification.roomId,
+        category: AndroidNotificationCategory.message,
+        groupKey: notification.clientName,
+      ),
+    ),
+  );
+}
+
+/// Shows "New message" in the notification of [notification]'s
+/// conversation, from local state alone. Returns false, showing nothing,
+/// when the room is not known here.
+Future<bool> _showInConversation(
+  PushNotification notification, {
+  required Client client,
+  required L10n l10n,
+  required FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin,
+}) async {
+  final roomId = notification.roomId!;
+  final room =
+      client.getRoomById(roomId) ??
+      await client.database.getSingleRoom(client, roomId);
+  if (room == null) return false;
+  // The merged contacts decide the conversation; they load from the
+  // database.
+  await MergedContactsStore.forClient(
+    client,
+  ).loaded.timeout(const Duration(seconds: 3), onTimeout: () {});
+
+  final eventId = notification.eventId;
+  final senderId =
+      notification.sender ??
+      (eventId == null
+              ? null
+              : await client.database.getEventById(eventId, room))
+          ?.senderId;
+  final text = l10n.notificationNewMessage;
+  await _showMessageNotification(
+    client: client,
+    event: Event(
+      content: {'msgtype': MessageTypes.Text, 'body': text},
+      type: EventTypes.Message,
+      eventId: eventId ?? '',
+      senderId: senderId ?? '',
+      originServerTs: DateTime.now(),
+      room: room,
+    ),
+    notification: notification,
+    body: text,
+    l10n: l10n,
+    flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
+    senderName: notification.senderDisplayName,
+    localOnly: true,
+  );
+  return true;
 }
 
 /// Loads the event of [notification]. When the homeserver turns down the

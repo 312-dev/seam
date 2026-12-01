@@ -33,6 +33,27 @@ extension NotificationAvatarExtension on Client {
     }
   }
 
+  /// The picture [tryDownloadNotificationAvatar] gives for [avatar], from
+  /// the cache alone: null when it was never downloaded.
+  Future<Uint8List?> cachedNotificationAvatar(Uri? avatar) async {
+    if (avatar == null || homeserver == null) return null;
+    try {
+      return await database.getFile(
+        mxcCacheKey(
+          avatar,
+          thumbnailMethod: ThumbnailMethod.crop,
+          width: notificationAvatarDimension,
+          height: notificationAvatarDimension,
+          animated: false,
+          isThumbnail: true,
+        ),
+      );
+    } catch (e, s) {
+      Logs().w('Unable to read a cached avatar picture', e, s);
+      return null;
+    }
+  }
+
   /// Keep in sync with `createAttachment()` in iOS Notification Extension
   /// This loads the avatar for a room and also stores it in a temporary
   /// directory so the Notification Service Extension can access it later.

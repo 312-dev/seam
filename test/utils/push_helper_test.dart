@@ -10,12 +10,16 @@ import 'dart:ui';
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/android_conversation_notifications.dart';
+import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/push_helper.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -111,6 +115,9 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
   var cancelledAll = false;
   var cancelFails = false;
 
+  /// How many notifications fail to show before they show again.
+  var failingShows = 0;
+
   /// The bodies of the notifications shown, in order.
   List<String?> get shown => [for (final n in notifications) n.body];
 
@@ -121,13 +128,19 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
     String? body,
     NotificationDetails? notificationDetails,
     String? payload,
-  }) async => notifications.add((
-    id: id,
-    title: title,
-    body: body,
-    details: notificationDetails,
-    payload: payload,
-  ));
+  }) async {
+    if (failingShows > 0) {
+      failingShows--;
+      throw PlatformException(code: 'error', message: 'cannot show');
+    }
+    notifications.add((
+      id: id,
+      title: title,
+      body: body,
+      details: notificationDetails,
+      payload: payload,
+    ));
+  }
 
   @override
   Future<void> cancel({required int id, String? tag}) async =>
@@ -213,14 +226,19 @@ void main() {
   late _FakePlugin plugin;
   late L10n l10n;
 
+  late Directory files;
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     sqfliteFfiInit();
+    files = await Directory.systemTemp.createTemp('push_helper_test');
     client = _PushClient(
       database: await MatrixSdkDatabase.init(
         _clientName,
         database: await databaseFactoryFfi.openDatabase(':memory:'),
         sqfliteFactory: databaseFactoryFfi,
+        // Where the file cache keeps the pictures downloaded before.
+        fileStorageLocation: files.uri,
       ),
     );
     plugin = _FakePlugin();
@@ -228,11 +246,12 @@ void main() {
     Logs().outputEvents.clear();
   });
 
-  tearDown(() {
+  tearDown(() async {
     pushTimeout = const Duration(seconds: 30);
     MergedContactsStore.disposeFor(client);
     MatrixFeatures.disposeFor(client);
-    return client.dispose();
+    await client.dispose();
+    await files.delete(recursive: true);
   });
 
   Future<void> push(PushNotification notification) => pushHelper(
@@ -379,6 +398,216 @@ void main() {
         ),
       );
     });
+  });
+
+  group('a push that cannot load its message', () {
+    const withEvent = PushNotification(
+      devices: _devices,
+      roomId: _roomId,
+      eventId: r'$event',
+    );
+    final offline = http.ClientException(
+      "Failed host lookup: 'element.example.org'",
+    );
+
+    MessagingStyleInformation styleOf(_Shown shown) =>
+        shown.details!.android!.styleInformation as MessagingStyleInformation;
+
+    test('shows its room with "New message", as the room\'s own '
+        'notification', () async {
+      _knownRoom(client);
+      client.loadEvent = () => Future.error(offline);
+
+      await expectLater(push(withEvent), throwsA(isA<http.ClientException>()));
+
+      final shown = plugin.notifications.single;
+      expect(shown.title, 'Climbing');
+      expect(shown.body, l10n.notificationNewMessage);
+      // The id, channel, group and shortcut of the room's messages.
+      expect(shown.id, '${_clientName}_$_roomId'.hashCode);
+      expect(shown.payload, '$_clientName|$_roomId|\$event');
+      final android = shown.details!.android!;
+      expect(
+        android.channelId,
+        AndroidConversationNotifications.channelIdOf(_roomId),
+      );
+      expect(android.groupKey, _clientName);
+      expect(android.shortcutId, _roomId);
+      expect(android.category, AndroidNotificationCategory.message);
+      final style = styleOf(shown);
+      expect(style.conversationTitle, 'Climbing');
+      expect(style.groupConversation, isTrue);
+      expect(style.messages!.single.text, l10n.notificationNewMessage);
+      // The push names no sender: the line goes under the room's name.
+      expect(style.messages!.single.person!.name, 'Climbing');
+      expect(
+        fallbackWarnings().single.title,
+        allOf(
+          contains('fetch event failed: ClientException, network'),
+          contains('shown in the conversation'),
+        ),
+      );
+    });
+
+    test('names the sender the push carries', () async {
+      _knownRoom(client);
+      client.loadEvent = () => Future.error(offline);
+
+      await expectLater(
+        push(
+          const PushNotification(
+            devices: _devices,
+            roomId: _roomId,
+            eventId: r'$event',
+            sender: _drew,
+            senderDisplayName: 'Drew Andersen',
+          ),
+        ),
+        throwsA(isA<http.ClientException>()),
+      );
+
+      final line = styleOf(plugin.notifications.single).messages!.single;
+      expect(line.person!.name, 'Drew Andersen');
+      expect(line.person!.key, _drew);
+      expect(line.text, l10n.notificationNewMessage);
+    });
+
+    test('names the sender of the message in the database', () async {
+      final room = _knownRoom(client);
+      await client.database.transaction(
+        () => client.database.storeEventUpdate(
+          _roomId,
+          _message(room, 'Lunch at noon?'),
+          EventUpdateType.timeline,
+          client,
+        ),
+      );
+      client.loadEvent = () => Future.error(offline);
+
+      await expectLater(push(withEvent), throwsA(isA<http.ClientException>()));
+
+      final shown = plugin.notifications.single;
+      final line = styleOf(shown).messages!.single;
+      expect(line.person!.name, 'Drew');
+      // The line stays "New message": the message itself is not shown.
+      expect(shown.body, l10n.notificationNewMessage);
+      expect(line.text, l10n.notificationNewMessage);
+    });
+
+    test('takes pictures from the cache and asks nothing of the '
+        'homeserver', () async {
+      final room = _knownRoom(client);
+      final chatPicture = Uri.parse('mxc://example.org/climbing');
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomAvatar,
+          content: {'url': '$chatPicture'},
+          senderId: _drew,
+          stateKey: '',
+        ),
+      );
+      // The user's own picture is not cached.
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {
+            'membership': 'join',
+            'displayname': 'Me',
+            'avatar_url': 'mxc://example.org/me',
+          },
+          senderId: _userId,
+          stateKey: _userId,
+        ),
+      );
+      client.homeserver = Uri.parse('https://example.org');
+      final cached = (await renderFallbackAvatar('Climbing photo'))!;
+      await client.database.storeFile(
+        chatPicture.getThumbnail(
+          client,
+          width: 128,
+          height: 128,
+          method: ThumbnailMethod.crop,
+          animated: false,
+        ),
+        cached,
+        0,
+      );
+      final requests = <Uri>[];
+      client.httpClient = MockClient((request) async {
+        requests.add(request.url);
+        return http.Response('{"errcode":"M_UNKNOWN"}', 500);
+      });
+      client.loadEvent = () => Future.error(offline);
+
+      await expectLater(push(withEvent), throwsA(isA<http.ClientException>()));
+
+      final line = styleOf(plugin.notifications.single).messages!.single;
+      expect((line.person!.icon! as ByteArrayAndroidIcon).data, cached);
+      expect(requests, isEmpty);
+    });
+
+    test('that cannot be decrypted shows its sender with "New '
+        'message"', () async {
+      final room = _knownRoom(client);
+      client.loadEvent = () async => Event(
+        content: {
+          'msgtype': MessageTypes.BadEncrypted,
+          'body': 'The sender has not sent us the session key.',
+          'can_request_session': true,
+        },
+        type: EventTypes.Encrypted,
+        eventId: r'$event',
+        senderId: _drew,
+        originServerTs: DateTime(2026, 12, 1, 11, 20),
+        room: room,
+      );
+
+      await push(withEvent);
+
+      final shown = plugin.notifications.single;
+      expect(shown.title, 'Climbing');
+      expect(shown.body, l10n.notificationNewMessage);
+      final line = styleOf(shown).messages!.single;
+      expect(line.person!.name, 'Drew');
+      expect(line.text, l10n.notificationNewMessage);
+      expect(
+        fallbackWarnings().single.title,
+        contains('decrypt failed: m.bad.encrypted, undecryptable'),
+      );
+    });
+
+    test('in a room unknown here shows the generic text', () async {
+      client.loadEvent = () => Future.error(offline);
+
+      await expectLater(push(withEvent), throwsA(isA<http.ClientException>()));
+
+      expect(plugin.notifications.single.title, l10n.newMessageInFluffyChat);
+      expect(plugin.notifications.single.body, l10n.openAppToReadMessages);
+      expect(
+        fallbackWarnings().single.title,
+        contains('shown with the generic text'),
+      );
+    });
+
+    test(
+      'shows the generic text when the room\'s notification fails',
+      () async {
+        _knownRoom(client);
+        plugin.failingShows = 1;
+        client.loadEvent = () => Future.error(offline);
+
+        await expectLater(
+          push(withEvent),
+          throwsA(isA<http.ClientException>()),
+        );
+
+        expect(plugin.notifications.single.body, l10n.openAppToReadMessages);
+        expect(
+          fallbackWarnings().single.title,
+          contains('shown with the generic text'),
+        );
+      },
+    );
   });
 
   group('push with an event', () {
