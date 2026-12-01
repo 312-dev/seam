@@ -70,10 +70,10 @@ List<ExistingChat> existingChatsOf(
 
 /// The joined chats whose name, or whose other person's ID, contains
 /// [searchTerm], newest first. Names match as [nameContains] compares them,
-/// so a classic Xbox gamertag finds a chat named with the modern one, which
-/// the chat list's own search does not. A merged contact is found by its
-/// own name or any of its chats' names, and is one entry. [keep] narrows
-/// the rooms further, such as to those the user can write in.
+/// so a classic Xbox gamertag finds a chat named with the modern one, as in
+/// the chat list's search. A merged contact is found by its own name or any
+/// of its chats' names, and is one entry. [keep] narrows the rooms further,
+/// such as to those the user can write in.
 ///
 /// The server's user directory never returns bridged contacts, since
 /// Synapse keeps every user in an appservice namespace out of it, so they
