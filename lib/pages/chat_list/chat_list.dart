@@ -40,6 +40,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/shared_media_intake.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/windows_activation.dart';
@@ -920,8 +921,10 @@ class ChatListController extends State<ChatList>
   void _initReceiveSharingIntent() {
     if (!PlatformInfos.isMobile) return;
 
+    // On Android shares go to the share sheet over the app that shared.
     _intentFileStreamSubscription = listenForSharedMedia(
       _processIncomingSharedMedia,
+      when: () => !ShareSheet.active.value,
     );
 
     if (PlatformInfos.isAndroid) {

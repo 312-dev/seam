@@ -103,8 +103,17 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   /// The first message.
   late final TextEditingController messageController = TextEditingController(
-    text: widget.share?.text,
+    text: _linkBesideField == null ? widget.share?.text : null,
   );
+
+  /// In the share sheet a shared link on its own shows as its preview, not
+  /// in the message field, and goes out after what is typed there.
+  late final String? _linkBesideField = switch (widget.share?.text.trim()) {
+    final text?
+        when widget.asSheet && RegExp(r'^https?://\S+$').hasMatch(text) =>
+      text,
+    _ => null,
+  };
 
   /// Shared files staged in the composer, sent ahead of the text.
   late final List<XFile> stagedFiles = [...?widget.share?.files];
@@ -1125,7 +1134,10 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   SharePayload get _payload => SharePayload(
     files: stagedFiles,
     contents: stagedContents,
-    text: messageController.text.trim(),
+    text: [
+      messageController.text.trim(),
+      ?_linkBesideField,
+    ].where((text) => text.isNotEmpty).join('\n'),
   );
 
   /// The network a new direct chat with the one person in the To field
@@ -1181,7 +1193,9 @@ class NewPrivateChatController extends State<NewPrivateChat> {
           effect: effect,
           // The sheet folds away as the share starts going out; big files
           // go on uploading behind it (see SendKeepAlive).
-          onSending: widget.asSheet ? () => _afterSend(route, room, name) : null,
+          onSending: widget.asSheet
+              ? () => _afterSend(route, room, name)
+              : null,
         );
       } catch (e, s) {
         Logs().w('Unable to send the share', e, s);

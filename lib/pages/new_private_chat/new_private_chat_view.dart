@@ -43,7 +43,6 @@ class NewPrivateChatView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
-    final client = Matrix.of(context).client;
     final conversation = controller.conversation;
     final typing = controller.controller.text.isNotEmpty;
     final Widget body;
@@ -140,15 +139,19 @@ class NewPrivateChatView extends StatelessWidget {
 
 /// What the composer says while empty: the network the message goes out
 /// on, the one selected for the conversation, else the chat's bridge space.
-String _composerHint(BuildContext context, NewPrivateChatController controller) {
+String _composerHint(
+  BuildContext context,
+  NewPrivateChatController controller,
+) {
   final l10n = L10n.of(context);
   final selected = controller.selectedNetwork;
   final sendRoom = controller.sendRoom;
   return (selected != null && selected.isNetwork ? selected.name : null) ??
       (sendRoom == null
           ? null
-          : spacesByChild(Matrix.of(context).client)[sendRoom.id]
-                ?.chatDisplayname(MatrixLocals(l10n))) ??
+          : spacesByChild(
+              Matrix.of(context).client,
+            )[sendRoom.id]?.chatDisplayname(MatrixLocals(l10n))) ??
       l10n.writeAMessage;
 }
 
@@ -171,7 +174,8 @@ class NewPrivateChatSheetView extends StatelessWidget {
     final typing = controller.controller.text.isNotEmpty;
     final checking =
         !controller.showNetworkSwitcher && controller.checkingNetworks;
-    final note = controller.recipients.isEmpty || controller.conversation != null
+    final note =
+        controller.recipients.isEmpty || controller.conversation != null
         ? null
         : controller.unreachable
         ? (controller.failedNetworks.isEmpty

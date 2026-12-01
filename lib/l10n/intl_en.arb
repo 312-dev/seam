@@ -1722,6 +1722,10 @@
   "@shareSheetTitle": {
     "description": "Title of the sheet that sends something another app shared with Seam"
   },
+  "shareSheetView": "View",
+  "@shareSheetView": {
+    "description": "Button on the confirmation after sharing into Seam that opens the chat"
+  },
   "sharedTheLocation": "{username} shared their location",
   "@sharedTheLocation": {
     "type": "String",

@@ -14,12 +14,15 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 /// getInitialMedia, and the chat list asks each time it is built, which
 /// happens again whenever the app leaves a chat bubble. So a share is taken
 /// out of the plugin before it is handled.
+///
+/// While [when] says no, a share is left in the plugin for another listener.
 StreamSubscription<List<SharedMediaFile>> listenForSharedMedia(
-  FutureOr<void> Function(List<SharedMediaFile> files) handle,
-) {
+  FutureOr<void> Function(List<SharedMediaFile> files) handle, {
+  bool Function()? when,
+}) {
   final plugin = ReceiveSharingIntent.instance;
   Future<void> take(List<SharedMediaFile> files) async {
-    if (files.isEmpty) return;
+    if (files.isEmpty || !(when?.call() ?? true)) return;
     final taken = List.of(files);
     await plugin.reset();
     await handle(taken);
