@@ -61,6 +61,12 @@ class MainActivity : FlutterFragmentActivity() {
         // Before super, which hands the share to receive_sharing_intent.
         rememberShareTarget(intent)
         SendingService.rememberTap(intent)
+        // While a chat bubble holds the engine, super cannot hand the intent
+        // on: the recreate that takes the engine back gets it instead (see
+        // RetakeIntents).
+        if (RetakeIntents.keepsForRecreate(holdsEngine = EngineHandoff.holder === this)) {
+            setIntent(intent)
+        }
         super.onNewIntent(intent)
     }
 
@@ -109,6 +115,11 @@ class MainActivity : FlutterFragmentActivity() {
         }
         // After leaving the bubble, so the chat opens in the full app.
         SendingService.openTapped()
+        // The plugins have read a share or link by now; the next recreate
+        // must not bring it again.
+        if (EngineHandoff.holder === this && RetakeIntents.spentOnResume(intent?.action)) {
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
