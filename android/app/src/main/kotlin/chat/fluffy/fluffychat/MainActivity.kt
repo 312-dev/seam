@@ -41,6 +41,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         rememberShareTarget(intent)
+        SendingService.rememberTap(intent)
         super.onCreate(savedInstanceState)
         EngineHandoff.ownership.attached(this)
     }
@@ -48,6 +49,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         // Before super, which hands the share to receive_sharing_intent.
         rememberShareTarget(intent)
+        SendingService.rememberTap(intent)
         super.onNewIntent(intent)
     }
 
@@ -94,6 +96,8 @@ class MainActivity : FlutterFragmentActivity() {
             MethodChannel(it.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
                 .invokeMethod("leaveBubble", null)
         }
+        // After leaving the bubble, so the chat opens in the full app.
+        SendingService.openTapped()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -138,6 +142,9 @@ class MainActivity : FlutterFragmentActivity() {
                 .setMethodCallHandler(mediaPicker)
             MethodChannel(eng.dartExecutor.binaryMessenger, SpellCheckBridge.CHANNEL_NAME)
                 .setMethodCallHandler(SpellCheckBridge(context.applicationContext))
+            MethodChannel(eng.dartExecutor.binaryMessenger, SendingService.CHANNEL_NAME)
+                .also { SendingService.channel = it }
+                .setMethodCallHandler(SendingService.Bridge(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
                 .setMethodCallHandler { call, result ->
                     when (call.method) {

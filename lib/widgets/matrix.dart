@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/message_search/message_search_indexer.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
+import 'package:fluffychat/utils/send_keep_alive.dart';
 import 'package:fluffychat/utils/uia_request_manager.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -228,6 +229,7 @@ class MatrixState extends State<Matrix> {
     _listener = AppLifecycleListener(onStateChange: didChangeAppLifecycleState);
     initMatrix();
     AndroidBubble.init(FluffyChatApp.router, () => widget.clients);
+    SendKeepAlive.listenForTaps(FluffyChatApp.router);
   }
 
   AppLifecycleListener? _listener;

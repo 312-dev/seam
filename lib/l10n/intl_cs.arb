@@ -2398,15 +2398,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Odesílání {count} soubor/ů... Prosíme, neukončujte aplikaci!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "searchIn": "Hledat v chatu \"{chat}\"...",
     "@searchIn": {
         "type": "String",

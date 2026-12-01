@@ -2735,15 +2735,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Посылает {count}файлы... Пожалуйста не выходите!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Сжимаю видео...",
     "resetRecoveryKey": "Сбросить ключ восстановления",
     "pleaseEnter6Digits": "Пожалуйста введите 6 цифра для включения функции блокировки приложения.",

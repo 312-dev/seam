@@ -2761,15 +2761,6 @@
     "doubleTapToReact": "Tapáil faoi dhó le freagairt",
     "doubleTapToReactDescription": "Tapáil faoi dhó ar theachtaireacht le freagairt in ionad téacs a roghnú",
     "doubleTapReaction": "Imoibriú tapála faoi dhó",
-    "sendingFilesDoNotExit": "Ag seoladh {count} comhad... Ná scoir le do thoil!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Ag comhbhrú físeáin...",
     "shareCrashReports": "Comhroinn tuairiscí tuairteála",
     "shareCrashReportsDescription": "An bhfuil tú ag iarraidh tuairiscí tuairteála a roinnt go huathoibríoch leis na forbróirí?",

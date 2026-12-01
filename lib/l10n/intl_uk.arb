@@ -2597,15 +2597,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Надсилання {count} файлів... Не виходьте!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Стиснення відео...",
     "resetAccount": "Скинути обліковий запис",
     "@resetAccount": {

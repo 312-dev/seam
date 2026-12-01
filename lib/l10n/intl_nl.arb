@@ -2756,15 +2756,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "{count} bestanden sturen... Even geduld ajb!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Video comprimeren...",
     "doubleTapToReact": "Dubbele tik om te reageren",
     "doubleTapToReactDescription": "Dubbele tik op een bericht om te reageren of tekst te selecteren",
