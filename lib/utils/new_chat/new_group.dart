@@ -15,6 +15,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/forward_content.dart';
+import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart' as add_people;
@@ -285,7 +286,8 @@ class NewChatDelivery {
   /// does: the files through [sendAttachments], with the text as their
   /// caption when there are files, then the forwarded messages, then the
   /// text when there are no files. The message goes with [effect] when one
-  /// was picked. Throws
+  /// was picked. [onSending] is called once the user agreed to send and the
+  /// sending begins, which can take long for big files. Throws
   /// when anything was not sent, or when the user turned down sending to
   /// the room's unverified devices.
   Future<void> sendShare(
@@ -293,11 +295,13 @@ class NewChatDelivery {
     Room room,
     SharePayload payload, {
     MessageEffect? effect,
+    void Function()? onSending,
   }) async {
     final proceed = await showTrustUserInRoomDialog(context, room);
     if (!proceed || !context.mounted) {
       throw StateError('Sending to ${room.id} was cancelled');
     }
+    onSending?.call();
     Object? failure;
     final captioned = payload.files.isNotEmpty;
     await sendAttachments(
@@ -322,6 +326,10 @@ class NewChatDelivery {
     }
     if (failure case final error?) throw error;
   }
+
+  /// The preview of a link that was shared, for the share sheet.
+  Future<LinkPreviewData?> linkPreview(Client client, Uri url) =>
+      serverLinkPreview(client, url);
 
   /// The timeline of [chat], read-only on the compose screen: every room of
   /// a merged contact as one, else the chat's room. [onUpdate] fires when

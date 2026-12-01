@@ -38,6 +38,7 @@ import 'package:fluffychat/pages/settings_notifications/settings_notifications.d
 import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
+import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/pages/sign_in/browser_sign_in_page.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
@@ -46,6 +47,7 @@ import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
 import 'package:fluffychat/widgets/layouts/empty_page.dart';
@@ -125,6 +127,12 @@ abstract class AppRoutes {
           redirect: loggedInRedirect,
         ),
       ],
+    ),
+    // The share sheet's window: the sheet over the app that shared.
+    GoRoute(
+      path: ShareSheet.route,
+      pageBuilder: (context, state) =>
+          noTransitionPageBuilder(context, state, const ShareSheetPage()),
     ),
     GoRoute(
       path: '/logs',

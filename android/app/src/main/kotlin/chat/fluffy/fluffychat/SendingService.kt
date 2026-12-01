@@ -145,6 +145,15 @@ class SendingService : Service() {
         /** The extra of MainActivity's intent that names the chat to open. */
         private const val EXTRA_ROUTE = "chat.fluffy.fluffychat.SENDING_ROUTE"
 
+        /**
+         * Starts the main window on the chat at [route], which it opens once
+         * in front (see [rememberTap] and [openTapped]).
+         */
+        fun openChatIntent(context: Context, route: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_ROUTE, route)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
         private val gate = SendingServiceGate()
 
         /** The service while it runs in the foreground. */
@@ -230,9 +239,7 @@ class SendingService : Service() {
                     .setSound(null)
                     .setVibrate(null)
             }
-            val tap = Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_ROUTE, notice.route)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val tap = openChatIntent(context, notice.route)
             return builder
                 .setSmallIcon(R.drawable.notifications_icon)
                 .setContentTitle(notice.title)
