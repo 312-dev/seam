@@ -6,6 +6,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/events/link_preview_card.dart';
 import 'package:fluffychat/pages/new_private_chat/compose_widgets.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -72,18 +73,7 @@ class NewPrivateChatView extends StatelessWidget {
             : l10n.composeNewChatHint,
       );
     }
-    // The composer names the network the message goes out on: the one
-    // selected for the conversation, else the chat's bridge space.
-    final selected = controller.selectedNetwork;
-    final sendRoom = controller.sendRoom;
-    final hintText =
-        (selected != null && selected.isNetwork ? selected.name : null) ??
-        (sendRoom == null
-            ? null
-            : spacesByChild(
-                client,
-              )[sendRoom.id]?.chatDisplayname(MatrixLocals(l10n))) ??
-        l10n.writeAMessage;
+    final hintText = _composerHint(context, controller);
     final checking =
         !controller.showNetworkSwitcher && controller.checkingNetworks;
     return Scaffold(
@@ -143,6 +133,271 @@ class NewPrivateChatView extends StatelessWidget {
           ),
           ComposeBar(controller, hintText: hintText),
         ],
+      ),
+    );
+  }
+}
+
+/// What the composer says while empty: the network the message goes out
+/// on, the one selected for the conversation, else the chat's bridge space.
+String _composerHint(BuildContext context, NewPrivateChatController controller) {
+  final l10n = L10n.of(context);
+  final selected = controller.selectedNetwork;
+  final sendRoom = controller.sendRoom;
+  return (selected != null && selected.isNetwork ? selected.name : null) ??
+      (sendRoom == null
+          ? null
+          : spacesByChild(Matrix.of(context).client)[sendRoom.id]
+                ?.chatDisplayname(MatrixLocals(l10n))) ??
+      l10n.writeAMessage;
+}
+
+/// New chat as the share sheet, over the app that shared: the page's To
+/// field, network switcher, suggestions and composer, with the recent chats
+/// as a row of avatars and the shared link as its preview card. Picking and
+/// sending work as on the page.
+class NewPrivateChatSheetView extends StatelessWidget {
+  final NewPrivateChatController controller;
+
+  const NewPrivateChatSheetView(this.controller, {super.key});
+
+  /// The tallest the suggestions get, so the composer stays in view.
+  static const double suggestionsHeight = 280;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final typing = controller.controller.text.isNotEmpty;
+    final checking =
+        !controller.showNetworkSwitcher && controller.checkingNetworks;
+    final note = controller.recipients.isEmpty || controller.conversation != null
+        ? null
+        : controller.unreachable
+        ? (controller.failedNetworks.isEmpty
+              ? l10n.noNetworkCanReach
+              : l10n.networkCheckFailedTitle)
+        : controller.group.isGroup
+        ? l10n.composeNewGroupHint
+        : null;
+    final preview = controller.sharedLinkPreview;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(24, 0, 8, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: controller.showGroupName
+                    ? Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: GroupTitleButton(controller),
+                      )
+                    : Text(
+                        controller.group.isGroup
+                            ? l10n.newGroupChat
+                            : l10n.shareSheetTitle,
+                        style: theme.textTheme.titleLarge,
+                      ),
+              ),
+              if (controller.showNetworkSwitcher)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: ComposeNetworkSwitcher(controller),
+                )
+              else if (checking)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  ),
+                ),
+              IconButton(
+                key: const ValueKey('share-sheet-close'),
+                tooltip: l10n.close,
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ],
+          ),
+        ),
+        RecipientField(controller),
+        ComposeNetworkCheckFailed(controller),
+        if (typing)
+          SizedBox(
+            key: const ValueKey('share-sheet-suggestions'),
+            height: suggestionsHeight,
+            child: _Suggestions(controller),
+          )
+        else if (!controller.groupLocked)
+          _RecentPeopleRow(controller),
+        if (note != null && !typing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              note,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        if (preview != null && !typing)
+          FutureBuilder(
+            future: preview,
+            builder: (context, snapshot) {
+              final data = snapshot.data;
+              if (data == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(left: 8, top: 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LinkPreviewCard(
+                    preview: data,
+                    client: Matrix.of(context).client,
+                    textColor: theme.colorScheme.onSurface,
+                  ),
+                ),
+              );
+            },
+          ),
+        ComposeBar(controller, hintText: _composerHint(context, controller)),
+      ],
+    );
+  }
+}
+
+/// The recent chats of the share sheet: each one's avatar with its network
+/// in the corner, as the chat list draws them, and its name. A tap puts the
+/// chat in the To field, or takes it out.
+class _RecentPeopleRow extends StatelessWidget {
+  final NewPrivateChatController controller;
+
+  const _RecentPeopleRow(this.controller);
+
+  @override
+  Widget build(BuildContext context) {
+    final people = controller.recentPeople;
+    if (people.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      key: const ValueKey('share-sheet-recent'),
+      height: 96,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        children: [
+          for (final person in people)
+            _RecentPerson(
+              person: person,
+              picked: controller.isRecipient(person),
+              onTap: () => controller.pickPerson(person),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentPerson extends StatelessWidget {
+  final NewChatPerson<ExistingChat> person;
+  final bool picked;
+  final void Function() onTap;
+
+  const _RecentPerson({
+    required this.person,
+    required this.picked,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final chat = person.chat;
+    final room = chat?.room;
+    final contact = chat?.contact;
+    // The sheet's colour, which the badge is outlined in.
+    final background = theme.colorScheme.surfaceContainerLow;
+    final space = room == null
+        ? null
+        : spacesByChild(Matrix.of(context).client)[room.id];
+    final avatar = room != null && contact == null && GroupAvatar.shows(room)
+        ? GroupAvatar(room: room, name: person.name)
+        : Avatar(
+            mxContent: person.avatar,
+            name: person.name,
+            size: Avatar.defaultSize,
+          );
+    return Semantics(
+      button: true,
+      selected: picked,
+      label: person.name,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  avatar,
+                  if (picked)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.colorScheme.primary,
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (contact != null && contact.spansNetworks)
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: MergedBadge(
+                        contact: contact,
+                        size: Avatar.defaultSize * 0.42,
+                        outlineColor: background,
+                      ),
+                    )
+                  else if (space != null)
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Avatar(
+                        shapeBorder: RoundedSuperellipseBorder(
+                          side: BorderSide(width: 2, color: background),
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.spaceBorderRadius * 0.5,
+                          ),
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          AppConfig.spaceBorderRadius * 0.5,
+                        ),
+                        mxContent: space.avatar,
+                        size: Avatar.defaultSize * 0.42,
+                        name: space.chatDisplayname(),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                person.name.split(' ').first,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -1718,6 +1718,10 @@
     "type": "String",
     "placeholders": {}
   },
+  "shareSheetTitle": "Send to",
+  "@shareSheetTitle": {
+    "description": "Title of the sheet that sends something another app shared with Seam"
+  },
   "sharedTheLocation": "{username} shared their location",
   "@sharedTheLocation": {
     "type": "String",
