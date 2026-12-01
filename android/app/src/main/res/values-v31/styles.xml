@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12 and later: the system splash screen is Seam Cobalt with the
-         white Seam mark (the adaptive icon's foreground, which keeps the mark
-         inside the splash icon's circle) and no icon backing. The window
-         background matches it for the moment between the splash screen and
-         Flutter's first frame. -->
+    <!-- Android 12 and later: the system splash screen is Seam Cobalt with
+         seam_splash_icon, which plays the opening of the start screen's
+         stitch loader and rests (brand/source/splash_icon.py), and no icon
+         backing. MainActivity hands it over to the loader at the same moment
+         (SplashHandoff). Android 12 plays the icon for
+         windowSplashScreenAnimationDuration, its length; later versions take
+         the length from the drawable. The window background matches it for
+         the moment between the splash screen and Flutter's first frame. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:windowSplashScreenBackground">@color/seam_cobalt</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/seam_splash_icon</item>
+        <item name="android:windowSplashScreenAnimationDuration">750</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
     </style>
 </resources>

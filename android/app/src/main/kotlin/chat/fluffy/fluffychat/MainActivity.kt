@@ -8,6 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.widget.Toast
@@ -44,6 +45,16 @@ class MainActivity : FlutterFragmentActivity() {
         SendingService.rememberTap(intent)
         super.onCreate(savedInstanceState)
         EngineHandoff.ownership.attached(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The start screen takes over from the system splash screen (see
+            // SplashHandoff); then put back the system bars Dart set.
+            splashScreen.setOnExitAnimationListener(
+                SplashHandoff(provideEngine(applicationContext).dartExecutor.binaryMessenger) {
+                    (supportFragmentManager.findFragmentByTag(FLUTTER_FRAGMENT_TAG) as? FlutterFragment)
+                        ?.updateSystemUiOverlays()
+                },
+            )
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -114,6 +125,9 @@ class MainActivity : FlutterFragmentActivity() {
         var engine: FlutterEngine? = null
 
         const val SHARE_CHANNEL_NAME = "chat.fluffy.fluffychat/share"
+
+        /** FlutterFragmentActivity's tag for its fragment, which it keeps private. */
+        private const val FLUTTER_FRAGMENT_TAG = "flutter_fragment"
 
         /** The shortcut a Direct Share picked, until Dart takes it. */
         var pendingShareShortcutId: String? = null

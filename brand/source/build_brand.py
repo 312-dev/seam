@@ -1,5 +1,5 @@
 # Rebuilds every Seam brand asset from seam_mark.py: the kit in brand/ (master SVGs, PNG sizes, Android
-# launcher and notification icons, the Play Store icon, web, Windows and Apple icons), then copies each
+# launcher, notification and launch screen icons, the Play Store icon, web, Windows and Apple icons), then copies each
 # file the app ships to its place in the app (see INSTALL at the end, and brand/BRAND.md).
 # Usage (from the brand/ folder):  python3 source/build_brand.py
 # Needs python3 with Pillow, skia-pathops and fonttools, and google-chrome (headless) to rasterise the SVGs.
@@ -57,7 +57,7 @@ for px in (64,128,256,512,1024):
 for px in (16,24,32,48,64,96,128,256,512):
     size('seam-glyph-white',px).save(f'{PNG}/seam-glyph-white-{px}.png'); size('seam-glyph-dark',px).save(f'{PNG}/seam-glyph-dark-{px}.png')
 
-# Android: adaptive launcher icon (108 dp layers) + legacy icons (48 dp) + the pre-Android 12 launch image
+# Android: adaptive launcher icon (108 dp layers) + legacy icons (48 dp)
 dens={'mdpi':1,'hdpi':1.5,'xhdpi':2,'xxhdpi':3,'xxxhdpi':4}
 for d,k in dens.items():
     md=f'{AND}/mipmap-{d}'; os.makedirs(md,exist_ok=True)
@@ -65,11 +65,13 @@ for d,k in dens.items():
     size('android-monochrome',int(108*k)).save(f'{md}/ic_launcher_monochrome.png')
     size('seam-app-icon',int(48*k)).save(f'{md}/ic_launcher.png')
     circle(size('seam-app-icon',int(48*k))).save(f'{md}/ic_launcher_round.png')
-    dd=f'{AND}/drawable-{d}'; os.makedirs(dd,exist_ok=True)
-    size('seam-mark',int(177*k)).save(f'{dd}/splash.png')     # 177 dp, centred on cobalt by launch_background.xml
 # notification icon (24 dp): a vector drawable, so the status bar draws it sharp at every density
 os.makedirs(f'{AND}/drawable',exist_ok=True)
 subprocess.run([sys.executable,os.path.join(HERE,'notification_icon.py'),f'{AND}/drawable/ic_stat_seam.xml'],check=True)
+# launch screens: vector drawables, so they are sharp at every density. seam_splash_icon.xml is the Android 12+ splash
+# screen's icon, animated as the opening of the app's stitch loader; seam_splash_mark.xml the mark still, centred on
+# cobalt by launch_background.xml before Android 12
+subprocess.run([sys.executable,os.path.join(HERE,'splash_icon.py'),f'{AND}/drawable'],check=True)
 os.makedirs(f'{AND}/mipmap-anydpi-v26',exist_ok=True); os.makedirs(f'{AND}/values',exist_ok=True)
 adaptive='''<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -146,7 +148,7 @@ for d in dens:
     put(f'{AND}/mipmap-{d}/ic_launcher_foreground.png',f'{RES}/drawable-{d}/ic_launcher_foreground.png')
     put(f'{AND}/mipmap-{d}/ic_launcher_monochrome.png',f'{RES}/drawable-{d}/ic_launcher_monochrome.png')
     put(f'{AND}/mipmap-{d}/ic_launcher.png',f'{RES}/mipmap-{d}/ic_launcher.png')
-    put(f'{AND}/drawable-{d}/splash.png',f'{RES}/drawable-{d}/splash.png')
+for n in ('seam_splash_icon','seam_splash_mark'): put(f'{AND}/drawable/{n}.xml',f'{RES}/drawable/{n}.xml')
 # the app's copy keeps its older name because the code loads it by that name
 put(f'{AND}/drawable/ic_stat_seam.xml',f'{RES}/drawable/notifications_icon.xml')
 put(f'{PNG}/seam-app-icon-512.png','assets/seam/seam_app_icon.png')
