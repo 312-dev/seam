@@ -160,9 +160,28 @@ void main() {
       ]);
       expect(items[0].title, 'My Account | .xyz');
       expect(items[0].thumbnailMxc, Uri.parse('mxc://x/preview'));
+      expect(items[0].thumbnailIsIcon, isFalse);
       expect(items[1].title, isNull);
       expect(items[0].id, isNot(items[1].id));
       expect(items[0].caption, contains('and'));
+    });
+
+    test('marks a preview picture that is the site icon', () {
+      final item = _classify({
+        'msgtype': 'm.text',
+        'body': 'https://metrp.io/i/a',
+        'com.beeper.linkpreviews': [
+          {
+            'matched_url': 'https://metrp.io/i/a',
+            'og:title': 'Metropolis',
+            'og:image': 'mxc://x/favicon',
+            'og:image:type': 'image/vnd.microsoft.icon',
+            'matrix:image:size': 1150,
+          },
+        ],
+      }).single;
+      expect(item.thumbnailMxc, Uri.parse('mxc://x/favicon'));
+      expect(item.thumbnailIsIcon, isTrue);
     });
 
     test('lists nothing for plain text, edits and broken attachments', () {

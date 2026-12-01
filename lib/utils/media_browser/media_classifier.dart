@@ -150,6 +150,7 @@ List<MediaItem> classifyMediaEvent(
         url: Uri.parse(link),
         title: previews[link]?.title,
         thumbnailMxc: previews[link]?.image,
+        thumbnailIsIcon: previews[link]?.imageIsIcon ?? false,
         caption: body == link ? null : body,
       ),
   ];

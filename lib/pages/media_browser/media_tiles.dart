@@ -167,17 +167,27 @@ class _PlayGlyph extends StatelessWidget {
 
 /// The thumbnail of a picture, video or link preview, fetched at [extent]
 /// times the device pixel ratio (see [MediaItemTile.tilePicture]). An
-/// encrypted file's thumbnail is decrypted through its event. Without a
-/// thumbnail it draws an icon: a tile never loads the attachment itself.
+/// encrypted file's thumbnail is decrypted through its event, and a site
+/// icon is drawn from its file, fitted into the square. Without a thumbnail
+/// it draws its placeholder: a tile never loads the attachment itself.
 class MediaThumbnail extends StatelessWidget {
   final MediaItem item;
   final double extent;
   final MediaTileScope scope;
 
+  /// See [MxcImage.onError].
+  final VoidCallback? onError;
+
+  /// Drawn until the picture is here, and when there is none; by default
+  /// an icon for the item's kind.
+  final WidgetBuilder? placeholder;
+
   const MediaThumbnail({
     required this.item,
     required this.extent,
     required this.scope,
+    this.onError,
+    this.placeholder,
     super.key,
   });
 
@@ -209,6 +219,7 @@ class MediaThumbnail extends StatelessWidget {
           cacheName: mediaThumbnailCacheName,
           cacheKey: '${item.id}@${extent.round()}',
           placeholder: _placeholder,
+          onError: onError,
         );
       case MediaTilePicture.byAddress:
         final uri = item.tileAddress!;
@@ -222,11 +233,30 @@ class MediaThumbnail extends StatelessWidget {
           cacheName: mediaThumbnailCacheName,
           cacheKey: mediaThumbnailCacheKey(uri, extent),
           placeholder: _placeholder,
+          onError: onError,
+        );
+      case MediaTilePicture.icon:
+        final uri = item.tileAddress!;
+        return MxcImage(
+          uri: uri,
+          width: extent,
+          height: extent,
+          fit: BoxFit.contain,
+          isThumbnail: false,
+          client: scope.client,
+          cacheName: mediaThumbnailCacheName,
+          // The file itself, the same bytes at any size.
+          cacheKey: '$uri',
+          placeholder: _placeholder,
+          onError: onError,
         );
     }
   }
 
-  Widget _placeholder(BuildContext context) => SizedBox(
+  Widget _placeholder(BuildContext context) =>
+      placeholder?.call(context) ?? _kindIcon(context);
+
+  Widget _kindIcon(BuildContext context) => SizedBox(
     width: extent,
     height: extent,
     child: Icon(switch (item.kind) {
@@ -270,16 +300,14 @@ class _StoredPoster extends StatelessWidget {
 }
 
 /// A link as a rounded outlined card: the page's title, its domain, who
-/// sent it and when, and its preview picture, or a link glyph on a tonal
-/// circle when it has none.
+/// sent it and when, and its preview picture or the site's icon, or a link
+/// glyph on a tonal circle when it has neither.
 class MediaLinkCard extends StatelessWidget {
   final MediaItem item;
   final MediaTileScope scope;
 
   /// The card's height; lists of links use it as their fixed item extent.
   static const height = 112.0;
-
-  static const _previewExtent = 80.0;
 
   const MediaLinkCard({required this.item, required this.scope, super.key});
 
@@ -327,27 +355,82 @@ class MediaLinkCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              if (item.tilePicture == MediaTilePicture.none)
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: theme.colorScheme.secondaryContainer,
-                  foregroundColor: theme.colorScheme.onSecondaryContainer,
-                  child: const Icon(Icons.link_rounded),
-                )
-              else
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox.square(
-                    dimension: _previewExtent,
-                    child: MediaThumbnail(
-                      item: item,
-                      extent: _previewExtent,
-                      scope: scope,
-                    ),
-                  ),
-                ),
+              _LinkPicture(
+                key: ValueKey(item.tileAddress),
+                item: item,
+                scope: scope,
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A link card's picture: the preview's thumbnail in a rounded square, the
+/// site's icon from its file, or the link glyph on a tonal circle when
+/// there is neither, or the picture cannot be shown.
+class _LinkPicture extends StatefulWidget {
+  final MediaItem item;
+  final MediaTileScope scope;
+
+  const _LinkPicture({required this.item, required this.scope, super.key});
+
+  @override
+  State<_LinkPicture> createState() => _LinkPictureState();
+}
+
+class _LinkPictureState extends State<_LinkPicture> {
+  static const _previewExtent = 80.0;
+  static const _glyphExtent = 48.0;
+  static const _iconExtent = 40.0;
+
+  bool _failed = false;
+
+  void _onError() => setState(() => _failed = true);
+
+  Widget _glyph(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      radius: _glyphExtent / 2,
+      backgroundColor: colorScheme.secondaryContainer,
+      foregroundColor: colorScheme.onSecondaryContainer,
+      child: const Icon(Icons.link_rounded),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final picture = widget.item.tilePicture;
+    if (_failed || picture == MediaTilePicture.none) return _glyph(context);
+    if (picture == MediaTilePicture.icon) {
+      // In the glyph's place, which shows until the icon is here.
+      return SizedBox.square(
+        dimension: _glyphExtent,
+        child: Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: MediaThumbnail(
+              item: widget.item,
+              extent: _iconExtent,
+              scope: widget.scope,
+              onError: _onError,
+              placeholder: _glyph,
+            ),
+          ),
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox.square(
+        dimension: _previewExtent,
+        child: MediaThumbnail(
+          item: widget.item,
+          extent: _previewExtent,
+          scope: widget.scope,
+          onError: _onError,
         ),
       ),
     );
