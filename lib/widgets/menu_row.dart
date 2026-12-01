@@ -50,8 +50,9 @@ abstract final class MenuRows {
 
 /// A popup menu row on [MenuRows]: a leading [icon] (or [leading], drawn in
 /// the icon's square), then [label], then [trailing] at the end. A
-/// [destructive] row, one that leaves, deletes, reports or blocks, draws
-/// its icon and label in the error colour.
+/// [destructive] row, one that leaves, deletes, removes someone or
+/// something, reports, blocks or bans, draws its icon and label in the
+/// error colour.
 PopupMenuItem<T> menuRow<T>({
   required String label,
   IconData? icon,

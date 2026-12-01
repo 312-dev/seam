@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -139,79 +140,44 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
           },
           itemBuilder: (BuildContext context) => [
             if (widget.onOpenInNewWindow != null)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.openInNewWindow,
-                child: Row(
-                  children: [
-                    const Icon(Icons.open_in_new_outlined),
-                    const SizedBox(width: 12),
-                    Flexible(child: Text(L10n.of(context).openInNewWindow)),
-                  ],
-                ),
+                icon: Icons.open_in_new_outlined,
+                label: L10n.of(context).openInNewWindow,
               ),
             if (widget.displayChatDetails && widget.room.membership == .join)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.details,
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline_rounded),
-                    const SizedBox(width: 12),
-                    Text(L10n.of(context).chatDetails),
-                  ],
-                ),
+                icon: Icons.info_outline_rounded,
+                label: L10n.of(context).chatDetails,
               ),
             if (widget.room.membership case .join || .leave)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.search,
-                child: Row(
-                  children: [
-                    const Icon(Icons.search_outlined),
-                    const SizedBox(width: 12),
-                    Text(L10n.of(context).search),
-                  ],
-                ),
+                icon: Icons.search_outlined,
+                label: L10n.of(context).search,
               ),
             if (widget.room.membership case .join || .leave)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.media,
-                child: Row(
-                  children: [
-                    const Icon(Icons.perm_media_outlined),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(L10n.of(context).mediaLinksAndFiles),
-                    ),
-                  ],
-                ),
+                icon: Icons.perm_media_outlined,
+                label: L10n.of(context).mediaLinksAndFiles,
               ),
             if (plumbing &&
                 (widget.room.membership == Membership.join ||
                     widget.room.membership == Membership.leave))
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.encryption,
-                child: Row(
-                  children: [
-                    const Icon(Icons.lock_outlined),
-                    const SizedBox(width: 12),
-                    Text(L10n.of(context).encryption),
-                  ],
-                ),
+                icon: Icons.lock_outlined,
+                label: L10n.of(context).encryption,
               ),
-            PopupMenuItem<ChatPopupMenuActions>(
+            menuRow(
               value: ChatPopupMenuActions.leave,
-              child: Row(
-                children: [
-                  const Icon(Icons.delete_outlined),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      plumbing
-                          ? L10n.of(context).leave
-                          : L10n.of(context).deleteConversation,
-                    ),
-                  ),
-                ],
-              ),
+              icon: Icons.delete_outlined,
+              label: plumbing
+                  ? L10n.of(context).leave
+                  : L10n.of(context).deleteConversation,
+              destructive: true,
             ),
           ],
         ),

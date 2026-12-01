@@ -19,6 +19,7 @@ import 'package:fluffychat/utils/video_auto_download.dart';
 import 'package:fluffychat/utils/video_file_cache.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/blur_hash.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -355,6 +356,7 @@ class _PlaybackSpeedButton extends StatelessWidget {
       for (final speed in _speeds)
         PopupMenuItem(
           value: speed,
+          height: MenuRows.height,
           child: Text(
             '${speed == speed.roundToDouble() ? speed.toInt() : speed}x',
           ),

@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
+import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/merged_contacts/manage_merged_contact_sheet.dart';
 import 'package:flutter/gestures.dart';
@@ -300,6 +301,58 @@ void main() {
         containsAllInOrder(['Message info', 'Report message']),
       );
     });
+  });
+
+  group('chat menu', () {
+    late FakeChatListClient client;
+
+    setUp(() async => client = await setUpFakeChatList('menu rows chat menu'));
+    tearDown(() => tearDownFakeChatList(client));
+
+    /// Opens the ⋮ menu of a chat's app bar.
+    Future<void> open(WidgetTester tester) async {
+      final room = addFakeChat(client, '!grp:x', 'Squad Goals');
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        Provider<MatrixState>.value(
+          value: FakeMatrix(client, prefs),
+          child: MaterialApp(
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: Scaffold(
+              appBar: AppBar(actions: [ChatSettingsPopupMenu(room, true)]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<ChatPopupMenuActions>));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (platform, height, icon) in [
+      (TargetPlatform.windows, 44.0, 20.0),
+      (TargetPlatform.android, 48.0, 24.0),
+    ]) {
+      testWidgets(
+        '${platform.name}: the chat\'s menu has ${height.toInt()} dp rows '
+        'with ${icon.toInt()} dp icons, leaving in the error colour',
+        variant: TargetPlatformVariant.only(platform),
+        (tester) async {
+          await open(tester);
+          final l10n = L10n.of(tester.element(find.byType(Scaffold)));
+          expect(
+            _expectRows(
+              tester,
+              height: height,
+              icon: icon,
+              destructive: {l10n.deleteConversation, l10n.leave},
+            ),
+            containsAllInOrder([l10n.chatDetails, l10n.search]),
+          );
+        },
+      );
+    }
   });
 
   group('merged contacts', () {

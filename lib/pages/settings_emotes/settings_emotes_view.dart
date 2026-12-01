@@ -304,36 +304,32 @@ class EmotesSettingsView extends StatelessWidget {
                                 onSelected: (usage) =>
                                     controller.toggleUsage(imageCode, usage),
                                 itemBuilder: (context) => [
-                                  PopupMenuItem(
-                                    value: ImagePackUsage.sticker,
-                                    child: Row(
-                                      mainAxisSize: .min,
-                                      children: [
-                                        if (image.usage?.contains(
-                                              ImagePackUsage.sticker,
-                                            ) ??
-                                            true)
-                                          const Icon(Icons.check_outlined),
-                                        const SizedBox(width: 12),
-                                        Text(L10n.of(context).useAsSticker),
-                                      ],
+                                  for (final (usage, icon, label) in [
+                                    (
+                                      ImagePackUsage.sticker,
+                                      Icons.sticky_note_2_outlined,
+                                      L10n.of(context).useAsSticker,
                                     ),
-                                  ),
-                                  PopupMenuItem(
-                                    value: ImagePackUsage.emoticon,
-                                    child: Row(
-                                      mainAxisSize: .min,
-                                      children: [
-                                        if (image.usage?.contains(
-                                              ImagePackUsage.emoticon,
-                                            ) ??
-                                            true)
-                                          const Icon(Icons.check_outlined),
-                                        const SizedBox(width: 12),
-                                        Text(L10n.of(context).useAsEmoji),
-                                      ],
+                                    (
+                                      ImagePackUsage.emoticon,
+                                      Icons.emoji_emotions_outlined,
+                                      L10n.of(context).useAsEmoji,
                                     ),
-                                  ),
+                                  ])
+                                    menuRow(
+                                      value: usage,
+                                      icon: icon,
+                                      label: label,
+                                      // A check while the image is used
+                                      // this way.
+                                      trailing: SizedBox(
+                                        width: 24,
+                                        child:
+                                            image.usage?.contains(usage) ?? true
+                                            ? const Icon(Icons.check, size: 20)
+                                            : null,
+                                      ),
+                                    ),
                                 ],
                                 icon: const Icon(Icons.edit_outlined),
                               ),
