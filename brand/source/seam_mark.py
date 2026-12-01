@@ -17,7 +17,9 @@ BG,W='#1A5AD7','#FFFFFF'
 #       white, the lightest tint that keeps 3:1 against a light Windows taskbar (#EEEEEE) at 16 px
 #   A   with a one-colour glyph (white, dark, currentColor, or a layer the system tints by its alpha):
 #       the same colour at this opacity
-P,PL,A='#9ABAF0','#5F8CE3',.55
+#   AM  the same for Android's themed (monochrome) launcher icon: close to the bubble's own strength, so
+#       the tinted icon reads as one shape and the stitched seam alone splits it
+P,PL,A,AM='#9ABAF0','#5F8CE3',.55,.82
 CX,CY,RX,RY=216,206,132,108
 BODY=f'<ellipse cx="{CX}" cy="{CY}" rx="{RX}" ry="{RY}"/>'
 TAIL='<path d="M112,262 C110,292 98,320 72,342 C118,340 156,320 180,294 Z"/>'
@@ -98,8 +100,8 @@ svg('seam-mark',mark(W,P))                    # for dark or cobalt backgrounds
 svg('seam-mark-on-light',mark(BG,PL))         # for white or light backgrounds
 ADAPT='<g transform="translate(216 216) scale(0.6667) translate(-216 -216)">{}</g>'
 svg('android-foreground',ADAPT.format(mark(W,P)))
-# Android's themed icon tints this layer by its alpha, so the paler piece is the same white, fainter
-svg('android-monochrome',ADAPT.format(mark(W,W,A)))
+# Android's themed icon tints this layer by its alpha, so the paler piece is the same white, a little fainter
+svg('android-monochrome',ADAPT.format(mark(W,W,AM)))
 # web maskable icon: the mark inside the 80% safe circle, on cobalt to the edges
 svg('web-maskable',f'<rect width="432" height="432" fill="{BG}"/>'+ADAPT.format(mark(W,P)))
 # Windows tray: the needle-free glyph, white on a dark taskbar, cobalt on a light one
