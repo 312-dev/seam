@@ -10,8 +10,9 @@
 //   flutter test test/screenshots/menus_test.dart
 //
 // On a 1440x900 Windows window, the right-click menu of a chat row and of a
-// message (desktop.png); on a 412x915 phone, the overflow menus that a long
-// press on a chat and on a message lead to (phone.png). The open menus'
+// message and the chat's ⋮ menu (desktop.png); on a 412x915 phone, the
+// overflow menus that a long press on a chat and on a message lead to and
+// the chat's ⋮ menu (phone.png); both in sheet.png. The open menus'
 // measurements are printed.
 
 import 'dart:io';
@@ -22,6 +23,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
+import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/gestures.dart';
@@ -82,6 +84,39 @@ void _measure(WidgetTester tester, String name) {
     'MENU $name: panel ${panel.width.toStringAsFixed(0)}x'
     '${panel.height.toStringAsFixed(0)}; rows ${rows.join(', ')}',
   );
+}
+
+final _background = img.ColorRgb8(24, 24, 28);
+final _ink = img.ColorRgb8(235, 235, 240);
+
+/// [panels] side by side, each under its caption, under [title] if given.
+img.Image _row(List<(String, img.Image)> panels, {String? title}) {
+  const gap = 32;
+  const caption = 40;
+  final top = title == null ? 0 : 56;
+  final sheet = img.Image(
+    width: panels.fold(gap, (sum, panel) => sum + panel.$2.width + gap),
+    height:
+        top + caption + panels.map((p) => p.$2.height).reduce(math.max) + gap,
+  );
+  img.fill(sheet, color: _background);
+  if (title != null) {
+    img.drawString(sheet, title, font: img.arial48, x: gap, y: 4, color: _ink);
+  }
+  var x = gap;
+  for (final (label, panel) in panels) {
+    img.drawString(
+      sheet,
+      label,
+      font: img.arial24,
+      x: x,
+      y: top + 4,
+      color: _ink,
+    );
+    img.compositeImage(sheet, panel, dstX: x, dstY: top + caption);
+    x += panel.width + gap;
+  }
+  return sheet;
 }
 
 void main() {
@@ -258,29 +293,25 @@ void main() {
 
   /// [panels] side by side under their captions, saved as [name].
   void save(String name, List<(String, img.Image)> panels) {
-    final background = img.ColorRgb8(24, 24, 28);
-    const gap = 32;
-    const caption = 40;
-    final sheet = img.Image(
-      width: panels.fold(gap, (sum, panel) => sum + panel.$2.width + gap),
-      height: caption + panels.map((p) => p.$2.height).reduce(math.max) + gap,
-    );
-    img.fill(sheet, color: background);
-    var x = gap;
-    for (final (label, panel) in panels) {
-      img.drawString(
-        sheet,
-        label,
-        font: img.arial24,
-        x: x,
-        y: 4,
-        color: img.ColorRgb8(235, 235, 240),
-      );
-      img.compositeImage(sheet, panel, dstX: x, dstY: caption);
-      x += panel.width + gap;
-    }
     _out.createSync(recursive: true);
-    File('${_out.path}/$name.png').writeAsBytesSync(img.encodePng(sheet));
+    File(
+      '${_out.path}/$name.png',
+    ).writeAsBytesSync(img.encodePng(_row(panels)));
+  }
+
+  /// The chat's ⋮ menu, opened from its app bar, with the button above it.
+  Future<img.Image> chatMenu(WidgetTester tester, String name) async {
+    final button = find.byType(PopupMenuButton<ChatPopupMenuActions>);
+    final rect = tester.getRect(button);
+    await tester.tap(button);
+    await settle(tester);
+    _measure(tester, name);
+    final image = await shot(
+      tester,
+      tester.getRect(_panel()).expandToInclude(rect).inflate(32),
+    );
+    await closeMenu(tester);
+    return image;
   }
 
   testWidgets(
@@ -328,9 +359,11 @@ void main() {
         tester.getRect(_panel()).expandToInclude(bubble).inflate(32),
       );
       await closeMenu(tester);
+      final chatMenuImage = await chatMenu(tester, 'desktop chat ⋮');
       save('desktop', [
-        ('Chat, right-click. Built: 44 dp rows, 20 dp icons', chat),
-        ('Message, right-click. Built: 44 dp rows, 20 dp icons', message),
+        ('Chat, right-click', chat),
+        ('Message, right-click', message),
+        ('Chat, its menu', chatMenuImage),
       ]);
       await finishFakeChatList(tester, client);
     },
@@ -355,6 +388,7 @@ void main() {
 
     router.push('/rooms/${parla.id}');
     await settle(tester);
+    final chatMenuImage = await chatMenu(tester, 'phone chat ⋮');
     await tester.longPress(find.text(_body));
     await settle(tester);
     await tester.tap(
@@ -371,9 +405,34 @@ void main() {
     final message = await shot(tester, top());
     await closeMenu(tester);
     save('phone', [
-      ('Chat, long press then More. Built: 48 dp rows, icons', chat),
-      ('Message, long press then menu. Built: 48 dp rows, icons', message),
+      ('Chat, long press then More', chat),
+      ('Message, long press then menu', message),
+      ('Chat, its menu', chatMenuImage),
     ]);
     await finishFakeChatList(tester, client);
+  });
+
+  test('sheet', () {
+    img.Image load(String name) =>
+        img.decodePng(File('${_out.path}/$name.png').readAsBytesSync())!;
+    final rows = [
+      _row(title: 'Desktop (Windows, mouse): 44 dp rows, 20 dp icons', [
+        ('', load('desktop')),
+      ]),
+      _row(title: 'Phone (touch): 48 dp rows, 24 dp icons', [
+        ('', load('phone')),
+      ]),
+    ];
+    final sheet = img.Image(
+      width: rows.map((r) => r.width).reduce(math.max),
+      height: rows.fold(0, (sum, r) => sum + r.height),
+    );
+    img.fill(sheet, color: _background);
+    var y = 0;
+    for (final r in rows) {
+      img.compositeImage(sheet, r, dstY: y);
+      y += r.height;
+    }
+    File('${_out.path}/sheet.png').writeAsBytesSync(img.encodePng(sheet));
   });
 }
