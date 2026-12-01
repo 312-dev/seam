@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -312,30 +313,26 @@ class _ProfileCard extends StatelessWidget {
                                     icon: cameraIcon,
                                     itemBuilder: (context) => [
                                       for (final action in avatarActions)
-                                        PopupMenuItem(
+                                        menuRow(
                                           value: action,
-                                          child: Row(
-                                            mainAxisSize: .min,
-                                            spacing: 12,
-                                            children: [
-                                              Icon(switch (action) {
-                                                AvatarAction.camera =>
-                                                  Icons.camera_alt_outlined,
-                                                AvatarAction.file =>
-                                                  Icons.photo_outlined,
-                                                AvatarAction.remove =>
-                                                  Icons.delete_outlined,
-                                              }),
-                                              Text(switch (action) {
-                                                AvatarAction.camera =>
-                                                  l10n.openCamera,
-                                                AvatarAction.file =>
-                                                  l10n.openGallery,
-                                                AvatarAction.remove =>
-                                                  l10n.removeYourAvatar,
-                                              }),
-                                            ],
-                                          ),
+                                          icon: switch (action) {
+                                            AvatarAction.camera =>
+                                              Icons.camera_alt_outlined,
+                                            AvatarAction.file =>
+                                              Icons.photo_outlined,
+                                            AvatarAction.remove =>
+                                              Icons.delete_outlined,
+                                          },
+                                          label: switch (action) {
+                                            AvatarAction.camera =>
+                                              l10n.openCamera,
+                                            AvatarAction.file =>
+                                              l10n.openGallery,
+                                            AvatarAction.remove =>
+                                              l10n.removeYourAvatar,
+                                          },
+                                          destructive:
+                                              action == AvatarAction.remove,
                                         ),
                                     ],
                                   ),

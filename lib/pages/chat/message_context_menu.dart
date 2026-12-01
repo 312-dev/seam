@@ -10,6 +10,7 @@ import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -82,20 +83,13 @@ Future<void> showMessageContextMenu(
     _MessageAction value,
     IconData icon,
     String label, {
-    Color? color,
-  }) {
-    return PopupMenuItem<Object>(
-      value: value,
-      child: Row(
-        mainAxisSize: .min,
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(width: 12),
-          Text(label, style: color == null ? null : TextStyle(color: color)),
-        ],
-      ),
-    );
-  }
+    bool destructive = false,
+  }) => menuRow<Object>(
+    value: value,
+    icon: icon,
+    label: label,
+    destructive: destructive,
+  );
 
   controller.setMessageMenuOpen(true);
   final picked = await showMenu<Object>(
@@ -172,14 +166,14 @@ Future<void> showMessageContextMenu(
           _MessageAction.report,
           Icons.shield_outlined,
           l10n.reportMessage,
-          color: Colors.red,
+          destructive: true,
         ),
       if (controller.canBlockSelectedSender)
         item(
           _MessageAction.block,
           Icons.block_outlined,
           l10n.blockUser,
-          color: Colors.red,
+          destructive: true,
         ),
     ],
   );

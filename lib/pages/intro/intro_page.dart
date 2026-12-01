@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/intro/flows/restore_backup_flow.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/layouts/login_scaffold.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/onboarding/onboarding_step.dart';
 import 'package:fluffychat/widgets/seam_mark.dart';
 import 'package:fluffychat/widgets/seam_startup.dart';
@@ -390,10 +391,7 @@ class _WelcomeHero extends StatelessWidget {
                   size: markSize,
                   pale: SeamStitchPainter.periwinkle,
                 )
-              : SeamMark(
-                  size: markSize,
-                  pale: SeamStitchPainter.periwinkle,
-                ),
+              : SeamMark(size: markSize, pale: SeamStitchPainter.periwinkle),
         ),
         if (page.isLoading)
           Padding(
@@ -512,35 +510,28 @@ class _WelcomeMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
-    Widget item(IconData icon, String label) => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 12,
-      children: [
-        Icon(icon),
-        Flexible(
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-      ],
-    );
     return PopupMenuButton(
       useRootNavigator: true,
       tooltip: l10n.moreOptions,
       icon: const Icon(Icons.more_vert, color: Colors.white),
       itemBuilder: (_) => [
-        PopupMenuItem(
+        menuRow(
           onTap: () => restoreBackupFlow(context),
-          child: item(Icons.restore_page_outlined, l10n.hydrate),
+          icon: Icons.restore_page_outlined,
+          label: l10n.hydrate,
         ),
-        PopupMenuItem(
+        menuRow(
           onTap: () => launchUrlString(
             AppSettings.privacyPolicyPageUrl.value,
             mode: LaunchMode.externalApplication,
           ),
-          child: item(Icons.privacy_tip_outlined, l10n.privacyPolicy),
+          icon: Icons.privacy_tip_outlined,
+          label: l10n.privacyPolicy,
         ),
-        PopupMenuItem(
+        menuRow(
           onTap: () => PlatformInfos.showDialog(context),
-          child: item(Icons.info_outlined, l10n.about),
+          icon: Icons.info_outlined,
+          label: l10n.about,
         ),
       ],
     );

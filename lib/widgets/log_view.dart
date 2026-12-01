@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -42,6 +43,7 @@ class LogViewerState extends State<LogViewer> {
                 .map(
                   (level) => PopupMenuItem(
                     value: level,
+                    height: MenuRows.height,
                     child: Text(level.toString()),
                   ),
                 )

@@ -4,6 +4,7 @@
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -179,7 +180,11 @@ class _ViewerVideoControlsState extends State<ViewerVideoControls> {
                       onSelected: widget.video.setPlaybackSpeed,
                       itemBuilder: (context) => [
                         for (final s in ViewerVideoControls.speeds)
-                          PopupMenuItem(value: s, child: Text(_speed(s))),
+                          PopupMenuItem(
+                            value: s,
+                            height: MenuRows.height,
+                            child: Text(_speed(s)),
+                          ),
                       ],
                       child: SizedBox(
                         width: 48,

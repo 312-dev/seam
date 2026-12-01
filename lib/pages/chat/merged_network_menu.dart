@@ -7,6 +7,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -56,8 +57,7 @@ Future<String?> showMergedNetworkMenu(
   // Opens below the anchor when the menu fits there, above it otherwise: in
   // the composer the space below is the keyboard, which showMenu does not
   // keep clear of by itself.
-  const itemHeight = 48.0;
-  final menuHeight = networks.length * itemHeight + 16;
+  final menuHeight = MenuRows.menuHeight(networks.length);
   // Read from the view: a Scaffold that resizes for the keyboard reports no
   // bottom inset to its body.
   final keyboard = MediaQueryData.fromView(
@@ -84,11 +84,12 @@ Future<String?> showMergedNetworkMenu(
       for (final network in networks)
         PopupMenuItem(
           value: network.room.id,
-          height: itemHeight,
+          height: MenuRows.height,
+          padding: MenuRows.padding,
           child: Row(
             children: [
-              network.icon(size: 24),
-              const SizedBox(width: 12),
+              network.icon(size: MenuRows.iconSize),
+              const SizedBox(width: MenuRows.gap),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
