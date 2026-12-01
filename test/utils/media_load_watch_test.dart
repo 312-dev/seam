@@ -67,11 +67,11 @@ List<String> reports(int from) => [
 ];
 
 void main() {
-  setUp(
-    () =>
-        MediaLoadWatch.now = () =>
-            TestWidgetsFlutterBinding.instance.clock.now(),
-  );
+  setUp(() {
+    MediaLoadWatch.now = () => TestWidgetsFlutterBinding.instance.clock.now();
+    // The test run turns the report's timer off (flutter_test_config.dart).
+    MediaLoadWatch.makeTimer = Timer.new;
+  });
   tearDown(MediaLoadWatch.reset);
 
   testWidgets('a load waiting over 10 s is reported with its step, and how '
@@ -207,6 +207,28 @@ void main() {
       expect(MediaLoadWatch.openCount, 0, reason: 'its first frame ended it');
       await tester.pump(const Duration(seconds: 11));
       expect(reports(from), isEmpty);
+    });
+
+    testWidgets('a picture gone while it waits to retry starts no new load', (
+      tester,
+    ) async {
+      var tries = 0;
+      await pumpPicture(
+        tester,
+        _Picture(() async {
+          tries++;
+          throw const SocketException('offline');
+        }, room: room),
+      );
+      await tester.pump();
+      expect(tries, 1);
+      expect(MediaLoadWatch.openCount, 1, reason: 'waiting to retry');
+      await tester.pumpWidget(const SizedBox());
+      expect(MediaLoadWatch.openCount, 0);
+      // Past the 2 s retry wait.
+      await tester.pump(const Duration(seconds: 3));
+      expect(tries, 1, reason: 'no try after the picture left the screen');
+      expect(MediaLoadWatch.openCount, 0);
     });
   });
 }

@@ -46,6 +46,12 @@ class MediaLoadWatch {
   @visibleForTesting
   static DateTime Function() now = DateTime.now;
 
+  /// Makes the timer that wakes the report. The test run swaps in one that
+  /// never fires (test/flutter_test_config.dart), so a load a test leaves
+  /// running leaves no timer behind; this watch's own tests use real ones.
+  @visibleForTesting
+  static Timer Function(Duration, void Function()) makeTimer = Timer.new;
+
   static final _open = <MediaLoadWatch>{};
   static Timer? _timer;
   static const _zoneKey = #mediaLoadWatch;
@@ -71,7 +77,7 @@ class MediaLoadWatch {
   static MediaLoadWatch start(String what) {
     final watch = MediaLoadWatch._(what);
     _open.add(watch);
-    _timer ??= Timer(patience, _report);
+    _timer ??= makeTimer(patience, _report);
     return watch;
   }
 
@@ -149,7 +155,7 @@ class MediaLoadWatch {
         '${byStep.entries.map((e) => '"${e.key}" ${e.value}').join(', ')}.',
       );
     }
-    _timer = Timer(patience, _report);
+    _timer = makeTimer(patience, _report);
   }
 }
 
