@@ -40,6 +40,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/shared_media_intake.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -918,13 +919,7 @@ class ChatListController extends State<ChatList>
   void _initReceiveSharingIntent() {
     if (!PlatformInfos.isMobile) return;
 
-    // For sharing images coming from outside the app while the app is in the memory
-    _intentFileStreamSubscription = ReceiveSharingIntent.instance
-        .getMediaStream()
-        .listen(_processIncomingSharedMedia, onError: print);
-
-    // For sharing images coming from outside the app while the app is closed
-    ReceiveSharingIntent.instance.getInitialMedia().then(
+    _intentFileStreamSubscription = listenForSharedMedia(
       _processIncomingSharedMedia,
     );
 
