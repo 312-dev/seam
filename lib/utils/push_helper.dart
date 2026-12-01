@@ -28,6 +28,7 @@ import 'package:fluffychat/utils/notification_media.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/one_time_code.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/push_fallback.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/session_token_refresh.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
@@ -44,11 +45,19 @@ final Map<String, DateTime> lastReceivedPushNotification = {};
 
 final _pushLock = Lock();
 
+/// How long a push may take before its notification goes out without the
+/// message.
+@visibleForTesting
+Duration pushTimeout = const Duration(seconds: 30);
+
 /// What `_tryPushHelper` has learned about a push, for the failure handling
 /// in [pushHelper].
 class _PushProgress {
   /// The push carried no event to show: it only asked to clear notifications.
   bool isClearing = false;
+
+  /// The step running when the push failed or ran out of time.
+  PushStep step = PushStep.loadClient;
 }
 
 Future<void> pushHelper(
@@ -70,7 +79,7 @@ Future<void> pushHelper(
         activeRoomId: activeRoomId,
         flutterLocalNotificationsPlugin: flutterLocalNotificationsPlugin,
         progress: progress,
-      ).timeout(const Duration(seconds: 30)),
+      ).timeout(pushTimeout),
     );
   } catch (e, s) {
     if (e.toString() == 'Exception: Client is not logged in.') {
@@ -91,6 +100,15 @@ Future<void> pushHelper(
 
     // A clearing push has no message to stand in for.
     if (notification.roomId != null && !progress.isClearing) {
+      final cause = PushFailureCause.of(e);
+      Logs().w(
+        pushFallbackLog(
+          step: progress.step,
+          error: pushErrorName(e),
+          cause: cause,
+          shown: 'with the generic text',
+        ),
+      );
       await flutterLocalNotificationsPlugin.show(
         id: notification.notificationId,
         title: l10n.newMessageInFluffyChat,
@@ -159,13 +177,18 @@ Future<void> _tryPushHelper(
 
   // A client that is not running holds an access token that may have
   // expired, which the SDK does not notice by itself.
-  if (clients == null) await refreshExpiredStoredToken(client);
+  if (clients == null) {
+    progress.step = PushStep.tokenRefresh;
+    await refreshExpiredStoredToken(client);
+  }
 
   Logs().v('Load event...');
+  progress.step = PushStep.fetchEvent;
   final event = await client.getEventByPushNotification(
     notification,
     storeInDatabase: false,
   );
+  progress.step = PushStep.show;
 
   updateAppBadge(notification.counts?.unread ?? 0);
 

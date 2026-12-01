@@ -12,6 +12,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -113,9 +114,13 @@ void main() {
     );
     plugin = _FakePlugin();
     l10n = await L10n.delegate.load(const Locale('en'));
+    Logs().outputEvents.clear();
   });
 
-  tearDown(() => client.dispose());
+  tearDown(() {
+    pushTimeout = const Duration(seconds: 30);
+    return client.dispose();
+  });
 
   Future<void> push(PushNotification notification) => pushHelper(
     notification,
@@ -165,6 +170,55 @@ void main() {
       await expectLater(push(clearing), throwsStateError);
 
       expect(plugin.shown, isEmpty);
+    });
+  });
+
+  group('a push shown without its message logs why', () {
+    const withEvent = PushNotification(
+      devices: _devices,
+      roomId: _roomId,
+      eventId: r'$secret',
+    );
+
+    /// The warnings that say a push fell back, and why.
+    List<LogEvent> fallbackWarnings() => Logs().outputEvents
+        .where(
+          (e) =>
+              e.level == Level.warning && e.title.startsWith('Push fallback'),
+        )
+        .toList();
+
+    test('naming the step, the error and its cause, not the request', () async {
+      client.loadEvent = () => Future.error(
+        http.ClientException(
+          "Failed host lookup: 'example.org'",
+          Uri.parse(
+            'https://example.org/_matrix/client/v3/rooms/$_roomId/event/%24secret',
+          ),
+        ),
+      );
+
+      await expectLater(push(withEvent), throwsA(isA<http.ClientException>()));
+
+      final warning = fallbackWarnings().single;
+      expect(warning.title, contains('fetch event failed'));
+      expect(warning.title, contains('ClientException'));
+      expect(warning.title, contains('network'));
+      expect(warning.exception, isNull);
+      expect(warning.title, isNot(contains('secret')));
+      expect(warning.title, isNot(contains('example.org')));
+    });
+
+    test('when the push runs out of time', () async {
+      pushTimeout = const Duration(milliseconds: 50);
+      client.loadEvent = () => Completer<Event?>().future;
+
+      await expectLater(push(withEvent), throwsA(isA<TimeoutException>()));
+
+      final warning = fallbackWarnings().single;
+      expect(warning.title, contains('fetch event timed out'));
+      expect(warning.title, contains('TimeoutException'));
+      expect(warning.title, contains('timeout'));
     });
   });
 
