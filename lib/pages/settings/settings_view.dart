@@ -184,6 +184,20 @@ class SettingsView extends StatelessWidget {
                                   AppSettings.privacyPolicy.value,
                                 ),
                               ),
+                            // Reachable after sign-in, as the Microsoft Store
+                            // requires of an app with user content (policy
+                            // 11.12).
+                            if (AppSettings.termsOfUseUrl.value.isNotEmpty)
+                              SettingsTile(
+                                leading: const Icon(Icons.gavel_outlined),
+                                title: Text(l10n.termsOfUse),
+                                trailing: const Icon(
+                                  Icons.open_in_new_outlined,
+                                ),
+                                onTap: () => launchUrlString(
+                                  AppSettings.termsOfUseUrl.value,
+                                ),
+                              ),
                             SettingsTile(
                               leading: const Icon(Icons.info_outline_rounded),
                               title: Text(l10n.about),

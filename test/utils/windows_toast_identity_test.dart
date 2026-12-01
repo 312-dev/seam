@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/client_manager.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/utils/windows_toast_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,7 +69,8 @@ void main() {
     });
 
     test('icon experiments go, from both keys', () async {
-      const test3 = r'HKCU\Software\Classes\AppUserModelId\im.fluffychat.icontest3';
+      const test3 =
+          r'HKCU\Software\Classes\AppUserModelId\im.fluffychat.icontest3';
       const test3Settings =
           r'HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\im.fluffychat.icontest3';
       registry[test3] = _registration('x', 'y');
@@ -149,10 +151,15 @@ void main() {
         isFalse,
       );
       expect(
-        systemUsesLightTheme(run: (_) => throw const ProcessException('reg', [])),
+        systemUsesLightTheme(
+          run: (_) => throw const ProcessException('reg', []),
+        ),
         isFalse,
       );
-      expect(systemUsesLightTheme(run: (_) => ProcessResult(0, 0, query(1), '')), isTrue);
+      expect(
+        systemUsesLightTheme(run: (_) => ProcessResult(0, 0, query(1), '')),
+        isTrue,
+      );
     });
 
     test('has a glyph file per theme in the app assets', () {
@@ -222,6 +229,63 @@ void main() {
           run: (_) async => throw const ProcessException('reg', []),
         );
       });
+    });
+  });
+
+  group('in the packaged build', () {
+    // The package's manifest names the app and its icon, and Windows keeps
+    // the toast registry and LOCALAPPDATA writes of a packaged app in a
+    // private copy nothing else reads.
+    late Directory dir;
+    late List<String> calls;
+    setUp(() {
+      WindowsPackage.debugPackaged = true;
+      dir = Directory.systemTemp.createTempSync('toast_packaged');
+      calls = [];
+    });
+    tearDown(() {
+      WindowsPackage.debugPackaged = null;
+      dir.deleteSync(recursive: true);
+    });
+    Future<ProcessResult> run(List<String> args) async {
+      calls.add(args.join(' '));
+      return ProcessResult(0, 0, '', '');
+    }
+
+    test('registers no toast icon', () async {
+      SharedPreferences.setMockInitialValues({});
+      await AppSettings.init(loadWebConfigFile: false);
+      final settings = ClientManager.windowsNotificationSettings();
+      expect(settings.iconPath, isNull);
+      expect(settings.appUserModelId, AppConfig.seamApplicationId);
+      expect(settings.guid, AppConfig.windowsNotificationGuid);
+    });
+
+    test('shows the glyph shipped in the package, copying nothing', () {
+      final icon = windowsToastIcon(lightTheme: false, directory: dir);
+      expect(
+        icon,
+        endsWith(
+          [
+            'assets',
+            'seam',
+            'toast_icon_dark.png',
+          ].join(Platform.pathSeparator),
+        ),
+      );
+      expect(icon, startsWith(File(Platform.resolvedExecutable).parent.path));
+      expect(dir.listSync(), isEmpty);
+    });
+
+    test('changes no registration when the theme changes', () async {
+      windowsToastIcon(lightTheme: false, directory: dir);
+      await refreshToastIcon(lightTheme: true, directory: dir, run: run);
+      expect(calls, isEmpty);
+    });
+
+    test('cleans up no old registrations', () async {
+      await retireOldToastIdentities(run: run);
+      expect(calls, isEmpty);
     });
   });
 }

@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include "activation.h"
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -15,8 +16,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // Only one instance may open the database. A second launch, for example
   // from the Start menu while the app sits in the tray, brings the running
-  // window to the front instead. The name is AppConfig.seamApplicationId, so
-  // it does not clash with an installed FluffyChat, which keeps its own data.
+  // window to the front instead, and hands it its command line: a matrix:
+  // link opened while Seam runs arrives as one. The name is
+  // AppConfig.seamApplicationId, so it does not clash with an installed
+  // FluffyChat, which keeps its own data.
   //
   // A debug build skips the lock when SEAM_SKIP_INSTANCE_LOCK is set, which
   // lets `flutter test integration_test -d windows` run beside an installed
@@ -34,6 +37,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!skip_lock && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND running = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Seam");
     if (running) {
+      ForwardArguments(running, GetCommandLineArguments());
       ::ShowWindow(running, ::IsIconic(running) ? SW_RESTORE : SW_SHOW);
       ::SetForegroundWindow(running);
     }

@@ -196,7 +196,8 @@ extension LocalNotificationsExtension on MatrixState {
       EventTypes.Sticker,
     }.contains(event.type);
 
-    // A switch between light and dark mode shows in this toast's icon.
+    // A switch between light and dark mode shows in this toast's icon (the
+    // packaged app's comes from its manifest; see refreshToastIcon).
     if (PlatformInfos.isWindows) await refreshToastIcon();
 
     // A photo or video shows under the text. Its download starts now; the

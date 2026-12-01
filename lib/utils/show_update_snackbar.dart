@@ -9,6 +9,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -23,10 +24,16 @@ abstract class UpdateNotifier {
       'fluffychat-windows-x64-setup.exe';
 
   /// Checks GitHub for a newer release with a Windows installer and
-  /// displays a banner with a download link. Only for Windows, as all other
-  /// platforms get updated by their store or package manager.
+  /// displays a banner with a download link. Only for the direct download
+  /// build on Windows: all other platforms, and the Microsoft Store build,
+  /// get updated by their store or package manager, and Store policy allows
+  /// no other way of updating.
   static Future<void> showUpdateAvailableBanner(BuildContext context) async {
-    if (!PlatformInfos.isWindows || !AppSettings.checkForUpdates.value) return;
+    if (!PlatformInfos.isWindows ||
+        WindowsPackage.isPackaged ||
+        !AppSettings.checkForUpdates.value) {
+      return;
+    }
 
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final l10n = L10n.of(context);

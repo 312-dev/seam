@@ -2654,6 +2654,14 @@
   "quit": "Quit",
   "closeToTray": "Keep running in the tray when the window is closed",
   "launchAtStartup": "Start with Windows",
+  "launchAtStartupOffInWindows": "Turned off in Windows. Turn it back on in Settings > Apps > Startup.",
+  "@launchAtStartupOffInWindows": {
+    "description": "Under the Start with Windows switch of the Microsoft Store app when the user turned its startup task off in Windows, which only Windows can turn back on."
+  },
+  "launchAtStartupByPolicy": "Set by your organization.",
+  "@launchAtStartupByPolicy": {
+    "description": "Under the Start with Windows switch of the Microsoft Store app when a group policy decides whether it starts with Windows."
+  },
   "markAllAsRead": "Mark all as read",
   "snoozeNotifications": "Snooze notifications",
   "snoozeForOneHour": "For 1 hour",
