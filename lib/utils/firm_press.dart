@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 /// Android's deep press, as `FirmPressBridge.kt` reports it.
 ///
@@ -41,7 +41,7 @@ class FirmPress {
 
   /// The pressure, as a fraction of the device's range (see
   /// [FirmPressGate.normalizedPressure]), at which a touch becomes armed as
-  /// a firm press: 185 of 255, which is 0.725.
+  /// a firm press: 170 of 255, which is 0.667.
   ///
   /// Measured with `getevent` on a Pixel 10 Pro (`synaptics_tcm_touch`,
   /// `ABS_MT_PRESSURE` 0 to 255), three touches each:
@@ -51,23 +51,23 @@ class FirmPress {
   /// | normal long press | 131, 108, 118 | 157, 129, 132 | 178, 152, 154, only at 0.65 to 0.70 s |
   /// | firm press | 159, 170, 168 | 192, 190, 185 | 218, 210, 200 |
   ///
-  /// 185 is the lowest firm press at 300 ms, so every firm press measured
-  /// arms by then, and it lies 28 above the hardest normal touch within its
-  /// first 400 ms (157), where 175 lay 18 above: a touch that is only
-  /// firm-ish (up to 184 in that time) no longer arms. A normal press
-  /// reaches 178 at most, and only after the 400 ms window, see
-  /// [FirmPressGate.pressureWindow].
-  static const double pressureThreshold = 185 / 255;
+  /// 170 is the middle firm press at 150 ms, so one of the three arms by
+  /// then and all of them (185 and up at 300 ms) by 300 ms. It lies 13 above
+  /// the hardest normal touch within its first 400 ms (157), the
+  /// [FirmPressGate.pressureWindow] in which a touch may arm. A normal press
+  /// reaches 178 at most, and only after 650 ms: outside the window, and
+  /// after its long press has taken the touch at 500 ms.
+  static const double pressureThreshold = 170 / 255;
 
   /// The pressure below which an armed touch is no longer held firmly, and
   /// its progress towards the peek drains (see [FirmPressGate.rateFor]):
   /// 160 of 255, which is 0.627.
   ///
-  /// It lies 25 under [pressureThreshold], so that a touch that has just
-  /// crossed that is not let go by the sensor's jitter. It lies just above
-  /// the hardest normal touch at 300 ms (157), so that easing a firm press
-  /// off to a normal one's pressure does let it go. The figures are the
-  /// table's on [pressureThreshold].
+  /// It lies 10 under [pressureThreshold], so that a touch that has just
+  /// crossed that is not let go by the sensor's jitter, and just above the
+  /// hardest normal touch at 300 ms (157), so that easing a firm press off
+  /// to a normal one's pressure does let it go. The figures are the table's
+  /// on [pressureThreshold].
   static const double releaseThreshold = 160 / 255;
 
   /// The hardest press measured, 218 of 255 (the table's on
@@ -107,6 +107,11 @@ class FirmPress {
   /// Whether this device reports a deep press. False until
   /// [ensureInitialized] has completed.
   bool get supported => _supported;
+
+  /// Whether a firm press has the finger that is down, see
+  /// [FirmPressGate.holding]: whatever else follows that finger, such as a
+  /// chat list row's swipe, leaves it alone meanwhile.
+  bool get holding => _touched.any((gate) => gate.holding);
 
   /// Starts listening and asks the platform whether it can classify a deep
   /// press. Safe to call again; the platform is asked once.
@@ -167,11 +172,24 @@ typedef FirmPressPeek =
 /// [claimLongPress] when its own long press recognizer fires.
 ///
 /// Two things make a touch [armed], as long as the long press has not claimed
-/// it and the finger has not moved past the touch slop: its pressure reaching
+/// it and it is not [barred]: its pressure reaching
 /// [FirmPress.pressureThreshold] within [pressureWindow] of going down, which
 /// counts only where the screen reports a real pressure range that varies
 /// ([FirmPress.pressureReliable]), and a deep press. A normal touch whose
 /// pressure builds up later does not count.
+///
+/// A thumb pressed in firmly shifts as it flattens, and past the touch slop
+/// (8 dp on a Pixel) a list takes the touch to scroll, and the widget's tap
+/// and long press give it up. That does not end the firm press: the list
+/// scrolls with the finger, keeping it over the same part of the widget,
+/// and the gate goes on following it. The touch is barred once the finger
+/// has moved [driftTolerance] from where it went down (a deliberate scroll
+/// or fling does within its first few frames) or has left the widget (see
+/// [areaOf]). Once the touch is armed the gate is [holding]: it holds the
+/// lists around the widget still (see [listsAround]) until the arming ends
+/// without a peek or the finger lifts, so the widget stays under the
+/// finger, as it does under iOS's Haptic Touch. A scroll that this stopped
+/// does not start again for the rest of the touch.
 ///
 /// An armed touch builds up [progress] towards its peek, at a [rate] set by
 /// how hard it is pressed ([rateFor]): from [slowestOpen] just above
@@ -184,7 +202,7 @@ typedef FirmPressPeek =
 /// plays the heavy haptic and sets [firmFired]. While the progress rises a
 /// haptic builds with it ([Haptics.chatPeekRamp]), stopped the moment it
 /// does not. [changes] notifies as a touch goes down, is armed, changes
-/// pace, is released, taken by a long press or a scroll, peeks and lifts,
+/// pace, is released, taken by a long press, barred, peeks and lifts,
 /// which a `FirmPressCircle` follows to show the press. The widget
 /// then has to take its long press and tap away for the rest of the touch (a
 /// rebuild that leaves out those handlers removes their recognizers, and a
@@ -196,12 +214,14 @@ typedef FirmPressPeek =
 /// The touch stops being armed, and an action that waits runs at once, when
 ///
 /// - its progress has drained, under [FirmPress.releaseThreshold],
-/// - the finger moves past the touch slop or lifts,
+/// - the finger moves [driftTolerance] away, leaves the widget, or lifts,
 /// - another finger goes down, or
 /// - the gate becomes disabled.
 ///
 /// So the touch goes on as an ordinary long press, from which the same finger
 /// can drag. A cancelled touch and a widget that goes away drop the action.
+/// A touch that a list took to scroll before its long press fell due has
+/// none: let go, it ends as nothing.
 ///
 /// Where the screen reports no usable pressure, a long press that was never
 /// armed and is then held still for [extendedHold] more calls [onPeek] with
@@ -214,7 +234,28 @@ class FirmPressGate {
 
   /// How long after the finger goes down its pressure may reach
   /// [FirmPress.pressureThreshold] and arm the touch.
+  ///
+  /// Every firm press measured is over the threshold by 300 ms (see the
+  /// table on [FirmPress.pressureThreshold]), so a longer window would arm
+  /// none of them sooner. It would reach into the time a normal press
+  /// climbs towards its peak: the hardest normal press measured, 157 at
+  /// 300 ms, was at 165 by 500 ms, 5 under the threshold, where up to
+  /// 400 ms it stays 13 under.
   static const pressureWindow = Duration(milliseconds: 400);
+
+  /// How far, in logical pixels, the finger may move from where it went
+  /// down before the touch can no longer be a firm press: 36, twice
+  /// [kTouchSlop].
+  ///
+  /// A list takes a touch to scroll once it moves past the device's touch
+  /// slop, 8 dp on a Pixel (about 1.3 mm), which the contact of a thumb
+  /// pressed in firmly easily shifts by. 36 dp, about 5.7 mm, is four and a
+  /// half times that, so such a shift does not end the press, while a
+  /// scroll or fling meant as one is past it within its first few frames,
+  /// before a firm press's pressure could arm it (a normal touch is at 131
+  /// at most by 150 ms). Until the touch is armed the list scrolls with the
+  /// finger, by at most 28 dp on a Pixel (36 less its slop).
+  static const double driftTolerance = 2 * kTouchSlop;
 
   /// How long after the finger goes down an armed touch peeks where the
   /// screen reports no usable pressure: three times the 300 ms by which
@@ -225,14 +266,14 @@ class FirmPressGate {
 
   /// How long a press held just above [FirmPress.releaseThreshold] takes to
   /// open its peek once armed: long enough that a press which is firm but
-  /// light (just over [FirmPress.pressureThreshold], about 0.94 s from
-  /// arming) opens no sooner than about 1.2 s after touch-down.
+  /// light (just over [FirmPress.pressureThreshold], about 1.22 s from
+  /// arming) opens no sooner than about 1.3 s after touch-down.
   static const slowestOpen = Duration(milliseconds: 1300);
 
   /// How long a press at [FirmPress.hardestPressure] or more takes to open
-  /// its peek once armed. The measured firm press (190 at 300 ms rising to
-  /// 218) then opens at about 0.86 s, close to [peekHold], which it was
-  /// tuned on.
+  /// its peek once armed. The measured firm press (170 at 150 ms, 190 at
+  /// 300 ms rising to 218) then opens at about 0.79 s, a little sooner than
+  /// [peekHold], which it was tuned on.
   static const fastestOpen = Duration(milliseconds: 450);
 
   /// How long full progress takes to drain under
@@ -271,19 +312,48 @@ class FirmPressGate {
   final FirmPress _service;
   final bool Function() _enabled;
   final double? Function() _touchSlop;
+  final Rect? Function() _area;
+  final Iterable<ScrollPosition> Function() _lists;
   final FirmPressPeek onPeek;
 
   /// [touchSlop] answers the device's touch slop, past which a list scrolls
-  /// with the finger (`MediaQuery.gestureSettingsOf`).
-
+  /// with the finger (`MediaQuery.gestureSettingsOf`). [area] answers where
+  /// the widget is on screen now, in global coordinates (see [areaOf]), and
+  /// [lists] the scroll positions of the lists it lies in (see [listsAround]),
+  /// which the gate holds still while it is [holding].
   FirmPressGate({
     required this.onPeek,
     bool Function()? enabled,
     double? Function()? touchSlop,
+    Rect? Function()? area,
+    Iterable<ScrollPosition> Function()? lists,
     FirmPress? service,
   }) : _service = service ?? FirmPress.instance,
        _enabled = enabled ?? (() => true),
-       _touchSlop = touchSlop ?? (() => null);
+       _touchSlop = touchSlop ?? (() => null),
+       _area = area ?? (() => null),
+       _lists = lists ?? (() => const []);
+
+  /// Where [context]'s render box is on screen, in global coordinates, or
+  /// null while it has none.
+  static Rect? areaOf(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
+  }
+
+  /// The scroll positions of every list [context] lies in, innermost first.
+  static List<ScrollPosition> listsAround(BuildContext context) => [
+    for (
+      var list = context.findAncestorStateOfType<ScrollableState>();
+      list != null;
+      list = list.context.findAncestorStateOfType<ScrollableState>()
+    )
+      list.position,
+  ];
 
   int? _pointer;
   Offset _downPosition = Offset.zero;
@@ -310,16 +380,18 @@ class FirmPressGate {
   /// The time stamp of the touch's latest event.
   Duration _lastTime = Duration.zero;
 
-  /// How long after touch-down the touch was last armed.
-
   final _changes = _Changes();
+
+  /// The lists held still while [holding], each with its own hold.
+  final List<_ListHold> _holds = [];
 
   /// The touch's last pressure, to see whether it varies and whether it is
   /// firm.
   double? _lastPressure;
 
-  /// Whether the touch can no longer become armed: it has moved past the
-  /// touch slop, or another finger is or was down.
+  /// Whether the touch can no longer become armed: it has moved
+  /// [driftTolerance] away or left the widget, or another finger is or was
+  /// down.
   bool _barred = false;
 
   bool _armed = false;
@@ -371,8 +443,21 @@ class FirmPressGate {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Whether the current or last touch can no longer become armed: it moved
-  /// past the touch slop, or another finger is or was down.
+  /// [driftTolerance] away or off the widget's area, or another finger is or
+  /// was down.
   bool get barred => _barred;
+
+  /// Whether the finger of the current or last touch has moved past the
+  /// touch slop, where a list takes the touch to scroll and the widget's tap
+  /// and long press give it up: lifted, it was no tap.
+  bool get moved => _moved;
+  bool _moved = false;
+
+  /// Whether a firm press has the touch: it is armed, or has peeked and the
+  /// finger is still down. Meanwhile the gate holds the lists around the
+  /// widget still, and [FirmPress.holding] tells whatever else follows the
+  /// finger to leave it alone.
+  bool get holding => _pointer != null && (_armed || _firm);
 
   /// Whether a long press took the current or last touch, at once or after
   /// waiting for an armed touch to be released.
@@ -386,7 +471,10 @@ class FirmPressGate {
   /// went down.
   Offset get downPosition => _downPosition;
 
-  void _notify() => _changes.notify();
+  void _notify() {
+    _holdLists();
+    _changes.notify();
+  }
 
   void pointerDown(PointerDownEvent event) {
     // A second finger on the same widget.
@@ -399,6 +487,7 @@ class FirmPressGate {
     }
     _longPress = false;
     _cancelled = false;
+    _moved = false;
     _lastPressure = null;
     _touchInput =
         event.kind != PointerDeviceKind.mouse &&
@@ -425,15 +514,17 @@ class FirmPressGate {
       _holdTimer?.cancel();
       _holdTimer = null;
     }
-    // Never above the slop of the recognizers that share the touch, which is
-    // the device's or [kTouchSlop]: none of them may start a drag while the
-    // long press it follows is still waiting.
-    if (distance > math.min(_touchSlop() ?? kTouchSlop, kTouchSlop)) {
-      _bar();
-    }
+    // The slop of the recognizers that share the touch: the device's, or
+    // [kTouchSlop].
+    if (distance > (_touchSlop() ?? kTouchSlop)) _moved = true;
+    if (distance > driftTolerance || !_onArea(_position)) _bar();
     if (_armed && !_enabled()) _release();
     _checkPressure(event);
   }
+
+  /// Whether [position] lies on the widget, where it is now; true while
+  /// that is not known.
+  bool _onArea(Offset position) => _area()?.contains(position) ?? true;
 
   /// [event]'s pressure as a fraction of the screen's range, or null where
   /// the screen reports no range.
@@ -505,7 +596,20 @@ class FirmPressGate {
     return true;
   }
 
-  void dispose() => _end();
+  void dispose() {
+    // The widget goes away while the tree is locked: the lists it held are
+    // let go once the frame is done, as letting go may notify their
+    // listeners.
+    final holds = List.of(_holds);
+    _holds.clear();
+    _end();
+    if (holds.isEmpty) return;
+    scheduleMicrotask(() {
+      for (final hold in holds) {
+        hold.release();
+      }
+    });
+  }
 
   void _end() {
     final wasArmed = _armed;
@@ -520,13 +624,40 @@ class FirmPressGate {
     _waiting = null;
     _service._gates.remove(this);
     _service._touched.remove(this);
+    _holdLists();
     if (wasArmed) _notify();
   }
 
-  /// Sees every pointer of the app while a finger is down here.
+  /// Sees every pointer of the app while a finger is down here, after the
+  /// recognizers have.
   void _anyPointer(PointerEvent event) {
-    if (event is! PointerDownEvent || event.pointer == _pointer) return;
-    _bar();
+    if (event.pointer != _pointer) {
+      if (event is PointerDownEvent) _bar();
+      return;
+    }
+    // A list whose drag started with this event took its hold over; it is
+    // taken back before the drag moves it.
+    if (holding) _holdLists();
+  }
+
+  /// Holds the lists around the widget still while [holding], taking back
+  /// any that a drag or a scroll of the app took over meanwhile, and lets
+  /// them go once it is not.
+  void _holdLists() {
+    if (!holding) {
+      for (final hold in _holds) {
+        hold.release();
+      }
+      _holds.clear();
+      return;
+    }
+    if (_holds.isNotEmpty && _holds.every((hold) => hold.held)) return;
+    final lists = _lists().toList();
+    for (final hold in _holds) {
+      // One no longer around the widget, or gone, is left as it is.
+      if (lists.remove(hold.position)) hold.retake();
+    }
+    _holds.addAll(lists.map(_ListHold.new));
   }
 
   /// Keeps the touch from arming, and ends an arming.
@@ -691,4 +822,39 @@ class FirmPressGate {
 
 class _Changes extends ChangeNotifier {
   void notify() => notifyListeners();
+}
+
+/// A list a firm press holds still: its [position] is in a hold of the
+/// press's own, which [release] ends. A drag of the list, or a scroll the
+/// app starts, takes the position over and ends the hold; [retake] takes it
+/// back, which also ends that drag for the rest of the touch.
+class _ListHold {
+  _ListHold(this.position) {
+    _take();
+  }
+
+  final ScrollPosition position;
+  ScrollHoldController? _controller;
+
+  /// Whether the hold is still in place.
+  bool get held => _controller != null;
+
+  void _take() {
+    late final ScrollHoldController controller;
+    controller = position.hold(() {
+      if (_controller == controller) _controller = null;
+    });
+    _controller = controller;
+  }
+
+  void retake() {
+    if (!held) _take();
+  }
+
+  /// Lets the list go, to settle where it is.
+  void release() {
+    final controller = _controller;
+    _controller = null;
+    controller?.cancel();
+  }
 }

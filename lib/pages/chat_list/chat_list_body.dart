@@ -967,6 +967,8 @@ class _PinPressState extends State<_PinPress> {
   late final FirmPressGate _gate = FirmPressGate(
     enabled: () => !widget.controller.selectionMode,
     touchSlop: () => MediaQuery.maybeGestureSettingsOf(context)?.touchSlop,
+    area: () => FirmPressGate.areaOf(context),
+    lists: () => FirmPressGate.listsAround(context),
     onPeek: _peek,
   );
 
@@ -990,6 +992,9 @@ class _PinPressState extends State<_PinPress> {
 
     final recognizer = HoldThenDragGestureRecognizer(
       debugOwner: this,
+      // The pin stays put under a firm press; the hold that waits for it
+      // selects first if the press is let go, and the pin lifts after.
+      mayLift: () => !_gate.holding,
       onHold: () {
         if (_gate.claimLongPress(select)) select();
       },

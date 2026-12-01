@@ -162,10 +162,13 @@ class _ChatListItemState extends State<ChatListItem> {
     return _senderFuture;
   }
 
-  /// Decides whether a touch on the row is a firm press or a long press.
+  /// Decides whether a touch on the row is a firm press or a long press, and
+  /// holds the list still under a firm press.
   late final FirmPressGate _gate = FirmPressGate(
     enabled: () => widget.onPeek != null && (widget.canPeek?.call() ?? true),
     touchSlop: () => MediaQuery.maybeGestureSettingsOf(context)?.touchSlop,
+    area: () => FirmPressGate.areaOf(context),
+    lists: () => FirmPressGate.listsAround(context),
     onPeek: _peek,
   );
 

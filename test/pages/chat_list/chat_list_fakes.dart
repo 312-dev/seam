@@ -633,9 +633,16 @@ class PressingFinger {
 
   final WidgetTester tester;
   final int pointer;
+
+  /// Where the next event puts the finger; a test may move it between
+  /// presses.
   Offset position;
   int _now = 0;
   bool _down = false;
+
+  /// Where the last event put the finger, for the next move's delta, which
+  /// the drag recognizers go by.
+  Offset? _sent;
 
   /// Lets time pass, without an event, until [ms] after touch-down.
   Future<void> waitUntil(int ms) async {
@@ -644,7 +651,7 @@ class PressingFinger {
     await tester.pump();
   }
 
-  /// Reports [pressure], of 255, at [ms].
+  /// Reports [pressure], of 255, at [ms], with the finger at [position].
   Future<void> press(int ms, int pressure) async {
     await waitUntil(ms);
     final time = Duration(milliseconds: ms);
@@ -653,6 +660,7 @@ class PressingFinger {
           ? PointerMoveEvent(
               pointer: pointer,
               position: position,
+              delta: position - (_sent ?? position),
               timeStamp: time,
               pressure: pressure / 255,
               pressureMin: 0,
@@ -666,7 +674,17 @@ class PressingFinger {
             ),
     );
     _down = true;
+    _sent = position;
     await tester.pump();
+  }
+
+  /// Plays [samples], (ms after touch-down, how far the finger has moved
+  /// from [from], pressure of 255), with [press].
+  Future<void> trace(Offset from, List<(int, Offset, int)> samples) async {
+    for (final (ms, moved, pressure) in samples) {
+      position = from + moved;
+      await press(ms, pressure);
+    }
   }
 
   Future<void> play(List<(int, int)> curve) async {
@@ -689,6 +707,7 @@ class PressingFinger {
           pressureMin: 0,
         ),
       );
+      _sent = position;
       await tester.pump(const Duration(milliseconds: 16));
       _now += 16;
     }
