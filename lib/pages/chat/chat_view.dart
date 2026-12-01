@@ -270,10 +270,10 @@ class ChatView extends StatelessWidget {
                                 onPressed: AndroidBubble.openInApp,
                               ),
                             // Keeps a long name, cut short with an ellipsis, clear
-                            // of the first network button.
+                            // of the network button.
                             Padding(
                               padding: const EdgeInsets.only(left: 8),
-                              child: ChatNetworkIcons(controller),
+                              child: ChatNetworkButton(controller),
                             ),
                             ChatSettingsPopupMenu(
                               controller.room,
@@ -610,7 +610,7 @@ class ChatView extends StatelessWidget {
             if (sheet == null) return page;
             return Column(
               children: [
-                sheet.header(context, ChatNetworkIcons(controller)),
+                sheet.header(context, ChatNetworkButton(controller)),
                 Expanded(child: page),
               ],
             );

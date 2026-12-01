@@ -140,6 +140,12 @@ class Haptics {
     if (_active) HapticFeedback.lightImpact();
   }
 
+  /// A long press flipped a choice straight to its other option, as the
+  /// network button in a chat's app bar does between two networks.
+  void selectionFlipped() {
+    if (_active) HapticFeedback.selectionClick();
+  }
+
   void _incoming() {
     if (!_active) return;
     final now = _now();

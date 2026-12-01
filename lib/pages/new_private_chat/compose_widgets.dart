@@ -221,9 +221,9 @@ class NewChatPersonAvatar extends StatelessWidget {
 }
 
 /// The header's network switcher, for a first person in the To field on
-/// two or more networks: the chat page's [NetworkSwitcherChips], the
-/// selected network the one the conversation is on. In a group, the
-/// networks that cannot take everyone are faded, and a tap on one says why.
+/// two or more networks: a [NetworkSwitcherChips], the selected network
+/// the one the conversation is on. In a group, the networks that cannot
+/// take everyone are faded, and a tap on one says why.
 class ComposeNetworkSwitcher extends StatelessWidget {
   final NewPrivateChatController controller;
 

@@ -29,6 +29,10 @@ abstract final class MenuRows {
 
   static double get height => forPointer ? 44 : 48;
 
+  /// A row with a second line under its label (see
+  /// [MenuRowContent.subtitle]): 8 dp taller than [height].
+  static double get twoLineHeight => height + 8;
+
   static double get iconSize => forPointer ? 20 : 24;
 
   static const EdgeInsets padding = EdgeInsets.symmetric(horizontal: 12);
@@ -42,17 +46,20 @@ abstract final class MenuRows {
   /// The height of a [PopupMenuDivider].
   static const double dividerHeight = 16;
 
-  /// The height showMenu gives a menu of [rows] rows and [dividers]
-  /// dividers.
-  static double menuHeight(int rows, {int dividers = 0}) =>
-      2 * menuPadding + rows * height + dividers * dividerHeight;
+  /// The height showMenu gives a menu of [rows] rows, [twoLineRows] rows
+  /// with a second line and [dividers] dividers.
+  static double menuHeight(int rows, {int twoLineRows = 0, int dividers = 0}) =>
+      2 * menuPadding +
+      rows * height +
+      twoLineRows * twoLineHeight +
+      dividers * dividerHeight;
 }
 
 /// A popup menu row on [MenuRows]: a leading [icon] (or [leading], drawn in
-/// the icon's square), then [label], then [trailing] at the end. A
-/// [destructive] row, one that leaves, deletes, removes someone or
-/// something, reports, blocks or bans, draws its icon and label in the
-/// error colour.
+/// the icon's square), then [label] over an optional [subtitle], then
+/// [trailing] at the end. A [destructive] row, one that leaves, deletes,
+/// removes someone or something, reports, blocks or bans, draws its icon
+/// and label in the error colour.
 PopupMenuItem<T> menuRow<T>({
   required String label,
   IconData? icon,
@@ -62,11 +69,12 @@ PopupMenuItem<T> menuRow<T>({
   bool enabled = true,
   bool destructive = false,
   Widget? trailing,
+  String? subtitle,
 }) => PopupMenuItem<T>(
   value: value,
   onTap: onTap,
   enabled: enabled,
-  height: MenuRows.height,
+  height: subtitle == null ? MenuRows.height : MenuRows.twoLineHeight,
   padding: MenuRows.padding,
   child: MenuRowContent(
     label: label,
@@ -74,6 +82,7 @@ PopupMenuItem<T> menuRow<T>({
     leading: leading,
     destructive: destructive,
     trailing: trailing,
+    subtitle: subtitle,
   ),
 );
 
@@ -88,26 +97,51 @@ class MenuRowContent extends StatelessWidget {
   final bool destructive;
   final Widget? trailing;
 
+  /// A second line under [label], in the body small style and the leading
+  /// icon's colour, such as the address a network reaches someone at. The
+  /// row is then [MenuRows.twoLineHeight] high.
+  final String? subtitle;
+
   const MenuRowContent({
     required this.label,
     this.icon,
     this.leading,
     this.destructive = false,
     this.trailing,
+    this.subtitle,
     super.key,
   }) : assert(icon != null || leading != null);
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final color = destructive ? colors.error : null;
     final size = MenuRows.iconSize;
-    final text = Text(
+    final labelText = Text(
       label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: color == null ? null : TextStyle(color: color),
     );
+    final subtitle = this.subtitle;
+    final text = subtitle == null
+        ? labelText
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              labelText,
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: color ?? colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          );
     return Row(
       mainAxisSize: trailing == null ? MainAxisSize.min : MainAxisSize.max,
       children: [

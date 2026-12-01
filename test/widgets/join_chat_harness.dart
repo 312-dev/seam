@@ -180,10 +180,13 @@ class JoinFixture {
     await settle(tester);
   }
 
+  /// Opens the app bar's network menu and picks "Add network".
   Future<void> tapPlus(WidgetTester tester) async {
     await tester.tap(
-      find.byTooltip('Same person on other networks').hitTestable(),
+      find.byKey(const ValueKey('network-menu-button')).hitTestable(),
     );
+    await settle(tester);
+    await tester.tap(find.text('Add network').hitTestable());
     await settle(tester);
   }
 

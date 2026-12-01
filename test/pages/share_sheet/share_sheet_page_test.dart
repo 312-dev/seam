@@ -474,8 +474,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Who is in for Sunday?'), findsOneWidget);
-      expect(find.byType(ChatNetworkIcons), findsOneWidget);
-      expect(find.byKey(const ValueKey('network-!squad:x')), findsOneWidget);
+      expect(find.byType(ChatNetworkButton), findsOneWidget);
       expect(sendColor(tester), NetworkColors.defaults['imessage']);
       await done(tester);
     });
@@ -484,6 +483,8 @@ void main() {
         'send button its colour and sends there', (tester) async {
       await open(tester, link, target: 'contact_c_drew');
       expect(sendColor(tester), NetworkColors.defaults['imessage']);
+      await tester.tap(find.byKey(const ValueKey('network-menu-button')));
+      await settle(tester);
       await tester.tap(find.byKey(const ValueKey('network-!drew-gm:x')));
       await settle(tester);
       expect(sendColor(tester), NetworkColors.defaults['gmessages']);

@@ -19,9 +19,8 @@ class NetworkIdentity {
   const NetworkIdentity(this.network, this.identifier);
 
   /// One entry per network the other person of the direct chat [room] is
-  /// reached on: every joined chat of its merged contact, or [room] alone.
-  /// The identifier is the phone number a bridge reports, else the phone
-  /// number or email address in the person's user ID, else the chat's name.
+  /// reached on: every joined chat of its merged contact, or [room] alone,
+  /// each with its [identifierOf].
   static List<NetworkIdentity> ofChat(Room room, MatrixLocalizations locals) {
     final client = room.client;
     final contact = MergedContactsStore.forClient(
@@ -34,20 +33,25 @@ class NetworkIdentity {
     ];
     if (rooms.isEmpty) rooms.add(room);
     final features = MatrixFeatures.forClient(client);
-    final suggestions = MergeSuggestionService.forClient(client);
     final spaces = spacesByChild(client);
     return [
       for (final chat in rooms)
         NetworkIdentity(
           features.bridgeOf(chat)?.network ??
               networkName(chat, spaces[chat.id], locals),
-          switch (suggestions.phoneOf(chat)) {
-            final phone? => formatPhoneForDisplay(phone.value),
-            null =>
-              MatrixFeatures.handleOf(chat.directChatMatrixID ?? '') ??
-                  chat.chatDisplayname(locals),
-          },
+          identifierOf(chat, locals),
         ),
     ];
   }
+
+  /// The other person of the direct chat [chat] as its network knows them:
+  /// the phone number a bridge reports, else the phone number or email
+  /// address in the person's user ID, else the chat's name.
+  static String identifierOf(Room chat, MatrixLocalizations locals) =>
+      switch (MergeSuggestionService.forClient(chat.client).phoneOf(chat)) {
+        final phone? => formatPhoneForDisplay(phone.value),
+        null =>
+          MatrixFeatures.handleOf(chat.directChatMatrixID ?? '') ??
+              chat.chatDisplayname(locals),
+      };
 }
