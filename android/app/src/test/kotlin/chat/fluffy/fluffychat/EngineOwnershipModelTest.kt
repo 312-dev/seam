@@ -112,14 +112,40 @@ class EngineOwnershipModelTest {
     private data class Stop(override val activity: String) : Step
     private data class Destroy(override val activity: String) : Step
 
+    @Test
+    fun `the share sheet opened while a bubble holds the engine hands it back`() {
+        val phone = Phone()
+        phone.create("main"); phone.start("main"); phone.stop("main")
+        phone.create("bubble"); phone.start("bubble"); phone.stop("bubble")
+        // Sharing from another app: the sheet takes the engine.
+        phone.create("share"); phone.start("share")
+        assertEquals("share", phone.flutter.attached)
+        // Sent: the sheet's window closes.
+        phone.stop("share"); phone.destroy("share")
+        // The bubble expanded again, then the main window: each takes it.
+        phone.start("bubble")
+        assertEquals("bubble", phone.flutter.attached)
+        phone.stop("bubble")
+        phone.start("main")
+        assertEquals("main", phone.flutter.attached)
+        assertEquals(emptyList<String>(), phone.needless)
+    }
+
     /**
      * Every order of creating, starting, stopping and destroying the main
      * window and two bubbles, up to ten steps, with one bubble expanded at a
      * time. The main window may stay started under an expanded bubble.
      */
     @Test
-    fun `no order recreates needlessly or leaves the window in front detached by its own doing`() {
-        val names = listOf("main", "b1", "b2")
+    fun `no order of two bubbles recreates needlessly or leaves the window in front detached by its own doing`() =
+        exhaust(listOf("main", "b1", "b2"))
+
+    /** The same with a bubble and the share sheet, which opens over another app. */
+    @Test
+    fun `no order of a bubble and the share sheet recreates needlessly or leaves the window in front detached by its own doing`() =
+        exhaust(listOf("main", "bubble", "share"))
+
+    private fun exhaust(names: List<String>) {
         var orders = 0
         val needless = mutableListOf<String>()
         val unexplained = mutableListOf<String>()

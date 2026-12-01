@@ -165,6 +165,7 @@ class MainActivity : FlutterFragmentActivity() {
             MethodChannel(eng.dartExecutor.binaryMessenger, SendingService.CHANNEL_NAME)
                 .also { SendingService.channel = it }
                 .setMethodCallHandler(SendingService.Bridge(context.applicationContext))
+            ShareSheetActivity.register(eng)
             MethodChannel(eng.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
                 .setMethodCallHandler { call, result ->
                     when (call.method) {
