@@ -2761,15 +2761,6 @@
     "doubleTapToReact": "Dubbelttrykk for å reagere",
     "doubleTapToReactDescription": "Dobbelt-trykk på en melding for å reagere i stedet for å merke tekst",
     "doubleTapReaction": "Reaksjon ved dobbelttrykk",
-    "sendingFilesDoNotExit": "Sender {count} filer... Ikke avslutt!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Komprimerer video...",
     "shareCrashReports": "Del krasjrapporter",
     "shareCrashReportsDescription": "Dele automatisk krasjrapporter med utviklerne?",

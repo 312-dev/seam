@@ -17,10 +17,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- light_compressor_v2 declares this for an optional background
-         compression service the app never starts (see below). -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
-        tools:node="remove" />
+    <!-- For SendingService, which keeps attachments sending in the
+         background (see below). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- To make app compatible with tablets -->
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
@@ -161,19 +160,26 @@
         </service>
 
         <!-- Only ever started as a short service, to fetch a message after
-             a push and to finish sending attachments
-             (lib/utils/start_push_foreground_service.dart). -->
+             a push (lib/utils/start_push_foreground_service.dart). -->
         <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
              android:foregroundServiceType="shortService"
              android:exported="false">
         </service>
 
+        <!-- Runs while attachments send, so compressing and uploading go on
+             with the app in the background (lib/utils/send_keep_alive.dart).
+             dataSync: Android 15 allows it 6 hours in 24 in the background,
+             where shortService stops after about 3 minutes. -->
+        <service android:name=".SendingService"
+             android:foregroundServiceType="dataSync"
+             android:exported="false" />
+
         <!-- Plugin services the app never starts: light_compressor_v2 runs
              one only when a compression asks for background execution
              (BackgroundConfig, never passed), and geolocator only for a
              position stream with a foreground notification (the app takes
-             one-shot positions). Removed so the manifest declares no
-             dataSync or location foreground service. -->
+             one-shot positions). Removed so the manifest declares only the
+             foreground services the app runs, and no location one. -->
         <service android:name="com.gurfdev.light_compressor_v2.CompressionForegroundService"
              tools:node="remove" />
         <service android:name="com.baseflow.geolocator.GeolocatorLocationService"

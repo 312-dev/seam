@@ -1556,14 +1556,19 @@
     "type": "String",
     "placeholders": {}
   },
-  "sendingFilesDoNotExit": "Sending {count} files... Please do not exit!",
-  "@sendingFilesDoNotExit": {
+  "sendingFilesNotification": "{count, plural, =1{Sending 1 file} other{Sending {count} files}}",
+  "@sendingFilesNotification": {
+    "description": "Title of the Android notification shown while files send with the app in the background.",
     "type": "String",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+  "sendingFilesChannel": "Sending files",
+  "@sendingFilesChannel": {
+    "description": "Name of the Android notification category for the notification shown while files send, as listed in the app's notification settings."
   },
   "roomVersion": "Room version",
   "compressingVideo": "Compressing video...",

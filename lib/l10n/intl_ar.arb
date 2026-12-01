@@ -2719,15 +2719,6 @@
         "placeholders": {}
     },
     "download": "تحميل",
-    "sendingFilesDoNotExit": "جاري إرسال {count} من الملفات... يُرجى عدم الخروج!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "جاري ضغط الفيديو...",
     "updateAvailable": "التحديث {version} متاح",
     "@updateAvailable": {

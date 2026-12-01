@@ -2758,15 +2758,6 @@
     "doubleTapToReact": "Reageerimiseks topeltklõpsa",
     "doubleTapToReactDescription": "Teksti valimise asemel saad reageerida sõnumil topeltklõpsamisega",
     "doubleTapReaction": "Reageerimine topeltklõpsamisel",
-    "sendingFilesDoNotExit": "Edastan {count} faili… Palun ära sulge vaadet!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Pakime videot väiksemaks...",
     "shareCrashReports": "Jaga krahhilogisid",
     "shareCrashReportsDescription": "Kas jagad rakenduse kokkujooksmise aruandeid automaatselt arendajatega?",

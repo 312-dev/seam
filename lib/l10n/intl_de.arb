@@ -2745,15 +2745,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Sende {count} Dateien... Bitte nicht schliessen!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "pleaseEnter6Digits": "Bitte 6 Ziffern eingeben, um die App-Sperre zu aktivieren.",
     "disableAppLock": "App-Sperre deaktivieren",
     "disableAppLockAreYouSure": "Bist du sicher, dass du die App-Sperre deaktivieren möchtest?",

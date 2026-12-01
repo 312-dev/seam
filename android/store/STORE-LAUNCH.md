@@ -118,11 +118,13 @@ as of this commit.
 ## Kept features that need a declaration
 
 These stay in the Play build, and each is a declaration or a decision. Seam has no voice or video
-calls and attaches media only through the system Photo Picker, so Play's foreground service,
-full-screen intent and photo and video permission declarations do not apply to it.
+calls and attaches media only through the system Photo Picker, so Play's full-screen intent and
+photo and video permission declarations do not apply to it. The foreground service declaration
+does, for the one dataSync service below.
 
 | Feature | What Play asks | Status |
 |---|---|---|
+| Sending attachments in the background (`FOREGROUND_SERVICE_DATA_SYNC`, `SendingService`) | Foreground service declaration (Policy, App content): type dataSync, use case "Network transfer: upload or download", what the feature does, the impact if the system defers or interrupts it, and a video of a user starting it. | Needed before the first Play release with `SendingService`. Description: while photos and videos the user chose to send compress and upload, a silent "Sending 2 files" notification keeps them going with Seam in the background; it starts when the user taps send and stops when the last file is through. Impact: a send interrupted in the background stalls until Seam is reopened and then fails, leaving the message to be retried. Video: pick a long video, send it, go to the home screen, show the notification and the message arriving. Play recommends user-initiated data transfer jobs over dataSync for uploads; Seam uses dataSync because only a foreground service keeps the process when the app is swiped from Recents (see `SendingService.kt`). |
 | Contacts in New Chat (`READ_CONTACTS`) | From 2027-01-27 broad contacts access is restricted to apps whose core function needs it; others must use the Contact Picker. | Kept. The request row now says contacts stay on the device and are matched there. Before 2027-01-27, argue the core use or move to the Contact Picker. |
 | Conversation shortcuts to Google (`core-google-shortcuts`) | Not a Play form; a privacy question. | Left out of the release build only (`android/app/build.gradle.kts`): shortcuts, share targets and bubbles use androidx.core's ShortcutManagerCompat and do not need it. Debug and profile builds keep it. |
 | Bridge features for the owner's own server | Not a Play form. The network ids `imessage`, `gmessages`, `telegram`, `linkedin`, `xbox` are compiled in (`lib/utils/bridge_provisioning.dart`, `lib/utils/new_chat/new_chat_people.dart`, `lib/utils/merged_contacts/network_colors.dart`), with iMessage first in the network picker. | Kept. The provisioning calls go through `/_matrix/client/unstable/net.graysons.bridge/`, a proxy that exists only on the owner's homeserver, so for anyone else New Chat's network lookup and the start-chat-on-a-network flow find no bridges and do nothing. None of it appears in the listing. |
@@ -217,7 +219,8 @@ with `aapt2 dump xmltree` from `base/manifest/AndroidManifest.xml`).
 Package `dev.threeonetwo.seam`, label Seam. No `AD_ID`, SMS, call log, accessibility,
 `QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, exact alarm or background location permission,
 no `READ_MEDIA_*` or storage permission, no `USE_FULL_SCREEN_INTENT`, and no foreground service
-type other than `shortService`.
+type other than `shortService`. Builds after it add `FOREGROUND_SERVICE_DATA_SYNC` and the
+dataSync `SendingService` (attachments sending in the background); the table lists them.
 
 | Permission | From | Why | Play form |
 |---|---|---|---|
@@ -230,17 +233,18 @@ type other than `shortService`.
 | `USE_BIOMETRIC`, `USE_FINGERPRINT` | app, plugin | Unlocking the app lock | none |
 | `POST_NOTIFICATIONS` | plugins | Notifications | none (runtime) |
 | `FOREGROUND_SERVICE` | app | `flutter_foreground_task` service, type `shortService` only | none (short service is not a declared type) |
+| `FOREGROUND_SERVICE_DATA_SYNC` | app | `SendingService`, type dataSync, only while attachments send | foreground service declaration (see Kept features) |
 | `RECEIVE_BOOT_COMPLETED` | plugins | Restoring scheduled notifications after a reboot | none |
 | `dev.threeonetwo.seam.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | androidx | Signature permission private to the app | none |
 | Launcher badge permissions (Samsung, HTC, Sony, Huawei, Oppo, Apex and others) | badge plugin | Unread count on the launcher icon | none |
 | `com.google.android.c2dm.permission.RECEIVE` | Firebase Messaging | Receiving FCM pushes; in the Play build with FCM only (see below) | none |
 
 The FCM row is from the merged release manifest of the Play build with FCM linked
-(`processReleaseMainManifest`, 2026-11-28); every other permission in it matches the table.
+(`processReleaseMainManifest`, 2026-11-28); every other permission in it matches the table, which
+since adds `FOREGROUND_SERVICE_DATA_SYNC`.
 
 Removed from the manifest because nothing starts them: `light_compressor_v2`'s
-`CompressionForegroundService` with `FOREGROUND_SERVICE_DATA_SYNC` (the app never asks it for
-background compression) and `geolocator`'s `GeolocatorLocationService` (the app takes one-shot
+`CompressionForegroundService` (the app never asks it for background compression) and `geolocator`'s `GeolocatorLocationService` (the app takes one-shot
 positions), and the `camera`, `microphone` and `mediaProjection` types on the
 `flutter_foreground_task` service (only ever started as `shortService`).
 `core-google-shortcuts` and its `shortcut_listener_impl` are absent from the
