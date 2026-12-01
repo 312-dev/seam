@@ -12,6 +12,7 @@ import 'package:fluffychat/pages/chat/events/video_player.dart'
     show sentVideoAspectRatio;
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/video_auto_download.dart';
 import 'package:fluffychat/utils/video_file_cache.dart';
@@ -231,37 +232,59 @@ double? uprightVideoAspectRatio(Event event, VideoPlayerValue? value) {
 /// Downloads [event]'s video and returns an initialized player for it,
 /// reporting the download's progress from 0 to 1 to [onProgress] while the
 /// size is known and null once it is done. The chat message and the image
-/// viewer both play through it.
+/// viewer both play through it. A load that hangs is reported with its step
+/// (see [MediaLoadWatch]).
 Future<VideoPlayerController> videoControllerForEvent(
   Event event,
   void Function(double? progress) onProgress,
+) async {
+  final watch = MediaLoadWatch.start('video ${event.eventId}');
+  try {
+    return await _videoControllerForEvent(event, onProgress, watch);
+  } finally {
+    watch.finish();
+  }
+}
+
+Future<VideoPlayerController> _videoControllerForEvent(
+  Event event,
+  void Function(double? progress) onProgress,
+  MediaLoadWatch watch,
 ) async {
   final fileSize = event.content
       .tryGetMap<String, Object?>('info')
       ?.tryGet<int>('size');
   final VideoPlayerController controller;
   if (kIsWeb) {
-    final videoFile = await event.downloadAndDecryptAttachment(
-      onDownloadProgress: fileSize == null
-          ? null
-          : (progress) {
-              final fraction = progress / fileSize;
-              onProgress(fraction < 1 ? fraction : null);
-            },
+    final videoFile = await watch.run(
+      'download',
+      () => event.downloadAndDecryptAttachment(
+        onDownloadProgress: fileSize == null
+            ? null
+            : (progress) {
+                final fraction = progress / fileSize;
+                onProgress(fraction < 1 ? fraction : null);
+              },
+      ),
     );
     controller = VideoPlayerController.networkUrl(
       Uri.dataFromBytes(videoFile.bytes, mimeType: videoFile.mimeType),
     );
   } else {
     // The file the background download left, or one downloaded now.
-    final file = await VideoFileCache.fetch(
-      event,
-      onDownloadProgress: fileSize == null
-          ? null
-          : (progress) {
-              final fraction = progress / fileSize;
-              onProgress(fraction < 1 ? fraction : null);
-            },
+    final file = await watch.run(
+      VideoFileCache.isFetching(event)
+          ? 'video file, joined a download under way'
+          : 'video file',
+      () => VideoFileCache.fetch(
+        event,
+        onDownloadProgress: fileSize == null
+            ? null
+            : (progress) {
+                final fraction = progress / fileSize;
+                onProgress(fraction < 1 ? fraction : null);
+              },
+      ),
     );
     // A video that came without a thumbnail gets its still from the file it
     // was just played from, so the tile has one the next time it shows.
@@ -270,6 +293,7 @@ Future<VideoPlayerController> videoControllerForEvent(
     }
     controller = VideoPlayerController.file(file, viewType: eventVideoViewType);
   }
+  watch.step = 'player start';
   await controller.initialize();
   return controller;
 }
