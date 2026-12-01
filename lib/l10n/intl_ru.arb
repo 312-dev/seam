@@ -2788,5 +2788,42 @@
     },
     "download": "Загрузить",
     "unifiedPushDistributors": "Дистрибьюторы Unified Push:",
-    "sharedLocation": "Общие геометки"
+    "sharedLocation": "Общие геометки",
+    "pasteImage": "Вставить изображение",
+    "noImageInClipboard": "В буфере обмена отсутствуют изображения",
+    "doYouAlsoWantToBlock": "Вы тоже хотите заблокировать этого пользователя?",
+    "declineAndBlock": "Отклонить и заблокировать",
+    "senderHasInvitedYouToTheChat": "{sender} приглашает Вас в чат '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheChat": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderHasInvitedYouToTheSpace": "{sender} приглашает Вас в пространство '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheSpace": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
+    }
 }
