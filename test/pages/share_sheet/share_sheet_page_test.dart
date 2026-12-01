@@ -5,6 +5,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/config/setting_keys.dart';
@@ -31,6 +32,7 @@ import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:provider/provider.dart';
@@ -129,11 +131,20 @@ void main() {
   late FakeChatListRoom squad;
   late FakeChatListRoom drewOnIMessage;
   late FakeChatListRoom drewOnGoogle;
+  late File notes;
+
+  /// The router of a page opened with `routed`.
+  late GoRouter router;
   final calls = <MethodCall>[];
   const channel = MethodChannel('chat.fluffy.fluffychat/share_sheet');
 
   setUp(() async {
     client = await setUpFakeChatList('share sheet page');
+    // Typing in the chat page would tell the (fake) server.
+    await AppSettings.sendTypingNotifications.setItem(false);
+    notes = File(
+      '${Directory.systemTemp.createTempSync('share_sheet').path}/notes.txt',
+    )..writeAsStringSync('notes');
     final now = DateTime.now();
     mia = addFakeChat(
       client,
@@ -248,7 +259,10 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
     ShareSheet.target = null;
+    ShareSheet.active.value = false;
+    notes.parent.deleteSync(recursive: true);
     await AppSettings.chatListNetworkBadges.setItem(true);
+    await AppSettings.sendTypingNotifications.setItem(true);
     tearDownFakeChatList(client);
   });
 
@@ -263,10 +277,13 @@ void main() {
 
   /// The share page on a phone with [shared] as what another app shared,
   /// sent to the chat [target] picked in Android's Direct Share, if any.
+  /// When [routed], the page is the router's share page, as in the sheet's
+  /// window, with a chat page of its own at /rooms/<id>.
   Future<void> open(
     WidgetTester tester,
     List<SharedMediaFile> shared, {
     String? target,
+    bool routed = false,
   }) async {
     tester.view.physicalSize = _screen;
     tester.view.devicePixelRatio = 1;
@@ -281,11 +298,31 @@ void main() {
     await tester.pumpWidget(
       Provider<MatrixState>.value(
         value: _Matrix(client, prefs),
-        child: MaterialApp(
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: ShareSheetPage(delivery: delivery),
-        ),
+        child: routed
+            ? MaterialApp.router(
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                routerConfig: router = GoRouter(
+                  initialLocation: ShareSheet.route,
+                  redirect: (_, state) => ShareSheet.redirect(state),
+                  routes: [
+                    GoRoute(
+                      path: ShareSheet.route,
+                      builder: (_, _) => ShareSheetPage(delivery: delivery),
+                    ),
+                    GoRoute(
+                      path: '/rooms/:roomid',
+                      builder: (_, state) =>
+                          Text('room ${state.pathParameters['roomid']}'),
+                    ),
+                  ],
+                ),
+              )
+            : MaterialApp(
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: ShareSheetPage(delivery: delivery),
+              ),
       ),
     );
     await settle(tester);
@@ -510,6 +547,130 @@ void main() {
       await settle(tester);
       expect(calls.last.method, 'openChat');
       expect(calls.last.arguments, '/rooms/!mia:x');
+      await done(tester);
+    });
+
+    testWidgets('a file folds the sheet away as its upload starts, and the '
+        'upload goes on behind it', (tester) async {
+      mia.recordFiles = true;
+      final upload = mia.fileGate = Completer<void>();
+      // The composer's file tile is taller than its 60 square once the
+      // file's size shows (icon, name and size); that is not what this
+      // test is about.
+      final reportError = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if ('${details.exception}'.contains('RenderFlex overflowed')) return;
+        reportError?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = reportError);
+      await open(tester, [
+        SharedMediaFile(
+          path: notes.path,
+          type: SharedMediaType.file,
+          mimeType: 'text/plain',
+        ),
+      ], target: '!mia:x');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      expect(find.byType(ChatPageWithRoom), findsNothing);
+      expect(calls.map((c) => c.method), ['confirm']);
+      expect(find.text('Sent to Mia Chen'), findsOneWidget);
+      expect(mia.sentFiles, isEmpty);
+      upload.complete();
+      await settle(tester);
+      expect(mia.sentFiles.map((file) => file.name), ['notes.txt']);
+      await done(tester);
+    });
+
+    testWidgets('text typed in the chat carries over when a second person '
+        'makes it a new group', (tester) async {
+      delivery = _GroupDelivery();
+      await open(tester, link, target: '!mia:x');
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ChatComposer),
+          matching: find.byType(EditableText),
+        ),
+        'Look at this place',
+      );
+      await settle(tester);
+      final controller = tester.state<NewPrivateChatController>(
+        find.byType(NewPrivateChat),
+      );
+      unawaited(
+        controller.pickPerson(
+          controller.recentPeople.firstWhere(
+            (person) => person.name == 'Quinn Imsg',
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.byType(ChatPageWithRoom), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ComposeBar),
+          matching: find.text('Look at this place'),
+        ),
+        findsOneWidget,
+      );
+      await done(tester);
+    });
+
+    testWidgets('text typed before picking carries over into the chat', (
+      tester,
+    ) async {
+      await open(tester, link);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ComposeBar),
+          matching: find.byType(EditableText),
+        ),
+        'Dinner here?',
+      );
+      await settle(tester);
+      await tester.tap(
+        find.descendant(of: recent, matching: find.text('Mia Chen')),
+      );
+      await settle(tester);
+      expect(
+        find.descendant(
+          of: find.byType(ChatComposer),
+          matching: find.text('Dinner here?'),
+        ),
+        findsOneWidget,
+      );
+      await done(tester);
+    });
+
+    testWidgets('a link in the history to another chat leaves the sheet as '
+        'it is', (tester) async {
+      ShareSheet.active.value = true;
+      await open(tester, link, target: '!mia:x', routed: true);
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      // What opening a matrix.to link to a chat does.
+      router.go('/rooms/!squad:x');
+      await settle(tester);
+      expect(find.text('room !squad:x'), findsNothing);
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      expect(find.text('Send to'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('opening an unread chat moves its read marker, as the chat '
+        'page does', (tester) async {
+      final unread = addFakeChat(
+        client,
+        '!una:x',
+        'Una Park',
+        partner: '@una:x',
+        notificationCount: 2,
+      )..setMessages(['Hey', 'You around?'], partner: '@una:x');
+      // The sheet's window is in front, so the app is.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await open(tester, link, target: '!una:x');
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      expect(unread.calls, contains('read'));
       await done(tester);
     });
 

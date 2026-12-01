@@ -93,17 +93,26 @@ import 'send_location_dialog.dart';
 
 /// How a chat shows inside the share sheet ([ChatPage.sheet]) instead of as
 /// a page: under the sheet's own header, which takes the chat's network
-/// switcher, with no app bar. Once the staged share went out the sheet is
-/// told, and it puts Seam behind the app that shared.
+/// switcher, with no app bar. Whatever is sent from it is the share: as it
+/// starts going out the sheet is told, and it puts Seam behind the app that
+/// shared while files go on uploading.
 class ChatInSheet {
   /// The sheet's header, given the chat's network switcher to show in it.
   final Widget Function(BuildContext context, Widget networkSwitcher) header;
 
-  /// Called once everything staged went out, with the room it went to and
+  /// Called as the message starts going out, with the room it goes to and
   /// the chat's name.
   final void Function(Room target, String name) onShareSent;
 
-  const ChatInSheet({required this.header, required this.onShareSent});
+  /// Called when the chat leaves the sheet with nothing sent, with the text
+  /// and files its composer held, for whatever takes its place.
+  final void Function(String text, List<XFile> files)? onLeave;
+
+  const ChatInSheet({
+    required this.header,
+    required this.onShareSent,
+    this.onLeave,
+  });
 }
 
 class ChatPage extends StatelessWidget {
@@ -791,7 +800,11 @@ class ChatController extends State<ChatPageWithRoom>
   /// Forwarded messages go through the compose screen, not here.
   void _stageShare() {
     final share = widget.share;
-    if (share == null || share.items.isEmpty) return;
+    if (share == null || share.items.isEmpty) {
+      // In the share sheet whatever is sent is the share.
+      if (widget.sheet != null) _holdsShare = true;
+      return;
+    }
     if (!room.otherPartyCanReceiveMessages) {
       final theme = Theme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -821,7 +834,7 @@ class ChatController extends State<ChatPageWithRoom>
   /// After the staged share went out: a share from the share sheet puts
   /// Seam behind the app that shared, with a toast naming the chat and
   /// network. Inside the share sheet ([ChatPageWithRoom.sheet]) the sheet
-  /// is told instead.
+  /// is told instead, as files start uploading (see [send]).
   Future<void> _afterShareSent(Room target, Future<void>? textSent) async {
     if (!_holdsShare) return;
     _holdsShare = false;
@@ -1485,6 +1498,13 @@ class ChatController extends State<ChatPageWithRoom>
     _storeInputTimeoutTimer?.cancel();
     typingCoolDown?.cancel();
     typingTimeout?.cancel();
+    // Leaving the share sheet unsent: what the composer held goes on.
+    if (_holdsShare) {
+      widget.sheet?.onLeave?.call(
+        sendController.text,
+        List.of(pendingAttachments),
+      );
+    }
     sendController.dispose();
     scrollController.dispose();
     inputFocus.removeListener(_inputFocusListener);
@@ -1726,6 +1746,10 @@ class ChatController extends State<ChatPageWithRoom>
       } else if (inReplyTo != null) {
         setState(() => replyEvent = null);
       }
+      // In the share sheet the sheet folds away as the upload starts; the
+      // files go on uploading behind it under SendKeepAlive, the caption
+      // with them.
+      if (widget.sheet != null) unawaited(_afterShareSent(target, null));
       await sendAttachments(
         room: target,
         files: files,

@@ -74,6 +74,16 @@ abstract final class ShareSheet {
     _before = null;
   }
 
+  /// Where the router goes instead of [state]'s location, or null to go
+  /// there: while the sheet's window is open the share page, whatever was
+  /// asked for, so a link opened in the sheet (to a chat, say) leaves it as
+  /// it is; while it is closed anywhere but the share page.
+  static String? redirect(GoRouterState state) {
+    final sharePage = state.uri.path == route;
+    if (active.value) return sharePage ? null : route;
+    return sharePage ? '/rooms' : null;
+  }
+
   /// Closes the sheet's window, back to the app that shared.
   static Future<void> finish() => _invoke('finish');
 

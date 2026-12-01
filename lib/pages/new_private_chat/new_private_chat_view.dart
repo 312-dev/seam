@@ -162,7 +162,8 @@ String _composerHint(
 /// New chat's composer. A recipient with a chat already shows that chat as
 /// the chat page does, its history, network switcher (in the header) and
 /// composer; a new person or group shows that the first message starts it,
-/// over New chat's composer. What was shared is staged in the composer.
+/// over New chat's composer. What was shared is staged in the composer, and
+/// what the composer holds goes along as the one shown changes.
 class NewPrivateChatSheetView extends StatelessWidget {
   final NewPrivateChatController controller;
 
@@ -184,7 +185,7 @@ class NewPrivateChatSheetView extends StatelessWidget {
         ),
         roomId: conversation.room.id,
         contactId: conversation.contact?.id,
-        share: controller.widget.share,
+        share: controller.sheetDraft,
         sheet: ChatInSheet(
           header: (context, networkSwitcher) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,6 +202,7 @@ class NewPrivateChatSheetView extends StatelessWidget {
             ],
           ),
           onShareSent: controller.sentFromChat,
+          onLeave: controller.keepChatDraft,
         ),
       );
     }

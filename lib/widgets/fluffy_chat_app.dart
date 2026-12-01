@@ -71,9 +71,9 @@ class FluffyChatApp extends StatelessWidget {
       // A chat bubble shows its one conversation and nothing else.
       // The share sheet's window shows the share page and nothing else, and
       // the page is there only while that window is open.
-      final sharePage = state.uri.path == ShareSheet.route;
-      if (ShareSheet.active.value) return sharePage ? null : ShareSheet.route;
-      if (sharePage) return '/rooms';
+      if (ShareSheet.active.value || state.uri.path == ShareSheet.route) {
+        return ShareSheet.redirect(state);
+      }
 
       final inBubble = AndroidBubble.redirect(state.uri);
       if (inBubble != null) return inBubble;

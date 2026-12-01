@@ -1223,6 +1223,29 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// abandoning the share.
   bool _sent = false;
 
+  /// What New chat's composer holds, for the share sheet's chat page
+  /// ([conversation]) to stage in its own.
+  SharedDraft get sheetDraft => SharedDraft([
+    for (final file in stagedFiles) FileShareItem(file),
+    if (messageController.text.isNotEmpty)
+      TextShareItem(messageController.text),
+  ], fromShareIntent: widget.share?.fromShareIntent ?? false);
+
+  /// The share sheet's chat page left with nothing sent, its composer
+  /// holding [text] and [files], which come back to New chat's.
+  void keepChatDraft(String text, List<XFile> files) {
+    // The chat page goes while the sheet is rebuilt; take them after.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        messageController.text = text;
+        stagedFiles
+          ..clear()
+          ..addAll(files);
+      });
+    });
+  }
+
   /// The share sheet's chat ([conversation], shown as the chat page) sent
   /// the share to [target], the chat named [name].
   void sentFromChat(Room target, String name) {
