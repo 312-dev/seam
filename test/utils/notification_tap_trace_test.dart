@@ -161,6 +161,45 @@ void main() {
     },
   );
 
+  // A main window recreated to take the engine back from a chat bubble keeps
+  // the intent of the notification that opened a chat, so its launch
+  // details name that notification again.
+  test(
+    'the launch details of a notification a tap opened open nothing',
+    () async {
+      await notificationTap(tap('!chat:x'), clients: [client], router: router);
+      expect(
+        launchResponseToOpen(
+          NotificationAppLaunchDetails(
+            true,
+            notificationResponse: tap('!chat:x'),
+          ),
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test('the notification that launched the window is opened once', () async {
+    addFakeChat(client, '!launch:x', 'Launch', partner: '@launch:x');
+    final details = NotificationAppLaunchDetails(
+      true,
+      notificationResponse: tap('!launch:x'),
+    );
+    final response = launchResponseToOpen(details);
+    expect(response?.payload, tap('!launch:x').payload);
+    await notificationTap(response!, clients: [client], router: router);
+    expect(launchResponseToOpen(details), isNull);
+  });
+
+  test('a window not launched by a notification opens nothing', () {
+    expect(
+      launchResponseToOpen(const NotificationAppLaunchDetails(false)),
+      isNull,
+    );
+    expect(launchResponseToOpen(null), isNull);
+  });
+
   test('a tap whose rooms never finish loading names that step', () {
     fakeAsync((async) {
       client.roomsLoading = Completer<void>().future;

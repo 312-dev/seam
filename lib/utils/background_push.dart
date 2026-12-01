@@ -444,21 +444,16 @@ class BackgroundPush {
     _flutterLocalNotificationsPlugin.getNotificationAppLaunchDetails().then((
       details,
     ) {
-      if (details == null ||
-          !details.didNotificationLaunchApp ||
-          _wentToRoomOnStartup) {
-        return;
-      }
+      if (_wentToRoomOnStartup) return;
+      final response = launchResponseToOpen(details);
+      if (response == null) return;
       _wentToRoomOnStartup = true;
-      final response = details.notificationResponse;
-      if (response != null) {
-        notificationTap(
-          response,
-          clients: clients,
-          router: FluffyChatApp.router,
-          l10n: l10n,
-        );
-      }
+      notificationTap(
+        response,
+        clients: clients,
+        router: FluffyChatApp.router,
+        l10n: l10n,
+      );
     });
   }
 
