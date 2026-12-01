@@ -17,6 +17,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart'
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
 import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
 import 'package:go_router/go_router.dart';
@@ -226,15 +227,22 @@ class _ManageContact extends StatelessWidget {
                         }
                       },
                       itemBuilder: (context) => [
-                        PopupMenuItem(
+                        menuRow(
                           value: 'details',
-                          child: Text(l10n.chatDetails),
+                          icon: Icons.info_outline_rounded,
+                          label: l10n.chatDetails,
                         ),
                         if (contact.rooms.first != room)
-                          PopupMenuItem(value: 'up', child: Text(l10n.moveUp)),
-                        PopupMenuItem(
+                          menuRow(
+                            value: 'up',
+                            icon: Icons.arrow_upward,
+                            label: l10n.moveUp,
+                          ),
+                        menuRow(
                           value: 'remove',
-                          child: Text(l10n.removeFromContact),
+                          // As Unmerge in the chat list's menus.
+                          icon: Icons.call_split,
+                          label: l10n.removeFromContact,
                         ),
                       ],
                     ),

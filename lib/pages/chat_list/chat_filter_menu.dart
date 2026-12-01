@@ -10,6 +10,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -102,8 +103,8 @@ Future<void> showChatFilterMenu(
         overlay.size.width - origin.dx,
         0,
       ),
-      // Material menu metrics: 48 high rows, 12 side padding, and a width
-      // that follows the longest row between 112 and 280.
+      // Material menu metrics: rows on MenuRows, and a width that follows
+      // the longest row between 112 and 280.
       constraints: const BoxConstraints(minWidth: 112, maxWidth: 280),
       items: [
         chatMenuItem(
@@ -204,9 +205,8 @@ Future<void> showChatFilterMenu(
   }
 }
 
-/// A row of the chat list's menus: [leading] in a 24 box, [label], and a
-/// check at the end while [checked], on Material's 48 high rows with 12 of
-/// side padding.
+/// A row of the chat list's menus, sized as a [menuRow]: [leading] in the
+/// icon's place, [label], and a check at the end while [checked].
 PopupMenuItem<String> chatMenuItem({
   required String value,
   required Widget leading,
@@ -216,24 +216,18 @@ PopupMenuItem<String> chatMenuItem({
 }) => PopupMenuItem(
   value: value,
   enabled: enabled,
-  height: 48,
-  padding: const EdgeInsets.symmetric(horizontal: 12),
+  height: MenuRows.height,
+  padding: MenuRows.padding,
   child: Semantics(
     selected: checked,
-    child: Row(
-      children: [
-        SizedBox.square(dimension: 24, child: Center(child: leading)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-        const SizedBox(width: 12),
-        // Keeps every row the same width whether or not it is checked.
-        SizedBox(
-          width: 24,
-          child: checked ? const Icon(Icons.check, size: 20) : null,
-        ),
-      ],
+    child: MenuRowContent(
+      leading: leading,
+      label: label,
+      // Keeps every row the same width whether or not it is checked.
+      trailing: SizedBox(
+        width: 24,
+        child: checked ? const Icon(Icons.check, size: 20) : null,
+      ),
     ),
   ),
 );
@@ -245,8 +239,8 @@ Object chatFilterMenuAnchor(ChatListController controller) =>
 Widget _networkAvatar(Room space, MatrixLocals locals) => Avatar(
   mxContent: space.avatar,
   name: space.chatDisplayname(locals),
-  size: 24,
-  borderRadius: BorderRadius.circular(6),
+  size: MenuRows.iconSize,
+  borderRadius: BorderRadius.circular(MenuRows.iconSize / 4),
 );
 
 /// The chat list's title as a dropdown: what the list shows (see

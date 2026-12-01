@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/mxc_image_viewer.dart';
 import 'package:flutter/services.dart';
@@ -82,14 +83,16 @@ class EmotesSettingsView extends StatelessWidget {
               },
               itemBuilder: (context) => [
                 if (!controller.readonly)
-                  PopupMenuItem(
+                  menuRow(
                     value: PopupMenuEmojiActions.import,
-                    child: Text(L10n.of(context).importFromZipFile),
+                    icon: Icons.upload_file_outlined,
+                    label: L10n.of(context).importFromZipFile,
                   ),
                 if (imageKeys.isNotEmpty)
-                  PopupMenuItem(
+                  menuRow(
                     value: PopupMenuEmojiActions.export,
-                    child: Text(L10n.of(context).exportEmotePack),
+                    icon: Icons.download_outlined,
+                    label: L10n.of(context).exportEmotePack,
                   ),
               ],
             ),

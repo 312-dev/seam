@@ -20,6 +20,7 @@ import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/merged_contacts/manage_merged_contact_sheet.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,6 +89,9 @@ enum _MoreAction {
     removeTag => Icons.label_off_outlined,
     block => Icons.block,
   };
+
+  /// Drawn in the error colour in a menu.
+  bool get destructive => this == block;
 }
 
 /// The chat list's app bar while chats are selected on a phone or without
@@ -250,7 +254,12 @@ List<Widget> _selectionActions(
         onSelected: (action) => _onMore(controller, chats, action),
         itemBuilder: (context) => [
           for (final (action, label) in more)
-            PopupMenuItem(value: action, child: Text(label)),
+            menuRow(
+              value: action,
+              icon: action.icon,
+              label: label,
+              destructive: action.destructive,
+            ),
         ],
       ),
   ];
@@ -263,7 +272,8 @@ class ChatMenuEntry {
   final IconData icon;
   final Future<void> Function() onSelected;
 
-  /// Drawn in the error colour: leaving the chat or declining its invite.
+  /// Drawn in the error colour: leaving the chat or declining its invite,
+  /// or blocking whoever sent the invite.
   final bool destructive;
 
   const ChatMenuEntry(
@@ -286,6 +296,7 @@ List<ChatMenuEntry> chatMenuEntries(ChatListController controller, Room room) {
     label,
     action.icon,
     () => _onMore(controller, chats, action),
+    destructive: action.destructive,
   );
   return [
     for (final (action, label) in more)
@@ -324,7 +335,7 @@ List<ChatMenuEntry> chatMenuEntries(ChatListController controller, Room room) {
 }
 
 /// The menu a right-click on [room]'s row opens at [position]: the
-/// entries of [chatMenuEntries].
+/// entries of [chatMenuEntries], each with its icon.
 Future<void> showChatContextMenu(
   ChatListController controller,
   Room room,
@@ -332,7 +343,6 @@ Future<void> showChatContextMenu(
 ) async {
   final context = controller.context;
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final error = Theme.of(context).colorScheme.error;
   final choice = await showMenu<Future<void> Function()>(
     context: context,
     position: RelativeRect.fromRect(
@@ -341,12 +351,11 @@ Future<void> showChatContextMenu(
     ),
     items: [
       for (final entry in chatMenuEntries(controller, room))
-        PopupMenuItem(
+        menuRow(
           value: entry.onSelected,
-          child: Text(
-            entry.label,
-            style: TextStyle(color: entry.destructive ? error : null),
-          ),
+          icon: entry.icon,
+          label: entry.label,
+          destructive: entry.destructive,
         ),
     ],
   );
