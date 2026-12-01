@@ -22,6 +22,19 @@ class BridgeDirectory {
   /// no one.
   static const Duration searchTimeout = Duration(seconds: 8);
 
+  /// The networks whose `search_users` [search] asks, by bridge name or
+  /// network ID. mautrix-go stores what a search returns on each person's
+  /// ghost, and the LinkedIn bridge returns " (LinkedIn)" for a profile
+  /// without a first or last name, so searching it renames ghosts the user
+  /// already has. A network is added only once its search is known to give
+  /// real names; Xbox's matches the friends list it already holds.
+  static const searchNetworks = {'xbox'};
+
+  /// Whether [search] asks [bridge] ([searchNetworks]).
+  static bool searches(BridgeInfo bridge) =>
+      searchNetworks.contains(bridge.name) ||
+      searchNetworks.contains(bridge.networkId);
+
   static final Expando<BridgeDirectory> _directories = Expando();
 
   /// The directory of [client]; null while it is not logged in.
@@ -122,15 +135,18 @@ class BridgeDirectory {
   final Set<String> _cannotSearch = {};
 
   /// The people [bridge] finds for [query] through `search_users`, asked
-  /// whatever its capabilities say, since bridges under-declare. None when
-  /// it cannot search, fails, takes longer than [searchTimeout], or is
-  /// dropped by completing [cancel].
+  /// only of [searchNetworks] but whatever their capabilities say, since
+  /// bridges under-declare. None for any other bridge, and when it cannot
+  /// search, fails, takes longer than [searchTimeout], or is dropped by
+  /// completing [cancel].
   Future<List<BridgeContactInput>> search(
     BridgeInfo bridge,
     String query, {
     Future<void>? cancel,
   }) async {
-    if (_cannotSearch.contains(bridge.name)) return const [];
+    if (!searches(bridge) || _cannotSearch.contains(bridge.name)) {
+      return const [];
+    }
     try {
       final users = await api.searchUsers(
         bridge,

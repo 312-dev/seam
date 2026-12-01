@@ -90,6 +90,23 @@ void main() {
     expect(found.single.user.name, 'runnerkid#777');
   });
 
+  test('only Xbox is searched', () async {
+    final bridges = directory((_) async => _json(200, {'results': []}));
+    for (final name in ['linkedin', 'telegram', 'gmessages', 'imessage']) {
+      final bridge = BridgeInfo(
+        name: name,
+        networkId: name,
+        displayName: name,
+        icon: null,
+        loginId: 'login-$name',
+      );
+      expect(await bridges.search(bridge, 'priya'), isEmpty);
+    }
+    expect(requests, isEmpty);
+    await bridges.search(_xbox, 'priya');
+    expect(requests, hasLength(1));
+  });
+
   test('a bridge that cannot search is not asked again', () async {
     final bridges = directory(
       (_) async => _json(404, {

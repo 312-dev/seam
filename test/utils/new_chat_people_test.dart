@@ -44,6 +44,36 @@ void main() {
     });
   });
 
+  test('personName drops names that name nobody', () {
+    for (final name in [
+      null,
+      '',
+      '   ',
+      '(LinkedIn)',
+      ' (LinkedIn)',
+      '  (LinkedIn)  ',
+      '()',
+    ]) {
+      expect(personName(name), isNull, reason: '"$name"');
+    }
+    expect(personName('Priya Raman (LinkedIn)'), 'Priya Raman (LinkedIn)');
+    expect(personName('(LinkedIn) Priya'), '(LinkedIn) Priya');
+    expect(personName('runnerkid#777'), 'runnerkid#777');
+  });
+
+  test('fullerWith keeps a real name over a bare network label', () {
+    const named = BridgeUser(id: '1', name: 'Priya Raman (LinkedIn)');
+    final labelled = BridgeUser(
+      id: '1',
+      name: ' (LinkedIn)',
+      avatarUrl: Uri.parse('mxc://hs/p'),
+      mxid: '@linkedin_1:hs',
+    );
+    expect(labelled.fullerWith(named).name, 'Priya Raman (LinkedIn)');
+    expect(named.fullerWith(labelled).name, 'Priya Raman (LinkedIn)');
+    expect(named.fullerWith(labelled).mxid, '@linkedin_1:hs');
+  });
+
   group('matchesPersonQuery', () {
     test('matches the name, an email or the digits of a number', () {
       expect(matchesPersonQuery('ali', name: 'Alice'), isTrue);
@@ -305,6 +335,39 @@ void main() {
         expect(user.avatarUrl, Uri.parse('mxc://hs/runnerkid'));
         expect(user.identifiers, ['xbox:$xuid']);
         expect(user.dmRoomId, '!dm:hs');
+      });
+
+      test('a contact whose name names nobody goes by its ghost\'s name, '
+          'else its number, else is left out', () {
+        final linkedin = _bridge('linkedin');
+        List<String> rows(String query) => [
+          for (final person in mergeNewChatPeople<String>(
+            query: query,
+            bridgeContacts: [
+              for (final (id, name, identifiers) in [
+                ('a', ' (LinkedIn)', const <String>[]),
+                ('b', '', const <String>[]),
+                ('c', '(LinkedIn)', const ['tel:+14045550188']),
+                ('d', '   ', const ['linkedin:ACoAAd']),
+              ])
+                BridgeContactInput(
+                  linkedin,
+                  BridgeUser(
+                    id: id,
+                    name: name,
+                    identifiers: identifiers,
+                    mxid: '@linkedin_$id:hs',
+                  ),
+                ),
+            ],
+            nameOf: (userId) =>
+                userId == '@linkedin_a:hs' ? 'Priya Raman' : null,
+          ))
+            person.name,
+        ];
+        expect(rows('priya'), ['Priya Raman']);
+        expect(rows('linkedin'), isEmpty);
+        expect(rows('0188'), ['+14045550188']);
       });
 
       test('the same id on two bridges is two people', () {

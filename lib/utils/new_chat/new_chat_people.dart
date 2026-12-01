@@ -222,7 +222,10 @@ String? _normalizeEmail(String raw) {
 /// the ghost's number and the bridge's entry for it. That also keeps rows
 /// as they are when the bridges' lists arrive after the chats.
 ///
-/// A bridge contact's network is [networkOf] its bridge.
+/// A bridge contact's network is [networkOf] its bridge. Its name is the
+/// bridge's, when that names someone ([personName]), else what the user's
+/// chats call its ghost ([nameOf]), else its number or email; a contact
+/// none of these name is left out rather than shown as a bare label.
 ///
 /// [chats] are already filtered by the caller (the chat list's search);
 /// bridge contacts and address book entries are filtered here with
@@ -244,6 +247,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   String defaultRegion = 'US',
   bool typedEmail = false,
   NetworkRef Function(BridgeInfo bridge) networkOf = NetworkRef.ofBridge,
+  String? Function(String userId)? nameOf,
 }) {
   final withChat = <NewChatPerson<C>>[];
   final others = <NewChatPerson<C>>[];
@@ -316,7 +320,12 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
       for (final id in identifiers)
         if (id.type == IdentifierType.email) id.value,
     ];
-    final name = user.name ?? phones.firstOrNull ?? emails.firstOrNull;
+    final mxid = user.mxid;
+    final name =
+        personName(user.name) ??
+        (mxid == null ? null : nameOf?.call(mxid)) ??
+        phones.firstOrNull ??
+        emails.firstOrNull;
     if (name == null) continue;
     if (!found &&
         !matchesPersonQuery(

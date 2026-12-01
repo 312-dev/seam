@@ -549,8 +549,8 @@ directory:
 2. The people each bridge knows, through its provisioning API
    (`lib/utils/bridge_provisioning.dart`): its contact list (`contacts`),
    read when the screen opens and kept for ten minutes
-   (`BridgeDirectory.lifetime`), and what its `search_users` finds for the
-   typed text. The homeserver's front end proxies
+   (`BridgeDirectory.lifetime`), and on Xbox what its `search_users`
+   finds for the typed text. The homeserver's front end proxies
    `{homeserver}/_matrix/client/unstable/net.graysons.bridge/{name}/v3/...`
    to the bridge's `/_matrix/provision/v3/...`; the bridges tried are the
    `provisionedBridgeNames` list, and one whose `whoami` fails is skipped.
@@ -568,17 +568,31 @@ more digits, a number contains them. Names and handles ignore case and
 `#` (`nameContains`), so a classic Xbox gamertag ("runnerkid777") finds
 the modern one ("runnerkid#777"); the chat list's own search does not.
 
-The bridges' search (`NewChatSources.search`) asks every bridge the user
-is logged in to, whatever `search` its `GET /v3/capabilities` declares,
-since a bridge may under-declare, once the text is two or more
-characters and typing pauses for 300 ms. Each bridge answers on its own
+A bridge contact's name counts only when it names someone
+(`personName`): an empty or blank name, or one that is only a label in
+brackets such as the " (LinkedIn)" the LinkedIn bridge makes of a
+profile without a first or last name, is missing. The row then takes
+what the user's chats call the contact's ghost (`nameInChats`: the
+direct chat's name, else the ghost's display name in any room), else
+its number or email; a contact nothing names is left out rather than
+listed as a bare label.
+
+The bridges' search (`NewChatSources.search`) asks only the bridges in
+`BridgeDirectory.searchNetworks`, Xbox for now, whatever `search` their
+`GET /v3/capabilities` declares, since a bridge may under-declare.
+mautrix-go stores what `search_users` returns on each person's ghost,
+and the LinkedIn bridge returns " (LinkedIn)" for profiles LinkedIn
+gives no name, so searching it renamed ghosts the user already had; a
+network joins the list only once its search is known to give real
+names. The search starts once the text is three or more characters and
+typing pauses for 500 ms. Each bridge answers on its own
 within eight seconds (`BridgeDirectory.searchTimeout`), and one that
 fails or times out finds no one without holding up the rest. A new query
 aborts the searches for the one before, and an answer that comes in
 anyway is dropped, so it never replaces a newer one. A bridge that
 answers `M_UNRECOGNIZED` cannot search and is not asked again until the
-bridges are read anew, once the ten minutes have passed. The people a bridge found for the
-text are listed as they are; those it found for an earlier text stay
+bridges are read anew, once the ten minutes have passed. The people a
+bridge found for the text are listed as they are; those it found for an earlier text stay
 while they still match it. A person the bridge both lists and found (the
 same `id`) is one entry, the record with more fields
 (`BridgeUser.fullerWith`), since the contact list may leave out an
