@@ -114,7 +114,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   static const Duration _coolDown = Duration(milliseconds: 500);
 
-  /// The bridges' contact lists and the phone's address book.
+  /// The bridges' contact lists and searches, and the phone's address
+  /// book.
   late final NewChatSources sources = NewChatSources(onChanged: _rebuildPeople);
 
   /// The user's bridges, once their `whoami` answered.
@@ -603,6 +604,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   Future<void> searchUsers([String? input]) async {
     final searchTerm = input ?? controller.text;
+    sources.search(searchTerm);
     if (searchTerm.isEmpty) {
       _searchCoolDown?.cancel();
       setState(() {

@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /// The people New Chat lists for a search: the user's chats, the contacts
-/// their bridges know and the phone's address book, merged so each person
-/// is one row, plus a typed phone number (or email) nobody matched.
+/// their bridges list or find for it and the phone's address book, merged
+/// so each person is one row, plus a typed phone number (or email) nobody
+/// matched.
 ///
 /// Free of Flutter and Matrix SDK types (a chat is the type parameter), so
 /// the merge is tested on plain values.
@@ -146,18 +147,33 @@ String? typedPhoneNumber(String query, {String defaultRegion = 'US'}) {
   return normalizePhone(text, defaultRegion: defaultRegion);
 }
 
-/// Whether a person with [name], [phones] and [emails] matches the search
-/// [query]: the name or an email contains it, or, when it has three or more
-/// digits, a number contains those digits.
+/// Whether [name] contains [needle], a lower-case search, ignoring case
+/// and `#` on both sides, so a classic Xbox gamertag ("runnerkid777") finds
+/// the modern one ("runnerkid#777").
+bool nameContains(String name, String needle) {
+  final lower = name.toLowerCase();
+  if (lower.contains(needle)) return true;
+  final bare = needle.replaceAll('#', '');
+  return bare.isNotEmpty && lower.replaceAll('#', '').contains(bare);
+}
+
+/// Whether a person with [name], [phones], [emails] and [handles] matches
+/// the search [query]: the name, a handle or an email contains it, or, when
+/// it has three or more digits, a number contains those digits. The name
+/// and handles match as [nameContains] compares them.
 bool matchesPersonQuery(
   String query, {
   required String name,
   List<String> phones = const [],
   List<String> emails = const [],
+  List<String> handles = const [],
 }) {
   final needle = query.trim().toLowerCase();
   if (needle.isEmpty) return false;
-  if (name.toLowerCase().contains(needle)) return true;
+  if (nameContains(name, needle) ||
+      handles.any((handle) => nameContains(handle, needle))) {
+    return true;
+  }
   if (emails.any((email) => email.toLowerCase().contains(needle))) {
     return true;
   }
@@ -173,6 +189,21 @@ bool matchesPersonQuery(
 /// The lower-cased email [query] is, when it is written as one. Null for
 /// anything else.
 String? typedEmailAddress(String query) => _normalizeEmail(query);
+
+/// The handles in a bridge user's [identifiers] that are not a phone number
+/// or email, without their scheme: `xbox-gamertag:runnerkid#777` is
+/// `runnerkid#777`.
+List<String> _handlesOf(List<String> identifiers) {
+  final handles = <String>[];
+  for (final identifier in identifiers) {
+    final colon = identifier.indexOf(':');
+    if (colon <= 0) continue;
+    final scheme = identifier.substring(0, colon).toLowerCase();
+    if (scheme == 'tel' || scheme == 'mailto') continue;
+    handles.add(identifier.substring(colon + 1));
+  }
+  return handles;
+}
 
 String? _normalizeEmail(String raw) {
   final email = raw.trim().toLowerCase();
@@ -195,7 +226,10 @@ String? _normalizeEmail(String raw) {
 ///
 /// [chats] are already filtered by the caller (the chat list's search);
 /// bridge contacts and address book entries are filtered here with
-/// [matchesPersonQuery].
+/// [matchesPersonQuery]. [foundContacts] are the people a bridge's search
+/// found for [query] itself, which are listed as they are. A person a
+/// bridge both lists and found (the same `id`) is one entry, the fuller of
+/// the two records ([BridgeUser.fullerWith]).
 ///
 /// People come first, those with a chat in [chats] order, then the rest by
 /// name, then the group chats. A number typed as [query] that no row has
@@ -205,6 +239,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   required String query,
   List<ChatPersonInput<C>> chats = const [],
   List<BridgeContactInput> bridgeContacts = const [],
+  List<BridgeContactInput> foundContacts = const [],
   List<PhoneBookEntry> phoneBook = const [],
   String defaultRegion = 'US',
   bool typedEmail = false,
@@ -241,7 +276,33 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     index(person);
   }
 
+  // One entry per bridge and person, and whether the bridge's search found
+  // them for this query. Of two equally full records the search's wins,
+  // since a bridge refreshes the people it finds.
+  final bridgePeople =
+      <(String, String), ({BridgeContactInput contact, bool found})>{};
+  void collect(BridgeContactInput contact, {required bool found}) {
+    final key = (contact.bridge.name, contact.user.id);
+    final known = bridgePeople[key];
+    bridgePeople[key] = known == null
+        ? (contact: contact, found: found)
+        : (
+            contact: BridgeContactInput(
+              contact.bridge,
+              contact.user.fullerWith(known.contact.user),
+            ),
+            found: found || known.found,
+          );
+  }
+
   for (final contact in bridgeContacts) {
+    collect(contact, found: false);
+  }
+  for (final contact in foundContacts) {
+    collect(contact, found: true);
+  }
+
+  for (final (:contact, :found) in bridgePeople.values) {
     final user = contact.user;
     final identifiers = identifiersFromProfileList(
       user.identifiers,
@@ -257,12 +318,14 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     ];
     final name = user.name ?? phones.firstOrNull ?? emails.firstOrNull;
     if (name == null) continue;
-    if (!matchesPersonQuery(
-      query,
-      name: name,
-      phones: phones,
-      emails: emails,
-    )) {
+    if (!found &&
+        !matchesPersonQuery(
+          query,
+          name: name,
+          phones: phones,
+          emails: emails,
+          handles: _handlesOf(user.identifiers),
+        )) {
       continue;
     }
     // Only the same account joins a row: a chat with this ghost, or an
@@ -347,24 +410,30 @@ List<BridgeInfo> orderBridgesForSwitcher(List<BridgeInfo> bridges) {
 }
 
 /// What to pass [bridge]'s `resolve_identifier` and `create_dm` for
-/// [person]: the ghost's Matrix ID when that bridge lists them, else their
-/// phone number, else their email, else the other person's Matrix ID when
-/// [person] is a chat with one person on [bridge]'s network. A number or
-/// email is passed only where [lookups] says the bridge takes one. Null
-/// when there is nothing to try.
+/// [person]: when that bridge lists them, their own `id` on a network that
+/// takes one ([BridgeLookups.takesUserIds], an xuid on Xbox), else the
+/// ghost's Matrix ID; else their phone number, else their email, else the
+/// other person's Matrix ID when [person] is a chat with one person on
+/// [bridge]'s network. A number or email is passed only where [lookups]
+/// says the bridge takes one. Null when there is nothing to try.
 String? identifierForBridge(
   NewChatPerson person,
   BridgeInfo bridge, {
   BridgeLookups? lookups,
 }) {
   final known = person.bridgeUsers[bridge.name];
+  final listed = known == null
+      ? null
+      : BridgeLookups.takesUserIds(bridge)
+      ? known.id
+      : known.mxid;
   final onBridge =
       !person.group &&
       person.userIds.length == 1 &&
       person.networks.any(
         (network) => network.key == NetworkRef.ofBridge(bridge).key,
       );
-  return known?.mxid ??
+  return listed ??
       (lookups?.phone ?? true ? person.phone : null) ??
       (lookups?.email ?? true ? person.email : null) ??
       (onBridge ? person.userIds.single : null);

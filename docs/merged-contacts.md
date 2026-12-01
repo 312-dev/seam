@@ -542,10 +542,16 @@ row per person (`mergeNewChatPeople` in
 `lib/utils/new_chat/new_chat_people.dart`), followed by the server's user
 directory:
 
-1. The user's chats the search finds, a merged contact as one row.
-2. The contacts each bridge lists through its provisioning API
-   (`lib/utils/bridge_provisioning.dart`). The homeserver's front end
-   proxies `{homeserver}/_matrix/client/unstable/net.graysons.bridge/{name}/v3/...`
+1. The user's chats whose name, or other person's Matrix ID, contains the
+   typed text (`searchExistingChats`), a merged contact as one row, found
+   by its own name or any of its chats'. Names ignore case and `#`, as
+   below.
+2. The people each bridge knows, through its provisioning API
+   (`lib/utils/bridge_provisioning.dart`): its contact list (`contacts`),
+   read when the screen opens and kept for ten minutes
+   (`BridgeDirectory.lifetime`), and what its `search_users` finds for the
+   typed text. The homeserver's front end proxies
+   `{homeserver}/_matrix/client/unstable/net.graysons.bridge/{name}/v3/...`
    to the bridge's `/_matrix/provision/v3/...`; the bridges tried are the
    `provisionedBridgeNames` list, and one whose `whoami` fails is skipped.
    A bridge that answers `contacts` with `M_UNRECOGNIZED` (iMessage) has
@@ -554,11 +560,37 @@ directory:
    user allows it from a row in the list. Saying no is remembered
    (`phoneContactsDeclined`) and the row is not shown again.
 
-A bridge contact or address book entry joins a row with the same phone
-number (`normalizePhone`), then email, then bridge ghost; two chats are
-never merged here. Each row ends with the logos of the networks that reach
-the person. A typed phone number nobody has gets a row of its own (Add
-people also gives a typed email one).
+Contact list and address book entries are matched here
+(`matchesPersonQuery`): the name, an email, or a contact's handle (an
+identifier other than `tel:` or `mailto:`, such as Xbox's
+`xbox-gamertag:runnerkid#777`) contains the typed text, or, for three or
+more digits, a number contains them. Names and handles ignore case and
+`#` (`nameContains`), so a classic Xbox gamertag ("runnerkid777") finds
+the modern one ("runnerkid#777"); the chat list's own search does not.
+
+The bridges' search (`NewChatSources.search`) asks every bridge the user
+is logged in to, whatever `search` its `GET /v3/capabilities` declares,
+since a bridge may under-declare, once the text is two or more
+characters and typing pauses for 300 ms. Each bridge answers on its own
+within eight seconds (`BridgeDirectory.searchTimeout`), and one that
+fails or times out finds no one without holding up the rest. A new query
+aborts the searches for the one before, and an answer that comes in
+anyway is dropped, so it never replaces a newer one. A bridge that
+answers `M_UNRECOGNIZED` cannot search and is not asked again until the
+bridges are read anew, once the ten minutes have passed. The people a bridge found for the
+text are listed as they are; those it found for an earlier text stay
+while they still match it. A person the bridge both lists and found (the
+same `id`) is one entry, the record with more fields
+(`BridgeUser.fullerWith`), since the contact list may leave out an
+avatar the search has.
+
+Rows are only joined where the user linked them: a merged contact is
+one row, and a bridge contact joins the chat with its own ghost (the
+same Matrix ID). Other chats and address book entries with the same
+number, email or name stay rows of their own; linking them is offered
+in the chat list. Each row ends with the logos of the networks that
+reach the person. A typed phone number nobody has gets a row of its own
+(Add people also gives a typed email one).
 
 While a name is typed, the suggestions cover the conversation. A tap on
 a row, or Enter (the top row for the typed text, a typed number or email
@@ -576,12 +608,12 @@ the account menu (`?group=1`) goes straight there on such an account.
 Each person put in the To field is asked about on every network
 (`PersonReach` in `lib/utils/new_chat/compose.dart`): a bridge that lists
 them answers by itself, one with nothing it can look them up by does not
-reach them, and the rest get `resolve_identifier` with the ghost's ID when
-that bridge listed them, else the number, else the email, else the ghost
-of their chat on that network. A number or email goes only to a bridge
-that takes one (`BridgeLookups`): what `resolve_identifier` in its
-`GET /v3/capabilities` declares (`lookup_phone` or `any_phone`,
-`lookup_email`), else, for a bridge that declares no lookups, the networks
+reach them, and the rest get `resolve_identifier` with the number, else
+the email, else the ghost of their chat on that network. A number or
+email goes only to a bridge that takes one (`BridgeLookups`): what
+`resolve_identifier` in its `GET /v3/capabilities` declares
+(`lookup_phone` or `any_phone`, `lookup_email`), else, for a bridge that
+declares no lookups, the networks
 known to take numbers (iMessage, Google Messages, Signal, WhatsApp,
 Telegram) and email (iMessage). LinkedIn declares none and gets neither;
 asked about a number, it answers 500 "Internal error resolving
@@ -631,9 +663,12 @@ a run there; in the peek a tap opens the chat instead.
 Sending the first message with a chat sends it there and opens the
 person's conversation (the merged contact, for one). Without one, it goes
 out on the selected network: the direct chat the bridge reports, else
-`create_dm`; the screen waits for the room, sends the message, and adds
-the room to the merged contact with the same number when there is one
-(opening that contact), else opens the room. A Matrix user from the
+`create_dm` with what that network was asked about. For a person the
+bridge lists, that is their ghost's Matrix ID, or on Xbox their own `id`
+(the xuid), which Xbox's `resolve_identifier` takes
+(`BridgeLookups.userIdNetworks`). The screen waits for the room, sends
+the message, and adds the room to the merged contact with the same
+number when there is one (opening that contact), else opens the room. A Matrix user from the
 directory gets a Matrix direct chat instead.
 
 The search, the sources and starting a chat live in
@@ -885,9 +920,13 @@ is the largest and carries the risk.
 - Suggester: phone normalisation, dismissed pairs.
 - Widget: tile shows summed unread and newest preview.
 - New chat: the provisioning API wrapper against a fake HTTP client
-  (`test/utils/bridge_provisioning_test.dart`), the merge of the three
-  sources and typed numbers (`test/utils/new_chat_people_test.dart`), and
-  the result rows (`test/widgets/new_chat_people_test.dart`).
+  (`test/utils/bridge_provisioning_test.dart`), the bridges' search
+  (`test/utils/new_chat/bridge_directory_test.dart`), the merge of the
+  three sources, gamertags and typed numbers
+  (`test/utils/new_chat_people_test.dart`), the result rows
+  (`test/widgets/new_chat_people_test.dart`), and searching an Xbox
+  friends list end to end through a fake bridge proxy
+  (`test/widgets/new_chat_bridge_search_test.dart`).
 - Compose screen: chips and their fit at phone width, the network switcher
   (its default, swapping the history and hint, faded networks in a
   group, a network that fails to answer), the group title and the
