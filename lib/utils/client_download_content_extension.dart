@@ -11,6 +11,26 @@ import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:matrix/matrix.dart';
 
 extension ClientDownloadContentExtension on Client {
+  /// The key [downloadMxcCached] keeps [mxc] under in the file cache.
+  Uri mxcCacheKey(
+    Uri mxc, {
+    num? width,
+    num? height,
+    bool isThumbnail = false,
+    bool? animated,
+    ThumbnailMethod? thumbnailMethod,
+  }) => isThumbnail
+      // To stay compatible with previous storeKeys:
+      // ignore: deprecated_member_use
+      ? mxc.getThumbnail(
+          this,
+          width: width,
+          height: height,
+          animated: animated,
+          method: thumbnailMethod,
+        )
+      : mxc;
+
   Future<Uint8List> downloadMxcCached(
     Uri mxc, {
     num? width,
@@ -20,17 +40,14 @@ extension ClientDownloadContentExtension on Client {
     ThumbnailMethod? thumbnailMethod,
     bool rounded = false,
   }) async {
-    // To stay compatible with previous storeKeys:
-    final cacheKey = isThumbnail
-        // ignore: deprecated_member_use
-        ? mxc.getThumbnail(
-            this,
-            width: width,
-            height: height,
-            animated: animated,
-            method: thumbnailMethod,
-          )
-        : mxc;
+    final cacheKey = mxcCacheKey(
+      mxc,
+      width: width,
+      height: height,
+      isThumbnail: isThumbnail,
+      animated: animated,
+      thumbnailMethod: thumbnailMethod,
+    );
 
     final cachedData = await MediaLoadWatch.during(
       'file cache read',
