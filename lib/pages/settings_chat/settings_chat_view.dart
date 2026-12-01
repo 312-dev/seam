@@ -105,10 +105,21 @@ class SettingsChatView extends StatelessWidget {
         SettingsSectionHeader(l10n.settingsWriting),
         SettingsGroup(
           children: [
+            // On Android, Send on enter is the on-screen keyboard's, and a
+            // physical keyboard has its own switch (see ComposerEnter).
             SettingsSwitchListTile.adaptive(
               title: l10n.sendOnEnter,
+              subtitle: PlatformInfos.isAndroid
+                  ? l10n.sendOnEnterOnScreenKeyboardDescription
+                  : null,
               setting: AppSettings.sendOnEnter,
             ),
+            if (PlatformInfos.isAndroid)
+              SettingsSwitchListTile.adaptive(
+                title: l10n.physicalKeyboardEnterSends,
+                subtitle: l10n.physicalKeyboardEnterSendsDescription,
+                setting: AppSettings.physicalKeyboardEnterSends,
+              ),
             SettingsSwitchListTile.adaptive(
               title: l10n.recordVoiceMessages,
               subtitle: l10n.recordVoiceMessagesDescription,

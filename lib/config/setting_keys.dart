@@ -71,7 +71,15 @@ enum AppSettings<T> {
   // OnlineStatus.setEnabled, which open screens follow.
   onlineStatus<bool>('dev.threeonetwo.seam.online_status', true),
   swipeRightToLeftToReply<bool>('chat.fluffy.swipeRightToLeftToReply', false),
+  // On Android, the on-screen keyboard's Enter; elsewhere, every Enter. See
+  // ComposerEnter.
   sendOnEnter<bool>('chat.fluffy.send_on_enter', false),
+  // On Android, a physical keyboard's Enter. Its own switch, on by default,
+  // since Send on enter is stored off on a phone's first start.
+  physicalKeyboardEnterSends<bool>(
+    'dev.threeonetwo.seam.physical_keyboard_enter_sends',
+    true,
+  ),
   voiceMessages<bool>('chat.fluffy.voice_messages', true),
   convertEmoticons<bool>('chat.fluffy.convert_emoticons', true),
   emojiSuggestions<bool>('chat.fluffy.emoji_suggestions', false),

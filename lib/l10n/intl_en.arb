@@ -4372,6 +4372,18 @@
   "@emojiSuggestionsSettingDescription": {
     "description": "Subtitle of the setting that lists emoji while a colon and letters are typed."
   },
+  "sendOnEnterOnScreenKeyboardDescription": "The on-screen keyboard's Enter key sends instead of starting a new line",
+  "@sendOnEnterOnScreenKeyboardDescription": {
+    "description": "Subtitle of the Send on enter switch on Android, where it governs the on-screen keyboard only; a physical keyboard has its own switch."
+  },
+  "physicalKeyboardEnterSends": "Send on enter with a physical keyboard",
+  "@physicalKeyboardEnterSends": {
+    "description": "Settings > Chat > Writing switch on Android: Enter on a Bluetooth or USB keyboard sends the message. On by default."
+  },
+  "physicalKeyboardEnterSendsDescription": "Enter on a Bluetooth or USB keyboard sends, and Shift+Enter starts a new line",
+  "@physicalKeyboardEnterSendsDescription": {
+    "description": "Subtitle of the physical keyboard Enter switch."
+  },
   "moreStateEvents": "{count, plural, other{+{count} more}}",
   "@moreStateEvents": {
     "description": "Faint line above a folded run of system events in a chat (members joining, the chat being renamed), counting the events folded behind the one shown.",

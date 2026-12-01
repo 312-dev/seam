@@ -205,8 +205,11 @@ field has focus. Returns the field's text.
 `left`, `right`, `home`, `end`, `pageup`, `pagedown`). They go through
 `HardwareKeyboard` and the focus system, so `Shortcuts`, `CallbackShortcuts`
 and `Focus.onKeyEvent` see them. Text fields take typed text from the input
-method, not from key events: use `/type` for text. Returns whether the app
-handled each chord.
+method, not from key events: use `/type` for text. Each key carries its USB
+HID physical key, as a physical keyboard's does, so on Android `enter` in a
+composer follows the physical keyboard's Send on enter switch, not the
+on-screen keyboard's (see `ComposerEnter`). Returns whether the app handled
+each chord.
 
 ### `POST /go`: `devctl.py go /rooms/settings` / `devctl.py room '!abc:example.org'`
 Opens `location` in the main router, or `roomId` as `/rooms/<id>`.

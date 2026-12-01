@@ -32,6 +32,7 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
+import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
@@ -910,14 +911,15 @@ class ChatController extends State<ChatPageWithRoom>
       }
     }
 
-    if (!HardwareKeyboard.instance.isShiftPressed &&
-        evt.logicalKey.keyLabel == 'Enter' &&
-        AppSettings.sendOnEnter.value) {
+    // Enter sends or starts a new line as ComposerEnter decides. A new line
+    // in a Markdown list or checklist starts the next item; otherwise the
+    // text field types the line break.
+    if (ComposerEnter.sends(evt)) {
       if (evt is KeyDownEvent) {
         send();
       }
       return KeyEventResult.handled;
-    } else if (evt.logicalKey.keyLabel == 'Enter' && evt is KeyDownEvent) {
+    } else if (ComposerEnter.isEnter(evt) && evt is KeyDownEvent) {
       final currentLineNum =
           sendController.text
               .substring(0, sendController.selection.baseOffset)
