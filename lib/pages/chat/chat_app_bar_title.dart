@@ -67,7 +67,7 @@ class ChatAppBarTitle extends StatelessWidget {
         ),
       );
     }
-    // The network buttons show the room being answered while replying, so
+    // The network button shows the room being answered while replying, so
     // the status follows the composer rather than [room].
     final sources = OnlineStatus.sourcesFor(
       contact != null && controller.isMerged ? controller.composerRoom : room,

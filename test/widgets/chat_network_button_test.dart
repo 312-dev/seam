@@ -217,10 +217,7 @@ void main() {
     await tester.longPress(button);
     await sam.settle(tester);
     expect(haptics, isNot(contains(tick)));
-    expect(
-      find.text("Replies and edits keep their message's network"),
-      findsOneWidget,
-    );
+    expect(find.text("Locked to the message's network"), findsOneWidget);
     expect(
       tester.widget<PopupMenuItem<String>>(row('!imsg:x')).enabled,
       isFalse,

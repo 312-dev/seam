@@ -264,7 +264,7 @@ void main() {
           child: const ChatPage(roomId: '!imsg:x', contactId: 'c_1'),
         ),
       );
-      expect(find.byIcon(Icons.add), findsOneWidget);
+      expect(find.byKey(const ValueKey('network-menu-button')), findsOneWidget);
       RenderParagraph part(int index) =>
           tester.renderObject<RenderParagraph>(parts().at(index));
       void expectFixedPartsWhole(String game) {

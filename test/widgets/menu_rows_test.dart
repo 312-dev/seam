@@ -325,8 +325,8 @@ void main() {
     });
 
     testWidgets(
-      'desktop: the network menu has 44 dp rows and, opened over its '
-      'anchor, ends at the anchor\'s top',
+      'desktop: the network menu has two-line rows 8 dp taller than 44 dp '
+      'and, opened over its anchor, ends 4 dp above the anchor\'s top',
       variant: _desktop,
       (tester) async {
         tester.view.physicalSize = const Size(800, 600);
@@ -362,11 +362,12 @@ void main() {
         await tester.pumpAndSettle();
         for (final row
             in find.byWidgetPredicate((w) => w is PopupMenuItem).evaluate()) {
-          expect(tester.getSize(_self(row)).height, 44);
+          // A network's row has its address as a second line.
+          expect(tester.getSize(_self(row)).height, 52);
         }
         expect(
           tester.getRect(_menuPanel()).bottom,
-          moreOrLessEquals(tester.getRect(find.byKey(anchor)).top),
+          moreOrLessEquals(tester.getRect(find.byKey(anchor)).top - 4),
         );
       },
     );

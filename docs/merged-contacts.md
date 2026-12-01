@@ -76,7 +76,7 @@ MergedContact              rooms, send_via, derived name/avatar/unread/last even
 MergedTimeline             k-way merge of the rooms' Timelines
 SendRouter                 which room a new message, reply, reaction goes to
 MergeSuggester             finds rooms that look like the same person
-UI                         chat list tile, merged chat screen, app bar network buttons, manage sheet
+UI                         chat list tile, merged chat screen, app bar network button, manage sheet
 ```
 
 ### MergedContactsStore (`lib/utils/merged_contacts/store.dart`)
@@ -443,7 +443,7 @@ pass.
   which chats qualify for one conversation; `canMergeTogether` checks a set
   of selected chats, treating a selected contact as its rooms and merging
   into the first selected contact.
-- The chat's app bar ends its network switcher with a dashed "+" that
+- "Add network", the dashed "+" at the end of the app bar's network menu,
   opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
   a dialog in a wide window). It always opens: a search field on top, not
   focused, and with an empty query the chats `mergeCandidateTest` suggests,

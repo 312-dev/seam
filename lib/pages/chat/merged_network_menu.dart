@@ -173,7 +173,7 @@ Future<String?> showMergedNetworkMenu(
           padding: MenuRows.padding,
           child: Text(
             l10n.networkFollowsMessage,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: secondLine,
           ),

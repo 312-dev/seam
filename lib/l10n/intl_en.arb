@@ -3114,7 +3114,7 @@
     "description": "Second line of the tooltip of the network button in a chat's app bar, under the current network's name",
     "placeholders": {"network": {"type": "String"}}
   },
-  "networkFollowsMessage": "Replies and edits keep their message's network",
+  "networkFollowsMessage": "Locked to the message's network",
   "@networkFollowsMessage": {
     "description": "Note in the network menu of a chat while replying, editing or writing in a thread, under the other networks, which cannot be picked then"
   },
