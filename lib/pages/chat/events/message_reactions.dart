@@ -9,7 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
+import 'package:matrix/matrix.dart' hide Notification;
 
 // Reaction motion follows the Material 3 easing and duration tokens
 // (m3.material.io/styles/motion/easing-and-duration): what appears or grows
@@ -902,10 +902,15 @@ class BubbleExtents extends ChangeNotifier {
 /// [bubble] holds the [BubbleWithReactions] that fills [extents]; both are
 /// laid out here, in that order, so the line is placed against what the
 /// chips took on the same pass.
+///
+/// [onBelowChanged] runs in layout when what the row has under the bubble
+/// itself (the chips, the assist chips, the line) changes height, though not
+/// at the row's first layout.
 class BubbleAndStatusLine extends MultiChildRenderObjectWidget {
   final BubbleExtents extents;
   final bool atEnd;
   final double edgeInset;
+  final VoidCallback? onBelowChanged;
 
   /// The least space between the line and the chips beside it.
   static const double gap = 8;
@@ -914,6 +919,7 @@ class BubbleAndStatusLine extends MultiChildRenderObjectWidget {
     required this.extents,
     required this.atEnd,
     required this.edgeInset,
+    this.onBelowChanged,
     required Widget bubble,
     required Widget line,
     super.key,
@@ -921,14 +927,15 @@ class BubbleAndStatusLine extends MultiChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderBubbleAndStatusLine(extents, atEnd, edgeInset);
+      _RenderBubbleAndStatusLine(extents, atEnd, edgeInset, onBelowChanged);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderBubbleAndStatusLine)
         ..extents = extents
         ..atEnd = atEnd
-        ..edgeInset = edgeInset;
+        ..edgeInset = edgeInset
+        ..onBelowChanged = onBelowChanged;
 }
 
 class _BubbleAndStatusLineParentData
@@ -941,7 +948,17 @@ class _RenderBubbleAndStatusLine extends RenderBox
           RenderBox,
           _BubbleAndStatusLineParentData
         > {
-  _RenderBubbleAndStatusLine(this._extents, this._atEnd, this._edgeInset);
+  _RenderBubbleAndStatusLine(
+    this._extents,
+    this._atEnd,
+    this._edgeInset,
+    this.onBelowChanged,
+  );
+
+  VoidCallback? onBelowChanged;
+
+  /// The height under the bubble itself as of the last layout.
+  double? _below;
 
   BubbleExtents _extents;
   set extents(BubbleExtents value) {
@@ -1030,6 +1047,10 @@ class _RenderBubbleAndStatusLine extends RenderBox
     size = constraints.constrain(
       Size(width, max(bubble.size.height, top + line.size.height)),
     );
+    final below = size.height - (bubble.size.height - _extents.overhang);
+    final before = _below;
+    _below = below;
+    if (before != null && (before - below).abs() > 0.01) onBelowChanged?.call();
   }
 
   @override
@@ -1039,4 +1060,11 @@ class _RenderBubbleAndStatusLine extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// Sent up from a message row when what it has under its bubble changes
+/// height: reaction chips, assist chips or the status line opening or
+/// closing. It goes out during layout, so a listener only notes it.
+class BelowBubbleChanged extends Notification {
+  const BelowBubbleChanged();
 }

@@ -642,6 +642,7 @@ class Message extends StatelessWidget {
             extents: bubbleExtents,
             atEnd: ownMessage,
             edgeInset: !ownMessage && !rtl ? bubbleIndent : 0,
+            onBelowChanged: () => const BelowBubbleChanged().dispatch(context),
             bubble: bubbleRow,
             line: ValueListenableBuilder(
               valueListenable: bubbleEntered,
