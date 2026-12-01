@@ -34,9 +34,11 @@ stitch, and the loose end is where the sewing began.
 | Seam Pale on light | `#5F8CE3` | The piece above the seam when the bubble is cobalt on white or light (the mark on light, the tray on a light taskbar): cobalt 30% of the way to white, the lightest tint that keeps 3:1 against a light taskbar at 16 px |
 | Glyph dark | `#1F1F1F` | The glyph on light backgrounds |
 
-The one-colour glyphs (white, dark, `currentColor`, the Android notification and themed icons, the tinted
-iOS icon, `seam_glyph.png`) draw the piece above the seam in the same colour at 55% opacity, so they keep
-two tones however the app or the system tints them. In the app, a mark drawn in the theme's colour takes
+The one-colour glyphs (white, dark, `currentColor`, the Android notification icon, the tinted iOS icon,
+`seam_glyph.png`) draw the piece above the seam in the same colour at 55% opacity, so they keep two tones
+however the app or the system tints them. The Android themed (monochrome) launcher icon takes 82% instead
+(`AM` in `source/seam_mark.py`): on a tinted home screen it reads as one shape, split by the stitched seam
+rather than by a second tone. In the app, a mark drawn in the theme's colour takes
 that colour 30% of the way to white for the upper piece on a light surface and 45% on a dark one
 (`SeamStitchPainter.lighter`); a white mark on cobalt takes Seam Pale (`SeamStitchPainter.periwinkle`), and
 a mark standing in for the tinted glyph takes 55% opacity (`SeamStitchPainter.faded`).
