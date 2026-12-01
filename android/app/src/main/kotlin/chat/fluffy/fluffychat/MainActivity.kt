@@ -89,14 +89,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // A chat bubble took the shared engine, or a destroyed one detached
-        // it; recreate to take it back (see EngineOwnership).
+        // A chat bubble took the shared engine; recreate to take it back
+        // (see EngineOwnership).
         if (EngineHandoff.ownership.started(this)) recreate()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        EngineHandoff.ownership.stopped(this)
     }
 
     override fun onDestroy() {

@@ -47,8 +47,7 @@ class RetakeIntentsTest {
 
         /** The activity Flutter has the engine attached to. */
         private var attached: String? = null
-        private val recreateNow = mutableListOf<String>()
-        private val ownership = EngineOwnership<String> { recreateNow.add(it) }
+        private val ownership = EngineOwnership<String>()
 
         // receive_sharing_intent
         private var initialMedia: String? = null
@@ -136,7 +135,6 @@ class RetakeIntentsTest {
 
         fun goHome() {
             mainStarted = false
-            ownership.stopped(main!!)
         }
 
         /** A bubble expanded from the shade, then collapsed. */
@@ -149,7 +147,6 @@ class RetakeIntentsTest {
             ownership.started(name)
             showingBubble = true
             chatListBuilt = false
-            ownership.stopped(name)
         }
 
         /** NOTIF_CANCEL removes the collapsed bubble. */
@@ -158,9 +155,6 @@ class RetakeIntentsTest {
             bubble = null
             if (attached == name) attached = null
             ownership.destroyed(name)
-            val pending = recreateNow.toList()
-            recreateNow.clear()
-            if (main in pending && mainStarted) recreateMain()
         }
 
         fun backFromLauncher() = startMain()
