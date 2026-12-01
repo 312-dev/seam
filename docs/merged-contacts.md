@@ -542,7 +542,10 @@ row per person (`mergeNewChatPeople` in
 `lib/utils/new_chat/new_chat_people.dart`), followed by the server's user
 directory:
 
-1. The user's chats the search finds, a merged contact as one row.
+1. The user's chats whose name, or other person's Matrix ID, contains the
+   typed text (`searchExistingChats`), a merged contact as one row, found
+   by its own name or any of its chats'. Names ignore case and `#`, as
+   below.
 2. The people each bridge knows, through its provisioning API
    (`lib/utils/bridge_provisioning.dart`): its contact list (`contacts`),
    read when the screen opens and kept for ten minutes
@@ -562,8 +565,8 @@ Contact list and address book entries are matched here
 identifier other than `tel:` or `mailto:`, such as Xbox's
 `xbox-gamertag:runnerkid#777`) contains the typed text, or, for three or
 more digits, a number contains them. Names and handles ignore case and
-`#`, so a classic Xbox gamertag ("runnerkid777") finds the modern one
-("runnerkid#777").
+`#` (`nameContains`), so a classic Xbox gamertag ("runnerkid777") finds
+the modern one ("runnerkid#777"); the chat list's own search does not.
 
 The bridges' search (`NewChatSources.search`) asks every bridge the user
 is logged in to, whatever `search` its `GET /v3/capabilities` declares,

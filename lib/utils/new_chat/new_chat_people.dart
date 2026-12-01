@@ -147,11 +147,20 @@ String? typedPhoneNumber(String query, {String defaultRegion = 'US'}) {
   return normalizePhone(text, defaultRegion: defaultRegion);
 }
 
+/// Whether [name] contains [needle], a lower-case search, ignoring case
+/// and `#` on both sides, so a classic Xbox gamertag ("runnerkid777") finds
+/// the modern one ("runnerkid#777").
+bool nameContains(String name, String needle) {
+  final lower = name.toLowerCase();
+  if (lower.contains(needle)) return true;
+  final bare = needle.replaceAll('#', '');
+  return bare.isNotEmpty && lower.replaceAll('#', '').contains(bare);
+}
+
 /// Whether a person with [name], [phones], [emails] and [handles] matches
 /// the search [query]: the name, a handle or an email contains it, or, when
 /// it has three or more digits, a number contains those digits. The name
-/// and handles ignore case and `#` on both sides, so a classic Xbox
-/// gamertag ("runnerkid777") finds the modern one ("runnerkid#777").
+/// and handles match as [nameContains] compares them.
 bool matchesPersonQuery(
   String query, {
   required String name,
@@ -161,14 +170,10 @@ bool matchesPersonQuery(
 }) {
   final needle = query.trim().toLowerCase();
   if (needle.isEmpty) return false;
-  final bare = needle.replaceAll('#', '');
-  bool hasText(String text) {
-    final lower = text.toLowerCase();
-    return lower.contains(needle) ||
-        (bare.isNotEmpty && lower.replaceAll('#', '').contains(bare));
+  if (nameContains(name, needle) ||
+      handles.any((handle) => nameContains(handle, needle))) {
+    return true;
   }
-
-  if (hasText(name) || handles.any(hasText)) return true;
   if (emails.any((email) => email.toLowerCase().contains(needle))) {
     return true;
   }

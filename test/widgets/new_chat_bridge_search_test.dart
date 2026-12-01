@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../pages/chat_list/chat_list_fakes.dart';
+import '../utils/merged_contacts/fake_rooms.dart' show setMergedContacts;
 
 const _proxy = '/_matrix/client/unstable/net.graysons.bridge';
 
@@ -235,6 +236,42 @@ void main() {
     expect(find.text('runnerkid#777'), findsOneWidget);
     await type(tester, 'RunnerKid#7');
     expect(find.text('runnerkid#777'), findsOneWidget);
+  });
+
+  testWidgets('a chat named with a modern gamertag is found by the classic '
+      'one', (tester) async {
+    addFakeChat(
+      client,
+      '!quick:x',
+      'Quick#5150',
+      partner: '@xbox_2535400000000009:x',
+    );
+    await pump(tester);
+    await type(tester, 'QUICK5150');
+    expect(find.text('Quick#5150'), findsOneWidget);
+  });
+
+  testWidgets('a merged contact is found by the classic gamertag of one of '
+      'its chats', (tester) async {
+    addFakeChat(client, '!racer-tg:x', 'Racer Tg', partner: '@telegram_8:x');
+    addFakeChat(
+      client,
+      '!racer-xbox:x',
+      'racer#42',
+      partner: '@xbox_2535400000000008:x',
+    );
+    setMergedContacts(client, {
+      'c_racer': {
+        'rooms': ['!racer-tg:x', '!racer-xbox:x'],
+        'send_via': '!racer-tg:x',
+        'updated': 1,
+      },
+    });
+    await pump(tester);
+    await type(tester, 'racer42');
+    // The contact's one row, under the name of its send_via chat.
+    expect(find.text('Racer Tg'), findsOneWidget);
+    expect(find.text('racer#42'), findsNothing);
   });
 
   testWidgets('a friend only the search finds is listed', (tester) async {

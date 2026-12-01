@@ -69,6 +69,14 @@ void main() {
       expect(matchesPersonQuery('#', name: 'Alice'), isFalse);
     });
 
+    test('nameContains leaves out # on both sides, and only there', () {
+      expect(nameContains('Quick#5150', 'quick5150'), isTrue);
+      expect(nameContains('quick5150', 'quick#5150'), isTrue);
+      expect(nameContains('Quick#5150', '#5'), isTrue);
+      expect(nameContains('Quick#5150', 'quick 5150'), isFalse);
+      expect(nameContains('Quick', '#'), isFalse);
+    });
+
     test('matches a handle as it matches the name', () {
       expect(
         matchesPersonQuery(

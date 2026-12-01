@@ -69,9 +69,11 @@ List<ExistingChat> existingChatsOf(
 }
 
 /// The joined chats whose name, or whose other person's ID, contains
-/// [searchTerm]: what a chat list search for it finds, newest first. A
-/// merged contact is found by its own name too, and is one entry. [keep]
-/// narrows the rooms further, such as to those the user can write in.
+/// [searchTerm], newest first. Names match as [nameContains] compares them,
+/// so a classic Xbox gamertag finds a chat named with the modern one, which
+/// the chat list's own search does not. A merged contact is found by its
+/// own name or any of its chats' names, and is one entry. [keep] narrows
+/// the rooms further, such as to those the user can write in.
 ///
 /// The server's user directory never returns bridged contacts, since
 /// Synapse keeps every user in an appservice namespace out of it, so they
@@ -87,14 +89,17 @@ List<ExistingChat> searchExistingChats(
       .where((room) => room.membership == Membership.join && !room.isSpace)
       .where(keep ?? (_) => true)
       .toList();
+  bool namedLike(Room room) =>
+      nameContains(room.chatDisplayname(locals), needle);
   bool matches(Room room) =>
-      room.chatDisplayname(locals).toLowerCase().contains(needle) ||
+      namedLike(room) ||
       (room.directChatMatrixID?.toLowerCase().contains(needle) ?? false);
   final store = MergedContactsStore.forClient(client);
   final named = <String>{
     for (final entry in store.contacts)
-      if (MergedContact.resolve(client, entry)?.matchesSearch(needle, locals) ??
-          false)
+      if (MergedContact.resolve(client, entry) case final contact?
+          when nameContains(contact.displayName(locals), needle) ||
+              contact.rooms.any(namedLike))
         ...entry.rooms,
   };
   return existingChatsOf(
