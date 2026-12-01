@@ -5,10 +5,13 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,14 +22,30 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _clientName = 'push helper test';
 const _userId = '@me:example.org';
+const _drew = '@drew:example.org';
 const _roomId = '!room:example.org';
 const _devices = [
   PushNotificationDevice(data: {'client_name': _clientName}),
 ];
 
-/// A client whose push event lookup and one-shot sync the test controls.
+/// A client whose push event lookup, one-shot sync and token refresh the
+/// test controls.
 class _PushClient extends Client {
-  _PushClient({required super.database}) : super(_clientName);
+  _PushClient({required super.database})
+    : super(
+        _clientName,
+        onSoftLogout: (client) async {
+          final push = client as _PushClient;
+          // As on a phone that has just lost its network: the SDK logs it
+          // and keeps the token.
+          if (push.refreshFails) {
+            throw const SocketException('Failed host lookup');
+          }
+          push.refreshes++;
+          client.accessToken = 'fresh';
+          push.expiresAt = DateTime.now().add(const Duration(minutes: 5));
+        },
+      );
 
   /// What `getEventByPushNotification` does; null answers "no event".
   Future<Event?> Function() loadEvent = () async => null;
@@ -34,8 +53,35 @@ class _PushClient extends Client {
   /// What `oneShotSync` does; completes by default without a sync update.
   Future<void> Function() oneShot = () async {};
 
+  /// How many times the soft logout handler refreshed the token.
+  int refreshes = 0;
+
+  /// Whether the soft logout handler fails to reach the homeserver.
+  bool refreshFails = false;
+
+  DateTime? expiresAt;
+
   @override
   String? get userID => _userId;
+
+  @override
+  DateTime? get accessTokenExpiresAt => expiresAt;
+
+  /// Every message notifies, as the homeserver's default rules have it.
+  @override
+  PushruleEvaluator get pushruleEvaluator => PushruleEvaluator.fromRuleset(
+    PushRuleSet(
+      override: [
+        PushRule(
+          actions: ['notify'],
+          conditions: [],
+          default$: true,
+          enabled: true,
+          ruleId: '.test.notify',
+        ),
+      ],
+    ),
+  );
 
   @override
   Future<Event?> getEventByPushNotification(
@@ -49,12 +95,24 @@ class _PushClient extends Client {
   Future<void> oneShotSync({Duration? timeout}) => oneShot();
 }
 
+/// A notification a push showed.
+typedef _Shown = ({
+  int id,
+  String? title,
+  String? body,
+  NotificationDetails? details,
+  String? payload,
+});
+
 /// Records the notification calls a push makes.
 class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
-  final shown = <String?>[];
+  final notifications = <_Shown>[];
   final cancelled = <int>[];
   var cancelledAll = false;
   var cancelFails = false;
+
+  /// The bodies of the notifications shown, in order.
+  List<String?> get shown => [for (final n in notifications) n.body];
 
   @override
   Future<void> show({
@@ -63,7 +121,13 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
     String? body,
     NotificationDetails? notificationDetails,
     String? payload,
-  }) async => shown.add(body);
+  }) async => notifications.add((
+    id: id,
+    title: title,
+    body: body,
+    details: notificationDetails,
+    payload: payload,
+  ));
 
   @override
   Future<void> cancel({required int id, String? tag}) async =>
@@ -71,7 +135,54 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
 
   @override
   Future<void> cancelAll() async => cancelledAll = true;
+
+  @override
+  T? resolvePlatformSpecificImplementation<
+    T extends FlutterLocalNotificationsPlatform
+  >() => null;
 }
+
+/// [_roomId] as this device knows it: a group named "Climbing" with Drew.
+Room _knownRoom(Client client) {
+  final room = Room(id: _roomId, client: client);
+  room.setState(
+    StrippedStateEvent(
+      type: EventTypes.RoomName,
+      content: {'name': 'Climbing'},
+      senderId: _drew,
+      stateKey: '',
+    ),
+  );
+  for (final (user, name) in [(_drew, 'Drew'), (_userId, 'Me')]) {
+    room.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'join', 'displayname': name},
+        senderId: user,
+        stateKey: user,
+      ),
+    );
+  }
+  client.rooms.add(room);
+  return room;
+}
+
+/// Drew's message [body] in [room].
+Event _message(Room room, String body) => Event(
+  content: {'msgtype': MessageTypes.Text, 'body': body},
+  type: EventTypes.Message,
+  eventId: r'$event',
+  senderId: _drew,
+  originServerTs: DateTime(2026, 12, 1, 11, 19),
+  room: room,
+);
+
+/// What a homeserver answers to an access token it no longer takes.
+MatrixException _unknownToken() => MatrixException.fromJson({
+  'errcode': 'M_UNKNOWN_TOKEN',
+  'error': 'Access token has expired',
+  'soft_logout': true,
+});
 
 /// A sync in which [_roomId] was read on another device.
 SyncUpdate _roomReadSync() => SyncUpdate.fromJson({
@@ -119,6 +230,8 @@ void main() {
 
   tearDown(() {
     pushTimeout = const Duration(seconds: 30);
+    MergedContactsStore.disposeFor(client);
+    MatrixFeatures.disposeFor(client);
     return client.dispose();
   });
 
@@ -140,6 +253,13 @@ void main() {
       (await SharedPreferences.getInstance()).containsKey(
         AppConfig.pushHelperCrashReportKey,
       );
+
+  /// The warnings that say a push fell back, and why.
+  List<LogEvent> fallbackWarnings() => Logs().outputEvents
+      .where(
+        (e) => e.level == Level.warning && e.title.startsWith('Push fallback'),
+      )
+      .toList();
 
   group('clearing push', () {
     test('whose sync never completed does nothing and shows nothing', () async {
@@ -180,14 +300,6 @@ void main() {
       eventId: r'$secret',
     );
 
-    /// The warnings that say a push fell back, and why.
-    List<LogEvent> fallbackWarnings() => Logs().outputEvents
-        .where(
-          (e) =>
-              e.level == Level.warning && e.title.startsWith('Push fallback'),
-        )
-        .toList();
-
     test('naming the step, the error and its cause, not the request', () async {
       client.loadEvent = () => Future.error(
         http.ClientException(
@@ -219,6 +331,53 @@ void main() {
       expect(warning.title, contains('fetch event timed out'));
       expect(warning.title, contains('TimeoutException'));
       expect(warning.title, contains('timeout'));
+    });
+  });
+
+  group('a push whose access token the homeserver turns down', () {
+    const withEvent = PushNotification(
+      devices: _devices,
+      roomId: _roomId,
+      eventId: r'$event',
+    );
+    late Room room;
+
+    setUp(() {
+      room = _knownRoom(client);
+      client.accessToken = 'stale';
+      // Not due by the phone's clock: the homeserver ended it early.
+      client.expiresAt = DateTime.now().add(const Duration(minutes: 4));
+    });
+
+    test('refreshes it and fetches the message once more', () async {
+      final tokens = <String?>[];
+      client.loadEvent = () async {
+        tokens.add(client.accessToken);
+        if (client.accessToken != 'fresh') throw _unknownToken();
+        return _message(room, 'Lunch at noon?');
+      };
+
+      await push(withEvent);
+
+      expect(client.refreshes, 1);
+      expect(tokens, ['stale', 'fresh']);
+      expect(plugin.shown, ['Lunch at noon?']);
+      expect(fallbackWarnings(), isEmpty);
+    });
+
+    test('that cannot be refreshed falls back, naming the refresh', () async {
+      client.refreshFails = true;
+      client.loadEvent = () => Future.error(_unknownToken());
+
+      await expectLater(push(withEvent), throwsA(isA<MatrixException>()));
+
+      expect(client.accessToken, 'stale');
+      expect(
+        fallbackWarnings().single.title,
+        contains(
+          'token refresh failed: MatrixException M_UNKNOWN_TOKEN, token',
+        ),
+      );
     });
   });
 

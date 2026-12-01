@@ -183,11 +183,7 @@ Future<void> _tryPushHelper(
   }
 
   Logs().v('Load event...');
-  progress.step = PushStep.fetchEvent;
-  final event = await client.getEventByPushNotification(
-    notification,
-    storeInDatabase: false,
-  );
+  final event = await _fetchPushEvent(client, notification, progress);
   progress.step = PushStep.show;
 
   updateAppBadge(notification.counts?.unread ?? 0);
@@ -463,6 +459,34 @@ Future<void> _tryPushHelper(
     );
   }
   Logs().v('Push helper has been completed!');
+}
+
+/// Loads the event of [notification]. When the homeserver turns down the
+/// access token (401 M_UNKNOWN_TOKEN), refreshes it (see
+/// [refreshRejectedToken]) and asks once more.
+Future<Event?> _fetchPushEvent(
+  Client client,
+  PushNotification notification,
+  _PushProgress progress,
+) async {
+  progress.step = PushStep.fetchEvent;
+  final token = client.accessToken;
+  try {
+    return await client.getEventByPushNotification(
+      notification,
+      storeInDatabase: false,
+    );
+  } on MatrixException catch (e) {
+    if (e.error != MatrixError.M_UNKNOWN_TOKEN) rethrow;
+    Logs().w('Push helper: 401 M_UNKNOWN_TOKEN, refreshing the token');
+    progress.step = PushStep.tokenRefresh;
+    if (!await refreshRejectedToken(client, token)) rethrow;
+    progress.step = PushStep.fetchEvent;
+    return await client.getEventByPushNotification(
+      notification,
+      storeInDatabase: false,
+    );
+  }
 }
 
 /// The buttons of an Android notification for [event]. Android shows three

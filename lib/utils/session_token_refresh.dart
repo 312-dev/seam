@@ -152,3 +152,23 @@ Future<StoredTokenRefresh> refreshExpiredStoredToken(
 /// [SessionRefreshLock], so it does not run beside a push's refresh.
 Future<void> refreshSessionLocked(Client client) =>
     SessionRefreshLock.run(client.refreshAccessToken);
+
+/// After the homeserver turned down [rejected] with 401 M_UNKNOWN_TOKEN,
+/// refreshes the access token of [client] through its soft logout handling,
+/// as `MediaAuthHttpClient` does for media: the token can end before the
+/// expiry the phone knows of, which is all `ensureNotSoftLoggedOut` looks
+/// at. One refresh serves everything waiting for it, the sync loop too.
+/// When the client already holds another token, a refresh elsewhere put it
+/// there and it is not refreshed again.
+///
+/// Returns whether the client now holds a token other than [rejected]. A
+/// client whose token has no expiry has no refresh token to refresh with.
+Future<bool> refreshRejectedToken(Client client, String? rejected) async {
+  if (client.accessTokenExpiresAt == null) return false;
+  if (client.accessToken == rejected) {
+    // Long enough that any token with an expiry counts as due.
+    await client.ensureNotSoftLoggedOut(const Duration(days: 365 * 100));
+  }
+  final current = client.accessToken;
+  return current != null && current != rejected;
+}
