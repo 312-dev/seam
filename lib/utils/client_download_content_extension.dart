@@ -58,7 +58,14 @@ extension ClientDownloadContentExtension on Client {
           : {'authorization': 'Bearer $accessToken'},
     );
     if (response.statusCode != 200) {
-      unexpectedResponse(response, response.bodyBytes);
+      try {
+        unexpectedResponse(response, response.bodyBytes);
+      } on MatrixException catch (e) {
+        // unexpectedResponse builds the exception from the body alone; the
+        // status lets MxcImage tell an answer that does not change (a 4xx
+        // such as "cannot thumbnail") from one worth trying again.
+        throw e..response = response;
+      }
     }
     var imageData = response.bodyBytes;
 

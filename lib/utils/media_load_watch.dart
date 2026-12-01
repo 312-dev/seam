@@ -19,9 +19,10 @@ import 'package:matrix/matrix.dart';
 ///
 /// The steps `Event.downloadAndDecryptAttachment` takes inside the SDK are
 /// seen through the zone a load runs its steps in ([run]): the app's HTTP
-/// client ([MediaLoadHttpClient]) and decryption mark them with [during]. A
-/// load inside the SDK that is in neither is reading or writing the SDK's
-/// file cache or working out the media address.
+/// client ([MediaLoadHttpClient]), the refresh of an expired token before a
+/// media request (`MediaAuthHttpClient`) and decryption mark them with
+/// [during]. A load inside the SDK that is in none of them is reading or
+/// writing the SDK's file cache or working out the media address.
 class MediaLoadWatch {
   MediaLoadWatch._(this.what);
 
