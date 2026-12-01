@@ -10,6 +10,7 @@ import 'package:chewie/chewie.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart'
     show sentVideoAspectRatio;
+import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/media_load_watch.dart';
@@ -137,7 +138,9 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
   static const String fallbackBlurHash = 'L5H2EC=PM+yV0g-mq.wG9c010J}I';
 
   /// The video's first frame or its blur hash, under a spinner, until the
-  /// player is ready.
+  /// player is ready. The first frame is the one its chat bubble drew, from
+  /// the same cache, so it shows at once and flies in from the bubble over
+  /// the bubble's own (see [ViewerPicture.flight]).
   Widget _poster({required double width, required double height}) {
     final blurHash =
         (widget.event.infoMap as Map<String, dynamic>).tryGet<String>(
@@ -149,9 +152,14 @@ class EventVideoPlayerState extends State<EventVideoPlayer> {
         Center(
           child: Hero(
             tag: widget.event.eventId,
+            flightShuttleBuilder: ViewerPicture.flight,
             child: widget.event.hasThumbnail
                 ? MxcImage(
                     event: widget.event,
+                    // The bubble's poster, drawn at once when it has one.
+                    cacheKey:
+                        widget.event.transactionId ?? widget.event.eventId,
+                    cacheName: widget.event.room.id,
                     isThumbnail: true,
                     width: width,
                     height: height,

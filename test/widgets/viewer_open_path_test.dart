@@ -17,6 +17,7 @@ import 'package:fluffychat/pages/chat/events/video_player.dart' as chat;
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/image_viewer/desktop_image_viewer_view.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/pages/media_browser/media_browser_page.dart';
 import 'package:fluffychat/pages/media_browser/media_tiles.dart';
@@ -135,7 +136,14 @@ Uint8List _gif() {
 
 /// Where a picture was painted in one frame, and the box it flew in or was
 /// laid out in.
-typedef _Seen = ({int ms, bool flying, double opacity, Rect picture, Rect box});
+typedef _Seen = ({
+  int ms,
+  bool flying,
+  double opacity,
+  Rect picture,
+  Rect box,
+  Size? pixels,
+});
 
 /// Plays a 16 s landscape clip whose frame is a solid box.
 class _Platform extends VideoPlayerPlatform {
@@ -192,9 +200,11 @@ class _Platform extends VideoPlayerPlatform {
       const ColoredBox(color: Color(0xFF00AA55));
 }
 
-/// Opening the desktop viewer from the app's own routes: on every frame from
-/// the click on, the picture is in the middle of the box it flies in, and in
-/// the middle of the window once the flight is over.
+/// Opening the viewer from the app's own routes. On the desktop, on every
+/// frame from the click on, the picture is in the middle of the box it flies
+/// in, and in the middle of the window once the flight is over. On a phone a
+/// picture shows on every frame, from the bubble's own to where it settles,
+/// and it does not move once it has landed.
 void main() {
   late _Client client;
   late FakeChatListRoom room;
@@ -337,6 +347,7 @@ void main() {
       element.visitAncestorElements((ancestor) {
         final widget = ancestor.widget;
         if (widget is ViewerFilmstrip ||
+            widget is MediaThumbnailStrip ||
             widget is Avatar ||
             widget is ChatPage ||
             widget is MediaBrowserPage ||
@@ -375,6 +386,9 @@ void main() {
         // What spills over the box it flies in is clipped.
         picture: global(box, painted).intersect(middleOf),
         box: middleOf,
+        pixels: image == null
+            ? null
+            : Size(image.width.toDouble(), image.height.toDouble()),
       );
     }
   }
@@ -387,6 +401,7 @@ void main() {
     void Function()? act,
     void Function(int ms)? onFrame,
     int frames = 90,
+    int holdDecode = 0,
   }) async {
     final all = <_Seen>[];
     if (act != null) {
@@ -401,6 +416,8 @@ void main() {
       );
       all.addAll(seen(i * 16));
       onFrame?.call(i * 16);
+      // Held back, images do not decode, as a large one decodes slowly.
+      if (i < holdDecode) continue;
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 12)),
       );
@@ -423,6 +440,27 @@ void main() {
   }
 
   final bubble = find.byType(ImageBubble);
+
+  /// Loads the app's font and the icons, so a film strip reads as the app.
+  Future<void> loadFonts(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      const fonts = 'assets/fonts/google_sans_flex/GoogleSansFlex';
+      final icons =
+          '${File(Platform.resolvedExecutable).parent.parent.parent.path}'
+          '/material_fonts/MaterialIcons-Regular.otf';
+      for (final (family, path) in [
+        ('GoogleSansFlex', '$fonts-Regular.ttf'),
+        ('Segoe UI', '$fonts-Regular.ttf'),
+        ('Roboto', '$fonts-Regular.ttf'),
+        ('MaterialIcons', icons),
+      ]) {
+        final bytes = File(path).readAsBytesSync();
+        await (FontLoader(
+          family,
+        )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+      }
+    });
+  }
 
   for (final (name, photo, w, h) in [
     ('portrait', 'dog_on_deck', 576, 1024),
@@ -682,24 +720,234 @@ void main() {
     });
   }
 
-  testWidgets('film strip', skip: _out.isEmpty, (tester) async {
-    await tester.runAsync(() async {
-      const fonts = 'assets/fonts/google_sans_flex/GoogleSansFlex';
-      final icons =
-          '${File(Platform.resolvedExecutable).parent.parent.parent.path}'
-          '/material_fonts/MaterialIcons-Regular.otf';
-      for (final (family, path) in [
-        ('GoogleSansFlex', '$fonts-Regular.ttf'),
-        ('Segoe UI', '$fonts-Regular.ttf'),
-        ('Roboto', '$fonts-Regular.ttf'),
-        ('MaterialIcons', icons),
-      ]) {
-        final bytes = File(path).readAsBytesSync();
-        await (FontLoader(
-          family,
-        )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+  group('on a phone', () {
+    // A Pixel's screen: 1080 by 2400 pixels at 2.625.
+    const phone = Size(1080, 2400);
+    const ratio = 2.625;
+    final screen = Offset.zero & phone / ratio;
+
+    setUp(() => ImageViewer.debugDesktopLayout = false);
+
+    /// Where a picture of [natural] size settles: in the middle of the
+    /// screen, scaled down to fit it.
+    Rect settled(Size natural) => Alignment.center.inscribe(
+      applyBoxFit(BoxFit.scaleDown, natural, screen.size).destination,
+      screen,
+    );
+
+    /// The visible spinners squeezed into a sliver, as a spinner laid out in
+    /// a box with no width is.
+    int squashedSpinners() => [
+      for (final element in find.byType(CircularProgressIndicator).evaluate())
+        if (element.renderObject case final RenderBox box
+            when box.hasSize && box.size.width < 4 && box.size.height > 4)
+          box,
+    ].length;
+
+    /// The largest picture of [frame] at full opacity.
+    _Seen? shown(Iterable<_Seen> frame) {
+      _Seen? best;
+      for (final f in frame) {
+        if (f.opacity < 0.99 || f.picture.shortestSide < 20) continue;
+        if (best == null || f.picture.width > best.picture.width) best = f;
       }
+      return best;
+    }
+
+    /// The pixel size of the largest picture drawn under [finder].
+    Size pixelsUnder(WidgetTester tester, Finder finder) => tester
+        .widgetList<RawImage>(
+          find.descendant(of: finder, matching: find.byType(RawImage)),
+        )
+        .map((raw) => raw.image)
+        .nonNulls
+        .map((i) => Size(i.width.toDouble(), i.height.toDouble()))
+        .reduce((a, b) => a.width > b.width ? a : b);
+
+    /// Checks an opening, from the click to the end: a picture at full
+    /// opacity on every frame, the bubble's own picture on the first one,
+    /// and once landed the picture where it settles on every frame.
+    void expectOpening(
+      List<_Seen> all, {
+      required Size bubblePixels,
+      required Rect landed,
+      required int squashed,
+    }) {
+      final frames = <int, List<_Seen>>{};
+      for (final f in all) {
+        (frames[f.ms] ??= []).add(f);
+      }
+      final problems = <String>[];
+      for (var ms = 16; ms <= all.last.ms; ms += 16) {
+        final frame = frames[ms] ?? const <_Seen>[];
+        final best = shown(frame);
+        if (best == null) {
+          problems.add('$ms ms: nothing shown');
+          continue;
+        }
+        if (ms == 16 && !frame.any((f) => f.pixels == bubblePixels)) {
+          problems.add('16 ms: not the bubble\'s picture');
+        }
+        if (!best.flying &&
+            ((best.picture.center - landed.center).distance > 1.5 ||
+                (best.picture.width - landed.width).abs() > 1.5)) {
+          problems.add('$ms ms: at ${best.picture}, settles at $landed');
+        }
+      }
+      expect(all.last.flying, isFalse, reason: 'it landed');
+      expect(problems, isEmpty);
+      expect(squashed, 0, reason: 'no spinner squeezed into a sliver');
+    }
+
+    /// Checks a closing: a picture at full opacity on every frame of the
+    /// flight, which starts where the picture was and ends on the bubble.
+    void expectClosing(
+      List<_Seen> all, {
+      required Rect from,
+      required Rect to,
+    }) {
+      final flight = <int, _Seen>{};
+      for (final f in all.where((f) => f.flying)) {
+        final best = shown([f, ?flight[f.ms]]);
+        if (best != null) flight[f.ms] = best;
+      }
+      expect(flight, isNotEmpty);
+      final ends = flight.keys.reduce((a, b) => a > b ? a : b);
+      final problems = [
+        for (var ms = 16; ms <= ends; ms += 16)
+          if (flight[ms] == null) '$ms ms: nothing shown',
+      ];
+      expect(problems, isEmpty);
+      final first = flight[16]!.picture;
+      expect((first.center - from.center).distance, lessThan(12));
+      expect(first.width, closeTo(from.width, 16));
+      final last = flight[ends]!.picture;
+      expect((last.center - to.center).distance, lessThan(4));
+      expect(last.width, closeTo(to.width, 4));
+    }
+
+    for (final (name, photo, w, h, hold, sized) in [
+      ('portrait photo', 'dog_on_deck', 576, 1024, 0, true),
+      ('photo that decodes slowly', 'dog_on_deck', 576, 1024, 50, true),
+      ('photo of no stated size', 'dog_on_deck', 576, 1024, 0, false),
+      ('landscape photo', 'onigiri', 1024, 768, 0, true),
+      ('GIF', '', 48, 24, 0, true),
+    ]) {
+      testWidgets('a $name opens from its bubble without a gap or a jump, '
+          'and closes back into it', (tester) async {
+        await pumpChat(
+          tester,
+          [media(photo.isEmpty ? _gif() : file(photo), w, h, 60, sized: sized)],
+          size: phone,
+          zoom: ratio,
+        );
+        final from = tester.getRect(bubble);
+        final bubblePixels = pixelsUnder(tester, bubble);
+        var squashed = 0;
+        final opening = await record(
+          tester,
+          bubble,
+          holdDecode: hold,
+          onFrame: (_) => squashed += squashedSpinners(),
+        );
+        final landed = settled(Size(w.toDouble(), h.toDouble()));
+        expectOpening(
+          opening,
+          bubblePixels: bubblePixels,
+          landed: landed,
+          squashed: squashed,
+        );
+        final viewer = tester.element(find.byType(ImageViewer));
+        final closing = await record(
+          tester,
+          bubble,
+          act: Navigator.of(viewer).pop,
+          frames: 30,
+        );
+        expectClosing(closing, from: landed, to: from);
+        await finishFakeChatList(tester, client);
+      });
+    }
+
+    testWidgets('a video flies from its bubble\'s poster', (tester) async {
+      VideoPlayerPlatform.instance = _Platform();
+      EventVideoPlayer.load = (event, onProgress) async {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        final controller = VideoPlayerController.networkUrl(
+          Uri.parse('https://x/a.mp4'),
+        );
+        await controller.initialize();
+        return controller;
+      };
+      addTearDown(() => EventVideoPlayer.load = videoControllerForEvent);
+      await pumpChat(
+        tester,
+        [
+          media(
+            file('dog_on_deck'),
+            576,
+            1024,
+            60,
+            type: MessageTypes.Video,
+            thumbnail: true,
+          ),
+        ],
+        size: phone,
+        zoom: ratio,
+      );
+      final target = find.byType(chat.EventVideoPlayer);
+      final poster = pixelsUnder(tester, target);
+      final all = await record(tester, target, frames: 40);
+      final flying = {
+        for (final f in all)
+          if (f.flying) f.ms,
+      };
+      expect(flying, isNotEmpty);
+      final without = {
+        for (final ms in flying)
+          if (!all.any((f) => f.ms == ms && f.flying && f.pixels == poster)) ms,
+      };
+      expect(without, isEmpty, reason: 'the bubble\'s poster flies');
+      await finishFakeChatList(tester, client);
     });
+
+    testWidgets('phone film strip', skip: _out.isEmpty, (tester) async {
+      await loadFonts(tester);
+      await pumpChat(
+        tester,
+        [media(file('dog_on_deck'), 576, 1024, 60)],
+        size: phone,
+        zoom: ratio,
+      );
+      await tester.tapAt(tester.getTopLeft(bubble) + const Offset(24, 24));
+      for (var i = 0; i < 70; i++) {
+        await tester.pump(
+          i == 0 ? Duration.zero : const Duration(milliseconds: 16),
+        );
+        // Held back, as a large photo decodes slowly on a phone.
+        if (i >= 50) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 12)),
+          );
+        }
+        if (![3, 10, 20, 35, 60].contains(i)) continue;
+        await tester.runAsync(() async {
+          final image =
+              await (boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage(pixelRatio: 0.5);
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          File('$_out/phone_${'${i * 16}'.padLeft(4, '0')}.png')
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync(png!.buffer.asUint8List());
+        });
+      }
+      await finishFakeChatList(tester, client);
+    });
+  });
+
+  testWidgets('film strip', skip: _out.isEmpty, (tester) async {
+    await loadFonts(tester);
     await pumpChat(tester, [media(file('dog_on_deck'), 576, 1024, 0)]);
     await tester.tap(bubble);
     for (var i = 0; i < 60; i++) {

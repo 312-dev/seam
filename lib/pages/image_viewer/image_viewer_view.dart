@@ -20,6 +20,7 @@ import 'package:matrix/matrix.dart';
 
 import 'desktop_image_viewer_view.dart';
 import 'image_viewer.dart';
+import 'viewer_picture.dart';
 import 'viewer_video_controls.dart';
 
 /// The media viewer's layout on a phone, after the photo viewer of Apple's
@@ -161,15 +162,15 @@ class ImageViewerView extends StatelessWidget {
               onInteractionEnd: controller.onInteractionEnds,
               child: Hero(
                 tag: event.eventId,
-                child: MxcImage(
-                  key: ValueKey(event.eventId),
+                flightShuttleBuilder: ViewerPicture.flight,
+                child: ViewerPicture(
+                  // One element from its page into the flight and back, so
+                  // it loads and fades in once.
+                  key: controller.pictureKey(event),
                   event: event,
-                  fit: BoxFit.contain,
-                  isThumbnail: false,
-                  animated: true,
-                  // Keeps a 12 MP photo from becoming a 48 MB texture;
-                  // 4096 px still leaves headroom for pinch zoom.
-                  maxDecodeDimension: 4096,
+                  shown: event.eventId == controller.widget.event.eventId
+                      ? controller.widget.shown
+                      : null,
                 ),
               ),
             );
