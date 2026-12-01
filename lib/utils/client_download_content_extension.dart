@@ -7,6 +7,7 @@ import 'dart:math' show min;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:matrix/matrix.dart';
 
 extension ClientDownloadContentExtension on Client {
@@ -31,18 +32,24 @@ extension ClientDownloadContentExtension on Client {
           )
         : mxc;
 
-    final cachedData = await database.getFile(cacheKey);
+    final cachedData = await MediaLoadWatch.during(
+      'file cache read',
+      () => database.getFile(cacheKey),
+    );
     if (cachedData != null) return cachedData;
 
-    final httpUri = isThumbnail
-        ? await mxc.getThumbnailUri(
-            this,
-            width: width,
-            height: height,
-            animated: animated,
-            method: thumbnailMethod,
-          )
-        : await mxc.getDownloadUri(this);
+    final httpUri = await MediaLoadWatch.during(
+      'media address',
+      () => isThumbnail
+          ? mxc.getThumbnailUri(
+              this,
+              width: width,
+              height: height,
+              animated: animated,
+              method: thumbnailMethod,
+            )
+          : mxc.getDownloadUri(this),
+    );
 
     final response = await httpClient.get(
       httpUri,
@@ -62,7 +69,10 @@ extension ClientDownloadContentExtension on Client {
       );
     }
 
-    await database.storeFile(cacheKey, imageData, 0);
+    await MediaLoadWatch.during(
+      'file cache write',
+      () => database.storeFile(cacheKey, imageData, 0),
+    );
 
     return imageData;
   }

@@ -85,6 +85,9 @@ abstract class VideoFileCache {
 
   static final Map<String, Future<File>> _fetching = {};
 
+  /// Whether a [fetch] of [event]'s video is under way.
+  static bool isFetching(Event event) => _fetching.containsKey(event.eventId);
+
   /// [event]'s video file: the stored one, or one downloaded, decrypted and
   /// stored now. A second call for a video already on its way waits for that
   /// download rather than starting another, so pressing play on a video the

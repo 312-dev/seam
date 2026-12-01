@@ -12,6 +12,7 @@ import 'package:archive/archive.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image_byte_cache.dart';
 import 'package:flutter/foundation.dart';
@@ -187,15 +188,19 @@ class _MxcImageState extends State<MxcImage> {
       final height = widget.height;
       final realHeight = height == null ? null : height * devicePixelRatio;
 
-      final remoteData = await client.downloadMxcCached(
-        uri,
-        width: realWidth,
-        height: realHeight,
-        thumbnailMethod: widget.thumbnailMethod,
-        isThumbnail: widget.isThumbnail,
-        animated: widget.animated,
+      final remoteData = await _watched(
+        'download',
+        () => client.downloadMxcCached(
+          uri,
+          width: realWidth,
+          height: realHeight,
+          thumbnailMethod: widget.thumbnailMethod,
+          isThumbnail: widget.isThumbnail,
+          animated: widget.animated,
+        ),
       );
       if (!mounted) return;
+      _watch?.step = 'decode';
       setState(() {
         _imageData = remoteData;
       });
@@ -216,14 +221,19 @@ class _MxcImageState extends State<MxcImage> {
       // the send and throw. Nothing to load then: the primed picture or
       // the placeholder shows until the real event arrives.
       if (!event.status.isSent &&
-          !await _hasLocalFile(event, thumbnail: useThumbnail)) {
+          !await _watched(
+            'local file check',
+            () => _hasLocalFile(event, thumbnail: useThumbnail),
+          )) {
         return;
       }
-      final data = await event.downloadAndDecryptAttachment(
-        getThumbnail: useThumbnail,
+      final data = await _watched(
+        'download',
+        () => event.downloadAndDecryptAttachment(getThumbnail: useThumbnail),
       );
       if (data.detectFileType is MatrixImageFile) {
         if (!mounted) return;
+        _watch?.step = 'decode';
         setState(() {
           _imageData = data.bytes;
         });
@@ -254,15 +264,49 @@ class _MxcImageState extends State<MxcImage> {
         (cacheKey != null && _shownKey == cacheKey && _shownData != null)) {
       return;
     }
+    _watch ??= MediaLoadWatch.start(_describeLoad());
     try {
       await _load();
+      // Nothing to draw (no session, not a picture): nothing left to watch.
+      if (_imageData == null) _finishWatch();
     } on IOException catch (_) {
       if (!mounted) return;
+      _watch?.step = 'waiting to retry';
       await Future.delayed(widget.retryDuration);
       _tryLoad();
     } on MatrixException catch (e) {
+      _finishWatch();
       Logs().d('Unable to load image', e);
+    } catch (_) {
+      _finishWatch();
+      rethrow;
     }
+  }
+
+  /// Watches this image's load from the request to its first frame, so one
+  /// that hangs is reported with the step it waits in (see
+  /// [MediaLoadWatch]).
+  MediaLoadWatch? _watch;
+
+  Future<T> _watched<T>(String step, Future<T> Function() action) =>
+      _watch?.run(step, action) ?? action();
+
+  void _finishWatch() {
+    _watch?.finish();
+    _watch = null;
+  }
+
+  String _describeLoad() {
+    final event = widget.event;
+    final thumbnail = widget.isThumbnail && (event?.hasThumbnail ?? true);
+    final source = event == null ? '${widget.uri}' : 'event ${event.eventId}';
+    return thumbnail ? '$source, thumbnail' : source;
+  }
+
+  @override
+  void dispose() {
+    _finishWatch();
+    super.dispose();
   }
 
   /// Whether the image is drawn without the cross fade from the
@@ -336,6 +380,7 @@ class _MxcImageState extends State<MxcImage> {
     super.didUpdateWidget(oldWidget);
     _releaseSentPreview();
     if (_sourceOf(oldWidget) == _sourceOf(widget)) return;
+    _finishWatch();
     // Keep the old picture until the new one is loaded.
     _previousData = _shownData ?? _previousData;
     _imageDataNoCache = null;
@@ -394,9 +439,22 @@ class _MxcImageState extends State<MxcImage> {
                   filterQuality: widget.isThumbnail
                       ? FilterQuality.low
                       : FilterQuality.medium,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _withOpacity(errorFallback(context, error, stackTrace)),
+                  // The first frame ends a watched load.
+                  frameBuilder: _watch == null
+                      ? null
+                      : (context, child, frame, synchronous) {
+                          if (frame != null || synchronous) _finishWatch();
+                          return child;
+                        },
+                  errorBuilder: (context, error, stackTrace) {
+                    _finishWatch();
+                    return _withOpacity(
+                      errorFallback(context, error, stackTrace),
+                    );
+                  },
                 ));
+    // An animation is not decoded ahead: it shows once it has its bytes.
+    if (ungzippedLottieData != null) _finishWatch();
 
     if (_skipFade) {
       // The same layout the cross fade gives a shown first child: a Stack

@@ -7,6 +7,7 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/network_metering.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/video_auto_download.dart';
@@ -164,14 +165,21 @@ class VideoPrefetcher {
         }
         final event = job.event;
         var poster = job.poster;
+        // One that hangs is reported with its step, as the loads shown are.
+        final watch = MediaLoadWatch.start('video prefetch ${event.eventId}');
         try {
-          final file = await download(event);
+          final file = await watch.run('video file', () => download(event));
           if (poster == null && videoNeedsPoster(event)) {
-            poster = await makePoster(event, file.path);
+            poster = await watch.run(
+              'poster',
+              () => makePoster(event, file.path),
+            );
           }
         } catch (e, s) {
           _failedAt[event.eventId] = DateTime.now();
           Logs().w('Unable to download video ${event.eventId}', e, s);
+        } finally {
+          watch.finish();
         }
         _finish(job, poster);
       }
