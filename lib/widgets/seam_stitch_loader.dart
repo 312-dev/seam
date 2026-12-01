@@ -18,7 +18,10 @@ import 'package:material_ui/material_ui.dart';
 /// While [loading] is true it loops. When [loading] turns false it carries
 /// on to the end of the current pass, stops on the logo pose, calls
 /// [onLanded] and crossfades to [settled] (if given). With reduced motion
-/// it shows the logo pose and does not move.
+/// it shows the logo pose and does not move. It can also take its time
+/// from elsewhere for a while ([SeamStitchLoaderState.follow]): the start
+/// screen does so to take over from the Android splash screen's icon,
+/// which plays the opening of the same loop.
 ///
 /// The mark is drawn in [color], with stitches and gaps cut out so that
 /// whatever is behind shows through: white on Seam Cobalt for the start
@@ -74,6 +77,7 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
   bool _finishing = false;
   bool _done = false;
   bool _reduced = false;
+  double Function()? _follow;
 
   /// Seconds into the loop.
   @visibleForTesting
@@ -82,6 +86,26 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
   /// Whether the loader has landed on the logo pose and stopped.
   @visibleForTesting
   bool get landed => _done;
+
+  /// Whether [follow] can take over from an animation drawn elsewhere: the
+  /// loader is moving, so not landed and not held still by reduced motion.
+  bool get canFollow => !_done && !_reduced;
+
+  /// Draws, on every frame until [release], the pose [at] returns, in
+  /// seconds into a loop that began at 0 (so the loose end's sway, timed
+  /// from the start of the first loop, follows it too). This is how the
+  /// start screen takes over from the Android splash screen's icon, which
+  /// plays the opening of the same loop: while the splash screen still
+  /// covers the app, the loader shows the moment the icon is at, and from
+  /// [release] it carries on from there.
+  void follow(double Function() at) {
+    if (!canFollow) return;
+    _follow = at;
+    _sync();
+  }
+
+  /// Ends [follow]: the loop runs on from the pose last drawn.
+  void release() => _follow = null;
 
   @override
   void initState() {
@@ -115,6 +139,7 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
   void _restart() {
     _done = false;
     _finishing = false;
+    _follow = null;
     _tau = widget.startAt % SeamStitchMotion.loop;
     motion.clock = 0;
     motion.evalAt(_tau);
@@ -143,6 +168,13 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
   void _tick(Duration elapsed) {
     final dt = math.min(0.05, (elapsed - _last).inMicroseconds / 1e6);
     _last = elapsed;
+    final follow = _follow;
+    if (follow != null) {
+      _tau = motion.clock = follow();
+      motion.evalAt(_tau);
+      _repaint.notify();
+      return;
+    }
     final before = _tau;
     _tau += dt;
     motion.clock += dt;
@@ -260,6 +292,14 @@ class SeamStitchMotion {
   static const double tLand = tSew + .8;
   static const double tIn = tLand + .55;
   static const double loop = tIn + .45;
+
+  /// Where the Android 12+ system splash screen's animated icon
+  /// (`seam_splash_icon.xml`, written by `brand/source/splash_icon.py`)
+  /// stops: it plays the loop from 0 to here. The first stitch is sewn and
+  /// the next has not begun, and the needle's lean and the loose end's sway
+  /// are both at their turning points, so the icon can rest on this pose
+  /// for as long as the app takes to start.
+  static const double splashEnd = .75;
 
   // The tail's sway: cycles per second, and radians each way.
   static const double swingHz = .35, swing = .035;
