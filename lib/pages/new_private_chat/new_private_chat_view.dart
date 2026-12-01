@@ -497,8 +497,11 @@ class NewChatPersonTile extends StatelessWidget {
         : person.email;
     final reason = blockedReason;
     final chat = person.chat;
-    final room = chat is ExistingChat && chat.contact == null
-        ? chat.room
+    // The room whose picture the chat list shows for the chat: a merged
+    // contact's send room, else the chat's own. A group without a picture
+    // shows its members there, and so here.
+    final room = chat is ExistingChat
+        ? chat.contact?.sendViaRoom ?? chat.room
         : null;
     // One stop for a screen reader: the name, then why the person cannot
     // be picked or how they are reached, then their networks. The avatar's
