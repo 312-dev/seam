@@ -755,13 +755,6 @@ class NewChatPersonTile extends StatelessWidget {
         ? formatPhoneForDisplay(phone)
         : person.email;
     final reason = blockedReason;
-    final chat = person.chat;
-    // The room whose picture the chat list shows for the chat: a merged
-    // contact's send room, else the chat's own. A group without a picture
-    // shows its members there, and so here.
-    final room = chat is ExistingChat
-        ? chat.contact?.sendViaRoom ?? chat.room
-        : null;
     // One stop for a screen reader: the name, then why the person cannot
     // be picked or how they are reached, then their networks. The avatar's
     // initials and the network logos only repeat these.
@@ -791,9 +784,7 @@ class NewChatPersonTile extends StatelessWidget {
                       : Icons.dialpad_outlined,
                 ),
               )
-            : room != null && GroupAvatar.shows(room)
-            ? GroupAvatar(room: room, name: person.name)
-            : Avatar(name: person.name, mxContent: person.avatar),
+            : NewChatPersonAvatar(person),
         title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: reason != null
             ? Text(reason, maxLines: 1, overflow: TextOverflow.ellipsis)
