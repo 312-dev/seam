@@ -58,6 +58,42 @@ void main() {
       expect(matchesPersonQuery('99', name: 'X', phones: ['+199']), isFalse);
       expect(matchesPersonQuery('', name: 'Alice'), isFalse);
     });
+
+    test('a classic gamertag matches the modern one, in any case', () {
+      expect(matchesPersonQuery('runnerkid777', name: 'runnerkid#777'), isTrue);
+      expect(matchesPersonQuery('RunnerKid#77', name: 'runnerkid#777'), isTrue);
+      expect(matchesPersonQuery('kid7', name: 'runnerkid#777'), isTrue);
+      expect(matchesPersonQuery('#7', name: 'runnerkid#777'), isTrue);
+      expect(matchesPersonQuery('#', name: 'runnerkid#777'), isTrue);
+      expect(matchesPersonQuery('runnerkid8', name: 'runnerkid#777'), isFalse);
+      expect(matchesPersonQuery('#', name: 'Alice'), isFalse);
+    });
+
+    test('matches a handle as it matches the name', () {
+      expect(
+        matchesPersonQuery(
+          'runnerkid777',
+          name: 'Runner',
+          handles: ['runnerkid#777'],
+        ),
+        isTrue,
+      );
+      expect(
+        matchesPersonQuery('walker', name: 'Runner', handles: ['runnerkid']),
+        isFalse,
+      );
+    });
+
+    test('numbers and emails match as before, without ignoring #', () {
+      expect(
+        matchesPersonQuery('bob#', name: 'X', emails: ['bob@example.com']),
+        isFalse,
+      );
+      expect(
+        matchesPersonQuery('404#555', name: 'X', phones: ['+14045551234']),
+        isFalse,
+      );
+    });
   });
 
   group('mergeNewChatPeople', () {
@@ -193,6 +229,91 @@ void main() {
       expect(people.single.name, '+1 404 555 1234');
     });
 
+    group('a gamertag on Xbox', () {
+      final xbox = _bridge('xbox', space: '!xbox-space:hs');
+      const xuid = '2535400000000001';
+
+      test('a classic one finds the friend by name or by handle', () {
+        for (final user in const [
+          BridgeUser(id: xuid, name: 'runnerkid#777'),
+          BridgeUser(
+            id: xuid,
+            name: 'Runner',
+            identifiers: ['xbox:$xuid', 'xbox-gamertag:runnerkid#777'],
+          ),
+        ]) {
+          final people = mergeNewChatPeople<String>(
+            query: 'runnerkid777',
+            bridgeContacts: [BridgeContactInput(xbox, user)],
+          );
+          expect(people.map((p) => p.name), [user.name]);
+        }
+      });
+
+      test('a person the search found is listed though the name does not '
+          'match', () {
+        final people = mergeNewChatPeople<String>(
+          query: 'runner kid',
+          foundContacts: [
+            BridgeContactInput(
+              xbox,
+              const BridgeUser(id: xuid, name: 'runnerkid#777'),
+            ),
+          ],
+        );
+        expect(people.map((p) => p.name), ['runnerkid#777']);
+        expect(people.single.bridgeUsers['xbox']?.id, xuid);
+      });
+
+      test('a person both listed and found is one row with the fuller '
+          'record', () {
+        final people = mergeNewChatPeople<String>(
+          query: 'runnerkid',
+          bridgeContacts: [
+            BridgeContactInput(
+              xbox,
+              const BridgeUser(
+                id: xuid,
+                name: 'runnerkid#777',
+                dmRoomId: '!dm:hs',
+              ),
+            ),
+          ],
+          foundContacts: [
+            BridgeContactInput(
+              xbox,
+              BridgeUser(
+                id: xuid,
+                name: 'runnerkid#777',
+                avatarUrl: Uri.parse('mxc://hs/runnerkid'),
+                identifiers: const ['xbox:$xuid'],
+              ),
+            ),
+          ],
+        );
+        expect(people, hasLength(1));
+        final user = people.single.bridgeUsers['xbox']!;
+        expect(people.single.avatar, Uri.parse('mxc://hs/runnerkid'));
+        expect(user.avatarUrl, Uri.parse('mxc://hs/runnerkid'));
+        expect(user.identifiers, ['xbox:$xuid']);
+        expect(user.dmRoomId, '!dm:hs');
+      });
+
+      test('the same id on two bridges is two people', () {
+        final people = mergeNewChatPeople<String>(
+          query: 'sam',
+          bridgeContacts: [
+            BridgeContactInput(xbox, const BridgeUser(id: '1', name: 'Sam')),
+            BridgeContactInput(
+              _bridge('telegram'),
+              const BridgeUser(id: '1', name: 'Sam'),
+            ),
+          ],
+        );
+        expect(people, hasLength(2));
+      });
+    });
+
     test('rows without a chat are sorted by name', () {
       final people = mergeNewChatPeople<String>(
         query: 'e',
@@ -236,5 +357,14 @@ void main() {
       '@gmessages_1:hs',
     );
     expect(identifierForBridge(person, _bridge('imessage')), '+14045551234');
+  });
+
+  test('identifierForBridge gives Xbox the friend\'s xuid, not the ghost', () {
+    final person = NewChatPerson<String>('runnerkid#777');
+    person.bridgeUsers['xbox'] = const BridgeUser(
+      id: '2535400000000001',
+      mxid: '@xbox_2535400000000001:hs',
+    );
+    expect(identifierForBridge(person, _bridge('xbox')), '2535400000000001');
   });
 }

@@ -7,6 +7,8 @@
 /// know, and starting a chat with someone on a network the user picked.
 library;
 
+import 'dart:async';
+
 import 'package:fluffychat/pages/chat_list/merged_contact_list.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -147,9 +149,18 @@ ChatPersonInput<ExistingChat> chatPersonInput(
   );
 }
 
+/// Asks [bridge]'s search for the people it finds for [query]. Answers
+/// with no one when the bridge fails, and when [cancel] completes first.
+typedef BridgeSearch =
+    Future<List<BridgeContactInput>> Function(
+      BridgeInfo bridge,
+      String query, {
+      Future<void>? cancel,
+    });
+
 /// The people sources a search merges besides the chats: the bridges'
-/// contact lists and the phone's address book. Each arrives on its own and
-/// calls [onChanged].
+/// contact lists and searches, and the phone's address book. Each arrives
+/// on its own and calls [onChanged].
 class NewChatSources {
   final void Function() onChanged;
 
@@ -177,22 +188,50 @@ class NewChatSources {
   /// Whether to offer reading the phone's contacts.
   bool offerPhoneContacts = false;
 
+  /// The bridges' search, which [load] sets; null while there is none.
+  BridgeSearch? searchBridge;
+
+  /// How long typing pauses before [search] asks the bridges.
+  static const Duration searchDelay = Duration(milliseconds: 300);
+
+  /// The shortest query [search] asks the bridges about.
+  static const int searchMinLength = 2;
+
+  /// The query the bridges are asked about, trimmed; null when none is.
+  String? _query;
+  Timer? _searchTimer;
+
+  /// Completed to drop the bridges' searches for an older query.
+  Completer<void>? _cancelSearch;
+
+  /// What each bridge's search found, by bridge name, with the query it
+  /// answered.
+  final Map<String, ({String query, List<BridgeContactInput> people})> _found =
+      {};
+
   bool _disposed = false;
 
   void _changed() {
     if (!_disposed) onChanged();
   }
 
-  /// Starts reading the bridges and, when allowed, the phone's contacts.
+  /// Starts reading the bridges and, when allowed, the phone's contacts,
+  /// and sets [searchBridge].
   Future<void> load(Client client) async {
     final directory = BridgeDirectory.forClient(client);
     if (directory == null) {
       bridges = const [];
       _changed();
     } else {
+      searchBridge = directory.search;
       directory.bridges().then((value) {
         bridges = value;
         _changed();
+        // A query typed before the bridges answered is asked about now.
+        final query = _query;
+        if (query != null && !(_searchTimer?.isActive ?? false)) {
+          _searchBridges(query);
+        }
       });
       directory.contacts().then((value) {
         bridgeContacts = value;
@@ -229,28 +268,83 @@ class NewChatSources {
     await PhoneContacts.decline();
   }
 
+  /// Asks every bridge's search about [query], the typed text, once
+  /// typing pauses for [searchDelay] and when it is at least
+  /// [searchMinLength] characters long. A new query drops the searches
+  /// for the one before, so an older answer never replaces a newer one.
+  /// Each bridge's answer calls [onChanged] on its own.
+  void search(String query) {
+    final text = query.trim();
+    if (text == _query) return;
+    _dropSearches();
+    if (text.length < searchMinLength) {
+      _query = null;
+      return;
+    }
+    _query = text;
+    _searchTimer = Timer(searchDelay, () => _searchBridges(text));
+  }
+
+  void _searchBridges(String query) {
+    final searchBridge = this.searchBridge;
+    if (searchBridge == null || bridges.isEmpty) return;
+    final cancel = _cancelSearch ??= Completer<void>();
+    for (final bridge in bridges) {
+      searchBridge(bridge, query, cancel: cancel.future).then((people) {
+        if (_disposed || cancel.isCompleted) return;
+        _found[bridge.name] = (query: query, people: people);
+        _changed();
+      });
+    }
+  }
+
+  /// Stops waiting to search, and drops the searches under way.
+  void _dropSearches() {
+    _searchTimer?.cancel();
+    _searchTimer = null;
+    _cancelSearch?.complete();
+    _cancelSearch = null;
+  }
+
   /// One row per person for [query] across [chats] and these sources,
-  /// with a row for a typed email too when [typedEmail] is set.
+  /// with a row for a typed email too when [typedEmail] is set. What a
+  /// bridge's search found for an earlier query counts as a listed
+  /// contact, kept while it still matches, so a row does not blink out
+  /// while the bridge is asked about the next letter.
   List<NewChatPerson<ExistingChat>> people(
     String query,
     List<ChatPersonInput<ExistingChat>> chats, {
     bool typedEmail = false,
-  }) => mergeNewChatPeople(
-    query: query,
-    chats: chats,
-    bridgeContacts: bridgeContacts,
-    phoneBook: phoneBook,
-    defaultRegion: MergeSuggestionService.defaultPhoneRegion(),
-    typedEmail: typedEmail,
-    networkOf: networkOf,
-  );
+  }) {
+    final text = query.trim();
+    return mergeNewChatPeople(
+      query: query,
+      chats: chats,
+      bridgeContacts: [
+        ...bridgeContacts,
+        for (final found in _found.values)
+          if (found.query != text) ...found.people,
+      ],
+      foundContacts: [
+        for (final found in _found.values)
+          if (found.query == text) ...found.people,
+      ],
+      phoneBook: phoneBook,
+      defaultRegion: MergeSuggestionService.defaultPhoneRegion(),
+      typedEmail: typedEmail,
+      networkOf: networkOf,
+    );
+  }
 
   /// The network a bridge contact is on, for the row's logos: by default
   /// the bridge's own icon; the compose screen gives the network's space
   /// and its logo, as the chat list shows them.
   NetworkRef Function(BridgeInfo bridge) networkOf = NetworkRef.ofBridge;
 
-  void dispose() => _disposed = true;
+  void dispose() {
+    _disposed = true;
+    _dropSearches();
+  }
 }
 
 /// How long [awaitBridgedRoom] waits for a new room to come down the sync.

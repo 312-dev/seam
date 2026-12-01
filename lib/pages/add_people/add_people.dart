@@ -39,7 +39,8 @@ class AddPeople extends StatefulWidget {
 class AddPeopleController extends State<AddPeople> {
   final TextEditingController controller = TextEditingController();
 
-  /// The bridges' contact lists and the phone's address book.
+  /// The bridges' contact lists and searches, and the phone's address
+  /// book.
   late final NewChatSources sources = NewChatSources(onChanged: _rebuild);
 
   /// The group's bridge, once the user's bridges answered.
@@ -125,7 +126,10 @@ class AddPeopleController extends State<AddPeople> {
     ], typedEmail: true);
   }
 
-  void search(String text) => setState(() => people = _search(text));
+  void search(String text) {
+    sources.search(text);
+    setState(() => people = _search(text));
+  }
 
   void clearSearch() {
     controller.clear();

@@ -210,7 +210,7 @@ class NewChatDelivery {
   const NewChatDelivery();
 
   /// Starts reading the bridges' contact lists and the phone's contacts
-  /// into [sources], for the search.
+  /// into [sources], and gives it the bridges' search, for the search.
   Future<void> loadSources(Client client, NewChatSources sources) =>
       sources.load(client);
 
