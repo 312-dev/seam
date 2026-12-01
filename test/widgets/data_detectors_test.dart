@@ -373,20 +373,33 @@ void main() {
     });
 
     testWidgets(
-      'on the desktop the menu has 44 dp rows and keeps 4 dp from the '
-      'bubble',
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      'the menu has the platform\'s rows and stays 4 dp clear of the bubble',
+      variant: TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.android,
+      }),
       (tester) async {
         await open(tester, [(r'$own', client.userID!, _phoneText)]);
-        // Where the bubble is when the menu works out its place.
+        // The newest message's status line slides in under its bubble just
+        // after the bubble enters, which moves the bubble up 13 dp; a
+        // reader taps the number once that is over.
+        await tester.pumpAndSettle();
         final bubble = tester.getRect(find.byType(DetectionScope));
         await tester.tapAt(locate(tester, '(404) 555-0123').$2.center);
         await tester.pumpAndSettle();
         final rows = find.byType(PopupMenuItem<DetectionAction>);
         expect(rows, findsNWidgets(4));
+        final desktop =
+            Theme.of(tester.element(rows.first)).platform ==
+            TargetPlatform.windows;
         for (final row in rows.evaluate()) {
-          expect((row.renderObject! as RenderBox).size.height, 44);
+          expect(
+            (row.renderObject! as RenderBox).size.height,
+            desktop ? 44 : 48,
+          );
         }
+        // Opening the menu leaves the bubble where it was.
+        expect(tester.getRect(find.byType(DetectionScope)), bubble);
         // Placed from the height it reckons the menu has, so a wrong one
         // leaves a gap or overlaps the bubble.
         final menu = tester.getRect(
