@@ -8,8 +8,8 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/add_merged_chat.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
-import 'package:fluffychat/pages/chat/network_switcher_chips.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -444,66 +444,179 @@ class _MergedRoomSwitcher extends StatelessWidget {
   }
 }
 
-/// The chat's networks in the app bar, before the menu, as a Material
-/// connected button group of toggle icon buttons: extra-small buttons (32
-/// high, 20 icon) 2 apart, the group's outer corners fully round and its
-/// inner corners 8. The selected button is the network the next message goes
-/// out on and takes the brighter fill; tapping another one switches
-/// to it. While replying, editing or in a thread the network is fixed by the
-/// message being answered, so the buttons do not respond.
-class ChatNetworkIcons extends StatelessWidget {
+/// The network the chat's next message goes out on, in the app bar before
+/// the menu: an extra-small tonal button (32 high, fully round) with the
+/// network's logo (20) and a chevron (18), 10 from its start and 8 from its
+/// end. A tap opens the menu of the chat's
+/// networks (see [showMergedNetworkMenu]), each with who it reaches there,
+/// then "Add network", which joins another chat to this one (see
+/// [openAddMergedChat]). While the menu is open the button takes the
+/// selected fill and the chevron turns over.
+///
+/// Picking a network makes it the one the next message goes out on and the
+/// contact's default. With exactly two networks a long press flips straight
+/// to the other one, with a selection tick, and the tooltip and the
+/// long-press hint name it; with one, or three or more, a long press opens
+/// the menu. While replying, editing or in a thread the network is fixed by
+/// the message being answered: the menu shows the others faded and says
+/// why, and a long press only opens it.
+class ChatNetworkButton extends StatefulWidget {
   final ChatController controller;
 
-  const ChatNetworkIcons(this.controller, {super.key});
+  const ChatNetworkButton(this.controller, {super.key});
+
+  static const height = 32.0;
+
+  @override
+  State<ChatNetworkButton> createState() => _ChatNetworkButtonState();
+}
+
+class _ChatNetworkButtonState extends State<ChatNetworkButton> {
+  bool _open = false;
+
+  ChatController get _controller => widget.controller;
+
+  bool get _merged => _controller.mergedContact != null && _controller.isMerged;
+
+  bool get _locked => _merged && _controller.composerTarget.locked;
+
+  String get _selectedId =>
+      _merged ? _controller.composerTarget.roomId : _controller.room.id;
+
+  /// The chat's networks: a merged contact's, one per bridge space, else
+  /// the one space the chat belongs to.
+  List<MergedNetwork> _networks(MatrixLocals locals) {
+    if (!_merged) {
+      final room = _controller.room;
+      final space = spacesByChild(room.client)[room.id];
+      return [
+        if (space != null)
+          MergedNetwork(room, space, networkName(room, space, locals)),
+      ];
+    }
+    // Same-people groups on one bridge are one network: one entry, for the
+    // room the next message goes to.
+    final target = _controller.composerTarget.roomId;
+    final bySpace = <String, MergedNetwork>{};
+    for (final network
+        in _controller.mergedNetworks(locals) ?? const <MergedNetwork>[]) {
+      final space = network.space;
+      if (space == null) continue;
+      if (!bySpace.containsKey(space.id) || network.room.id == target) {
+        bySpace[space.id] = network;
+      }
+    }
+    return bySpace.values.toList();
+  }
+
+  /// The network a long press flips to: the other of exactly two, while the
+  /// network is not fixed by a message.
+  MergedNetwork? _flipTarget(List<MergedNetwork> networks) =>
+      _merged && !_locked && networks.length == 2
+      ? networks.firstWhere((network) => network.room.id != _selectedId)
+      : null;
+
+  void _pick(String roomId) {
+    _controller.setMergedSendVia(roomId);
+    _controller.pickSendViaRoom(roomId);
+  }
+
+  Future<void> _openMenu(List<MergedNetwork> networks) async {
+    setState(() => _open = true);
+    final picked = await showMergedNetworkMenu(
+      context,
+      networks: networks,
+      selectedRoomId: _selectedId,
+      defaultRoomId: _merged ? _controller.mergedDefaultRoomId : null,
+      locked: _locked,
+      offerAddNetwork: true,
+    );
+    if (!mounted) return;
+    setState(() => _open = false);
+    if (picked == addNetworkChoice) {
+      await openAddMergedChat(context, _controller);
+      return;
+    }
+    if (picked == null || picked == _selectedId || !_merged) return;
+    _pick(picked);
+  }
+
+  /// A flip is felt as the selection tick alone; a long press that opens
+  /// the menu as the platform's usual long press.
+  void _longPress(List<MergedNetwork> networks) {
+    final other = _flipTarget(networks);
+    if (other == null) {
+      Feedback.forLongPress(context);
+      _openMenu(networks);
+      return;
+    }
+    Haptics.instance.selectionFlipped();
+    _pick(other.room.id);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final room = controller.room;
-    final locals = MatrixLocals(L10n.of(context));
-    final merged = controller.mergedContact != null && controller.isMerged;
-    // One button per bridge space, picking the room to send to.
-    NetworkSwitcherOption option(Room space, String roomId) =>
-        NetworkSwitcherOption(
-          id: roomId,
-          name: space.chatDisplayname(locals),
-          avatar: space.avatar,
-        );
-    final entries = <NetworkSwitcherOption>[];
-    if (merged) {
-      // Same-people groups on one bridge are one network: one button, for
-      // the room the next message goes to.
-      final target = controller.composerTarget.roomId;
-      final bySpace = <String, (Room, String)>{};
-      for (final network
-          in controller.mergedNetworks(locals) ?? const <MergedNetwork>[]) {
-        final space = network.space;
-        if (space == null) continue;
-        if (!bySpace.containsKey(space.id) || network.room.id == target) {
-          bySpace[space.id] = (space, network.room.id);
-        }
-      }
-      for (final (space, roomId) in bySpace.values) {
-        entries.add(option(space, roomId));
-      }
-    } else {
-      final space = spacesByChild(room.client)[room.id];
-      if (space != null) entries.add(option(space, room.id));
-    }
-    if (entries.isEmpty) return const SizedBox.shrink();
-    final locked = merged && controller.composerTarget.locked;
-    return NetworkSwitcherChips(
-      networks: entries,
-      selectedId: merged ? controller.composerTarget.roomId : room.id,
-      onPick: merged && !locked
-          ? (roomId) {
-              controller.setMergedSendVia(roomId);
-              controller.pickSendViaRoom(roomId);
-            }
-          : null,
-      trailing: AddMergedChatButton(
-        controller,
-        width: NetworkSwitcherChips.width,
-        height: NetworkSwitcherChips.height,
+    final l10n = L10n.of(context);
+    final theme = Theme.of(context);
+    final networks = _networks(MatrixLocals(l10n));
+    if (networks.isEmpty) return const SizedBox.shrink();
+    final current = networks.firstWhere(
+      (network) => network.room.id == _selectedId,
+      orElse: () => networks.first,
+    );
+    final flip = _flipTarget(networks);
+    return Semantics(
+      key: const ValueKey('network-menu-button'),
+      container: true,
+      button: true,
+      onLongPressHint: flip == null ? null : l10n.switchToNetwork(flip.name),
+      child: Tooltip(
+        // A long press is the button's own; the tooltip shows on hover.
+        triggerMode: TooltipTriggerMode.manual,
+        message: flip == null
+            ? current.name
+            : '${current.name}\n${l10n.holdToSwitchNetwork(flip.name)}',
+        child: Material(
+          color: _open
+              ? theme.colorScheme.secondaryContainer
+              : theme.colorScheme.surfaceContainerHigh,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            // Feedback is given per gesture (see _longPress).
+            enableFeedback: false,
+            onTap: () {
+              Feedback.forTap(context);
+              _openMenu(networks);
+            },
+            onLongPress: () => _longPress(networks),
+            child: SizedBox(
+              height: ChatNetworkButton.height,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 10, end: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    current.icon(size: 20),
+                    AnimatedRotation(
+                      turns: _open ? 0.5 : 0,
+                      duration: FluffyThemes.animationDuration,
+                      curve: FluffyThemes.animationCurve,
+                      child: Icon(
+                        Icons.expand_more,
+                        size: 18,
+                        color: _open
+                            ? theme.colorScheme.onSecondaryContainer
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

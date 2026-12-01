@@ -32,11 +32,10 @@ class NetworkSwitcherOption {
 /// network of [selectedId] takes the brighter fill, and a tap on another
 /// one picks it through [onPick]. Without [onPick] the buttons only show
 /// the networks. A faded network does not pick; a tap on it goes to
-/// [onBlockedTap]. [trailing], such as the chat's add-chat plus, is the
-/// group's last segment.
+/// [onBlockedTap]. [trailing] is the group's last segment.
 ///
-/// The chat's app bar shows the chat's networks with it, and the compose
-/// screen's header the networks of the first person in its To field.
+/// The compose screen's header shows the networks of the first person in
+/// its To field with it.
 class NetworkSwitcherChips extends StatelessWidget {
   final List<NetworkSwitcherOption> networks;
   final String? selectedId;

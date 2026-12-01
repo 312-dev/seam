@@ -167,9 +167,9 @@ new goes. Anything that acts on an existing message (reply, reaction, edit,
 redaction, thread reply) must go out on the network that message is on, from
 the account the user has on that network, whatever `send_via` says: an
 iMessage reaction cannot be delivered through SMS. While the user is
-replying, editing or writing in a thread, the network buttons in the app bar
-show that message's network and do not respond, so it is clear the answer
-will not use the default.
+replying, editing or writing in a thread, the network button in the app bar
+shows that message's network, and its menu shows the other networks faded
+with a line saying why, so it is clear the answer will not use the default.
 
 Every send in the chat screen asks `SendRouter` (`route(action,
 eventRoomId:)` and `composerTarget(editRoomId:, replyRoomId:,
@@ -180,7 +180,7 @@ rule. The router works on room IDs only and is unit tested per action.
 
 Target room for a new message:
 
-1. The network picked in the app bar (`ChatNetworkIcons`). Picking also
+1. The network picked in the app bar (`ChatNetworkButton`). Picking also
    stores it as the contact's `send_via`, so the next visit starts on it.
 2. `send_mode == last_received`: room of the newest incoming event.
 3. `send_via`.
@@ -649,9 +649,8 @@ The first person's networks (`composeNetworksOf`) are each network with a
 chat with them (every room of a merged contact, or the direct chat a
 bridge names for them) or a bridge that reaches them, iMessage first, then
 Google Messages, then the rest. With two or more, the header's top right
-shows them as the chat page's switcher (`NetworkSwitcherChips` in
-`lib/pages/chat/network_switcher_chips.dart`, also behind
-`ChatNetworkIcons`). The selected network starts as the one whose chat had
+shows them as a row of network buttons (`NetworkSwitcherChips` in
+`lib/pages/chat/network_switcher_chips.dart`). The selected network starts as the one whose chat had
 the last message, else the first; picking another moves the conversation,
 the composer's hint and the send button's network colour to it, and for a
 merged contact makes it the contact's default as in the chat. With one
@@ -811,14 +810,21 @@ with a `SharedDraft` (`lib/utils/share_items.dart`) as the route's `extra`.
   own.
 - App bar: the contact's avatar and name, with no subtitle. Tapping them,
   or "Chat details" in the menu, opens the chat details sheet (below).
-  Before the menu, `ChatNetworkIcons`
-  (`lib/pages/chat/chat_app_bar_title.dart`) shows one toggle button per
-  network, the network's logo in a connected button group, ending in the
-  add-chat "+". The selected button is the network the next message goes
-  out on; tapping another switches to it and keeps it as the contact's
-  network. A chat that is not merged shows its own network's button the same
-  way, and a member room opened on its own (`?single=1`) has a network menu
-  under its title that switches to the contact's other rooms.
+  Before the menu, `ChatNetworkButton`
+  (`lib/pages/chat/chat_app_bar_title.dart`) shows the network the next
+  message goes out on: its logo and a chevron on one small tonal button. A
+  tap opens the network menu (`showMergedNetworkMenu` in
+  `merged_network_menu.dart`): each network with its logo, name and who it
+  reaches there (the phone number, email address or name Chat details
+  shows, or a group's number of people), the current one checked and the
+  contact's default marked "Default", then "Add network", which opens the
+  sheet to join another chat. Picking a network switches to it and keeps it
+  as the contact's network. With exactly two networks a long press flips
+  straight to the other one, with a selection tick (`docs/haptics.md`);
+  otherwise a long press opens the menu. A chat that is not merged shows
+  its own network the same way, and a member room opened on its own
+  (`?single=1`) has a network menu under its title that switches to the
+  contact's other rooms.
 - Composer: the hint text is the name of the network the message goes out
   on (`chat_input_row.dart`), and the send button inside the composer takes
   that network's bubble colour.
@@ -952,7 +958,7 @@ is the largest and carries the risk.
 They live in `test/utils/merged_contacts/` (store, chat list collapse,
 `MergedOrder`, `MergedTimeline`, `SendRouter`, phone numbers, identifiers,
 suggester, suggestion service, notification conversations) and
-`test/widgets/merged_contact_tile_test.dart`. The app bar's network buttons
-have no widget test. Rooms in those tests come from a client that is
-never logged in (`fake_rooms.dart`), so they run without a server or the
-encryption library.
+`test/widgets/merged_contact_tile_test.dart`; the app bar's network button
+and its menu in `test/widgets/chat_network_button_test.dart`. Rooms in
+those tests come from a client that is never logged in (`fake_rooms.dart`),
+so they run without a server or the encryption library.

@@ -29,6 +29,7 @@ from this machine.
 | You choose a Tapback | A tap as the Tapback lands on the bubble. | Observed, no Apple source. | `mediumImpact` | `UIImpactFeedbackGenerator` medium | `KEYBOARD_TAP` |
 | Someone Tapbacks your message | A haptic tap with the notification. | [Macworld](https://www.macworld.com/article/2482686) says a new Tapback generates a notification and a haptic tap. In an open chat: assumed, same as a message. | `selectionClick`, same throttle as a received message | as above | `CLOCK_TICK` |
 | Swipe to reply passes its threshold | A light tap at the point where letting go replies. | Observed, no Apple source. Already in Seam (`lightImpact`). | `lightImpact` | light | `VIRTUAL_KEY` |
+| A long press on a chat's network button flips it to the other of two networks | Not an iMessage gesture. | Seam's choice, as a selection changing (the same tick a picker gives). | `selectionClick` (`Haptics.selectionFlipped`) | `UISelectionFeedbackGenerator` | `CLOCK_TICK` |
 | Typing indicator | Nothing. | The user asked for none; no source reports one. | none | none | none |
 | Read receipt, edit, redaction | Nothing. | No source reports one. | none | none | none |
 | Message effects (slam, loud, invisible ink) | Their own haptic patterns. | Out of scope here: Seam's `EffectHaptics` plays these. | `EffectHaptics` | Core Haptics | vibrator compositions |

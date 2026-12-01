@@ -2593,7 +2593,7 @@
   "pause": "Pause",
   "resume": "Resume",
   "removeFromSpaceDescription": "The chat will be removed from the space but still appear in your chat list.",
-  "countChats": "{chats} chats",
+  "countChats": "{chats, plural, =1{1 chat} other{{chats} chats}}",
   "@countChats": {
     "type": "String",
     "placeholders": {
@@ -3092,6 +3092,24 @@
   "sendModePreferred": "Keep sending on the selected network",
   "sendModeLastReceived": "Send on the network they last wrote from",
   "defaultNetwork": "Default",
+  "addNetwork": "Add network",
+  "@addNetwork": {
+    "description": "Last item of the network menu behind the network button in a chat's app bar: joins a chat of the same person or group on another network to this one"
+  },
+  "switchToNetwork": "Switch to {network}",
+  "@switchToNetwork": {
+    "description": "Spoken hint for a long press on the network button in a chat's app bar, which switches to the chat's other network",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "holdToSwitchNetwork": "Hold to switch to {network}",
+  "@holdToSwitchNetwork": {
+    "description": "Second line of the tooltip of the network button in a chat's app bar, under the current network's name",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "networkFollowsMessage": "Replies and edits keep their message's network",
+  "@networkFollowsMessage": {
+    "description": "Note in the network menu of a chat while replying, editing or writing in a thread, under the other networks, which cannot be picked then"
+  },
   "sendVia": "Send via {network}",
   "@sendVia": {
     "type": "String",

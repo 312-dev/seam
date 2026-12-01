@@ -36,7 +36,10 @@ void main() {
   Future<void> openMerged(WidgetTester tester) =>
       sam.show(tester, const ChatPage(roomId: '!imsg:x', contactId: 'c_1'));
 
+  /// Picks the network of [chip] in the app bar's network menu.
   Future<void> tapChip(WidgetTester tester, Finder chip) async {
+    await tester.tap(find.byKey(const ValueKey('network-menu-button')));
+    await sam.settle(tester);
     await tester.tap(chip);
     await sam.settle(tester);
     // The wait before looking for merge suggestions after the change.
