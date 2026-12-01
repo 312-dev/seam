@@ -24,7 +24,9 @@ import 'package:fluffychat/utils/logcat_mirror.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
+import 'package:fluffychat/utils/windows_activation.dart';
 import 'package:fluffychat/utils/windows_data_migration.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -103,9 +105,14 @@ void main(List<String> args) => runZonedGuarded(() async {
       : null;
   if (zoomBinding == null) WidgetsFlutterBinding.ensureInitialized();
 
-  // Seam keeps its data in a folder of its own on Windows; the first start
-  // copies what the shared one holds before anything opens it.
-  if (PlatformInfos.isWindows) await migrateFluffyChatWindowsData();
+  // Seam keeps its data in a folder of its own on Windows: the Store build
+  // in its package's folder, which starts empty, and the direct download
+  // build in one whose first start copies what the folder FluffyChat shared
+  // holds. Both are settled before anything opens them.
+  if (PlatformInfos.isWindows) {
+    await usePackageDataFolder();
+    await migrateFluffyChatWindowsData();
+  }
 
   final store = await AppSettings.init();
   AppZoomController.installForApp(zoomBinding);
@@ -199,6 +206,9 @@ Future<void> startGui(
       PlatformDispatcher.instance.locale,
     ).catchError((_) => lookupL10n(const Locale('en')));
     await WindowsDesktop.init(args, l10n);
+    // A matrix: link Windows started Seam with opens once the chat list
+    // shows.
+    WindowsActivation.init(args);
     ChatWindows.instance.backend = createChatWindowBackend();
   }
 

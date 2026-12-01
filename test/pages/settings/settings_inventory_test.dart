@@ -147,10 +147,13 @@ void main() {
     // The profile: change the avatar, rename, share the ID.
     expect(find.byTooltip(l10n.changeYourAvatar), findsOneWidget);
     expectTappable(MatrixFeatures.forClient(client).userLabel(client.userID!));
-    // The account page and the default privacy policy open in the browser.
+    // The account page and Seam's privacy policy and Terms of use open in
+    // the browser; the terms stay reachable after sign-in (Microsoft Store
+    // policy 11.12).
     expectTappable(l10n.manageAccount);
     expectTappable(l10n.privacy);
-    expect(find.byIcon(Icons.open_in_new_outlined), findsNWidgets(2));
+    expectTappable(l10n.termsOfUse);
+    expect(find.byIcon(Icons.open_in_new_outlined), findsNWidgets(3));
     // Chat backup is the one switch.
     expectSwitches(1);
     await expectLinks(tester, '/rooms/settings', {
