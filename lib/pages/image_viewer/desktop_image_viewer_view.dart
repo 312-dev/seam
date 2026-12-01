@@ -172,8 +172,9 @@ class DesktopImageViewerView extends StatelessWidget {
         onScaleChanged: (scale) => controller.onScaleChanged(event, scale),
         child: Hero(
           tag: event.eventId,
+          flightShuttleBuilder: _flight,
           child: MxcImage(
-            key: ValueKey(event.eventId),
+            key: controller.pictureKey(event),
             event: event,
             fit: BoxFit.contain,
             isThumbnail: false,
@@ -187,6 +188,25 @@ class DesktopImageViewerView extends StatelessWidget {
       );
     },
   );
+
+  /// What flies between a bubble and the viewer: the viewer's own picture on
+  /// the way in, and on the way back the bubble's, scaled as a whole. The
+  /// bubble's picture has a size of its own, which it would otherwise keep in
+  /// the corner of the larger box it flies in.
+  static Widget _flight(
+    BuildContext context,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext from,
+    BuildContext to,
+  ) {
+    final child = (to.widget as Hero).child;
+    if (direction == HeroFlightDirection.push) return child;
+    final bubble = to.findRenderObject()! as RenderBox;
+    return FittedBox(
+      child: SizedBox.fromSize(size: bubble.size, child: child),
+    );
+  }
 }
 
 /// Tells [controller] while the mouse is on [child], one of the bars'
