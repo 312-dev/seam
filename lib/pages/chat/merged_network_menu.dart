@@ -11,7 +11,7 @@ import 'package:fluffychat/utils/merged_contacts/network_identity.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
-import 'package:flutter/foundation.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -68,45 +68,15 @@ class MergedNetwork {
   }
 }
 
-/// The sizes of the network menu's rows, Material 3's menu specs as the
-/// app's other menus use them: on a phone 48 dp rows with 24 dp leading
-/// icons, on Windows, macOS and Linux, used with a mouse, 44 dp rows with
-/// 20 dp icons; 12 dp side padding, 12 dp between the icon and the label,
-/// and 8 dp above the first row and below the last. A network's row has a
-/// second line, and so is 8 dp taller.
-abstract final class _Rows {
-  static bool get _forPointer =>
-      !kIsWeb &&
-      switch (defaultTargetPlatform) {
-        TargetPlatform.windows ||
-        TargetPlatform.macOS ||
-        TargetPlatform.linux => true,
-        _ => false,
-      };
-
-  static double get height => _forPointer ? 44 : 48;
-
-  static double get twoLineHeight => height + 8;
-
-  static double get iconSize => _forPointer ? 20 : 24;
-
-  static const padding = EdgeInsets.symmetric(horizontal: 12);
-
-  static const double gap = 12;
-
-  static const double menuPadding = 8;
-
-  static const double dividerHeight = 16;
-}
-
 /// What [showMergedNetworkMenu] returns when "Add network" is picked. No
 /// room ID looks like it, as those start with "!".
 const addNetworkChoice = 'add-network';
 
 /// Opens a menu of [networks] 4 dp under [anchorContext]'s widget, lined up
 /// with its right edge when that is nearer the right of the screen and its
-/// left edge otherwise: each network as its logo, name and who it reaches
-/// there (see [MergedNetwork.address]), [selectedRoomId] checked. With [defaultRoomId]
+/// left edge otherwise, on the app's menu rows ([MenuRows]): each network as
+/// its logo, name and who it reaches there (see [MergedNetwork.address]) on
+/// a two-line row, [selectedRoomId] checked. With [defaultRoomId]
 /// and more than one network, that network's second line ends in
 /// "· Default". Returns the picked network's room ID.
 ///
@@ -134,13 +104,11 @@ Future<String?> showMergedNetworkMenu(
   // the composer the space below is the keyboard, which showMenu does not
   // keep clear of by itself.
   const gap = 4.0;
-  final itemHeight = _Rows.twoLineHeight;
-  final noteHeight = _Rows.height;
-  final menuHeight =
-      networks.length * itemHeight +
-      (locked ? noteHeight : 0) +
-      (offerAddNetwork ? _Rows.dividerHeight + _Rows.height : 0) +
-      2 * _Rows.menuPadding;
+  final menuHeight = MenuRows.menuHeight(
+    (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
+    twoLineRows: networks.length,
+    dividers: offerAddNetwork ? 1 : 0,
+  );
   // Read from the view: a Scaffold that resizes for the keyboard reports no
   // bottom inset to its body.
   final keyboard = MediaQueryData.fromView(
@@ -165,67 +133,44 @@ Future<String?> showMergedNetworkMenu(
       overlay.size.width - topLeft.dx - box.size.width,
       0,
     ),
-    constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
+    constraints: const BoxConstraints(minWidth: 112, maxWidth: 280),
     items: [
       for (final network in networks)
         PopupMenuItem(
           key: ValueKey('network-${network.room.id}'),
           value: network.room.id,
-          height: itemHeight,
-          padding: _Rows.padding,
+          height: MenuRows.twoLineHeight,
+          padding: MenuRows.padding,
           enabled: !locked || network.room.id == selectedRoomId,
-          child: Row(
-            children: [
-              Opacity(
-                opacity: locked && network.room.id != selectedRoomId ? 0.38 : 1,
-                child: network.icon(size: _Rows.iconSize),
-              ),
-              const SizedBox(width: _Rows.gap),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      network.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      [
-                        network.address(l10n),
-                        if (networks.length > 1 &&
-                            network.room.id == defaultRoomId)
-                          l10n.defaultNetwork,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: secondLine,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: _Rows.gap),
-              // Keeps every row the same width whether or not it is
-              // checked.
-              SizedBox(
-                width: 24,
-                child: network.room.id == selectedRoomId
-                    ? Icon(
-                        Icons.check,
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      )
-                    : null,
-              ),
-            ],
+          child: MenuRowContent(
+            label: network.name,
+            leading: Opacity(
+              opacity: locked && network.room.id != selectedRoomId ? 0.38 : 1,
+              child: network.icon(size: MenuRows.iconSize),
+            ),
+            subtitle: [
+              network.address(l10n),
+              if (networks.length > 1 && network.room.id == defaultRoomId)
+                l10n.defaultNetwork,
+            ].join(' · '),
+            // Keeps every row the same width whether or not it is checked.
+            trailing: SizedBox(
+              width: 24,
+              child: network.room.id == selectedRoomId
+                  ? Icon(
+                      Icons.check,
+                      size: 20,
+                      color: theme.colorScheme.primary,
+                    )
+                  : null,
+            ),
           ),
         ),
       if (locked)
         PopupMenuItem(
           enabled: false,
-          height: noteHeight,
-          padding: _Rows.padding,
+          height: MenuRows.height,
+          padding: MenuRows.padding,
           child: Text(
             l10n.networkFollowsMessage,
             maxLines: 2,
@@ -234,37 +179,20 @@ Future<String?> showMergedNetworkMenu(
           ),
         ),
       if (offerAddNetwork) ...[
-        const PopupMenuDivider(height: _Rows.dividerHeight),
-        PopupMenuItem(
+        const PopupMenuDivider(height: MenuRows.dividerHeight),
+        menuRow(
           value: addNetworkChoice,
-          height: _Rows.height,
-          padding: _Rows.padding,
-          child: Row(
-            children: [
-              // The dashed plus, in the leading icon's square.
-              SizedBox.square(
-                dimension: _Rows.iconSize,
-                child: CustomPaint(
-                  painter: DashedBorderPainter(
-                    color: theme.colorScheme.outline,
-                    radius: BorderRadius.circular(_Rows.iconSize / 4),
-                  ),
-                  child: Icon(
-                    Icons.add,
-                    size: _Rows.iconSize * 0.75,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(width: _Rows.gap),
-              Flexible(
-                child: Text(
-                  l10n.addNetwork,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          label: l10n.addNetwork,
+          // The dashed plus, in the leading icon's square.
+          leading: CustomPaint(
+            painter: DashedBorderPainter(
+              color: theme.colorScheme.outline,
+              radius: BorderRadius.circular(MenuRows.iconSize / 4),
+            ),
+            child: SizedBox.square(
+              dimension: MenuRows.iconSize,
+              child: Icon(Icons.add, size: MenuRows.iconSize * 0.75),
+            ),
           ),
         ),
       ],

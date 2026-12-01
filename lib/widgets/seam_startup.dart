@@ -22,9 +22,10 @@ import 'package:material_ui/material_ui.dart';
 /// removed, so the stitch being sewn carries on rather than starting over.
 /// Before Android 12 the launch screen shows the mark still
 /// (`seam_splash_mark.xml`, the same size and place) and the loader begins
-/// on that logo pose. When the app is ready the loader finishes its pass,
-/// settles on the logo and the whole screen fades into the app, unless a
-/// page has asked to take over from it ([handOff]).
+/// on that logo pose. When the app is ready the loader settles on the logo
+/// at once ([SeamStitchLoader.landEarly]), so a start never waits on the
+/// animation, and the whole screen fades into the app, unless a page has
+/// asked to take over from it ([handOff]).
 class SeamStartup extends StatefulWidget {
   final Future<Widget> app;
 
@@ -66,8 +67,9 @@ class SeamStartup extends StatefulWidget {
   /// began to animate in milliseconds since the epoch (null when it has no
   /// animated icon). Answers `drawn` once the loader shows the pose the
   /// icon is at, for the splash screen to be removed at once, or `fade`
-  /// for it to fade out instead: the app is already showing, the splash
-  /// screen had no icon, or the loader is held still by reduced motion.
+  /// for it to fade out instead: the app is already showing or the loader
+  /// is already settling on the logo, the splash screen had no icon, or the
+  /// loader is held still by reduced motion.
   /// `released` says the splash screen has gone, and the loader runs on.
   @visibleForTesting
   static Future<Object?> onSplash(MethodCall call) async {
@@ -186,6 +188,7 @@ class _SeamStartupState extends State<SeamStartup> {
                       child: SeamStitchLoader(
                         key: SeamStartup._loader,
                         size: SeamStartup.loaderSize,
+                        landEarly: true,
                         pale: SeamStitchPainter.periwinkle,
                         loading: app == null,
                         onLanded: () {

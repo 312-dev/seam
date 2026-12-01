@@ -1718,6 +1718,14 @@
     "type": "String",
     "placeholders": {}
   },
+  "shareSheetTitle": "Send to",
+  "@shareSheetTitle": {
+    "description": "Title of the sheet that sends something another app shared with Seam"
+  },
+  "shareSheetView": "View",
+  "@shareSheetView": {
+    "description": "Button on the confirmation after sharing into Seam that opens the chat"
+  },
   "sharedTheLocation": "{username} shared their location",
   "@sharedTheLocation": {
     "type": "String",
@@ -5331,5 +5339,7 @@
     "description": "Spoken label of a reaction under a message",
     "type": "String",
     "placeholders": {"reaction": {"type": "String"}, "count": {"type": "int"}}
-  }
+  },
+  "notificationNewMessage": "New message",
+  "@notificationNewMessage": {"description": "The line of a chat's notification for a message that could not be loaded (no network) or decrypted; the chat's name and the sender show beside it"}
 }

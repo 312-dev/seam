@@ -9,6 +9,7 @@ import 'package:fluffychat/widgets/layouts/empty_page.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/seam_startup.dart';
 import 'package:fluffychat/widgets/seam_stitch_loader.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -267,6 +268,130 @@ void main() {
     expect(find.byKey(const Key('the app')), findsOneWidget);
     expect(find.byType(SeamStitchLoader), findsOneWidget);
     await tester.pumpAndSettle();
+    expect(find.byType(SeamStitchLoader), findsNothing);
+    expect(find.byKey(const Key('the app')), findsOneWidget);
+  });
+
+  group('landing early', () {
+    List<double> poseOf(SeamStitchMotion m) => [
+      ...m.cut,
+      m.cutA,
+      m.pulse,
+      m.wiggleNow,
+      m.tailAngle(),
+    ];
+    SeamStitchMotion settling(double from, double elapsed) => SeamStitchMotion()
+      ..clock = from + elapsed
+      ..settleFrom(from, elapsed);
+
+    test('it starts on the pose it found and ends on the logo pose', () {
+      final logo = poseOf(SeamStitchMotion()..land());
+      for (var from = 0.0; from < M.loop; from += .05) {
+        final live = SeamStitchMotion()
+          ..clock = from
+          ..evalAt(from);
+        final first = poseOf(settling(from, 0));
+        final last = poseOf(settling(from, M.settle));
+        for (var i = 0; i < first.length; i++) {
+          expect(first[i], closeTo(poseOf(live)[i], 1e-9), reason: '$from');
+          expect(last[i], closeTo(logo[i], 1e-9), reason: '$from');
+        }
+      }
+    });
+
+    test('it moves a little each frame, never cutting to the logo', () {
+      // From every moment of the loop, including just before the stitches
+      // would start over, no stitch grows by more than 40% of its length in
+      // one frame (the loop's own sewing moves up to a third of a stitch a
+      // frame; cutting to the logo would be all of it), and their cut-out
+      // fades in no faster than a fifth of the way a frame.
+      for (var from = 0.0; from < M.loop; from += .025) {
+        var before = settling(from, 0);
+        for (var f = 1; f * (1 / 60) <= M.settle + 1e-9; f++) {
+          final now = settling(from, f / 60);
+          for (var k = 0; k < 4; k++) {
+            final step = (now.cut[k] - before.cut[k]) / (M.ub[k] - M.ua[k]);
+            expect(step.abs(), lessThan(.4), reason: 'from $from frame $f');
+          }
+          expect(
+            (now.cutA - before.cutA).abs(),
+            lessThan(.2),
+            reason: 'from $from frame $f',
+          );
+          before = now;
+        }
+      }
+    });
+
+    testWidgets('the loader lands within the settle once loading ends', (
+      tester,
+    ) async {
+      Widget loader(bool loading) =>
+          host(SeamStitchLoader(startAt: 1, loading: loading, landEarly: true));
+      await tester.pumpWidget(loader(true));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pumpWidget(loader(false));
+      final state = tester.state<SeamStitchLoaderState>(
+        find.byType(SeamStitchLoader),
+      );
+      var frames = 0;
+      while (!state.landed && frames < 60) {
+        await tester.pump(const Duration(milliseconds: 16));
+        frames++;
+      }
+      expect(state.landed, isTrue);
+      expect(frames * .016, lessThanOrEqualTo(M.settle + .02));
+      expect(pose(tester), [...M.ub, 1, 1, 0, 0]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ready while it follows the splash screen: it settles from '
+        'the splash pose once the splash screen has gone', (tester) async {
+      final app = Completer<Widget>();
+      await tester.pumpWidget(SeamStartup(app: app.future));
+      final answer = SeamStartup.onSplash(
+        MethodCall('takeOver', DateTime.now().millisecondsSinceEpoch - 3000),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(await answer, 'drawn');
+      app.complete(const SizedBox(key: Key('the app')));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      // still on the splash screen's last pose until it has gone
+      final state = tester.state<SeamStitchLoaderState>(
+        find.byType(SeamStitchLoader),
+      );
+      expect(state.tau, M.splashEnd);
+      await SeamStartup.onSplash(const MethodCall('released'));
+      for (var i = 0; i < 55; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(SeamStitchLoader), findsNothing);
+      expect(find.byKey(const Key('the app')), findsOneWidget);
+    });
+  });
+
+  testWidgets('the start screen shows the app as soon as it is ready', (
+    tester,
+  ) async {
+    final app = Completer<Widget>();
+    await tester.pumpWidget(SeamStartup(app: app.future));
+    // a second in, part way through the loop, long before its pass ends
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    app.complete(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text('the app', key: Key('the app')),
+      ),
+    );
+    await tester.pump();
+    // a quick settle on the logo, then the start screen's half-second fade
+    for (var i = 0; i < 55; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     expect(find.byType(SeamStitchLoader), findsNothing);
     expect(find.byKey(const Key('the app')), findsOneWidget);
   });

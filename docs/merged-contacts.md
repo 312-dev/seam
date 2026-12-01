@@ -367,7 +367,9 @@ pass.
   network shows that network's square badge instead. "Network badges in the
   chat list" in style settings (`AppSettings.chatListNetworkBadges`, on by
   default) hides both, in the main chat list and its pinned row only.
-- Search matches the contact name and each member room's name.
+- Search matches the contact name and each member room's name, ignoring
+  case and `#` (`nameContains`), so "runnerkid777" finds a chat named
+  "runnerkid#777"; a chat that is not merged matches by its own name.
 - A long press on a row selects chats, as in Google Messages
   (`lib/pages/chat_list/chat_list_selection.dart`), with Android's long press
   haptic. A tap on the avatar opens the chat. A firm press on a row, avatar
@@ -566,7 +568,8 @@ identifier other than `tel:` or `mailto:`, such as Xbox's
 `xbox-gamertag:runnerkid#777`) contains the typed text, or, for three or
 more digits, a number contains them. Names and handles ignore case and
 `#` (`nameContains`), so a classic Xbox gamertag ("runnerkid777") finds
-the modern one ("runnerkid#777"); the chat list's own search does not.
+the modern one ("runnerkid#777"). The chat list's search matches chat
+and contact names the same way.
 
 A bridge contact's name counts only when it names someone
 (`personName`): an empty or blank name, or one that is only a label in

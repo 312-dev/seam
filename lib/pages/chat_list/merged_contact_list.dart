@@ -5,6 +5,7 @@
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:matrix/matrix.dart';
 
@@ -65,10 +66,9 @@ class MergedChatList {
 
 extension MergedContactSearch on MergedContact {
   /// Whether a chat list search for [filter] (lower case) finds this
-  /// contact: by its own name or the name of any of its rooms.
+  /// contact: by its own name or the name of any of its rooms, as
+  /// [nameContains] compares them.
   bool matchesSearch(String filter, MatrixLocals locals) =>
-      displayName(locals).toLowerCase().contains(filter) ||
-      rooms.any(
-        (room) => room.chatDisplayname(locals).toLowerCase().contains(filter),
-      );
+      nameContains(displayName(locals), filter) ||
+      rooms.any((room) => nameContains(room.chatDisplayname(locals), filter));
 }

@@ -207,7 +207,9 @@ class _FakeDelivery extends NewChatDelivery {
     Room room,
     SharePayload payload, {
     MessageEffect? effect,
+    void Function()? onSending,
   }) async {
+    onSending?.call();
     shared.add(
       '${room.id}: ${payload.files.map((file) => file.path.split('/').last).join(',')} '
       '${payload.contents.length} "${payload.text}"'

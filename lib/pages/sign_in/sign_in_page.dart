@@ -13,6 +13,7 @@ import 'package:fluffychat/pages/sign_in/view_model/sign_in_view_model.dart';
 import 'package:fluffychat/utils/sign_in_flows/check_homeserver.dart';
 import 'package:fluffychat/utils/sign_in_flows/sign_in_method.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/onboarding/onboarding_step.dart';
 import 'package:fluffychat/widgets/view_model_builder.dart';
 import 'package:go_router/go_router.dart';
@@ -139,9 +140,11 @@ class ServerStepView extends StatelessWidget {
           PopupMenuButton(
             tooltip: l10n.moreOptions,
             itemBuilder: (_) => [
-              PopupMenuItem(
+              menuRow(
                 onTap: () => restoreBackupFlow(context),
-                child: Text(l10n.hydrate),
+                // As on the welcome page's menu.
+                icon: Icons.restore_page_outlined,
+                label: l10n.hydrate,
               ),
             ],
           ),

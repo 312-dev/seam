@@ -112,6 +112,10 @@ class NewChatPerson<C> {
   /// new group.
   bool group = false;
 
+  /// Where the source that first listed the person ranks, for the order of
+  /// the people without a chat (see [mergeNewChatPeople]).
+  int _sourceRank = 0;
+
   NewChatPerson(this.name);
 
   String? get phone => phones.isEmpty ? null : phones.first;
@@ -235,7 +239,10 @@ String? _normalizeEmail(String raw) {
 /// the two records ([BridgeUser.fullerWith]).
 ///
 /// People come first, those with a chat in [chats] order, then the rest by
-/// name, then the group chats. A number typed as [query] that no row has
+/// name, then the group chats. With [sourceRank], which ranks a source (a
+/// bridge's name, or [phoneBookSource]) by when it answered, the rest come
+/// in the order of the source that first listed them, then by name: a
+/// source that answers late adds its people below the rows already shown. A number typed as [query] that no row has
 /// gets a row of its own on top, and so does a typed email when
 /// [typedEmail] is set.
 List<NewChatPerson<C>> mergeNewChatPeople<C>({
@@ -248,7 +255,9 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
   bool typedEmail = false,
   NetworkRef Function(BridgeInfo bridge) networkOf = NetworkRef.ofBridge,
   String? Function(String userId)? nameOf,
+  int Function(String source)? sourceRank,
 }) {
+  int rank(String source) => sourceRank?.call(source) ?? 0;
   final withChat = <NewChatPerson<C>>[];
   final others = <NewChatPerson<C>>[];
   final byPhone = <String, NewChatPerson<C>>{};
@@ -340,9 +349,14 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     // Only the same account joins a row: a chat with this ghost, or an
     // entry for it on another of the bridge's lists.
     var person = user.mxid == null ? null : byUserId[user.mxid];
+    final bridgeRank = rank(contact.bridge.name);
     if (person == null) {
-      person = NewChatPerson<C>(name)..avatar = user.avatarUrl;
+      person = NewChatPerson<C>(name)
+        ..avatar = user.avatarUrl
+        .._sourceRank = bridgeRank;
       others.add(person);
+    } else if (bridgeRank < person._sourceRank) {
+      person._sourceRank = bridgeRank;
     }
     person.avatar ??= user.avatarUrl;
     phones.forEach(person._addPhone);
@@ -375,7 +389,7 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     )) {
       continue;
     }
-    final person = NewChatPerson<C>(name);
+    final person = NewChatPerson<C>(name).._sourceRank = rank(phoneBookSource);
     others.add(person);
     person.inPhoneBook = true;
     phones.forEach(person._addPhone);
@@ -383,7 +397,11 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     index(person);
   }
 
-  others.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  others.sort((a, b) {
+    final bySource = a._sourceRank.compareTo(b._sourceRank);
+    if (bySource != 0) return bySource;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
   final rows = [...withChat, ...others];
   final typed = typedPhoneNumber(query, defaultRegion: defaultRegion);
   final email = typedEmail ? typedEmailAddress(query) : null;
@@ -401,6 +419,9 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     ...rows.where((person) => person.group),
   ];
 }
+
+/// The phone's address book as a source of people (see [mergeNewChatPeople]).
+const String phoneBookSource = 'phone book';
 
 /// [bridges] in the order the compose screen's network switcher lists
 /// them: iMessage, then Google Messages, then the rest as given.

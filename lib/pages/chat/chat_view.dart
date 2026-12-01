@@ -26,6 +26,7 @@ import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/group_online_status_scope.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/terms_acceptance_views.dart';
 import 'package:material_ui/material_ui.dart';
@@ -208,86 +209,44 @@ class ChatView extends StatelessWidget {
                           },
                           itemBuilder: (context) => [
                             if (controller.canPinSelectedEvents)
-                              PopupMenuItem(
+                              menuRow(
                                 onTap: controller.pinEvent,
-                                value: null,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(Icons.push_pin_outlined),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).pinMessage),
-                                  ],
-                                ),
+                                icon: Icons.push_pin_outlined,
+                                label: L10n.of(context).pinMessage,
                               ),
                             if (controller.canSaveSelectedEvent)
-                              PopupMenuItem(
+                              menuRow(
                                 onTap: () => controller.selectedEvents.single
                                     .saveFileFromMenu(context),
-                                value: null,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(Icons.download_outlined),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).downloadFile),
-                                  ],
-                                ),
+                                icon: Icons.download_outlined,
+                                label: L10n.of(context).downloadFile,
                               ),
                             if (controller.timeline case final timeline?
                                 when controller.selectedEvents.single
                                     .showsEditedMarkIn(timeline))
-                              PopupMenuItem(
+                              menuRow(
                                 value: _EventContextAction.editHistory,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(Icons.history),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).editHistory),
-                                  ],
-                                ),
+                                icon: Icons.history,
+                                label: L10n.of(context).editHistory,
                               ),
-                            PopupMenuItem(
+                            menuRow(
                               value: _EventContextAction.info,
-                              child: Row(
-                                mainAxisSize: .min,
-                                children: [
-                                  const Icon(Icons.info_outlined),
-                                  const SizedBox(width: 12),
-                                  Text(L10n.of(context).messageInfo),
-                                ],
-                              ),
+                              icon: Icons.info_outlined,
+                              label: L10n.of(context).messageInfo,
                             ),
                             if (controller.selectedEvents.single.status.isSent)
-                              PopupMenuItem(
+                              menuRow(
                                 value: _EventContextAction.report,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(
-                                      Icons.shield_outlined,
-                                      color: Colors.red,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).reportMessage),
-                                  ],
-                                ),
+                                icon: Icons.shield_outlined,
+                                label: L10n.of(context).reportMessage,
+                                destructive: true,
                               ),
                             if (controller.canBlockSelectedSender)
-                              PopupMenuItem(
+                              menuRow(
                                 value: _EventContextAction.block,
-                                child: Row(
-                                  mainAxisSize: .min,
-                                  children: [
-                                    const Icon(
-                                      Icons.block_outlined,
-                                      color: Colors.red,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(L10n.of(context).blockUser),
-                                  ],
-                                ),
+                                icon: Icons.block_outlined,
+                                label: L10n.of(context).blockUser,
+                                destructive: true,
                               ),
                           ],
                         ),

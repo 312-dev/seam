@@ -34,12 +34,14 @@ import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/shared_media_intake.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/windows_activation.dart';
@@ -269,10 +271,11 @@ class ChatListController extends State<ChatList>
   bool listedChatIsPinned(Room room) =>
       mergedContactFor(room)?.isFavourite ?? room.isFavourite;
 
-  /// Whether the chat list search [filter] (lower case) finds [room].
+  /// Whether the chat list search [filter] (lower case) finds [room], by
+  /// name as [nameContains] compares them.
   bool listedChatMatches(Room room, String filter, MatrixLocals locals) =>
       mergedContactFor(room)?.matchesSearch(filter, locals) ??
-      room.chatDisplayname(locals).toLowerCase().contains(filter);
+      nameContains(room.chatDisplayname(locals), filter);
 
   /// The chats picked by a long press on a row or a pinned chat,
   /// by [selectionKey]. While any are picked, the selection bar replaces
@@ -920,8 +923,10 @@ class ChatListController extends State<ChatList>
   void _initReceiveSharingIntent() {
     if (!PlatformInfos.isMobile) return;
 
+    // On Android shares go to the share sheet over the app that shared.
     _intentFileStreamSubscription = listenForSharedMedia(
       _processIncomingSharedMedia,
+      when: () => !ShareSheet.active.value,
     );
 
     if (PlatformInfos.isAndroid) {

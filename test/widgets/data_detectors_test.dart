@@ -7,6 +7,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/message_detections.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
 import 'package:fluffychat/utils/data_detectors/data_detections.dart';
 import 'package:fluffychat/utils/data_detectors/data_detector_platform.dart';
@@ -370,6 +371,36 @@ void main() {
       expect(launcher.calls, ['copy (404) 555-0123']);
       expect(detector.ran, isEmpty);
     });
+
+    testWidgets(
+      'on the desktop the menu has 44 dp rows and keeps 4 dp from the '
+      'bubble',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+        await open(tester, [(r'$own', client.userID!, _phoneText)]);
+        // Where the bubble is when the menu works out its place.
+        final bubble = tester.getRect(find.byType(DetectionScope));
+        await tester.tapAt(locate(tester, '(404) 555-0123').$2.center);
+        await tester.pumpAndSettle();
+        final rows = find.byType(PopupMenuItem<DetectionAction>);
+        expect(rows, findsNWidgets(4));
+        for (final row in rows.evaluate()) {
+          expect((row.renderObject! as RenderBox).size.height, 44);
+        }
+        // Placed from the height it reckons the menu has, so a wrong one
+        // leaves a gap or overlaps the bubble.
+        final menu = tester.getRect(
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString().startsWith('_PopupMenu<'),
+          ),
+        );
+        if (menu.top > bubble.bottom) {
+          expect(menu.top, moreOrLessEquals(bubble.bottom + 4));
+        } else {
+          expect(menu.bottom, moreOrLessEquals(bubble.top - 4));
+        }
+      },
+    );
 
     testWidgets('a menu item from Android runs that action', (tester) async {
       await open(tester, [(r'$own', client.userID!, _phoneText)]);

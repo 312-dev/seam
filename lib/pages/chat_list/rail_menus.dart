@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -141,8 +142,8 @@ Future<void> _showRailMenu(
       overlay.globalToLocal(position) & Size.zero,
       Offset.zero & overlay.size,
     ),
-    // Material menu metrics, as in the chat filter menu: 48 high rows, 12
-    // side padding, between 112 and 280 wide.
+    // Material menu metrics, as in the chat filter menu: rows on MenuRows,
+    // between 112 and 280 wide.
     constraints: const BoxConstraints(minWidth: 112, maxWidth: 280),
     items: items,
   );
@@ -172,18 +173,4 @@ PopupMenuEntry<_Action> _item(
   String label,
   _Action action, {
   bool enabled = true,
-}) => PopupMenuItem(
-  value: action,
-  enabled: enabled,
-  height: 48,
-  padding: const EdgeInsets.symmetric(horizontal: 12),
-  child: Row(
-    children: [
-      Icon(icon),
-      const SizedBox(width: 12),
-      Flexible(
-        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-    ],
-  ),
-);
+}) => menuRow(value: action, icon: icon, label: label, enabled: enabled);
