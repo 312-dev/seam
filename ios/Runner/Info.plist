@@ -5,6 +5,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>dev.threeonetwo.seam</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).sending</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
