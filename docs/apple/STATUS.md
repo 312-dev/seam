@@ -325,6 +325,17 @@ typing indicators, read status, app lock, one-time-code detection.
   click-hold on Dinner club opened its peek and menu (`m9-30`), still open after the release
   (`m9-31`); a click on the scrim closed it with the chat unselected (`m9-32`).
 
+- 2026-12-02: tests pinned to macOS and iOS (`PlatformInfos.debugOperatingSystem`): the
+  Cupertino push path shows one notification per message under the room's name, clears every
+  shown message of a room read elsewhere through `getActiveNotifications` and leaves other
+  rooms', and sets and removes the badge (`push_helper_test.dart`); `SendKeepAlive` drives the
+  native host on Android and iOS and none on macOS and Windows (`send_keep_alive_test.dart`);
+  `ShareSheetPage.receivesFromExtension` and `opensInApp` per platform
+  (`share_sheet_platform_test.dart`). Each was broken once on purpose and went red. Found: the
+  push path gives its Darwin details as `iOS:` only, so on macOS the plugin would show it with
+  no category or thread; the Mac shows notifications from the running app's sync
+  (`local_notifications_extension.dart`, which gives `macOS:`), and runs this path only to clear.
+
 ## Needs Grayson
 
 1. Push gateway decision (asked).
