@@ -7,7 +7,9 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/events/html_message.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/message_content.dart';
 import 'package:fluffychat/pages/chat/typing_run.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/room_kind.dart';
@@ -43,6 +45,11 @@ class TypingIndicators extends StatelessWidget {
 }
 
 /// Shows who is typing in any of [rooms], other than the user.
+///
+/// The dots sit in a round bubble as tall as a one-line message bubble
+/// ([bubbleHeight]), set in from its ends as a message's text is, and the
+/// row is spaced as a message's row is: a one-line message that arrives
+/// in its place leaves everything above where it was.
 ///
 /// In a group the bubble starts 8dp past the avatar column, in line with
 /// the incoming message bubbles. When the one person typing sent the newest
@@ -82,6 +89,14 @@ class TypingIndicatorRow extends StatefulWidget {
   static bool oneToOneFor(List<Room> rooms) =>
       rooms.every((room) => room.isOneToOne);
 
+  /// The height of the dots bubble: that of a message bubble holding one
+  /// line of text, the line ([HtmlMessage.lineHeight] at
+  /// [AppConfig.messageFontSize]) and the text's padding above and below
+  /// it ([MessageContent.textPadding]).
+  static double get bubbleHeight =>
+      AppConfig.messageFontSize * HtmlMessage.lineHeight +
+      MessageContent.textPadding.vertical;
+
   @override
   State<TypingIndicatorRow> createState() => _TypingIndicatorRowState();
 }
@@ -111,8 +126,7 @@ class _TypingIndicatorRowState extends State<TypingIndicatorRow> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     const avatarSize = Message.senderAvatarSize;
-    // A one-to-one bubble has no avatar beside it and keeps its own height.
-    const oneToOneHeight = Avatar.defaultSize / 2;
+    final bubbleHeight = TypingIndicatorRow.bubbleHeight;
 
     return StreamBuilder<Object>(
       stream: _typingUpdates,
@@ -126,26 +140,23 @@ class _TypingIndicatorRowState extends State<TypingIndicatorRow> {
         // A message row pads 1dp next to a bubble from the same sender and
         // 8dp otherwise, and the newest message pads 1dp below itself: the
         // dots sit 2dp under it continuing a run, and 16dp where the
-        // sender changes, as a new sender's message would.
-        final padding = widget.oneToOne
-            ? EdgeInsets.only(
-                left: 8,
-                right: 8,
-                top: widget.newestFromOwn ? 15 : 1,
-                bottom: 1,
-              )
-            : EdgeInsets.fromLTRB(8, continuesRun ? 1 : 15, 8, 4);
+        // sender changes, as a new sender's message would, and keep the
+        // newest message's 1dp below them.
+        final padding = EdgeInsets.fromLTRB(
+          8,
+          (widget.oneToOne ? widget.newestFromOwn : !continuesRun) ? 15 : 1,
+          8,
+          1,
+        );
         final bubble = Material(
           color: theme.colorScheme.surfaceContainerHigh,
-          borderRadius: const BorderRadius.all(
-            Radius.circular(AppConfig.borderRadius),
-          ),
+          shape: const StadiumBorder(),
           child: Container(
-            // As tall as the avatar beside it, so the bubble's bottom edge
-            // meets the avatar's as a run's last bubble does.
-            height: continuesRun ? avatarSize : null,
+            height: bubbleHeight,
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: EdgeInsets.symmetric(
+              horizontal: MessageContent.textPadding.left,
+            ),
             child: typing ? const TypingAnimation() : null,
           ),
         );
@@ -154,10 +165,7 @@ class _TypingIndicatorRowState extends State<TypingIndicatorRow> {
           width: double.infinity,
           alignment: Alignment.center,
           child: AnimatedContainer(
-            height: typing
-                ? (widget.oneToOne ? oneToOneHeight : avatarSize) +
-                      padding.vertical
-                : 0,
+            height: typing ? bubbleHeight + padding.vertical : 0,
             duration: FluffyThemes.animationDuration,
             curve: FluffyThemes.animationCurve,
             alignment: Alignment.topLeft,
@@ -165,6 +173,9 @@ class _TypingIndicatorRowState extends State<TypingIndicatorRow> {
             decoration: const BoxDecoration(),
             padding: padding,
             child: Row(
+              // An avatar beside the dots ends where they do, as beside a
+              // run's last bubble.
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (!widget.oneToOne) ...[
                   SizedBox.square(

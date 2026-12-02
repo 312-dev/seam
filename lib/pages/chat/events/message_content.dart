@@ -46,6 +46,12 @@ class MessageContent extends StatelessWidget {
   /// message shows it in a bubble of its own (see [MediaCaption]).
   final bool captionBelow;
 
+  /// The room a message's text keeps from the edges of its bubble.
+  static const EdgeInsets textPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 8,
+  );
+
   const MessageContent(
     this.event, {
     this.onInfoTab,
@@ -240,7 +246,7 @@ class MessageContent extends StatelessWidget {
                 !event.isRichMessage && bigEmojis.contains(event.body);
 
             final text = Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: textPadding,
               child: HtmlMessage(
                 html: html,
                 textColor: textColor,
