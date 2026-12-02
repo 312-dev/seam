@@ -67,7 +67,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Unread badge | Windows taskbar | extension sets it | **seen**: against the local test server the Dock badge read `1` with one unread chat and cleared when the chat was read from another session (`_updateTaskbarBadge` in `lib/widgets/matrix.dart`) | `NSApp.dockTile.badgeLabel` from sync |
 | Effect haptics | `effect_haptics.dart` (Android channel) | **built**: `ios/Runner/EffectHaptics.swift` answers the same channel; not yet felt on a device | n/a | Core Haptics patterns behind the same channel |
 | Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. A 3D Touch iPhone (XS, XS Max) arms on pressure and gets it as Android does; other iPhones peek after a long hold and get it over the hold (`from` 0, 600 ms, stopped when the hold is given up). The calls were seen on the simulator through the channel; the simulator has no haptics, so nothing plays there | n/a (Force Touch trackpad not done) | device check of the feel |
-| Voice transcripts | whisper (`isAndroid \|\| isWindows`) | hidden | hidden | Speech framework, on device |
+| Voice transcripts | whisper (`isAndroid \|\| isWindows`) | **built, half seen**: `SFSpeechRecognizer` with `requiresOnDeviceRecognition` (`ios/Runner/VoiceTranscription.swift`, channel `chat.fluffy.fluffychat/transcription`, Dart `apple_speech.dart`). Ogg Opus is decoded to 16 kHz WAV by the same libopus path whisper uses, and the file goes to the recognizer by URL. The language is the first of the user's preferred languages the device recognizes without a network; with none, or when the on-device model cannot load, the button says the language cannot be transcribed on the device, never a server fallback. No model download dialog. Permission is asked at the first transcript; after a refusal the button says where to allow it. Seen on the simulator: the button, the prompt, the refusal message, the language message (only French preferred, and the simulator's missing English model, `kLSRErrorDomain` 300). A real transcript needs a physical iPhone | **built, half seen**: the same Swift file (the macOS project lists `../../ios/Runner/VoiceTranscription.swift`), `NSSpeechRecognitionUsageDescription` in `macos/Runner/Info.plist`, no entitlement (the sandboxed debug build reached the system prompt with none). Seen: the button, and the system prompt asked for (tccd `AUTHREQ_PROMPTING` for `dev.threeonetwo.seam`); the prompt needs a person at the Mac | none: `SpeechAnalyzer`/`SpeechTranscriber` (iOS and macOS 26) is a later option |
 | Contacts import | Android | **seen on the simulator**: New chat offers the address book as on Android (`PhoneContacts.isSupported`), with `NSContactsUsageDescription`. Limited access (iOS 18 and later) counts as allowed and reads only the shared contacts; the system prompt is shown once, and once it was refused, or access is off in Settings, there is no offer row (the plugin reports `permanentlyDenied` or `restricted`, and a request would show nothing). Entries are matched on the device; a picked person's number or email goes to the user's bridges (`resolve_identifier`, `create_dm`), as on Android | hidden | macOS: `flutter_contacts` gate, not assessed |
 | Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | none | `NSSpellChecker` |
 | Hardware keyboard Enter | Android: its own switch, Send on enter with a physical keyboard | **built, seen on the iPhone simulator**: the same switch (`ComposerEnter.physicalKeyboardHasOwnSwitch`); a hardware Return sends, Shift+Return starts a line, the on-screen keyboard's Return follows Send on enter. With Send on enter on and the hardware switch off, the composer types the line break itself, since UIKit would turn the Return into the send action (`ComposerEnter.typesLineBreak`). Not seen on an iPad | Enter sends, Shift+Enter a new line | none needed |
@@ -235,6 +235,33 @@ typing indicators, read status, app lock, one-time-code detection.
   picture, title and group name look as before (`~/.cache/seam-apple/shots/nb-*`). Whether iOS
   keeps the donation could not be seen: the simulator wrote nothing to its Biome interaction
   streams for either push.
+- 2026-12-02: voice message transcripts on iPhone and Mac with Apple's Speech framework, on the
+  device only. `SFSpeechRecognizer` because the targets are iOS 17 and macOS 12.2: the SDK declares
+  `SpeechAnalyzer` and `SpeechTranscriber` for iOS and macOS 26 only (`anyAppleOS 26`), while
+  `supportsOnDeviceRecognition` (iOS 13) and `requiresOnDeviceRecognition` (iOS 13, macOS 10.15)
+  cover every supported version. Ogg Opus goes through the whisper path's `oggOpusToWav` (libopus,
+  16 kHz mono) to a temporary WAV, read by `SFSpeechURLRecognitionRequest`. On the simulator: the
+  button, the system prompt, the refusal message (its Settings path matches Settings), and the
+  language message twice: with only French preferred (`supportsOnDeviceRecognition` false, so no
+  request is made) and for English, where the recognizer claims on-device support but fails with
+  `kLSRErrorDomain` 300 because the simulator has no `com.apple.speech.automaticspeechrecognition`
+  assets (its `localspeechrecognition` log). `simctl privacy` has no speech service, so the
+  permission was turned on through the Settings app. iOS's own prompt text says speech data is sent
+  to Apple, whatever the request asks; Seam's purpose string follows it. A transcript itself needs
+  a physical iPhone or the Mac prompt answered. A command-line harness on the Mac is attributed to
+  the ssh session's `tailscaled` by TCC and was stopped at the prompt.
+- 2026-12-02: the Mac's `emoji_palette` channel handler is gone: the composer's emoji button opens
+  Seam's own popover (`EmojiPopover`), and Ctrl+Cmd+Space still opens the Character Viewer, which
+  macOS provides itself. Seen on the Mac build: the popover's right edge at x 776, the emoji
+  glyph's right edge (button 740 to 788, 24 dp glyph centred); Escape closes it, a click on the
+  chat list closes it, a picked emoji lands in the composer and the popover stays open for more
+  (`~/.cache/seam-apple/shots/mac-emoji-*`).
+- 2026-12-02: the chat list's resize handle on the Mac (window 864 wide): from 380, a drag of
+  -40 gave 340, -300 stopped at 300, +60 gave 360, +400 stopped at 396, the widest this window
+  allows (`ChatListWidth.maxFor`: 864 - 80 rail - 8 inset - 380 for the card); 560 needs a window
+  of 1028 or more, not tried. The width is stored (`chat.fluffy.chat_list_width` = 396).
+  Found on the way: with the card at 380 or narrower, the row of two Add to calendar chips under
+  a message overflows (1.8 px at 380, 18 px at 396; `mac-resize-max.png`).
 - 2026-12-02: the peek ramp plays during the long hold where pressure does not vary (every
   iPhone without 3D Touch, and such Android screens), from nothing over the hold's 600 ms, as
   Grayson decided. Seen on the simulator with a temporary log in the haptics channel handler: a
