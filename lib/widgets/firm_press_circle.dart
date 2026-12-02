@@ -23,11 +23,13 @@ import 'package:material_ui/material_ui.dart';
 ///   peek opens, then completes and fades under the card. While the
 ///   progress drains, under the release level, it shrinks back towards the
 ///   finger, and pressing again grows it on from there.
-/// - Released from arming (drained, moved, lifted, a second finger), it
-///   shrinks back to the finger and fades over [releaseDuration]; arming it
-///   again grows on from where it is.
-/// - Taken by a scroll or an ordinary long press, it fades over
-///   [dismissDuration], and that touch shows nothing more.
+/// - Released from arming (drained, moved away or off the area, lifted, a
+///   second finger), it shrinks back to the finger and fades over
+///   [releaseDuration]; arming it again grows on from where it is.
+/// - Taken by a scroll (one past [FirmPressGate.driftTolerance]; a shorter
+///   one keeps it, as the press may still arm) or an ordinary long press,
+///   or lifted after a shorter scroll, it fades over [dismissDuration], and
+///   that touch shows nothing more.
 ///
 /// A mouse or trackpad shows nothing here; their ink is the area's own.
 /// With animations turned off ([MediaQuery.disableAnimationsOf]) nothing
@@ -247,8 +249,13 @@ class FirmPressCircleState extends State<FirmPressCircle>
       return;
     }
     if (gate.touching) return;
-    // Lifted before arming or a long press: a tap.
     _done = true;
+    // Lifted after a scroll that stayed short of barring the touch.
+    if (gate.moved) {
+      _animate(_fade, 0, FirmPressCircle.dismissDuration);
+      return;
+    }
+    // Lifted before arming or a long press, without moving: a tap.
     if (still) {
       _setStill(true);
       _flash.forward(from: 0);

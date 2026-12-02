@@ -17,11 +17,12 @@ import 'chat_list_fakes.dart';
 
 /// The press circle of a chat list row (and of a pin), which is the only
 /// press effect there on touch: 18 dp at the finger on touch-down, spread
-/// and faded within about 300 ms by a tap, grown towards the peek at 900 ms
-/// by a firm press, and faded by a scroll or an ordinary long press. The
-/// figures are spelled out here rather than read from the code under test:
-/// arming at 300 ms (the firm curve's first sample over 175 of 255), opening
-/// at 900 ms, and 16% of the primary colour.
+/// and faded within about 300 ms by a tap, grown towards the peek by a firm
+/// press, and faded by a scroll or an ordinary long press. The figures are
+/// spelled out here rather than read from the code under test: arming at
+/// 170 of 255 (the firm curve's sample at 150 ms), held at 190 opening 864
+/// ms after arming, a scroll ending the press 36 from where it went down,
+/// and 16% of the primary colour.
 void main() {
   late FakeChatListClient client;
   late List<MethodCall> platformCalls;
@@ -247,6 +248,29 @@ void main() {
       await finishFakeChatList(tester, client);
     });
 
+    testWidgets('a scroll short of 36 keeps the circle, which lifted fades '
+        'where it is rather than spreading as a tap\'s', (tester) async {
+      await pump(tester);
+      final finger = fingerOn(tester);
+      await finger.play([(0, 60)]);
+      // Past the slop, so the list scrolls, but the press may still arm.
+      await finger.drag(const Offset(0, -24), pressure: 120);
+      expect(shows(tester, row), isTrue);
+      expect(radius(tester, row), closeTo(18, 0.5));
+      await tester.sendEventToBinding(
+        PointerUpEvent(pointer: finger.pointer, position: finger.position),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(radius(tester, row), closeTo(18, 0.5));
+      expect(circle(tester, row).opacity, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 51));
+      expect(shows(tester, row), isFalse);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/rooms');
+      await finishFakeChatList(tester, client);
+    });
+
     testWidgets('a mouse shows no circle', (tester) async {
       await pump(tester);
       final gesture = await tester.startGesture(
@@ -266,7 +290,7 @@ void main() {
         'progress to the far corner as the peek opens', (tester) async {
       await pump(tester);
       final finger = fingerOn(tester);
-      await finger.play(firmCurve.sublist(0, 2));
+      await finger.play([(0, 60), (150, 165)]);
       // Only the touch's own small circle before arming.
       expect(radius(tester, row), closeTo(18, 0.5));
       await finger.press(300, 190);
@@ -312,7 +336,7 @@ void main() {
       await finger.waitUntil(599);
       final before = radius(tester, row);
       expect(before, greaterThan(18));
-      // 0.39 of the progress drains in about 118 ms.
+      // 0.51 of the progress drains in about 154 ms.
       await finger.press(600, 120);
       await finger.waitUntil(660);
       final draining = radius(tester, row);
@@ -320,7 +344,7 @@ void main() {
       expect(circle(tester, row).opacity, 1);
       expect(find.byType(SelectedChatMark), findsNothing);
       // In frames, as a screen shows them.
-      for (var ms = 676; ms <= 724; ms += 16) {
+      for (var ms = 676; ms <= 756; ms += 16) {
         await finger.waitUntil(ms);
       }
       // Drained: the long press it held back takes the touch, as before.
@@ -341,7 +365,7 @@ void main() {
       ('lifted', (PressingFinger f) => f.lift()),
       ('cancelled', (PressingFinger f) => f.cancel()),
     ]) {
-      testWidgets('$name before 900 ms, shrinks away', (tester) async {
+      testWidgets('$name before it opens, shrinks away', (tester) async {
         await pump(tester);
         final finger = fingerOn(tester);
         await finger.play(firmCurve.sublist(0, 5));
@@ -386,7 +410,7 @@ void main() {
         'as a phone does', (tester) async {
       await pump(tester);
       final finger = fingerOn(tester);
-      await finger.play([(0, 60), (150, 170), (300, 190)]);
+      await finger.play([(0, 60), (150, 165), (300, 190)]);
       final armed = radius(tester, row);
       // A move before every 16 ms frame, the pressure jittering by one
       // either way, as a phone reports it as fast as it draws: one event,
@@ -459,7 +483,7 @@ void main() {
       );
       await pump(tester);
       final finger = fingerOn(tester);
-      await finger.play(easedCurve.sublist(0, 2));
+      await finger.play([(0, 60), (150, 165)]);
       expect(shows(tester, row), isFalse);
       await finger.press(300, 190);
       for (final ms in [300, 450, 599]) {
@@ -478,7 +502,7 @@ void main() {
         paints..rect(rect: Offset.zero & tester.getSize(row)),
       );
       await finger.press(600, 120);
-      // Still armed while the progress drains, about 118 ms.
+      // Still armed while the progress drains, about 104 ms.
       expect(circle(tester, row).still, isTrue);
       await finger.waitUntil(725);
       expect(shows(tester, row), isFalse);
@@ -564,7 +588,7 @@ void main() {
         'pin', (tester) async {
       await pump(tester);
       final finger = fingerOn(tester);
-      await finger.play(firmCurve.sublist(0, 3));
+      await finger.play([(0, 60), (150, 165), (300, 190)]);
       final size = tester.getSize(pin);
       final far = FirmPressCirclePainter.farCorner(
         circle(tester, pin).center,
@@ -636,11 +660,11 @@ void main() {
       final finger = fingerOn(tester);
       await finger.play(easedCurve.sublist(0, 4));
       expect(shows(tester, pin), isTrue);
-      // Drained at about 718 ms.
+      // Drained at about 754 ms.
       await finger.press(600, 120);
-      await finger.waitUntil(710);
+      await finger.waitUntil(745);
       expect(shows(tester, pin), isTrue);
-      await finger.waitUntil(720);
+      await finger.waitUntil(757);
       await tester.pump(const Duration(milliseconds: 151));
       expect(shows(tester, pin), isFalse);
       await finger.lift();

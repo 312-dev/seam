@@ -9,6 +9,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
+import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -243,7 +244,9 @@ class _ChatListSwipeState extends State<ChatListSwipe>
 
   double _width = 0;
 
-  /// Whether the swipe under way started in the back gesture's inset.
+  /// Whether the swipe under way is left alone: it started in the back
+  /// gesture's inset, or a firm press on the row took the finger (see
+  /// [FirmPress.holding]).
   bool _ignored = false;
 
   /// Whether the swipe under way is past the threshold, for the haptic on
@@ -265,6 +268,9 @@ class _ChatListSwipeState extends State<ChatListSwipe>
   }
 
   void _onUpdate(DragUpdateDetails details) {
+    // The row stays where it is under the press, and its peek, until the
+    // finger lifts.
+    if (FirmPress.instance.holding) _ignored = true;
     if (_ignored) return;
     var offset = (_offset.value + details.primaryDelta!).clamp(-_width, _width);
     if ((offset > 0 && widget.right == null) ||

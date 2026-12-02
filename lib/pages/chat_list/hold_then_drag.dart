@@ -12,9 +12,10 @@ import 'package:flutter/gestures.dart';
 ///
 /// Holding the pointer still for [holdDelay] calls [onHold] and claims the
 /// pointer, so letting go there is a plain long press. Moving it past the
-/// touch slop after that calls [onLift] and starts the drag. Moving before
-/// the hold ends gives the pointer up, so the list can scroll instead. A
-/// mouse, whose drags do not scroll, starts the drag as soon as it moves.
+/// touch slop after that calls [onLift] and starts the drag, on the first
+/// move that [mayLift] allows. Moving before the hold ends gives the pointer
+/// up, so the list can scroll instead. A mouse, whose drags do not scroll,
+/// starts the drag as soon as it moves.
 ///
 /// [cancel] drops the touches it is following, so that a firm press that
 /// took one over leaves no hold or drag behind.
@@ -23,6 +24,7 @@ class HoldThenDragGestureRecognizer extends MultiDragGestureRecognizer {
     this.holdDelay = kLongPressTimeout,
     this.onHold,
     this.onLift,
+    this.mayLift,
     super.debugOwner,
   });
 
@@ -33,6 +35,11 @@ class HoldThenDragGestureRecognizer extends MultiDragGestureRecognizer {
 
   /// Called just before the drag starts.
   VoidCallback? onLift;
+
+  /// Whether a held pointer that has moved past the touch slop may start
+  /// its drag now; while it answers false the pointer stays held. Always,
+  /// when null.
+  bool Function()? mayLift;
 
   final Set<_HoldThenDragState> _states = {};
 
@@ -121,7 +128,10 @@ class _HoldThenDragState extends MultiDragPointerState {
     if (_cancelled) return;
     final distance = pendingDelta!.distance;
     if (_holding) {
-      if (distance > computeHitSlop(kind, gestureSettings)) _lift();
+      if (distance > computeHitSlop(kind, gestureSettings) &&
+          (recognizer.mayLift?.call() ?? true)) {
+        _lift();
+      }
       return;
     }
     if (_isMouse) {

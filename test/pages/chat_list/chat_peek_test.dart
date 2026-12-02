@@ -8,6 +8,7 @@ import 'dart:ui' show GestureSettings;
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
+import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -155,14 +156,14 @@ void main() {
           PressingFinger(tester, tester.getCenter(target()));
 
       group('on $name', () {
-        testWidgets('the measured firm press opens at about 864 ms, and not '
+        testWidgets('the measured firm press opens at about 792 ms, and not '
             'before', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
-          await finger.play(firmCurve);
-          await finger.waitUntil(860);
+          await finger.play(firmCurve.sublist(0, 5));
+          await finger.waitUntil(788);
           expectOnly(tester);
-          await finger.waitUntil(868);
+          await finger.waitUntil(796);
           expectOnly(tester, peek: true);
           await tester.pumpAndSettle();
           expectOnly(tester, peek: true);
@@ -202,11 +203,11 @@ void main() {
           await finger.play(easedCurve.sublist(0, 4));
           await finger.waitUntil(599);
           expectOnly(tester);
-          // 0.39 of the progress drains in about 118 ms.
+          // 0.51 of the progress drains in about 154 ms.
           await finger.press(600, 120);
-          await finger.waitUntil(710);
+          await finger.waitUntil(745);
           expectOnly(tester);
-          await finger.waitUntil(725);
+          await finger.waitUntil(760);
           expectOnly(tester, select: true);
           // Too late to press on: the long press has the touch.
           await finger.press(800, 230);
@@ -231,12 +232,13 @@ void main() {
           await finish(tester);
         });
 
-        testWidgets('one lifted at 800 ms is a long press, not a tap', (
+        testWidgets('one lifted at 700 ms is a long press, not a tap', (
           tester,
         ) async {
           await pump(tester);
           final finger = fingerOn(tester);
-          await finger.play(firmCurve);
+          await finger.play(firmCurve.sublist(0, 5));
+          await finger.waitUntil(700);
           expectOnly(tester);
           await finger.lift();
           expectOnly(tester, select: true);
@@ -273,8 +275,8 @@ void main() {
           await finish(tester);
         });
 
-        testWidgets('a finger that moves after arming, before the long press, '
-            'does neither', (tester) async {
+        testWidgets('a finger that moves 36 away after arming, before the '
+            'long press, does neither', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
           await finger.play([(0, 60), (150, 180)]);
@@ -286,13 +288,27 @@ void main() {
           await finish(tester);
         });
 
-        testWidgets('one that moves after the long press time is a long '
-            'press', (tester) async {
+        testWidgets('one that drifts after the long press time, but not 36 '
+            'away, still opens', (tester) async {
+          await pump(tester);
+          final finger = fingerOn(tester);
+          await finger.play(firmCurve.sublist(0, 5));
+          await finger.drag(const Offset(0, 20), pressure: 218);
+          expectOnly(tester);
+          await finger.waitUntil(1000);
+          await tester.pumpAndSettle();
+          expectOnly(tester, peek: true);
+          await finger.lift();
+          await finish(tester);
+        });
+
+        testWidgets('one that moves 36 away after the long press time is a '
+            'long press', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
           await finger.play(firmCurve.sublist(0, 5));
           expectOnly(tester);
-          await finger.drag(const Offset(0, 40), pressure: 210);
+          await finger.drag(const Offset(0, 60), pressure: 210);
           expectOnly(tester, select: true);
           await finger.waitUntil(2000);
           await finger.lift();
@@ -338,7 +354,7 @@ void main() {
         testWidgets('a cancelled touch does nothing', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
-          await finger.play(firmCurve);
+          await finger.play(firmCurve.sublist(0, 5));
           await finger.cancel();
           await tester.pump(const Duration(seconds: 2));
           expectOnly(tester);
@@ -348,7 +364,7 @@ void main() {
         testWidgets('a row that goes away drops it', (tester) async {
           await pump(tester);
           final finger = fingerOn(tester);
-          await finger.play(firmCurve);
+          await finger.play(firmCurve.sublist(0, 5));
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 2));
           expect(haptics(), isEmpty);
@@ -425,8 +441,8 @@ void main() {
       });
     }
 
-    testWidgets('a drift past the device\'s own touch slop ends it, as the '
-        'list takes the touch to scroll', (tester) async {
+    testWidgets('a drift past the device\'s own touch slop, where the list '
+        'takes the touch to scroll, does not end it', (tester) async {
       tester.view.gestureSettings = GestureSettings(
         physicalTouchSlop: 8 * tester.view.devicePixelRatio,
       );
@@ -436,12 +452,14 @@ void main() {
       await finger.play([(0, 60), (150, 180)]);
       await finger.drag(const Offset(0, -12), pressure: 200);
       await finger.waitUntil(2000);
-      expectOnly(tester);
+      await tester.pumpAndSettle();
+      expectOnly(tester, peek: true);
       await finger.lift();
       await finish(tester);
     });
 
-    testWidgets('a swipe after arming stays a swipe', (tester) async {
+    testWidgets('a swipe 36 away after arming lets the press go, and does '
+        'not swipe the row', (tester) async {
       await pump(tester);
       final finger = PressingFinger(tester, tester.getCenter(row));
       await finger.play([(0, 60), (150, 180)]);
@@ -449,6 +467,14 @@ void main() {
       await finger.waitUntil(2000);
       expect(card, findsNothing);
       expect(find.byType(SelectedChatMark), findsNothing);
+      expect(
+        tester
+            .widget<SwipeRowFrame>(
+              find.ancestor(of: row, matching: find.byType(SwipeRowFrame)),
+            )
+            .offset,
+        0,
+      );
       await finger.lift();
       await finish(tester);
     });
