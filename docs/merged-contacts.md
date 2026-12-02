@@ -844,7 +844,11 @@ The share sheet:
   reads the share); the runner hands the share to the running app
   (`WindowsActivation`), which shows the dialog. The direct download build
   has no package identity, so Windows does not list it.
-- Where the main window receives the share (iOS, Windows), it goes through
+- **macOS:** as on iOS, a share extension saves what was shared in the app
+  group and opens Seam, which shows the dialog; Open With takes the same
+  path (`ShareSheetPage.receivesFromExtension`; native side on
+  `feat/apple`).
+- Where the main window receives the share (iOS, macOS, Windows), it goes through
   `ChatListController._processIncomingSharedMedia`: a matrix.to link is
   opened rather than sent, and a file that could not be read is reported in
   a snackbar.

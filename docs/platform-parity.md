@@ -35,7 +35,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 
 | Feature | Android | iOS | macOS | Windows | Gap and owner |
 |---|---|---|---|---|---|
-| Share sheet v2: sharing into Seam opens New chat as a sheet (To field, recent chats, the picked chat's real page, composer) | yes, over the app that shared | yes, by hand-off: the extension saves the share to the app group and opens Seam, which shows the same sheet (`ShareSheetPage.presentInApp`); the sharing app is not visible above it. The extension is on `feat/apple`, the Dart side on `feat/integration2` | no | yes in the packaged build: a dialog in the main window (`feat/platform-parity`); no in the direct download build | macOS: share extension in progress on `feat/apple` (native AppKit extension, same `presentInApp` flow in a desktop dialog), owner seam-apple. The dialog form is built: `ShareSheetPage.present` shows a dialog on every desktop, so macOS needs only the hand-off and `opensInApp`. Windows direct download build: cannot be a share target (needs package identity); a package with external location would give it one, not planned |
+| Share sheet v2: sharing into Seam opens New chat as a sheet (To field, recent chats, the picked chat's real page, composer) | yes, over the app that shared | yes, by hand-off: the extension saves the share to the app group and opens Seam, which shows the same sheet (`ShareSheetPage.presentInApp`); the sharing app is not visible above it. The extension is on `feat/apple`, the Dart side on `feat/integration2` | yes, by hand-off into a dialog in the main window, as on iOS: the AppKit extension is on `feat/apple`, the Dart side on `feat/integration2`. Open With is seen working; a share from another app is unverified (needs a signed build) | yes in the packaged build: a dialog in the main window; no in the direct download build | macOS: a share from another app, checked on a signed build, owner seam-apple. Windows direct download build: cannot be a share target (needs package identity); a package with external location would give it one, not planned |
 | Suggested conversations in the system share UI | yes (Direct Share) | iOS conversation suggestions in the system share sheet: plumbing built, unverified on device, owner seam-apple | no | no | iOS: plumbing done on `feat/apple` 545ae8cc5: the share extension declares `INSendMessageIntent` and leaves the suggested conversation's room id in the app group, and Runner answers `takeShareTarget` once, which fills the sheet's To field; seen on the simulator with a planted room id. The device check is pending (Device checks, below); iOS may want sent messages donated, not just incoming (seam-apple). macOS: not assessed (seam-apple). Windows: the contacts row needs contacts registered with the package, Windows |
 | Chat bubbles | yes | n/a | no chat windows | yes, as chat windows | macOS: one `NSWindow` per chat, seam-apple |
 | Firm press peek with pressure and haptics | yes | partial: peeks after a long hold with a heavy haptic at the peek; no pressure ramp | partial: no peek with a mouse or trackpad; right-click opens the menu without the preview | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: answer `peekRamp` with Core Haptics, seam-apple. macOS: Force Touch, seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
@@ -98,17 +98,20 @@ For seam-apple. Self-contained: each item names what to build, what to reuse
 and the constraints, and where it stands. Dart contracts are on
 `feat/integration2`; native code belongs on `feat/apple`.
 
-1. **macOS share extension.** In progress on `feat/apple`. A native AppKit
-   Share Extension (no Flutter in it: a second process must not open the
-   encrypted database, and an extension has a tight memory cap) that copies
-   each item into the app group `group.dev.threeonetwo.seam` and opens Seam,
-   as the iOS one does. In Dart,
-   add macOS to `ShareSheetPage.opensInApp`; `ShareSheetPage.present` already
-   shows the sheet as a centered dialog on every desktop
-   (`defaultTargetPlatform` macOS included), and `presentInApp` adds the "Sent
-   to" confirmation. Feed the share through the same path as iOS
-   (`receive_sharing_intent` into `ChatListController._processIncomingSharedMedia`).
-   Also declare `CFBundleDocumentTypes` so Seam is in Open With.
+1. **macOS share extension.** Built; one check left. The native AppKit Share
+   Extension `dev.threeonetwo.seam.share` (no Flutter in it: a second process
+   must not open the encrypted database, and an extension has a tight memory
+   cap) is on `feat/apple`. It copies each item into the app group
+   `8MRX27GBLK.dev.threeonetwo.seam` (macOS uses the team-prefixed form,
+   because the `group.` form needs a provisioning profile there) and opens
+   Seam. `ShareIntake` in `macos/Runner` answers `receive_sharing_intent`'s
+   channels, so Dart takes the iOS path: `ShareSheetPage.receivesFromExtension`
+   covers iOS and macOS, and the chat list feeds the share into the desktop
+   dialog through `presentInApp`. `CFBundleDocumentTypes` (rank Alternate) puts
+   Seam in Open With, through the same path. Seen: Open With on the running
+   app shows the dialog with the photo staged. Left: a share from another app,
+   which an ad hoc build cannot test (macOS asks for access to other apps'
+   data), so it waits for a signed build.
 2. **iOS share suggestions on a device.** Plumbing done on `feat/apple`
    545ae8cc5 and seen on the simulator with a planted room id; the device
    check is pending (Device checks, below). Verify on a physical iPhone that
