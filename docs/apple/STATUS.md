@@ -66,6 +66,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Conversation shortcuts, direct share | Android | **half built**: the share extension declares `INSendMessageIntent` and hands the suggested conversation's room ID to the app (`ShareTarget` in the app group's defaults, taken once over the `chat.fluffy.fluffychat/share` channel), and the share sheet opens on that chat. Seen on the simulator with the room ID planted in the app group. Not seen: the system's share sheet offering a Seam conversation (the simulator shows no suggestions row), which needs a physical iPhone; Seam donates incoming messages only, and outgoing ones may be needed before iOS suggests anything | none | iOS: confirm suggestions on a device, donate sent messages if needed |
 | Unread badge | Windows taskbar | extension sets it | **seen**: against the local test server the Dock badge read `1` with one unread chat and cleared when the chat was read from another session (`_updateTaskbarBadge` in `lib/widgets/matrix.dart`) | `NSApp.dockTile.badgeLabel` from sync |
 | Effect haptics | `effect_haptics.dart` (Android channel) | **built**: `ios/Runner/EffectHaptics.swift` answers the same channel; not yet felt on a device | n/a | Core Haptics patterns behind the same channel |
+| Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. It plays only where a press arms on pressure, which needs a finger whose force varies: a 3D Touch iPhone (XS, XS Max). Other iPhones peek after a long hold, without it. The pattern builds (checked with the same code on macOS); the simulator has no haptics, so nothing plays there | n/a (Force Touch trackpad not done) | device check on a 3D Touch iPhone, and a design choice on a ramp for the long hold |
 | Voice transcripts | whisper (`isAndroid \|\| isWindows`) | hidden | hidden | Speech framework, on device |
 | Contacts import | Android | hidden | hidden | `flutter_contacts` gate plus purpose string |
 | Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | none | `NSSpellChecker` |
@@ -210,6 +211,11 @@ typing indicators, read status, app lock, one-time-code detection.
   the composer's send action took it) and starts a new line after; the on-screen Return sends or
   starts a line as Send on enter says, whatever the hardware switch. No iPad run: the iPad
   simulators have no signed-in account.
+- 2026-12-02: the firm press ramp on iPhone (`peekRamp` in `EffectHaptics.swift`). Flutter gives
+  a touch `UITouch.force` as its pressure and `maximumPossibleForce` as its range, so only a 3D
+  Touch iPhone reports a pressure that varies; elsewhere a press never arms and peeks after the
+  long hold. Built and compiled; the pattern was built with the same code on macOS. Not felt:
+  the simulator has no Taptic Engine and no force.
 
 ## Needs Grayson
 

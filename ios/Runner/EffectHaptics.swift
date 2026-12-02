@@ -14,14 +14,22 @@ import UIKit
 /// - `waveform` plays `timings` (milliseconds) with `amplitudes` (0 to 255)
 ///   one for one, or without them as off and on times in turn, off first.
 /// - `predefined` plays `click`, `heavyClick` or `tick`.
+/// - `peekRamp` plays the vibration that builds while a firm press in the
+///   chat list rises towards its peek (lib/utils/firm_press.dart), from
+///   progress `from` over `durationMs`, the time left at the press's pace,
+///   in place of the one playing. `peekRampStop` stops it at once, if it is
+///   still playing.
 ///
 /// Each call becomes one Core Haptics pattern, so its beats keep time with
-/// the animation. The three that play answer whether a pattern was started.
+/// the animation. The four that play answer whether a pattern was started.
 final class EffectHaptics {
   static let shared = EffectHaptics()
 
   private var channel: FlutterMethodChannel?
   private var engine: CHHapticEngine?
+
+  /// The peek ramp playing now, and when it ends; nil when none plays.
+  private var rise: (player: CHHapticPatternPlayer, end: Date)?
 
   /// What a primitive is on the Taptic Engine: a tap, or a short vibration
   /// whose strength glides from `from` to `to`.
@@ -70,6 +78,17 @@ final class EffectHaptics {
         result(self.play(self.waveform(timings: timings, amplitudes: amplitudes)))
       case "predefined":
         result(self.play(self.predefined(call.arguments as? String)))
+      case "peekRamp":
+        let arguments = call.arguments as? [String: Any]
+        result(
+          self.peekRamp(
+            from: (arguments?["from"] as? NSNumber)?.floatValue ?? 0,
+            durationMs: (arguments?["durationMs"] as? NSNumber)?.intValue ?? 0
+          )
+        )
+      case "peekRampStop":
+        self.stopRise()
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -202,6 +221,89 @@ final class EffectHaptics {
     }
     guard let primitive = primitive else { return [] }
     return events(for: primitive, scale: 1, at: 0)
+  }
+
+  // MARK: Peek ramp
+
+  /// The strength at the start of a peek ramp's progress, barely felt, and
+  /// as the peek opens, moderate, under the peek's heavy click: 18 and 140
+  /// of 255, the amplitudes of Android's PeekRamp.kt.
+  static let riseFirstIntensity: Float = 18 / 255
+  static let riseLastIntensity: Float = 140 / 255
+
+  /// The strength at `progress` (0 to 1): straight from first to last.
+  static func riseIntensity(_ progress: Float) -> Float {
+    let p = min(1, max(0, progress))
+    return riseFirstIntensity + (riseLastIntensity - riseFirstIntensity) * p
+  }
+
+  /// The ramp from progress `from` to 1 over `duration` seconds: one
+  /// continuous event, whose strength an intensity curve takes from
+  /// `riseIntensity(from)` to `riseLastIntensity` without a break, so there
+  /// is no step to feel between strengths.
+  static func risePattern(from: Float, duration: TimeInterval) throws -> CHHapticPattern {
+    let event = CHHapticEvent(
+      eventType: .hapticContinuous,
+      parameters: [
+        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.3),
+      ],
+      relativeTime: 0,
+      duration: duration
+    )
+    let curve = CHHapticParameterCurve(
+      parameterID: .hapticIntensityControl,
+      controlPoints: [
+        CHHapticParameterCurve.ControlPoint(relativeTime: 0, value: riseIntensity(from)),
+        CHHapticParameterCurve.ControlPoint(relativeTime: duration, value: riseLastIntensity),
+      ],
+      relativeTime: 0
+    )
+    return try CHHapticPattern(events: [event], parameterCurves: [curve])
+  }
+
+  private func peekRamp(from: Float, durationMs: Int) -> Bool {
+    guard durationMs > 0 else {
+      stopRise()
+      return false
+    }
+    let duration = TimeInterval(durationMs) / 1000
+    let pattern: CHHapticPattern
+    do {
+      pattern = try EffectHaptics.risePattern(from: from, duration: duration)
+    } catch {
+      NSLog("Seam: no peek ramp pattern: \(error)")
+      stopRise()
+      return false
+    }
+    guard supportsHaptics else {
+      stopRise()
+      return false
+    }
+    do {
+      let player = try startedEngine().makePlayer(with: pattern)
+      // The one playing stops as this one starts, both at once.
+      stopRise()
+      try player.start(atTime: CHHapticTimeImmediate)
+      rise = (player, Date().addingTimeInterval(duration))
+      return true
+    } catch {
+      NSLog("Seam: peek ramp not played: \(error)")
+      engine = nil
+      stopRise()
+      return false
+    }
+  }
+
+  /// Stops a ramp that is still playing. The peek's heavy click plays
+  /// through UIKit's feedback generator, not this engine, so it is left
+  /// alone, and a ramp that has ended is not stopped at all.
+  private func stopRise() {
+    guard let rise = rise else { return }
+    self.rise = nil
+    if rise.end > Date() {
+      try? rise.player.stop(atTime: CHHapticTimeImmediate)
+    }
   }
 
   // MARK: Engine
