@@ -165,6 +165,27 @@ class FileTooBigForChatException implements Exception {
   String toString() => 'FileTooBigForChatException($size > $maxSize)';
 }
 
+/// Thrown when the homeserver refused an attachment as too large
+/// (M_TOO_LARGE) though it was within the limit the server advertises, and
+/// it could not be made small enough to be taken.
+class UploadRefusedAsTooLargeException implements Exception {
+  /// The homeserver's name, as in the user's Matrix ID.
+  final String server;
+
+  /// The smallest size the server refused the attachment at, in bytes: its
+  /// limit for this account is below it.
+  final int size;
+
+  const UploadRefusedAsTooLargeException(this.server, this.size);
+
+  /// The homeserver of [client] refused [size] bytes.
+  UploadRefusedAsTooLargeException.by(Client client, this.size)
+    : server = client.userID?.domain ?? client.homeserver?.host ?? '';
+
+  @override
+  String toString() => 'UploadRefusedAsTooLargeException($server, $size)';
+}
+
 /// An attachment made fit for a room, ready for `Room.sendFileEvent`.
 class AdaptedMedia {
   final MatrixFile file;

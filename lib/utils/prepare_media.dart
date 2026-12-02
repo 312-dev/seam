@@ -15,7 +15,8 @@ import 'package:matrix/matrix.dart';
 
 /// The homeserver's upload limit (`m.upload.size`) in bytes, or null when it
 /// does not say or cannot be asked. Asked once in a while per client; tests
-/// replace it.
+/// replace it. A server can take less than it advertises; see
+/// [refusedUploadTarget].
 @visibleForTesting
 Future<int?> Function(Client client) serverUploadLimit = _serverUploadLimit;
 
@@ -54,6 +55,14 @@ Future<void> Function(
   MatrixImageFile? thumbnail,
 )
 showSendingPlaceholder = _showSendingPlaceholder;
+
+/// Shows the message [txid], which failed to send, as [status] with all it
+/// holds (its caption, its reply, what a retry needs): sending again while
+/// it is made ready for another upload, failed again when it cannot be.
+/// Tests replace it.
+@visibleForTesting
+Future<void> Function(Room room, String txid, EventStatus status)
+showSendStatus = _showSendStatus;
 
 /// Removes the placeholder of [txid] when the attachment is refused after
 /// all. Tests replace it.
@@ -174,6 +183,35 @@ Future<void> _insertSendingEvent(
 ) async {
   // Before the event is built, which is when the SDK looks at the queue.
   holdSendingPlaceholder(room, txid);
+  await _putLocalEvent(room, txid, content, {
+    messageSendingStatusKey: EventStatus.sending.intValue,
+    'transaction_id': txid,
+  });
+}
+
+Future<void> _showSendStatus(Room room, String txid, EventStatus status) async {
+  final event = await room.getEventById(txid);
+  if (event == null) return;
+  if (status.isSending) {
+    holdSendingPlaceholder(room, txid);
+  } else {
+    releaseSendingPlaceholder(room, txid);
+  }
+  await _putLocalEvent(room, txid, event.content, {
+    ...event.unsigned ?? {},
+    messageSendingStatusKey: status.intValue,
+  }, at: event.originServerTs);
+}
+
+/// Puts the message [txid], not sent yet, in the timeline with [content]
+/// and [unsigned].
+Future<void> _putLocalEvent(
+  Room room,
+  String txid,
+  Map<String, Object?> content,
+  Map<String, Object?> unsigned, {
+  DateTime? at,
+}) async {
   await room.client.handleSync(
     SyncUpdate(
       nextBatch: '',
@@ -187,11 +225,8 @@ Future<void> _insertSendingEvent(
                   type: EventTypes.Message,
                   eventId: txid,
                   senderId: room.client.userID!,
-                  originServerTs: DateTime.now(),
-                  unsigned: {
-                    messageSendingStatusKey: EventStatus.sending.intValue,
-                    'transaction_id': txid,
-                  },
+                  originServerTs: at ?? DateTime.now(),
+                  unsigned: unsigned,
                 ),
               ],
             ),
@@ -337,4 +372,89 @@ Future<PreparedMedia> prepareMediaForRoom({
   } finally {
     MediaSendProgress.finish(txid);
   }
+}
+
+/// The most a photo or video is made to weigh after the homeserver refused
+/// it as too large (M_TOO_LARGE) under the limit it advertises: matrix.org,
+/// for one, advertises 1 GB and takes 10 MB per file from a free account,
+/// which it says only by refusing a bigger upload. An attachment refused
+/// under this size is made half the size it was refused at.
+const refusedUploadTarget = 10 * 1000 * 1000;
+
+/// Makes [adapted], whose upload the homeserver refused as too large, small
+/// enough for one more try under [txid]: a photo or video is compressed to
+/// fit [refusedUploadTarget], or half its size when it was refused under
+/// that, its message showing as sending, with its ring, meanwhile.
+/// [sourcePath] is the path of [adapted]'s file when it is the picked file
+/// as it is.
+///
+/// Throws [UploadRefusedAsTooLargeException] when the attachment is not a
+/// photo or video or cannot be made that small; its message then shows as
+/// not sent.
+Future<AdaptedMedia> shrinkRefusedUpload({
+  required Room room,
+  required RoomFeatures features,
+  required AdaptedMedia adapted,
+  required String txid,
+  String? sourcePath,
+}) async {
+  final file = adapted.file;
+  final refused = file.bytes.length;
+  final msgType = adapted.sentAsFile ? CapabilityMsgType.file : file.msgType;
+  final compressible =
+      (msgType == CapabilityMsgType.video && file is MatrixVideoFile) ||
+      (msgType == CapabilityMsgType.image && file is MatrixImageFile);
+  if (!compressible) {
+    Logs().w(
+      '[media] refused: a ${file.runtimeType} sent as $msgType cannot be '
+      'made smaller',
+    );
+    throw UploadRefusedAsTooLargeException.by(room.client, refused);
+  }
+  final target = refused > refusedUploadTarget
+      ? refusedUploadTarget
+      : refused ~/ 2;
+  // As in prepareMediaForRoom: the ciphertext is what is uploaded.
+  final limit = room.encrypted ? target - target ~/ 100 : target;
+  Logs().w(
+    '[media] refused: compressing $refused bytes to fit $limit for one more '
+    'try',
+  );
+  Future<void> show(EventStatus status) async {
+    try {
+      await showSendStatus(room, txid, status);
+    } catch (e, s) {
+      Logs().w('Unable to show the message as ${status.name}', e, s);
+    }
+  }
+
+  await show(EventStatus.sending);
+  MediaSendProgress.begin(txid);
+  final MatrixFile? smaller;
+  try {
+    smaller = await compressMediaToFit(
+      compressor: mediaCompressorOverride ?? const PlatformMediaCompressor(),
+      file: file,
+      maxBytes: limit,
+      sourcePath: sourcePath,
+      onProgress: (progress) => MediaSendProgress.update(txid, progress),
+    );
+  } finally {
+    MediaSendProgress.finish(txid);
+  }
+  if (smaller == null || !features.acceptsMime(msgType, smaller.mimeType)) {
+    Logs().w(
+      '[media] refused: compression '
+      '${smaller == null ? 'gave nothing' : 'produced ${smaller.mimeType}, which the room does not take'}',
+    );
+    await show(EventStatus.error);
+    throw UploadRefusedAsTooLargeException.by(room.client, refused);
+  }
+  Logs().w('[media] refused: compressed to ${smaller.bytes.length} bytes');
+  return AdaptedMedia(
+    file: smaller,
+    thumbnail: adapted.thumbnail,
+    extraContent: adapted.extraContent,
+    captionSeparately: adapted.captionSeparately,
+  );
 }
