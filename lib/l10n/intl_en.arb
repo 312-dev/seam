@@ -3070,6 +3070,18 @@
   },
   "transcriptionFailed": "Could not transcribe this voice message",
   "noSpeechDetected": "No speech detected",
+  "transcriptionNotAllowed": "Seam is not allowed to use speech recognition. Allow it in Settings, Privacy & Security, Speech Recognition.",
+  "@transcriptionNotAllowed": {
+    "description": "Shown on iPhone and Mac when a voice message transcript is asked for after the user refused speech recognition for Seam. Settings, Privacy & Security and Speech Recognition are the names of the system settings on those platforms."
+  },
+  "transcriptionRestricted": "Speech recognition is blocked on this device.",
+  "@transcriptionRestricted": {
+    "description": "Shown on iPhone and Mac when a voice message transcript is asked for and the device does not allow speech recognition at all (Screen Time or a device management profile)."
+  },
+  "transcriptionLanguageUnavailable": "Your language cannot be transcribed on this device. Seam transcribes voice messages only on the device.",
+  "@transcriptionLanguageUnavailable": {
+    "description": "Shown on iPhone and Mac when none of the user's languages can be recognized by the device itself; Seam does not send voice messages to a server to transcribe them."
+  },
   "senderMessage": "{sender}: {message}",
   "@senderMessage": {
     "placeholders": {

@@ -14,6 +14,10 @@ class MainFlutterWindow: NSWindow {
     ShareIntake.register(
       with: flutterViewController.registrar(forPlugin: "ShareIntake"), window: self)
 
+    // Voice message transcripts with the Speech framework, on the device
+    // (ios/Runner/VoiceTranscription.swift).
+    VoiceTranscriptionChannel.attach(to: flutterViewController.engine.binaryMessenger)
+
     // Opens the system's Character Viewer, its emoji picker, for the
     // composer's emoji button (see native_emoji_picker_ffi.dart).
     FlutterMethodChannel(
