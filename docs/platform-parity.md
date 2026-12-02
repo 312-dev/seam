@@ -5,6 +5,9 @@ Seam ships every user-facing feature on Android, iOS, macOS and Windows
 closest native equivalent, or a row here saying what is missing, why, and who
 owns it. This table covers what landed on `feat/integration2` in the week to
 2026-12-01, read from the code at `a4c4a4372` plus `feat/platform-parity`.
+Native iOS and macOS work lands on `feat/apple` first, which that read did not
+cover; what seam-apple reports from there is in the iOS and macOS cells, each
+saying where it lives and whether it was seen on the simulator or a device.
 iOS and macOS detail, and the gaps found earlier, are in
 `docs/apple/STATUS.md`.
 
@@ -32,17 +35,17 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 
 | Feature | Android | iOS | macOS | Windows | Gap and owner |
 |---|---|---|---|---|---|
-| Share sheet v2: sharing into Seam opens New chat as a sheet (To field, recent chats, the picked chat's real page, composer) | yes, over the app that shared | yes, by hand-off: the extension saves the share to the app group and opens Seam, which shows the same sheet (`ShareSheetPage.presentInApp`); the sharing app is not visible above it | no | yes in the packaged build: a dialog in the main window (`feat/platform-parity`); no in the direct download build | macOS: share extension in progress (native AppKit extension, same `presentInApp` flow in a desktop dialog), owner seam-apple. The dialog form is built: `ShareSheetPage.present` shows a dialog on every desktop, so macOS needs only the hand-off and `opensInApp`. Windows direct download build: cannot be a share target (needs package identity); a package with external location would give it one, not planned |
-| Suggested conversations in the system share UI | yes (Direct Share) | iOS conversation suggestions in the system share sheet: plumbing built, unverified on device, owner seam-apple | no | no | iOS: built on `feat/apple` 545ae8cc5: the share extension declares `INSendMessageIntent` and leaves the suggested conversation's room id in the app group, and Runner answers `takeShareTarget` once, which fills the sheet's To field; seen on the simulator with a planted room id. Needs a physical iPhone; iOS may want sent messages donated, not just incoming (seam-apple). macOS: not assessed (seam-apple). Windows: the contacts row needs contacts registered with the package, Windows |
+| Share sheet v2: sharing into Seam opens New chat as a sheet (To field, recent chats, the picked chat's real page, composer) | yes, over the app that shared | yes, by hand-off: the extension saves the share to the app group and opens Seam, which shows the same sheet (`ShareSheetPage.presentInApp`); the sharing app is not visible above it. The extension is on `feat/apple`, the Dart side on `feat/integration2` | no | yes in the packaged build: a dialog in the main window (`feat/platform-parity`); no in the direct download build | macOS: share extension in progress on `feat/apple` (native AppKit extension, same `presentInApp` flow in a desktop dialog), owner seam-apple. The dialog form is built: `ShareSheetPage.present` shows a dialog on every desktop, so macOS needs only the hand-off and `opensInApp`. Windows direct download build: cannot be a share target (needs package identity); a package with external location would give it one, not planned |
+| Suggested conversations in the system share UI | yes (Direct Share) | iOS conversation suggestions in the system share sheet: plumbing built, unverified on device, owner seam-apple | no | no | iOS: plumbing done on `feat/apple` 545ae8cc5: the share extension declares `INSendMessageIntent` and leaves the suggested conversation's room id in the app group, and Runner answers `takeShareTarget` once, which fills the sheet's To field; seen on the simulator with a planted room id. The device check is pending (Device checks, below); iOS may want sent messages donated, not just incoming (seam-apple). macOS: not assessed (seam-apple). Windows: the contacts row needs contacts registered with the package, Windows |
 | Chat bubbles | yes | n/a | no chat windows | yes, as chat windows | macOS: one `NSWindow` per chat, seam-apple |
 | Firm press peek with pressure and haptics | yes | partial: peeks after a long hold with a heavy haptic at the peek; no pressure ramp | partial: no peek with a mouse or trackpad; right-click opens the menu without the preview | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: answer `peekRamp` with Core Haptics, seam-apple. macOS: Force Touch, seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
-| Sending in the background (`SendingService`) | yes | no: the foreground-task plugin does nothing on iOS (unverified on device) | yes, nothing needed | yes, nothing needed | iOS: background time for in-flight sends, seam-apple |
+| Sending in the background (`SendingService`) | yes | no on `feat/integration2`: the foreground-task plugin does nothing on iOS (unverified on device) | yes, nothing needed | yes, nothing needed | iOS: background time for in-flight sends, seam-apple; a large upload surviving backgrounding needs a device (Device checks, below) |
 | Splash with the stitch animation | yes | partial: a static mark on cobalt, then the Dart loader if loading takes over 300 ms | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: launch screen matching the loader's first pose, seam-apple |
 | Network switcher dropdown in the chat app bar | yes | yes | yes | yes | |
 | Menus with icons, 48 dp rows on phones and 44 dp on desktops | yes | yes | yes | yes | The Windows composer's right-click menu is a native Win32 menu by design |
 | Link preview icons | yes | yes | yes | yes | |
 | Media auth refresh and Try again | yes | yes | yes | yes | |
-| Push fallback with room names | yes | partial: the Notification Service Extension has its own room-name fallback; its placeholder is not replaced after a sync; push only in builds with `SEAM_PUSH_GATEWAY_URL` | n/a: notifications come from the running app's sync | n/a: as macOS | iOS: replace the placeholder after sync, seam-apple |
+| Push fallback with room names | yes | partial: the Notification Service Extension has its own room-name fallback; push only in builds with `SEAM_PUSH_GATEWAY_URL`; whether its placeholder is replaced after the next sync is being checked | n/a: notifications come from the running app's sync | n/a: as macOS | iOS: seam-apple is checking what happens to the placeholder today before calling it a gap; the first end-to-end push through the push gateway needs a device (Device checks, below) |
 | Group avatars in New chat | yes | yes | yes | yes | |
 | Contacts per bridge (bridge contact search) | yes | yes | yes | yes | |
 | Chat list search ignoring `#` | yes | yes | yes | yes | |
@@ -51,15 +54,15 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Reactions keep the list at the bottom | yes | yes | yes | yes | |
 | Photo send flow (picker with instant tiles) | yes | partial: system multi-pick, no instant tiles | partial: a file dialog, no camera row; videos go without a thumbnail | partial: a file dialog, no camera row | iOS and macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
 | Media compression to 1080p30 | yes | yes | yes | partial: video only with `ffmpeg` on the `PATH`; otherwise a video over the limit is refused | Windows: transcode with Media Foundation (`Windows.Media.Transcoding.MediaTranscoder`) behind `PlatformMediaCompressor`, Windows |
-| Notification taps open the chat | yes | no: taps on notifications the extension delivers are not handled (unverified on device) | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: seam-apple. Windows: check a tap that starts Seam, Windows |
+| Notification taps open the chat | yes | yes on `feat/apple`: a tap on a push the extension delivered opens the right chat, and Reply and Mark as read work without opening the app; seen on the simulator with real APNs sandbox pushes, 2026-11-28. Not on `feat/integration2` | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: Copy code and Mute actions still to do, seam-apple. Windows: check a tap that starts Seam, Windows |
 | UI sounds | yes | yes | no | no | Phones only by decision (`docs/sounds.md`); the desktops' messaging apps play such sounds, Grayson |
 | Message and effect haptics | yes | yes | n/a | n/a | |
 | Video poster frames | yes | yes | no | yes | macOS: seam-apple |
 | App zoom | n/a | n/a | yes (Cmd) | yes (Ctrl) | |
 | Desktop image viewer full screen | n/a | n/a | no | yes | macOS: seam-apple |
 | Spell check in the composer | yes | yes | no | yes | macOS: `NSSpellChecker`, seam-apple |
-| Photos in notifications | yes | partial: the room avatar only | no | yes | seam-apple |
-| Conversation notifications and shortcuts | yes | no | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | iOS and macOS: `INSendMessageIntent` communication notifications, seam-apple |
+| Photos in notifications | yes | yes on `feat/apple`: message photos are attached, decrypted for end-to-end encrypted rooms; seen on the simulator, where the thumbnail itself cannot be drawn | no | yes | iOS: the thumbnail needs a device (Device checks, below); macOS: seam-apple |
+| Conversation notifications and shortcuts | yes | yes on `feat/apple`: pushes are communication notifications with the sender's avatar and the group's name (simulator); conversation suggestions as in the share UI row | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | macOS: `INSendMessageIntent` communication notifications, seam-apple |
 | Data detectors, add to calendar | yes | yes (unverified in a chat) | yes | yes | |
 | Android Auto | yes | no | n/a | n/a | CarPlay needs Apple's CarPlay messaging entitlement, Grayson, then seam-apple |
 
@@ -92,29 +95,34 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 ## iOS and macOS work list
 
 For seam-apple. Self-contained: each item names what to build, what to reuse
-and the constraints. Dart contracts are on `feat/integration2`; native code
-belongs on `feat/apple`.
+and the constraints, and where it stands. Dart contracts are on
+`feat/integration2`; native code belongs on `feat/apple`.
 
-1. **macOS share extension.** A native AppKit Share Extension (no Flutter in
-   it: a second process must not open the encrypted database, and an
-   extension has a tight memory cap) that copies each item into the app group
-   `group.dev.threeonetwo.seam` and opens Seam, as the iOS one does. In Dart,
+1. **macOS share extension.** In progress on `feat/apple`. A native AppKit
+   Share Extension (no Flutter in it: a second process must not open the
+   encrypted database, and an extension has a tight memory cap) that copies
+   each item into the app group `group.dev.threeonetwo.seam` and opens Seam,
+   as the iOS one does. In Dart,
    add macOS to `ShareSheetPage.opensInApp`; `ShareSheetPage.present` already
    shows the sheet as a centered dialog on every desktop
    (`defaultTargetPlatform` macOS included), and `presentInApp` adds the "Sent
    to" confirmation. Feed the share through the same path as iOS
    (`receive_sharing_intent` into `ChatListController._processIncomingSharedMedia`).
    Also declare `CFBundleDocumentTypes` so Seam is in Open With.
-2. **iOS share suggestions on a device.** Verify on a physical iPhone that the
-   `INSendMessageIntent` donations put conversations in the share sheet and
-   that picking one fills the To field (`AndroidDirectShare.takeTargetShortcutId`
-   answers on iOS through the `chat.fluffy.fluffychat/share` channel). Donate
-   sent messages too if iOS ranks by them.
+2. **iOS share suggestions on a device.** Plumbing done on `feat/apple`
+   545ae8cc5 and seen on the simulator with a planted room id; the device
+   check is pending (Device checks, below). Verify on a physical iPhone that
+   the `INSendMessageIntent` donations put conversations in the share sheet
+   and that picking one fills the To field
+   (`AndroidDirectShare.takeTargetShortcutId` answers on iOS through the
+   `chat.fluffy.fluffychat/share` channel). Donate sent messages too if iOS
+   ranks by them.
 3. **iOS share extension limits.** The extension runs under a memory cap of
-   about 120 MB: copy attachments by streaming file URLs, never loading a
-   video into memory. The activation rule allows at most 10 images, movies or
-   files, and items offered only as data (vCard, pass) are not accepted
-   (`docs/apple/STATUS.md`, Share-to).
+   about 120 MB. It already streams by file URL on `feat/apple`: it copies
+   files and decodes nothing, and 12 photos arrived as 12 files. Under
+   re-check: the cap of 10 images, movies or files in the activation rule
+   (`docs/apple/STATUS.md`, Share-to), which seam-apple believes the rule no
+   longer has. Items offered only as data (vCard, pass) are not accepted.
 4. **Background sending on iOS.** `SendKeepAlive` (`lib/utils/send_keep_alive.dart`)
    picks a host per platform; on iOS today that is `_ForegroundServicesHost`,
    which does nothing there. Add an iOS host answering the Android contract
@@ -123,7 +131,7 @@ belongs on `feat/apple`.
    with the files as its progress, else `UIApplication.beginBackgroundTask`,
    and end it on `hide`. Uploads run in Dart, so a background `URLSession`
    would only help if uploads moved to native code. Check on a device that a
-   large video keeps uploading after the app is left.
+   large video keeps uploading after the app is left (Device checks, below).
 5. **Firm press peek.** iOS: answer `peekRamp` (`from`, `durationMs`) and
    `peekRampStop` on `chat.fluffy.fluffychat/haptics` with a Core Haptics
    continuous event whose intensity rises from `from` to the peek over
@@ -138,12 +146,17 @@ belongs on `feat/apple`.
    `chat.fluffy.fluffychat/splash` (`takeOver` with the animation's start in
    milliseconds since the epoch, then `released`) as `SplashHandoff.kt` does,
    if the launch screen animates.
-7. **iOS notifications.** Handle taps on notifications the Notification
-   Service Extension delivers (`UNUserNotificationCenterDelegate`
-   `didReceive`), opening the room, since `flutter_local_notifications` ignores
-   notifications it did not post; replace the extension's placeholder after
-   the next sync; attach message photos (`UNNotificationAttachment`); send
-   communication notifications (`INSendMessageIntent`).
+7. **iOS notifications.** Mostly done on `feat/apple`, seen on the simulator
+   with real APNs sandbox pushes on 2026-11-28: tapping a push the extension
+   delivered opens the right chat, Reply and Mark as read work without
+   opening the app, message photos are attached (decrypted for end-to-end
+   encrypted rooms; the thumbnail itself cannot be drawn on a simulator),
+   and pushes are communication notifications with the sender's avatar and
+   the group's name. Still open: whether the extension's placeholder is
+   replaced after the next sync (check what happens today before calling it
+   a gap), and the Copy code and Mute actions. The photo thumbnail and the
+   first end-to-end push through the push gateway need a device (Device
+   checks, below).
 8. **iPad hardware keyboard Enter.** `ComposerEnter.sends`
    (`lib/utils/composer_enter.dart`) gives a hardware keyboard its own switch
    only on Android; extend it and the settings row
@@ -159,3 +172,13 @@ belongs on `feat/apple`.
     `chat.fluffy.fluffychat/media_picker` (`MediaPickerBridge.kt` is the
     reference) with `PHPickerViewController`, streaming copies into the app's
     container.
+
+### Device checks
+
+These need Grayson's iPhone, and all wait on a development certificate and
+the phone being registered:
+
+- item 2, conversation suggestions in the share sheet;
+- item 4, a large upload surviving backgrounding;
+- item 7, a message photo's thumbnail in a push;
+- the first end-to-end push through the push gateway.
