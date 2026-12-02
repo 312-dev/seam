@@ -42,6 +42,7 @@ import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_selector.dart';
+import 'package:fluffychat/utils/forward_content.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -2678,7 +2679,7 @@ class ChatController extends State<ChatPageWithRoom>
       '/rooms/newprivatechat',
       extra: SharedDraft([
         for (final event in forwardEvents)
-          ContentShareItem(event.content.copy()),
+          ContentShareItem(forwardableContent(event.content)),
       ]),
     );
   }
