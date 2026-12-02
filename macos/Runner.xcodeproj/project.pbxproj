@@ -34,6 +34,7 @@
 		F490FFAF0F4E78455BA30545 /* ShareIntake.swift in Sources */ = {isa = PBXBuildFile; fileRef = F571189A74452174DE52A734 /* ShareIntake.swift */; };
 		5EA4A9090000000000000001 /* SpellCheckChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9090000000000000002 /* SpellCheckChannel.swift */; };
 		5EA4A9090000000000000003 /* VideoPosterChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9090000000000000004 /* VideoPosterChannel.swift */; };
+		5EA4A9090000000000000005 /* FullScreenChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9090000000000000006 /* FullScreenChannel.swift */; };
 		5EA4A9050000000000000013 /* VoiceTranscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000014 /* VoiceTranscription.swift */; };
 /* End PBXBuildFile section */
 
@@ -107,6 +108,7 @@
 		F571189A74452174DE52A734 /* ShareIntake.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareIntake.swift; sourceTree = "<group>"; };
 		5EA4A9090000000000000002 /* SpellCheckChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpellCheckChannel.swift; sourceTree = "<group>"; };
 		5EA4A9090000000000000004 /* VideoPosterChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPosterChannel.swift; sourceTree = "<group>"; };
+		5EA4A9090000000000000006 /* FullScreenChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullScreenChannel.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000014 /* VoiceTranscription.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = VoiceTranscription.swift; path = ../../ios/Runner/VoiceTranscription.swift; sourceTree = "<group>"; };
 		F6A67D4DCA4ED99F01ED2611 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -217,6 +219,7 @@
 				33BA886A226E78AF003329D5 /* Configs */,
 				F571189A74452174DE52A734 /* ShareIntake.swift */,
 				5EA4A9050000000000000014 /* VoiceTranscription.swift */,
+				5EA4A9090000000000000006 /* FullScreenChannel.swift */,
 				5EA4A9090000000000000004 /* VideoPosterChannel.swift */,
 				5EA4A9090000000000000002 /* SpellCheckChannel.swift */,
 			);
@@ -455,6 +458,7 @@
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 				F490FFAF0F4E78455BA30545 /* ShareIntake.swift in Sources */,
 				5EA4A9050000000000000013 /* VoiceTranscription.swift in Sources */,
+				5EA4A9090000000000000005 /* FullScreenChannel.swift in Sources */,
 				5EA4A9090000000000000003 /* VideoPosterChannel.swift in Sources */,
 				5EA4A9090000000000000001 /* SpellCheckChannel.swift in Sources */,
 			);

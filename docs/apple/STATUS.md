@@ -305,6 +305,19 @@ typing indicators, read status, app lock, one-time-code detection.
   area (`WindowMoveArea`) would do the same on a drag. Both are Windows only now; on macOS
   the title bar and traffic lights stay AppKit's.
 
+- 2026-12-02: the media viewer's full screen on the Mac is the window's native full screen
+  (`FullScreenChannel.swift`, `toggleFullScreen`; Dart `MacFullScreen`), platform-parity item 9.
+  It follows the window however it changes (the green button, View > Enter Full Screen,
+  Control-Command-F), Escape leaves full screen before it closes the viewer, as in Preview and
+  QuickTime Player, and closing the viewer leaves only a full screen the viewer entered. Measured
+  in the running app with `CGWindowListCopyWindowInfo`: F11 in the viewer took Seam's window
+  from 864x752 at (324, 128) to 1512x949 at (0, 33) with the system's title bar strip above it;
+  Escape brought it back to 864x752 with the viewer still open, and a second Escape closed the
+  viewer; entering again and pressing Close left full screen as the viewer closed
+  (`m9-21` to `m9-24`). The More menu's Full screen item is covered by widget tests only: a
+  dev-control tap on the menu button did not open the menu. Control-Command-F and the green
+  button were not pressed (no way to send them without a person at the Mac).
+
 ## Needs Grayson
 
 1. Push gateway decision (asked).

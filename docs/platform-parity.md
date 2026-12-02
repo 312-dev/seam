@@ -63,7 +63,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Message and effect haptics | yes | yes | n/a | n/a | |
 | Video poster frames | yes | yes | yes on `feat/apple`: AVFoundation (`VideoPosterChannel.swift`); seen in the running app | yes | |
 | App zoom | n/a | n/a | yes (Cmd) | yes (Ctrl) | |
-| Desktop image viewer full screen | n/a | n/a | no | yes | macOS: seam-apple |
+| Desktop image viewer full screen | n/a | n/a | yes on `feat/apple`: the window's native full screen; Escape leaves it first. Seen in the running app | yes | |
 | Spell check in the composer | yes | yes | yes on `feat/apple`: `NSSpellChecker` through `SpellCheckChannel.swift`; suggestions, Ignore and Add to dictionary lead the right-click menu. Seen in the running app | yes | |
 | Photos in notifications | yes | yes on `feat/apple`: message photos are attached, decrypted for end-to-end encrypted rooms; seen on the simulator, where the thumbnail itself cannot be drawn | no | yes | iOS: the thumbnail needs a device (Device checks, below); macOS: seam-apple |
 | Conversation notifications and shortcuts | yes | yes on `feat/apple`: pushes are communication notifications with the sender's avatar and the group's name (simulator), and the intent donated for them holds no message text; conversation suggestions as in the share UI row | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | macOS: `INSendMessageIntent` communication notifications, seam-apple |
@@ -213,8 +213,12 @@ and the constraints, and where it stands. Dart contracts are on
    (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
    key events; still to see on an iPad.
 9. **macOS gaps that are Dart or AppKit.** Open: chat windows (one
-   `NSWindow` per chat behind `ChatWindows`' backend), viewer full screen
-   (`image_viewer.dart` is Windows-only). Done on `feat/apple`: video
+   `NSWindow` per chat behind `ChatWindows`' backend). Done on
+   `feat/apple`: viewer full screen, the window's native full screen
+   through `macos/Runner/FullScreenChannel.swift` (`MacFullScreen` in Dart),
+   which follows the window however it changes; Escape leaves full screen
+   before it closes the viewer, and closing the viewer leaves only a full
+   screen it entered. Seen in the running app. Video
    poster frames and the thumbnails of videos being sent, both through
    `VideoPoster`, whose frames `macos/Runner/VideoPosterChannel.swift`
    cuts with `AVAssetImageGenerator` (`chat.fluffy.fluffychat/video_poster`,

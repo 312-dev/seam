@@ -26,6 +26,9 @@ class MainFlutterWindow: NSWindow {
     // AVFoundation (VideoPosterChannel.swift).
     VideoPosterChannel.attach(to: flutterViewController.engine.binaryMessenger)
 
+    // The media viewer's full screen (FullScreenChannel.swift).
+    FullScreenChannel.attach(to: flutterViewController.engine.binaryMessenger, window: self)
+
     super.awakeFromNib()
   }
 }

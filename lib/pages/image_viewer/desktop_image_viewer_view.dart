@@ -113,7 +113,7 @@ class DesktopImageViewerView extends StatelessWidget {
                               ViewerVideoControls(
                                 video,
                                 fullScreen: controller.fullScreen,
-                                onFullScreen: PlatformInfos.isWindows
+                                onFullScreen: controller.canFullScreen
                                     ? controller.toggleFullScreen
                                     : null,
                               ),
@@ -434,7 +434,7 @@ class _TopBar extends StatelessWidget {
               tooltip: l10n.showInChat,
               onPressed: controller.showInChatAction,
             ),
-          if (PlatformInfos.isWindows)
+          if (controller.canFullScreen)
             PopupMenuButton<void>(
               tooltip: l10n.more,
               icon: const Icon(Icons.more_vert, size: 22),
