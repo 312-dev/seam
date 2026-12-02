@@ -8,7 +8,9 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/mention_controller.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
+import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/composer_native_menu.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/inserted_content_file.dart';
@@ -280,7 +282,6 @@ class InputBar extends StatelessWidget {
           ret.add({
             'type': 'user',
             'mxid': user.id,
-            'mention': user.mention,
             'displayname': user.displayName,
             'avatar_url': user.avatarUrl?.toString(),
           });
@@ -472,6 +473,9 @@ class InputBar extends StatelessWidget {
     return const SizedBox.shrink();
   }
 
+  /// Never any mentions, for a composer whose controller has none.
+  static final _noMentions = ValueNotifier(false);
+
   String insertSuggestion(Map<String, String?> suggestion) {
     final replaceText = controller!.text.substring(
       0,
@@ -524,11 +528,23 @@ class InputBar extends StatelessWidget {
       );
     }
     if (suggestion['type'] == 'user') {
-      insertText = '${suggestion['mention']!} ';
+      // The member's name, bound to them as a mention (see
+      // MentionController); a member with no name, by their ID.
+      final userId = suggestion['mxid']!;
+      final name = suggestion['displayname'] ?? userId;
+      insertText = '$name ';
       startText = replaceText.replaceAllMapped(
         RegExp(r'(\s|^)(@[-\w]+)$'),
         (Match m) => '${m[1]}$insertText',
       );
+      final controller = this.controller;
+      if (controller is MentionController && startText.endsWith(insertText)) {
+        final end = startText.length - 1;
+        controller.expectMention(
+          startText + afterText,
+          ComposerMention(end - name.length, end, userId),
+        );
+      }
     }
     if (suggestion['type'] == 'room') {
       insertText = '${suggestion['mxid']!} ';
@@ -559,125 +575,148 @@ class InputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Autocomplete<Map<String, String?>>(
+    final field = Autocomplete<Map<String, String?>>(
       key: Key('chat_input_field'),
       focusNode: focusNode,
       textEditingController: controller,
       optionsBuilder: getSuggestions,
-      fieldViewBuilder: (context, controller, focusNode, _) => _InputTextScale(
-        child: _withNativeMenuShortcuts(
-          context,
-          controller,
-          focusNode,
-          TextField(
-            controller: controller,
-            focusNode: focusNode,
-            undoController: undoController,
-            spellCheckConfiguration: messageSpellCheckConfiguration(),
-            readOnly: readOnly,
-            onEditingComplete: () {
-              // To not lose focus on iOS:
-              // https://github.com/krille-chan/fluffychat/issues/2784
-            },
-            contextMenuBuilder: (c, e) => NativeContextMenu.isSupported
-                ? NativeComposerMenu(
-                    composerContext: context,
-                    editableTextState: e,
-                    dictionary: messageSpellCheckDictionary(),
-                    extraItems: () =>
-                        markdownButtonItems(context, controller: controller),
-                  )
-                : MarkdownContextBuilder(
-                    editableTextState: e,
-                    controller: controller,
-                    onPasteImage: PlatformInfos.isIOS && onSubmitImage != null
-                        ? () async {
-                            final scaffoldMessenger = ScaffoldMessenger.of(
-                              context,
-                            );
-                            final l10n = L10n.of(context);
-                            final image = await Pasteboard.image;
-                            if (image == null) {
-                              scaffoldMessenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.noImageInClipboard),
-                                ),
-                              );
-                              return;
-                            }
-                            onSubmitImage!(image);
-                          }
-                        : null,
-                  ),
-            contentInsertionConfiguration: ContentInsertionConfiguration(
-              onContentInserted: (KeyboardInsertedContent content) async {
-                final proceed = await showTrustUserInRoomDialog(context, room);
-                if (!proceed) return;
-                final data = content.data;
-                if (data == null) return;
-                final onInsertFile = this.onInsertFile;
-                if (onInsertFile != null) {
-                  onInsertFile(
-                    insertedContentFile(data, content.uri, content.mimeType),
-                  );
-                  return;
-                }
+      // A spell checker's results replace the controller's styling, so the
+      // composer checks nothing while it holds a mention (see
+      // MentionController).
+      fieldViewBuilder: (context, controller, focusNode, _) =>
+          ValueListenableBuilder<bool>(
+            valueListenable: controller is MentionController
+                ? controller.holdsMentions
+                : _noMentions,
+            builder: (context, holdsMentions, _) => _InputTextScale(
+              child: _withNativeMenuShortcuts(
+                context,
+                controller,
+                focusNode,
+                TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  undoController: undoController,
+                  spellCheckConfiguration: holdsMentions
+                      ? const SpellCheckConfiguration.disabled()
+                      : messageSpellCheckConfiguration(),
+                  readOnly: readOnly,
+                  onEditingComplete: () {
+                    // To not lose focus on iOS:
+                    // https://github.com/krille-chan/fluffychat/issues/2784
+                  },
+                  contextMenuBuilder: (c, e) => NativeContextMenu.isSupported
+                      ? NativeComposerMenu(
+                          composerContext: context,
+                          editableTextState: e,
+                          dictionary: messageSpellCheckDictionary(),
+                          extraItems: () => markdownButtonItems(
+                            context,
+                            controller: controller,
+                          ),
+                        )
+                      : MarkdownContextBuilder(
+                          editableTextState: e,
+                          controller: controller,
+                          onPasteImage:
+                              PlatformInfos.isIOS && onSubmitImage != null
+                              ? () async {
+                                  final scaffoldMessenger =
+                                      ScaffoldMessenger.of(context);
+                                  final l10n = L10n.of(context);
+                                  final image = await Pasteboard.image;
+                                  if (image == null) {
+                                    scaffoldMessenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(l10n.noImageInClipboard),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  onSubmitImage!(image);
+                                }
+                              : null,
+                        ),
+                  contentInsertionConfiguration: ContentInsertionConfiguration(
+                    onContentInserted: (KeyboardInsertedContent content) async {
+                      final proceed = await showTrustUserInRoomDialog(
+                        context,
+                        room,
+                      );
+                      if (!proceed) return;
+                      final data = content.data;
+                      if (data == null) return;
+                      final onInsertFile = this.onInsertFile;
+                      if (onInsertFile != null) {
+                        onInsertFile(
+                          insertedContentFile(
+                            data,
+                            content.uri,
+                            content.mimeType,
+                          ),
+                        );
+                        return;
+                      }
 
-                final file = MatrixFile(
-                  mimeType: content.mimeType,
-                  bytes: data,
-                  name: insertedContentFileName(content.uri, content.mimeType),
-                );
-                if (!context.mounted) return;
-                final scaffoldMessenger = ScaffoldMessenger.of(context);
-                final PreparedMedia prepared;
-                try {
-                  prepared = await prepareMediaForRoom(
-                    room: room,
-                    features: await RoomFeatures.load(room),
-                    file: file,
-                  );
-                } on Exception catch (e) {
-                  if (!context.mounted) return;
-                  scaffoldMessenger.showSnackBar(
-                    SnackBar(content: Text(e.toLocalizedString(context))),
-                  );
-                  return;
-                }
-                final adapted = prepared.adapted;
-                room.sendFileEvent(
-                  adapted.file,
-                  txid: prepared.txid,
-                  shrinkImageMaxDimension: 1600,
-                  extraContent: adapted.extraContent,
-                );
-              },
+                      final file = MatrixFile(
+                        mimeType: content.mimeType,
+                        bytes: data,
+                        name: insertedContentFileName(
+                          content.uri,
+                          content.mimeType,
+                        ),
+                      );
+                      if (!context.mounted) return;
+                      final scaffoldMessenger = ScaffoldMessenger.of(context);
+                      final PreparedMedia prepared;
+                      try {
+                        prepared = await prepareMediaForRoom(
+                          room: room,
+                          features: await RoomFeatures.load(room),
+                          file: file,
+                        );
+                      } on Exception catch (e) {
+                        if (!context.mounted) return;
+                        scaffoldMessenger.showSnackBar(
+                          SnackBar(content: Text(e.toLocalizedString(context))),
+                        );
+                        return;
+                      }
+                      final adapted = prepared.adapted;
+                      room.sendFileEvent(
+                        adapted.file,
+                        txid: prepared.txid,
+                        shrinkImageMaxDimension: 1600,
+                        extraContent: adapted.extraContent,
+                      );
+                    },
+                  ),
+                  minLines: minLines,
+                  maxLines: maxLines,
+                  keyboardType: keyboardType,
+                  textInputAction: textInputAction,
+                  autofocus: autofocus!,
+                  inputFormatters: [
+                    ?emoticonFormatter,
+                    LengthLimitingTextInputFormatter((maxPDUSize / 3).floor()),
+                  ],
+                  onSubmitted: (text) {
+                    // fix for library for now
+                    // it sets the types for the callback incorrectly
+                    onSubmitted!(text);
+                  },
+                  maxLength: AppSettings.textMessageMaxLength.value,
+                  decoration: decoration,
+                  onChanged: (text) {
+                    // fix for the library for now
+                    // it sets the types for the callback incorrectly
+                    onChanged!(text);
+                  },
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+              ),
             ),
-            minLines: minLines,
-            maxLines: maxLines,
-            keyboardType: keyboardType,
-            textInputAction: textInputAction,
-            autofocus: autofocus!,
-            inputFormatters: [
-              ?emoticonFormatter,
-              LengthLimitingTextInputFormatter((maxPDUSize / 3).floor()),
-            ],
-            onSubmitted: (text) {
-              // fix for library for now
-              // it sets the types for the callback incorrectly
-              onSubmitted!(text);
-            },
-            maxLength: AppSettings.textMessageMaxLength.value,
-            decoration: decoration,
-            onChanged: (text) {
-              // fix for the library for now
-              // it sets the types for the callback incorrectly
-              onChanged!(text);
-            },
-            textCapitalization: TextCapitalization.sentences,
           ),
-        ),
-      ),
       optionsViewBuilder: (c, onSelected, s) => _SuggestionList(
         suggestions: s.toList(),
         onSelected: onSelected,
@@ -693,6 +732,10 @@ class InputBar extends StatelessWidget {
       displayStringForOption: insertSuggestion,
       optionsViewOpenDirection: OptionsViewOpenDirection.up,
     );
+    final mentions = controller;
+    return mentions is MentionController
+        ? MentionActions(controller: mentions, child: field)
+        : field;
   }
 }
 
