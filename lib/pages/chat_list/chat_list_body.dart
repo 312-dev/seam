@@ -27,6 +27,7 @@ import 'package:fluffychat/pages/chat_list/space_view.dart';
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/pin_preview_hyphenation.dart';
@@ -1134,16 +1135,16 @@ class _PinnedChat extends StatelessWidget {
     // An effect that hides the message hides it here too.
     final preview = unread && lastEvent != null
         ? effectPreviewOf(lastEvent, L10n.of(context)) ??
-              lastEvent
-                  .calcLocalizedBody(
-                    locals,
-                    hideReply: true,
-                    hideEdit: true,
-                    plaintextBody: true,
-                    removeMarkdown: true,
-                  )
-                  .trim()
-                  .replaceAll('\n', ' ')
+              withPlainMentions(
+                lastEvent,
+                lastEvent.calcLocalizedBody(
+                  locals,
+                  hideReply: true,
+                  hideEdit: true,
+                  plaintextBody: true,
+                  removeMarkdown: true,
+                ),
+              ).trim().replaceAll('\n', ' ')
         : null;
     return Padding(
       padding: EdgeInsetsDirectional.only(end: 2 * shift),

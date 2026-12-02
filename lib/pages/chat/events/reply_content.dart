@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/sender_user_builder.dart';
 import 'package:fluffychat/pages/chat_list/message_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -105,14 +106,14 @@ class ReplyContent extends StatelessWidget {
                 Text(
                   hidden ??
                       media?.text ??
-                      displayEvent
-                          .calcLocalizedBody(
-                            MatrixLocals(L10n.of(context)),
-                            hideReply: true,
-                            plaintextBody: true,
-                          )
-                          .trim()
-                          .replaceAll('\n', ' '),
+                      withPlainMentions(
+                        displayEvent,
+                        displayEvent.calcLocalizedBody(
+                          MatrixLocals(L10n.of(context)),
+                          hideReply: true,
+                          plaintextBody: true,
+                        ),
+                      ).trim().replaceAll('\n', ' '),
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
                   style: TextStyle(

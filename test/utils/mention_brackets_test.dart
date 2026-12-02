@@ -2,7 +2,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_list/message_preview_cache.dart';
+import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/mention_brackets.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 
@@ -88,6 +92,21 @@ void main() {
       });
       expect(
         withPlainMentions(sent, '@[Drew Andersen] see this'),
+        '@Drew Andersen see this',
+      );
+    });
+
+    test('the chat list previews it as "@Name"', () async {
+      final l10n = await L10n.delegate.load(const Locale('en'));
+      final sent = event({
+        'msgtype': 'm.text',
+        'body': '@[Drew Andersen] see this',
+        'format': 'org.matrix.custom.html',
+        'formatted_body':
+            '<a href="https://matrix.to/#/$drew">@[Drew Andersen]</a> see this',
+      });
+      expect(
+        MessagePreviewCache.preview(sent, l10n, MatrixLocals(l10n)).text,
         '@Drew Andersen see this',
       );
     });

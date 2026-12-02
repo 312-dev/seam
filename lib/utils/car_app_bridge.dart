@@ -12,6 +12,7 @@ import 'package:fluffychat/pages/chat_list/message_preview.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/group_members_collage.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
@@ -131,12 +132,15 @@ Future<List<CarMessage>> carRoomMessages(
         ? Event.fromJson({...event.toJson(), 'content': newContent}, room)
         : event;
     final own = event.senderId == client.userID;
-    final text = shown.calcLocalizedBody(
-      locals,
-      plaintextBody: true,
-      hideReply: true,
-      hideEdit: true,
-      removeMarkdown: true,
+    final text = withPlainMentions(
+      shown,
+      shown.calcLocalizedBody(
+        locals,
+        plaintextBody: true,
+        hideReply: true,
+        hideEdit: true,
+        removeMarkdown: true,
+      ),
     );
     messages.add((
       event: event,

@@ -32,6 +32,23 @@ void main() {
     room: room,
   );
 
+  test('a mention sent as "@[Name]" notifies as "@Name"', () {
+    expect(
+      notificationBodyOf(
+        event({
+          'msgtype': MessageTypes.Text,
+          'body': '@[Drew Andersen] see this',
+          'format': 'org.matrix.custom.html',
+          'formatted_body':
+              '<a href="https://matrix.to/#/@imessage_drew:example.com">'
+              '@[Drew Andersen]</a> see this',
+        }),
+        l10n,
+      ),
+      '@Drew Andersen see this',
+    );
+  });
+
   test('a bridge placeholder notifies as the photo it stands for', () {
     expect(
       notificationBodyOf(
