@@ -1219,6 +1219,7 @@ class ChatController extends State<ChatPageWithRoom>
     loadTimelineFuture = _getTimeline();
     try {
       await loadTimelineFuture;
+      if (!mounted || this.timeline == null) return;
       final timeline = this.timeline;
       if (timeline is MergedTimeline) {
         final contact = mergedContact;
