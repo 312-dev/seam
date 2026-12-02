@@ -658,6 +658,7 @@ Future<void> _onMore(
       final space = await showModalActionPopup(
         context: context,
         title: l10n.space,
+        cancelLabel: l10n.cancel,
         actions: [
           for (final space in spaces)
             AdaptiveModalAction(
