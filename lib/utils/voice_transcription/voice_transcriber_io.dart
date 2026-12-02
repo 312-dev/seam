@@ -15,12 +15,23 @@ import 'package:path_provider/path_provider.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:whisper_ggml/whisper_ggml.dart';
 
+import '../platform_infos.dart';
+import 'apple_speech.dart';
 import 'ogg_opus_to_wav.dart';
 import 'transcript_cache.dart';
 
-/// On-device transcription of voice messages with whisper.cpp.
+/// On-device transcription of voice messages: whisper.cpp on Android and
+/// Windows, Apple's Speech framework on iOS and macOS ([AppleSpeech]).
 abstract final class VoiceTranscriber {
-  static bool get isSupported => Platform.isAndroid || Platform.isWindows;
+  static bool get isSupported =>
+      PlatformInfos.isAndroid || PlatformInfos.isWindows || usesAppleSpeech;
+
+  static bool get usesAppleSpeech =>
+      PlatformInfos.isIOS || PlatformInfos.isMacOS;
+
+  /// Whether a transcript needs the whisper model downloaded first. Apple's
+  /// recognizer brings its own language models with the system.
+  static bool get needsModelDownload => !usesAppleSpeech;
 
   // The smallest multilingual model that still gives usable transcripts;
   // tiny mangles most languages other than English.
@@ -91,7 +102,8 @@ abstract final class VoiceTranscriber {
   }
 
   /// Returns the transcript of [audio], an Ogg Opus voice message or any
-  /// other file whisper_ggml can convert itself.
+  /// other file whisper_ggml (or, on iOS and macOS, AVFoundation) reads.
+  /// Ogg Opus is decoded to 16 kHz mono WAV first, for either recognizer.
   static Future<String> transcribe(Uint8List audio, String fileName) =>
       _lock.synchronized(() async {
         final modelFile = await _modelFile();
@@ -109,6 +121,7 @@ abstract final class VoiceTranscriber {
         // whisper_ggml writes its own conversion next to the input.
         final converted = File('${input.path}.wav');
         try {
+          if (usesAppleSpeech) return await AppleSpeech.transcribe(input.path);
           final response = await const Whisper(model: WhisperModel.base)
               .transcribe(
                 transcribeRequest: TranscribeRequest(

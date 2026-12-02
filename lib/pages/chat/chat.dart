@@ -1063,7 +1063,8 @@ class ChatController extends State<ChatPageWithRoom>
     sendController.memberWhereSent = _memberWhereSent;
     inputFocus = FocusNode(onKeyEvent: _customEnterKeyHandling);
 
-    // A gallery pick the activity received while it was being recreated.
+    // A gallery pick the Android activity received while it was being
+    // recreated.
     final early = EarlyMediaPicker.instance;
     if (early != null) {
       final owner = _pickOwner;
@@ -1920,12 +1921,13 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   /// Picks photos and videos to stage in the composer. On Android this is
-  /// the system Photo Picker, which needs no media permission.
+  /// the system Photo Picker and on iOS PHPickerViewController; neither
+  /// needs a media or photo library permission.
   Future<void> openGalleryAction() async {
     final hadFocus = inputFocus.hasFocus;
     inputFocus.unfocus();
-    // Android answers as soon as the choice is made, and the files copy
-    // while their tiles show (see EarlyMediaPicker).
+    // Android and iOS answer as soon as the choice is made, and the files
+    // copy while their tiles show (see EarlyMediaPicker).
     final early = EarlyMediaPicker.instance;
     if (early != null) {
       final owner = _pickOwner;

@@ -68,6 +68,8 @@
 	<string>Share your location in a chat when you choose to.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Transcribe voice messages on this device.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

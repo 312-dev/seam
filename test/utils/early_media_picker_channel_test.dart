@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/utils/early_media_picker.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,14 +21,26 @@ void main() {
         });
   }
 
-  tearDown(
-    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, null),
-  );
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+    PlatformInfos.debugOperatingSystem = null;
+  });
+
+  test('Android and iOS answer the channel; other platforms have none', () {
+    for (final os in ['android', 'ios']) {
+      PlatformInfos.debugOperatingSystem = os;
+      expect(EarlyMediaPicker.instance, isNotNull, reason: os);
+    }
+    for (final os in ['macos', 'windows', 'linux']) {
+      PlatformInfos.debugOperatingSystem = os;
+      expect(EarlyMediaPicker.instance, isNull, reason: os);
+    }
+  });
 
   test('the owner goes with pick and takeLost', () async {
     answer((_) async => <Object?>[]);
-    final picker = AndroidEarlyMediaPicker();
+    final picker = ChannelEarlyMediaPicker();
     await picker.pick(owner: 'u|room:!a');
     await picker.takeLost(owner: 'u|room:!a');
     expect(calls.map((c) => c.method), ['pick', 'takeLost']);
@@ -38,7 +51,7 @@ void main() {
   });
 
   test('a picker that cannot open sends the caller to its fallback', () async {
-    final picker = AndroidEarlyMediaPicker();
+    final picker = ChannelEarlyMediaPicker();
     for (final code in ['no_activity', 'launch_failed']) {
       answer((_) async => throw PlatformException(code: code));
       expect(await picker.pick(owner: 'x'), isNull, reason: code);
@@ -57,7 +70,7 @@ void main() {
         },
       ],
     );
-    final picked = await AndroidEarlyMediaPicker().pick(owner: 'x');
+    final picked = await ChannelEarlyMediaPicker().pick(owner: 'x');
     expect(picked!.single.name, 'a.mp4');
     expect(picked.single.size, 5);
   });

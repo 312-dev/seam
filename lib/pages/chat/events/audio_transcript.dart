@@ -6,6 +6,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/size_string.dart';
+import 'package:fluffychat/utils/voice_transcription/apple_speech.dart';
 import 'package:fluffychat/utils/voice_transcription/voice_transcriber.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,7 +56,7 @@ class _AudioTranscriptState extends State<AudioTranscript> {
       });
       return;
     }
-    if (!await _ensureModel()) return;
+    if (VoiceTranscriber.needsModelDownload && !await _ensureModel()) return;
 
     setState(() => _transcribing = true);
     try {
@@ -66,6 +67,17 @@ class _AudioTranscriptState extends State<AudioTranscript> {
       setState(() {
         _transcript = text;
         _visible = true;
+      });
+    } on TranscriptionUnavailableException catch (e) {
+      Logs().w('Transcription unavailable: $e');
+      if (!mounted) return;
+      final l10n = L10n.of(context);
+      _showError(switch (e.reason) {
+        TranscriptionUnavailableReason.denied => l10n.transcriptionNotAllowed,
+        TranscriptionUnavailableReason.restricted =>
+          l10n.transcriptionRestricted,
+        TranscriptionUnavailableReason.language =>
+          l10n.transcriptionLanguageUnavailable,
       });
     } catch (e, s) {
       Logs().w('Could not transcribe audio message', e, s);

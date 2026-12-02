@@ -14,19 +14,9 @@ class MainFlutterWindow: NSWindow {
     ShareIntake.register(
       with: flutterViewController.registrar(forPlugin: "ShareIntake"), window: self)
 
-    // Opens the system's Character Viewer, its emoji picker, for the
-    // composer's emoji button (see native_emoji_picker_ffi.dart).
-    FlutterMethodChannel(
-      name: "chat.fluffy.fluffychat/emoji_palette",
-      binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler { call, result in
-      if call.method == "open" {
-        NSApp.orderFrontCharacterPalette(nil)
-        result(nil)
-      } else {
-        result(FlutterMethodNotImplemented)
-      }
-    }
+    // Voice message transcripts with the Speech framework, on the device
+    // (ios/Runner/VoiceTranscription.swift).
+    VoiceTranscriptionChannel.attach(to: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

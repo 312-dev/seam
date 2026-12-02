@@ -54,19 +54,22 @@ class PickedThumbnail {
 }
 
 /// The gallery picker that answers as soon as the user has chosen, before
-/// the chosen files are copied (the Android Photo Picker through
-/// MediaPickerBridge). The composer shows each choice at once, from
-/// [thumbnail], while [copy] brings it into the app's cache.
+/// the chosen files are copied: the Android Photo Picker through
+/// MediaPickerBridge.kt, and PHPickerViewController on iOS through
+/// ios/Runner/MediaPickerChannel.swift. The composer shows each choice at
+/// once, with its [thumbnail] when there is one, while [copy] brings it into
+/// the app's cache.
 abstract class EarlyMediaPicker {
   /// The picker of this platform, or null where there is none and the
   /// gallery goes through image_picker. Tests set [override].
   static EarlyMediaPicker? get instance =>
-      override ?? (PlatformInfos.isAndroid ? _android : null);
+      override ??
+      (PlatformInfos.isAndroid || PlatformInfos.isIOS ? _channel : null);
 
   @visibleForTesting
   static EarlyMediaPicker? override;
 
-  static final _android = AndroidEarlyMediaPicker();
+  static final _channel = ChannelEarlyMediaPicker();
 
   /// Opens the picker for the chat [owner] names (see [pickOwnerKey]). Empty
   /// when the user leaves it; null when it cannot open here (a chat bubble,
@@ -74,17 +77,21 @@ abstract class EarlyMediaPicker {
   /// fallback.
   Future<List<PickedMedia>?> pick({required String owner});
 
-  /// A pick the app received while nothing waited for it (the activity was
-  /// recreated while the picker was open), only when it was opened for
-  /// [owner]; any other chat gets nothing and the pick is dropped.
+  /// A pick the app received while nothing waited for it (the Android
+  /// activity was recreated while the picker was open), only when it was
+  /// opened for [owner]; any other chat gets nothing and the pick is
+  /// dropped. Always empty on iOS, where nothing recreates the app's page
+  /// while the picker is open.
   Future<List<PickedMedia>> takeLost({required String owner});
 
-  /// A thumbnail of [media] read without copying it, or null when none can
-  /// be read.
+  /// A thumbnail of [media], or null when none can be read. Android reads it
+  /// without copying the item; iOS makes it from the copy once [copy] has
+  /// it, since PHPicker gives nothing to read before that.
   Future<PickedThumbnail?> thumbnail(PickedMedia media);
 
   /// Copies [media] into the cache and returns the copy's path.
-  /// [onProgress] hears the bytes copied and the total (null when unknown).
+  /// [onProgress] hears how far it got and the total, in one unit (bytes on
+  /// Android, thousandths on iOS); the total is null when unknown.
   /// Throws [PickCancelled] after [cancel] and [PickCopyFailed] when the
   /// item cannot be read.
   Future<String> copy(
@@ -112,12 +119,12 @@ class PickCopyFailed implements Exception {
   String toString() => 'PickCopyFailed($reason)';
 }
 
-class AndroidEarlyMediaPicker extends EarlyMediaPicker {
+class ChannelEarlyMediaPicker extends EarlyMediaPicker {
   static const _channel = MethodChannel('chat.fluffy.fluffychat/media_picker');
 
   final _progress = <String, void Function(int copied, int? total)>{};
 
-  AndroidEarlyMediaPicker() {
+  ChannelEarlyMediaPicker() {
     _channel.setMethodCallHandler((call) async {
       if (call.method != 'progress') return;
       final args = call.arguments as Map<Object?, Object?>;
