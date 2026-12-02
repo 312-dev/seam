@@ -1,3 +1,4 @@
+import Intents
 import UIKit
 import UniformTypeIdentifiers
 import receive_sharing_intent
@@ -12,6 +13,12 @@ import receive_sharing_intent
 /// receive_sharing_intent plugin reads it in the app (`ShareKey` in the app
 /// group's defaults, as its `SharedMediaFile`s) and the app is opened with
 /// the plugin's `ShareMedia-<bundle id>:share` link.
+///
+/// When the share was started from a conversation the system's share sheet
+/// suggested, the system passes that conversation's intent. Its identifier
+/// is the Matrix room ID the notification service extension donated, and it
+/// goes into the app group's defaults under `ShareTarget` for the app to put
+/// in the share sheet's To field (`ShareTarget` in Runner/AppDelegate.swift).
 ///
 /// If you get a "no such module 'receive_sharing_intent'" error, move
 /// `Embed Foundation Extension` above `Thin Binary` in the Runner target's
@@ -182,6 +189,11 @@ class ShareViewController: UIViewController {
     let defaults = UserDefaults(suiteName: appGroupId)
     defaults?.set(data, forKey: kUserDefaultsKey)
     defaults?.removeObject(forKey: kUserDefaultsMessageKey)
+    // Removed when there is none, so a target left by a share the app never
+    // took does not go to this one.
+    defaults?.set(
+      (extensionContext?.intent as? INSendMessageIntent)?.conversationIdentifier,
+      forKey: "ShareTarget")
     defaults?.synchronize()
 
     // An extension has no UIApplication of its own; the one hosting it is

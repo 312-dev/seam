@@ -24,6 +24,7 @@ import flutter_local_notifications
     EffectHaptics.shared.attach(to: engineBridge.applicationRegistrar.messenger())
     DataDetectors.shared.attach(to: engineBridge.applicationRegistrar.messenger())
     NetworkMetering.shared.attach(to: engineBridge.applicationRegistrar.messenger())
+    ShareTarget.attach(to: engineBridge.applicationRegistrar.messenger())
 
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
@@ -74,6 +75,34 @@ final class NetworkMetering {
         return
       }
       result(path.status != .satisfied || path.isExpensive || path.isConstrained)
+    }
+  }
+}
+
+/// Answers `takeShareTarget` on the `chat.fluffy.fluffychat/share` channel
+/// that lib/utils/android_direct_share.dart asks when a share arrives: the
+/// Matrix room ID of the conversation picked among the suggestions of the
+/// system's share sheet, if one was. The share extension leaves it in the
+/// app group's defaults under `ShareTarget` (see
+/// Seam Share/ShareViewController.swift), and it is handed out once.
+enum ShareTarget {
+  private static let key = "ShareTarget"
+
+  static func attach(to messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "chat.fluffy.fluffychat/share",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "takeShareTarget" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let defaults = UserDefaults(
+        suiteName: "group.\(Bundle.main.bundleIdentifier ?? "")")
+      let target = defaults?.string(forKey: key)
+      defaults?.removeObject(forKey: key)
+      result(target)
     }
   }
 }
