@@ -68,7 +68,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Effect haptics | `effect_haptics.dart` (Android channel) | **built**: `ios/Runner/EffectHaptics.swift` answers the same channel; not yet felt on a device | n/a | Core Haptics patterns behind the same channel |
 | Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. It plays only where a press arms on pressure, which needs a finger whose force varies: a 3D Touch iPhone (XS, XS Max). Other iPhones peek after a long hold, without it. The pattern builds (checked with the same code on macOS); the simulator has no haptics, so nothing plays there | n/a (Force Touch trackpad not done) | device check on a 3D Touch iPhone, and a design choice on a ramp for the long hold |
 | Voice transcripts | whisper (`isAndroid \|\| isWindows`) | hidden | hidden | Speech framework, on device |
-| Contacts import | Android | hidden | hidden | `flutter_contacts` gate plus purpose string |
+| Contacts import | Android | **seen on the simulator**: New chat offers the address book as on Android (`PhoneContacts.isSupported`), with `NSContactsUsageDescription`. Limited access (iOS 18 and later) counts as allowed and reads only the shared contacts; the system prompt is shown once, and once it was refused, or access is off in Settings, there is no offer row (the plugin reports `permanentlyDenied` or `restricted`, and a request would show nothing). Entries are matched on the device; a picked person's number or email goes to the user's bridges (`resolve_identifier`, `create_dm`), as on Android | hidden | macOS: `flutter_contacts` gate, not assessed |
 | Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | none | `NSSpellChecker` |
 | Hardware keyboard Enter | Android: its own switch, Send on enter with a physical keyboard | **built, seen on the iPhone simulator**: the same switch (`ComposerEnter.physicalKeyboardHasOwnSwitch`); a hardware Return sends, Shift+Return starts a line, the on-screen keyboard's Return follows Send on enter. With Send on enter on and the hardware switch off, the composer types the line break itself, since UIKit would turn the Return into the send action (`ComposerEnter.typesLineBreak`). Not seen on an iPad | Enter sends, Shift+Enter a new line | none needed |
 | Context menus | Windows native menu | Flutter menu | Flutter menu | `SystemContextMenu` on iOS, `NSMenu` on macOS |
@@ -223,6 +223,11 @@ typing indicators, read status, app lock, one-time-code detection.
   cobalt is (0, 92, 223) and the loader's (26, 90, 215). The SplashBoard snapshots hold (26, 90,
   215) tagged Display P3. Retagging the launch image and the storyboard colour did not change what
   reaches the snapshot; left as it was until a device shows whether it happens there.
+- 2026-12-02: phone contacts in New chat on iPhone. Seen on the simulator: the offer row, the
+  system prompt with Seam's purpose string, Select Contacts with two picked (New chat then lists
+  only those two), Don't Allow (the row goes and stays gone), and full access. Found on the way:
+  with access refused at the system level but not declined in the app, the row was shown and a
+  tap did nothing, as iOS shows its prompt once; the row is now left out in that state.
 
 ## Needs Grayson
 

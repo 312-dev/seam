@@ -8,23 +8,46 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:matrix/matrix.dart';
 
-/// The phone's address book for New Chat, Android only.
+/// The phone's address book for New Chat, on Android and iPhone.
 ///
-/// The entries stay on the device: New Chat only sends a number on to the
-/// user's own bridges, and only for a person the user taps.
+/// The entries stay on the device: New Chat only sends a number or email on
+/// to the user's own bridges, and only for a person the user picks.
+///
+/// iOS 18 and later can give access to only the contacts the user picks
+/// ([PermissionStatus.limited]); that counts as allowed, and reading the
+/// address book then returns those contacts.
 class PhoneContacts {
   PhoneContacts._();
 
   static Future<List<PhoneBookEntry>>? _loaded;
 
   /// Whether this platform has an address book New Chat reads.
-  static bool get isSupported => PlatformInfos.isAndroid;
+  static bool get isSupported => PlatformInfos.isAndroid || PlatformInfos.isIOS;
 
   /// Whether New Chat offers to read the address book: supported, not yet
-  /// allowed, and the user has not said no.
+  /// allowed, the user has not said no, and the system can still ask.
+  ///
+  /// iOS asks once: after a refusal there, or with access switched off in
+  /// Settings or by a policy, the plugin reports
+  /// [PermissionStatus.permanentlyDenied] or [PermissionStatus.restricted]
+  /// and a request shows nothing, so there is no offer. Android's check
+  /// reports only granted or denied, and asks again after one refusal.
   static Future<bool> shouldOffer() async {
     if (!isSupported || AppSettings.phoneContactsDeclined.value) return false;
-    return !await isAllowed();
+    final PermissionStatus status;
+    try {
+      status = await FlutterContacts.permissions.check(PermissionType.read);
+    } catch (e, s) {
+      Logs().w('Unable to check the contacts permission', e, s);
+      return true;
+    }
+    return switch (status) {
+      PermissionStatus.granted ||
+      PermissionStatus.limited ||
+      PermissionStatus.permanentlyDenied ||
+      PermissionStatus.restricted => false,
+      PermissionStatus.denied || PermissionStatus.notDetermined => true,
+    };
   }
 
   static Future<bool> isAllowed() async {

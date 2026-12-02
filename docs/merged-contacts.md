@@ -565,9 +565,13 @@ directory:
    `provisionedBridgeNames` list, and one whose `whoami` fails is skipped.
    A bridge that answers `contacts` with `M_UNRECOGNIZED` (iMessage) has
    no list. Requests carry the user's access token and `user_id`.
-3. On Android, the phone's address book (`flutter_contacts`), once the
-   user allows it from a row in the list. Saying no is remembered
-   (`phoneContactsDeclined`) and the row is not shown again.
+3. On Android and iPhone, the phone's address book (`flutter_contacts`),
+   once the user allows it from a row in the list. Saying no is remembered
+   (`phoneContactsDeclined`) and the row is not shown again. iOS 18 and
+   later can share only the contacts the user picks; that counts as
+   allowed, and only those are read. iOS asks once, so the row is not
+   shown while the system has refused (`PhoneContacts.shouldOffer`): after
+   a refusal at its prompt, or with access off in Settings.
 
 Contact list and address book entries are matched here
 (`matchesPersonQuery`): the name, an email, or a contact's handle (an

@@ -837,8 +837,8 @@ class NewChatPersonTile extends StatelessWidget {
   }
 }
 
-/// The row that offers to list the phone's contacts, on Android until the
-/// user answers.
+/// The row that offers to list the phone's contacts, on Android and iPhone
+/// until the user answers (`PhoneContacts.shouldOffer`).
 class PhoneContactsOfferTile extends StatelessWidget {
   final NewPrivateChatController controller;
 
