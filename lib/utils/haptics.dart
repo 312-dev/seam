@@ -89,7 +89,9 @@ class Haptics {
   }
 
   /// A firm press in the chat list rises towards its peek, now at
-  /// [progress] (0 to 1) and [remaining] from it at its current pace: one
+  /// [progress] (0 to 1) and [remaining] from it at its current pace, or a
+  /// long press is held on towards one where the screen reports no usable
+  /// pressure, from 0 over `FirmPressGate.extendedHold`: one
   /// continuous vibration whose strength follows the progress, from barely
   /// felt to moderate, until [chatPeeked] takes over, played through the
   /// effect haptics channel (`PeekRamp.kt` on Android, a Core Haptics

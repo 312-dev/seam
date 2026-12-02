@@ -3427,8 +3427,8 @@
   "@showPhoneContacts": {
     "description": "Row in New Chat on Android that asks for the contacts permission so people from the phone's address book are listed."
   },
-  "showPhoneContactsHint": "Find anyone in your contacts on any network. Your contacts stay on this device and are matched here.",
-  "@showPhoneContactsHint": {
+  "showPhoneContactsMatchHint": "Seam matches your contacts on this device. When you start a chat with a contact, their number or email is sent to your server to find them on your networks.",
+  "@showPhoneContactsMatchHint": {
     "description": "Second line of the row that asks for the contacts permission in New Chat."
   },
   "notNow": "Not now",
