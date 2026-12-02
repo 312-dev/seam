@@ -48,7 +48,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Menus with icons, 48 dp rows on phones and 44 dp on desktops | yes | yes | yes | yes | The Windows composer's right-click menu is a native Win32 menu by design |
 | Link preview icons | yes | yes | yes | yes | |
 | Media auth refresh and Try again | yes | yes | yes | yes | |
-| Push fallback with room names | yes | partial: the Notification Service Extension has its own room-name fallback; push only in builds with `SEAM_PUSH_GATEWAY_URL`; whether its placeholder is replaced after the next sync is being checked | n/a: notifications come from the running app's sync | n/a: as macOS | iOS: seam-apple is checking what happens to the placeholder today before calling it a gap; the first end-to-end push through the push gateway needs a device (Device checks, below) |
+| Push fallback with room names | yes | partial: the Notification Service Extension has its own room-name fallback; push only in builds with `SEAM_PUSH_GATEWAY_URL`; whether its placeholder is replaced after the next sync is being checked | n/a: notifications come from the running app's sync | n/a: as macOS | iOS: seam-apple is checking what happens to the placeholder today before calling it a gap; a push through the push gateway arrived on an iPhone on 2026-12-02 (Apple's sandbox) |
 | Group avatars in New chat | yes | yes | yes | yes | |
 | Contacts per bridge (bridge contact search) | yes | yes | yes | yes | |
 | Phone contacts in New chat (the offer row, matching the address book) | yes | yes on `feat/apple` (`PhoneContacts.isSupported`): the same row and matching; iOS 18's limited access reads only the contacts shared; after a refusal (iOS asks once) or with access off in Settings there is no row. Seen on the simulator | no (`PhoneContacts.isSupported` leaves it out) | no, as macOS | macOS: the plugin builds there, not assessed, seam-apple. Windows: not assessed, Windows |
@@ -209,9 +209,9 @@ and the constraints, and where it stands. Dart contracts are on
    replaced after the next sync (check what happens today before calling it
    a gap), and seeing the extension give a real push with a one-time code its
    Copy code button (built, and seen with `simctl push`), and Mute change the
-   room's push rule. The photo thumbnail and the
-   first end-to-end push through the push gateway need a device (Device
-   checks, below).
+   room's push rule. The photo thumbnail needs a device (Device
+   checks, below); a push through the push gateway arrived on an iPhone on
+   2026-12-02 (Apple's sandbox; the production route needs a TestFlight build).
 8. **iPad hardware keyboard Enter.** Built on `feat/apple`:
    `ComposerEnter.physicalKeyboardHasOwnSwitch` is true on Android and iOS,
    and the settings row follows it. iOS sends Flutter a key event only for a
@@ -278,4 +278,5 @@ the phone being registered:
 - item 10, a picked photo or video that downloads from iCloud (its tile's
   ring filling, and a failed download leaving a notice), a Live Photo and a
   slow-motion video;
-- the first end-to-end push through the push gateway.
+- a push through the push gateway on Apple's production route (the sandbox
+  route arrived on 2026-12-02).

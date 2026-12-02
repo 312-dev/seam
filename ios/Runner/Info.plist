@@ -47,7 +47,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
-	<true/>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -63,6 +63,8 @@
 	<string>Play audio and voice messages through Bluetooth devices.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos and videos to send in a chat.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Seam connects to your server when it runs on your own network, such as a home server.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Seam matches your contacts on this device. When you start a chat with a contact, their number or email is sent to your server to find them on your networks.</string>
 	<key>NSFaceIDUsageDescription</key>
