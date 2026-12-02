@@ -368,6 +368,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
                 outerContext: context,
                 fontSize: fontSize,
                 isUser: matrixId == room.client.userID,
+                textColor: textColor,
               ),
             );
           }
@@ -387,6 +388,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
                 outerContext: context,
                 fontSize: fontSize,
                 isRoom: true,
+                textColor: textColor,
               ),
             );
           }
@@ -998,10 +1000,11 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
 }
 
 /// A mention chip: a stadium-shaped tag in the text for a user or a room,
-/// with a 16dp avatar (a "#" glyph for a room) before its label. Every
-/// mention is the same chip; a mention of someone else, or of a room, has a
-/// neutral tonal fill, and a mention of the user the accent fill with a bold
-/// label, so it stands out in the conversation.
+/// with a 16dp avatar (a "#" glyph for a room) before its bold label. Every
+/// mention is the same chip; a mention of someone else, or of a room, is
+/// drawn in the colour of the text around it on a translucent layer of that
+/// colour, and a mention of the user has the accent fill, so it stands out
+/// in the conversation.
 class MatrixPill extends StatelessWidget {
   final String name;
   final BuildContext outerContext;
@@ -1015,6 +1018,10 @@ class MatrixPill extends StatelessWidget {
   /// Whether the chip mentions a room, which shows "#" for the avatar.
   final bool isRoom;
 
+  /// The colour of the text around the chip, the bubble's: a chip for
+  /// someone else or a room is drawn in it. The theme's onSurface when null.
+  final Color? textColor;
+
   const MatrixPill({
     super.key,
     required this.name,
@@ -1025,13 +1032,15 @@ class MatrixPill extends StatelessWidget {
     this.isUser = false,
     this.isRoom = false,
     this.avatarName,
+    this.textColor,
   });
 
   static const double avatarSize = 16;
 
-  /// The fill of a chip for someone else or a room.
-  static Color neutralFill(ColorScheme scheme) =>
-      scheme.onSurface.withAlpha(36);
+  /// The fill of a chip for someone else or a room: a translucent layer of
+  /// the text around it, [textColor], or of the theme's onSurface.
+  static Color neutralFill(ColorScheme scheme, [Color? textColor]) =>
+      (textColor ?? scheme.onSurface).withAlpha(36);
 
   /// The name the avatar's initial and colour come from, when it differs
   /// from the label: the member's display name for a label written as
@@ -1041,11 +1050,13 @@ class MatrixPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // The neutral fill is a translucent layer of the text colour rather
-    // than a surface tone, since incoming bubbles already are a surface
-    // tone and an outgoing one can be any network's colour.
-    final fill = isUser ? scheme.primaryContainer : neutralFill(scheme);
-    final onFill = isUser ? scheme.onPrimaryContainer : scheme.onSurface;
+    // The neutral fill is a translucent layer of the bubble's text colour,
+    // and the label that colour, rather than a surface tone: incoming
+    // bubbles already are a surface tone, and an outgoing one can be any
+    // network's colour, with white text on it.
+    final text = textColor ?? scheme.onSurface;
+    final fill = isUser ? scheme.primaryContainer : neutralFill(scheme, text);
+    final onFill = isUser ? scheme.onPrimaryContainer : text;
     final fontSize = this.fontSize;
     const height = avatarSize + 4;
     return Material(
@@ -1099,9 +1110,8 @@ class MatrixPill extends StatelessWidget {
                       style: TextStyle(
                         color: onFill,
                         fontSize: fontSize == null ? null : fontSize * 0.9,
-                        fontWeight: isUser
-                            ? FontWeight.bold
-                            : FontWeight.normal,
+                        // As bold text in a bubble is.
+                        fontWeight: FontWeight.bold,
                         height: 1.25,
                       ),
                     ),

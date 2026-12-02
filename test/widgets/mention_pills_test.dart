@@ -290,6 +290,52 @@ void main() {
       }
     });
 
+    testWidgets('in the user\'s own bubble a chip for someone else or a room '
+        'takes the bubble\'s text colour, bold, on a layer of it', (
+      tester,
+    ) async {
+      final room = groupRoom();
+      addFakeBridge(room);
+      await pump(
+        tester,
+        Event(
+          content: {
+            'msgtype': 'm.text',
+            'body': 'Harrison in #lounge',
+            'format': 'org.matrix.custom.html',
+            'formatted_body':
+                '<a href="https://matrix.to/#/$harrison">Harrison</a> in '
+                '<a href="https://matrix.to/#/#lounge:x">#lounge</a>',
+          },
+          type: EventTypes.Message,
+          eventId: r'$own',
+          senderId: client.userID!,
+          originServerTs: DateTime(2026, 12, 1),
+          status: EventStatus.synced,
+          room: room,
+        ),
+      );
+      final textColor = tester
+          .widget<HtmlMessage>(find.byType(HtmlMessage))
+          .textColor;
+      final scheme = Theme.of(tester.element(pill(harrison))).colorScheme;
+      // The bubble's text is not the theme's, or this would prove nothing.
+      expect(textColor, isNot(scheme.onSurface));
+      for (final p in [
+        pill(harrison),
+        find.byKey(const Key('room_pill_#lounge:x')),
+      ]) {
+        final style = tester.widget<Text>(label(p)).style!;
+        expect(style.color, textColor);
+        expect(style.fontWeight, FontWeight.bold);
+        expect(
+          (tester.widget<DecoratedBox>(chip(p)).decoration as BoxDecoration)
+              .color,
+          textColor.withAlpha(36),
+        );
+      }
+    });
+
     testWidgets('someone else is a neutral chip, the user the accent one', (
       tester,
     ) async {
@@ -304,7 +350,8 @@ void main() {
       expect(fill(pill(harrison)), MatrixPill.neutralFill(scheme));
       expect(fill(room), MatrixPill.neutralFill(scheme));
       expect(style(pill(harrison)).color, scheme.onSurface);
-      expect(style(pill(harrison)).fontWeight, isNot(FontWeight.bold));
+      expect(style(pill(harrison)).fontWeight, FontWeight.bold);
+      expect(style(room).fontWeight, FontWeight.bold);
 
       expect(fill(pill(client.userID!)), scheme.primaryContainer);
       expect(style(pill(client.userID!)).color, scheme.onPrimaryContainer);
