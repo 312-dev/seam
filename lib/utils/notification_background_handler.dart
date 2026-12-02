@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
+import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/logcat_mirror.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -99,10 +100,10 @@ Future<void> notificationTapBackground(
       ? (await ClientManager.getClients(store: store, initialize: false)).first
       : (await ClientManager.createClient(clientName, store));
   await client.abortSync();
-  await client.init(
-    waitForFirstSync: false,
-    waitUntilLoadCompletedLoaded: false,
-  );
+  // With the restore the main isolate's start uses: the SDK ends a failed
+  // init by clearing the session in the database both isolates share, and
+  // the restore puts it back from the backup.
+  await client.initWithRestore();
 
   if (!client.isLogged()) {
     throw Exception('Notification tab in background but not logged in!');
