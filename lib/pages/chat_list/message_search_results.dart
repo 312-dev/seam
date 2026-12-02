@@ -6,6 +6,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/merged_contact_actions.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -121,11 +122,12 @@ class _MessageSearchResultsState extends State<MessageSearchResults> {
         // A hit can name a room the account has left since the message was
         // indexed. There is no chat to open for it.
         final where = widget.where;
+        // Nor are messages the user deleted for themselves.
         final hits = [
           for (final hit in _search.hits)
             if (where == null || where(hit))
               if (widget.client.getRoomById(hit.roomId) case final room?)
-                (hit, room),
+                if (!room.clearedHides(hit.eventId, hit.timestamp)) (hit, room),
         ];
         final String? status;
         if (hits.isNotEmpty || _search.isLoading) {

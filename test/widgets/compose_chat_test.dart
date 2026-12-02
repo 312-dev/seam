@@ -16,6 +16,7 @@ import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat_view.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
@@ -1344,6 +1345,46 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('compose-send')));
       await tester.pumpAndSettle();
       expect(delivery.started, ['imessage +14045550199']);
+    });
+
+    testWidgets('a person whose bridged chat the user left is not looked up '
+        'on that network until Try again', (tester) async {
+      // Asking the iMessage bridge about them would drop the chat the user
+      // left and start a new one.
+      await LeftPortals.record(client, [
+        const LeftPortal(
+          roomId: '!old-imsg:x',
+          bot: '@imessagebot:x',
+          network: 'iMessage',
+          ghost: '@imessage_tel=3a+14045550199:x',
+          identifiers: ['tel:+14045550199'],
+        ),
+      ]);
+      delivery.reachable['imessage +14045550199'] = const BridgeUser(
+        id: 'imsg-0199',
+      );
+      await pump(tester);
+      await tester.enterText(toField, '404-555-0199');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        delivery.resolved.where((asked) => asked.startsWith('imessage')),
+        isEmpty,
+      );
+      // Other networks are asked as usual.
+      expect(delivery.resolved, contains('gmessages +14045550199'));
+      expect(
+        find.text(
+          "Couldn't check +1 404 555 0199 on iMessage: you left your chat "
+          'with them. Try again to start a new one',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Try again'));
+      await tester.pumpAndSettle();
+      expect(delivery.resolved, contains('imessage +14045550199'));
+      expect(find.textContaining("Couldn't check"), findsNothing);
     });
 
     Future<void> typeNumber(WidgetTester tester) async {

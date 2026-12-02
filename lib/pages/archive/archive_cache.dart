@@ -9,8 +9,9 @@ import 'package:matrix/matrix.dart';
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
 
-/// Keeps the last loaded archive in the client's database so the archive page
-/// can show it at once.
+/// Keeps the last loaded list of left rooms (the "archive" of the Matrix
+/// SDK, not the Archived page of chats the user is still in) in the
+/// client's database so the Left chats page can show it at once.
 ///
 /// The homeserver only lists left rooms in a full `/sync` with
 /// `include_leave`, which makes it build every joined room as well. On an

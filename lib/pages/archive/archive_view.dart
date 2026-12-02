@@ -20,7 +20,7 @@ class ArchiveView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const Center(child: BackButton()),
-        title: Text(L10n.of(context).archive),
+        title: Text(L10n.of(context).leftChats),
         actions: [
           if (controller.loaded && controller.archive.isNotEmpty)
             Padding(
@@ -58,9 +58,7 @@ class ArchiveView extends StatelessWidget {
               );
             } else {
               if (controller.archive.isEmpty) {
-                return const Center(
-                  child: Icon(Icons.archive_outlined, size: 80),
-                );
+                return const Center(child: Icon(Icons.logout, size: 80));
               }
               return ListView.builder(
                 itemCount: controller.archive.length,
@@ -68,7 +66,7 @@ class ArchiveView extends StatelessWidget {
                   controller.archive[i].room,
                   onForget: () => controller.forgetRoomAction(i),
                   onTap: () => context.go(
-                    '/rooms/archive/${controller.archive[i].room.id}',
+                    '/rooms/left/${controller.archive[i].room.id}',
                     extra: controller.archive[i].timeline,
                   ),
                 ),

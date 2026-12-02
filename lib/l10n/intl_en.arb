@@ -504,7 +504,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "clearArchive": "Clear archive",
+  "clearArchive": "Clear left chats",
   "close": "Close",
   "@close": {
     "type": "String",
@@ -2205,7 +2205,7 @@
     }
   },
   "pleaseEnterANumber": "Please enter a number greater than 0",
-  "archiveRoomDescription": "The chat will be moved to the archive. Other users will be able to see that you have left the chat.",
+  "archiveRoomDescription": "Others in the chat will see that you left. You can still read it under Left chats.",
   "roomUpgradeDescription": "The chat will then be recreated with the new room version. All participants will be notified that they need to switch to the new chat. You can find out more about room versions at https://spec.matrix.org/latest/rooms/",
   "removeDevicesDescription": "You will be logged out of this device and will no longer be able to receive messages.",
   "banUserDescription": "The user will be banned from the chat and will not be able to enter the chat again until they are unbanned.",
@@ -5341,5 +5341,78 @@
     "placeholders": {"reaction": {"type": "String"}, "count": {"type": "int"}}
   },
   "notificationNewMessage": "New message",
-  "@notificationNewMessage": {"description": "The line of a chat's notification for a message that could not be loaded (no network) or decrypted; the chat's name and the sender show beside it"}
+  "@notificationNewMessage": {"description": "The line of a chat's notification for a message that could not be loaded (no network) or decrypted; the chat's name and the sender show beside it"},
+  "archived": "Archived",
+  "@archived": {"description": "Title of the page of archived chats, and of the row at the top of the chat list that opens it. An archived chat is out of the chat list, history kept, until a new message arrives"},
+  "unarchive": "Unarchive",
+  "@unarchive": {"description": "Action that puts an archived chat back in the chat list"},
+  "archivedChatsCaption": "A new message brings a chat back to your chat list, history and all.",
+  "@archivedChatsCaption": {"description": "Line at the top of the Archived page"},
+  "noArchivedChats": "No archived chats",
+  "@noArchivedChats": {"description": "The Archived page when no chat is archived"},
+  "chatArchived": "{chat} archived",
+  "@chatArchived": {
+    "description": "Snackbar, with an Undo button, after one chat was archived",
+    "placeholders": {"chat": {"type": "String"}}
+  },
+  "chatsArchived": "{count, plural, =1{1 chat archived} other{{count} chats archived}}",
+  "@chatsArchived": {
+    "description": "Snackbar, with an Undo button, after the selected chats were archived",
+    "type": "String",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "deleteChat": "Delete chat",
+  "@deleteChat": {"description": "Menu entry and button that deletes a chat for the user only: its messages are hidden on all of the user's devices, and it comes back with the next new message"},
+  "deleteChatForYouQuestion": "Delete this chat for you?",
+  "@deleteChatForYouQuestion": {"description": "Title of the confirmation before deleting one chat for the user only"},
+  "deleteChatsForYouQuestion": "{count, plural, =1{Delete 1 chat for you?} other{Delete {count} chats for you?}}",
+  "@deleteChatsForYouQuestion": {
+    "description": "Title of the confirmation before deleting several chats, or a merged conversation's chats, for the user only",
+    "type": "String",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "deleteChatForYouDescription": "Its messages are hidden on all your devices. Others in the chat keep theirs.",
+  "@deleteChatForYouDescription": {"description": "Body of the confirmation before deleting one chat for the user only"},
+  "deleteChatsForYouDescription": "Their messages are hidden on all your devices. Others in the chats keep theirs.",
+  "@deleteChatsForYouDescription": {"description": "Body of the confirmation before deleting several chats for the user only"},
+  "earlierMessagesDeleted": "Earlier messages deleted",
+  "@earlierMessagesDeleted": {"description": "Small line at the top of a chat the user deleted for themselves, above the messages that came after"},
+  "leaveChatQuestion": "Leave this chat?",
+  "@leaveChatQuestion": {"description": "Title of the confirmation before leaving one chat"},
+  "leaveChatsDescription": "Others in the chats will see that you left. You can still read them under Left chats.",
+  "@leaveChatsDescription": {"description": "Body of the confirmation before leaving several Matrix chats"},
+  "leaveBridgedChatDescription": "You leave it in Seam only. On {network} you are still in the chat and no one is told, and a new message there may add you back here.\n\nTo hide it until then, archive it instead.",
+  "@leaveBridgedChatDescription": {
+    "description": "Body of the confirmation before leaving a chat bridged from another network, such as Telegram: leaving does nothing there, and the bridge may add the user back",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "leaveBridgedChatsDescription": "You leave them in Seam only. On their networks you are still in the chats and no one is told, and a new message there may add you back here.\n\nTo hide them until then, archive them instead.",
+  "@leaveBridgedChatsDescription": {"description": "Body of the confirmation before leaving several bridged chats"},
+  "leaveMixedChatsDescription": "Others in the Matrix chats will see that you left. Bridged chats you leave in Seam only: on their networks you are still in them, and a new message there may add you back here.",
+  "@leaveMixedChatsDescription": {"description": "Body of the confirmation before leaving selected chats of which some are bridged and some are not"},
+  "leftChats": "Left chats",
+  "@leftChats": {"description": "Title of the page, and its menu entry, listing the chats the user left"},
+  "swipeArchiveDescription": "Hides the chat until a new message",
+  "@swipeArchiveDescription": {"description": "Under Archive in the picker of a chat list swipe action"},
+  "swipeDeleteDescription": "Asks first. Clears it for you only",
+  "@swipeDeleteDescription": {"description": "Under Delete in the picker of a chat list swipe action"},
+  "leftChatCheckSkipped": "you left your chat with them. Try again to start a new one",
+  "@leftChatCheckSkipped": {"description": "The reason in \"Couldn't check {name} on {network}: {error}\" on the compose screen, when the user left their bridged chat with this person: asking the network again would make it start a new chat, so it is not asked until the user taps Try again"},
+  "leftChatAddTitle": "You left your chat with {name}",
+  "@leftChatAddTitle": {
+    "description": "Title of the question before looking up, to add to a group, someone whose bridged one-to-one chat the user left",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "leftChatAddMessage": "Looking them up on {network} makes it start a new chat with them in place of the one you left.",
+  "@leftChatAddMessage": {
+    "description": "Body of the question before looking up someone whose bridged chat the user left",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "leftChatAddAnyway": "Add anyway",
+  "@leftChatAddAnyway": {"description": "Button of the question before looking up someone whose bridged chat the user left"},
+  "leftChatNotAdded": "You left your chat with them on {network}",
+  "@leftChatNotAdded": {
+    "description": "Why someone was not added to a group: the user left their bridged chat with them, and looking them up would start a new one",
+    "placeholders": {"network": {"type": "String"}}
+  }
 }

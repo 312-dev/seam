@@ -6,6 +6,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/add_people/add_people_view.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
@@ -191,6 +192,21 @@ class AddPeopleController extends State<AddPeople> {
       future: () async {
         for (final member in members) {
           try {
+            final person = member.person;
+            // Never asked about unbidden: someone whose chat on this
+            // bridge the user left (see toggleGroupMember).
+            final left =
+                member.user.mxid != null || leftChatConfirmed[person] == true
+                ? null
+                : LeftPortals.matching(
+                    client,
+                    bot: bridge.bridgeBot,
+                    identifier: member.user.id,
+                    userIds: person.userIds,
+                    phones: person.phones,
+                    emails: person.emails,
+                  );
+            if (left != null) throw LeftPortalException(left);
             final ghost =
                 member.user.mxid ??
                 (await widget.delivery.resolveOnNetwork(
@@ -236,7 +252,11 @@ class AddPeopleController extends State<AddPeople> {
       title: l10n.peopleNotAdded,
       message: [
         for (final MapEntry(key: member, value: error) in failed.entries)
-          '${member.person.name}: ${error == null ? l10n.notOnNetwork(bridge.displayName) : error.toLocalizedString(context)}',
+          '${member.person.name}: ${switch (error) {
+            null => l10n.notOnNetwork(bridge.displayName),
+            LeftPortalException() => l10n.leftChatNotAdded(bridge.displayName),
+            _ => error.toLocalizedString(context),
+          }}',
       ].join('\n'),
     );
   }

@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
@@ -262,7 +263,7 @@ class _SpaceViewState extends State<SpaceView> {
           ),
           menuRow(
             value: SpaceChildAction.leave,
-            icon: Icons.delete_outlined,
+            icon: Icons.logout,
             label: L10n.of(context).leave,
             destructive: true,
           ),
@@ -316,10 +317,7 @@ class _SpaceViewState extends State<SpaceView> {
           future: () => room!.markUnread(false),
         );
       case SpaceChildAction.leave:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.leave(),
-        );
+        await confirmLeaveChats(context, [room!]);
     }
   }
 

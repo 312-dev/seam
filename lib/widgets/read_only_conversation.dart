@@ -79,7 +79,9 @@ class _ReadOnlyConversationState extends State<ReadOnlyConversation> {
         return;
       }
       setState(() => _timeline = timeline);
-      if (TimelineEntries.of(timeline).events.length < widget.fillCount &&
+      final entries = TimelineEntries.of(timeline);
+      if (entries.events.length < widget.fillCount &&
+          !entries.earlierDeleted &&
           timeline.canRequestHistory) {
         await timeline.requestHistory();
       }

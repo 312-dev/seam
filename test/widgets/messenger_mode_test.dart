@@ -100,7 +100,7 @@ void main() {
           'Set status',
           'Snooze notifications',
           'Invite contact',
-          'Archive',
+          'Left chats',
           'Settings',
         ]) {
           expect(find.text(kept), findsOneWidget, reason: kept);
@@ -131,21 +131,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('a bridged chat has no encryption and deletes instead', (
-      tester,
-    ) async {
-      final room = addFakeChat(client, '!a:x', 'Drew', partner: '@ghost:x');
-      addFakeBridge(room);
-      // Decided per chat: a Matrix contact elsewhere changes nothing here.
-      addFakeChat(client, '!kim:x', 'Kim', partner: '@kim:matrix.org');
-      await openChatMenu(tester, room);
-      expect(find.text('Chat details'), findsOneWidget);
-      expect(find.text('Search'), findsOneWidget);
-      expect(find.text('Encryption'), findsNothing);
-      expect(find.text('Leave'), findsNothing);
-      expect(find.text('Delete conversation'), findsOneWidget);
-      await closeMenu(tester);
-    });
+    testWidgets(
+      'a bridged chat has no encryption and deletes for you instead',
+      (tester) async {
+        final room = addFakeChat(client, '!a:x', 'Drew', partner: '@ghost:x');
+        addFakeBridge(room);
+        // Decided per chat: a Matrix contact elsewhere changes nothing here.
+        addFakeChat(client, '!kim:x', 'Kim', partner: '@kim:matrix.org');
+        await openChatMenu(tester, room);
+        expect(find.text('Chat details'), findsOneWidget);
+        expect(find.text('Search'), findsOneWidget);
+        expect(find.text('Encryption'), findsNothing);
+        expect(find.text('Leave'), findsNothing);
+        expect(find.text('Delete chat'), findsOneWidget);
+        await closeMenu(tester);
+      },
+    );
 
     testWidgets('a plain Matrix room keeps the full menu', (tester) async {
       final room = addFakeChat(
@@ -157,7 +158,7 @@ void main() {
       await openChatMenu(tester, room);
       expect(find.text('Encryption'), findsOneWidget);
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.text('Delete conversation'), findsNothing);
+      expect(find.text('Delete chat'), findsNothing);
       await closeMenu(tester);
     });
 

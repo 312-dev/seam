@@ -780,10 +780,10 @@ class _ChatListItemState extends State<ChatListItem> {
   /// Joins everything the tile shows into one screen reader stop: name,
   /// preview, time and unread count read as one chat, and the tile's tap and
   /// long press stay its actions. It reads as selected while picked in the
-  /// selection mode. The archive's delete button and the copy code button
-  /// ([hasOwnActions]) are actions of their own, so a tile that has one is
-  /// left unmerged. A swipeable row's actions (see [ChatListSwipe]) are
-  /// custom actions of the tile.
+  /// selection mode. The Left chats page's delete button and the copy code
+  /// button ([hasOwnActions]) are actions of their own, so a tile that has
+  /// one is left unmerged. A swipeable row's actions (see [ChatListSwipe])
+  /// are custom actions of the tile.
   Widget _mergeSemantics(
     Widget child, {
     bool hasOwnActions = false,

@@ -5,10 +5,12 @@
 // ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/archived/archived_chats.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
@@ -77,6 +79,24 @@ class FakeChatListClient extends Client {
   ) async {
     accountDataWrites.add(type);
     accountData[type] = BasicEvent(type: type, content: body);
+  }
+
+  /// The room account data written, each as the room ID, the type and the
+  /// content as JSON, a space apart.
+  final roomAccountDataWrites = <String>[];
+
+  @override
+  Future<void> setAccountDataPerRoom(
+    String userId,
+    String roomId,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    roomAccountDataWrites.add('$roomId $type ${jsonEncode(content)}');
+    getRoomById(roomId)?.roomAccountData[type] = BasicEvent(
+      type: type,
+      content: content,
+    );
   }
 }
 
@@ -532,6 +552,10 @@ Future<GoRouter> pumpFakeChatList(
                 'opened contact ${state.pathParameters['contactid']}$at',
               );
             },
+          ),
+          GoRoute(
+            path: 'archived',
+            builder: (context, state) => const ArchivedChats(),
           ),
           GoRoute(
             path: ':roomid',

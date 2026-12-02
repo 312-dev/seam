@@ -6,9 +6,9 @@
 import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_details/chat_details.dart';
+import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,10 +75,12 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
         )
         .listen((u) => setState(() {}));
     // A chat bridged to another network has no Matrix encryption settings
-    // worth showing, and leaving it means deleting the conversation.
+    // worth showing, and a one-to-one one is deleted for the user rather
+    // than left (see ChatDetailsController.deletesForMe).
     final plumbing = MatrixFeatures.forClient(
       widget.room.client,
     ).isRelevant(MatrixFeature.roomPlumbing, room: widget.room);
+    final deletesForMe = ChatDetailsController.deletesForMe(widget.room);
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -91,28 +93,11 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                 widget.onOpenInNewWindow?.call();
                 break;
               case ChatPopupMenuActions.leave:
-                final l10n = L10n.of(context);
                 final router = GoRouter.of(context);
-                final confirmed = await showOkCancelAlertDialog(
-                  context: context,
-                  title: l10n.areYouSure,
-                  message: plumbing
-                      ? l10n.archiveRoomDescription
-                      : l10n.deleteConversationDescription,
-                  okLabel: plumbing ? l10n.leave : l10n.deleteConversation,
-                  cancelLabel: l10n.cancel,
-                  isDestructive: true,
-                );
-                if (confirmed != OkCancelResult.ok) return;
-                if (!context.mounted) return;
-                final result = await showFutureLoadingDialog(
-                  context: context,
-                  future: () => widget.room.leave(),
-                );
-                if (result.error == null) {
-                  router.go('/rooms');
-                }
-
+                final done = deletesForMe
+                    ? await confirmDeleteChatsForMe(context, [widget.room])
+                    : await confirmLeaveChats(context, [widget.room]);
+                if (done) router.go('/rooms');
                 break;
               case ChatPopupMenuActions.details:
                 final onChatDetails = widget.onChatDetails;
@@ -173,10 +158,10 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
               ),
             menuRow(
               value: ChatPopupMenuActions.leave,
-              icon: Icons.delete_outlined,
-              label: plumbing
-                  ? L10n.of(context).leave
-                  : L10n.of(context).deleteConversation,
+              icon: deletesForMe ? Icons.delete_outlined : Icons.logout,
+              label: deletesForMe
+                  ? L10n.of(context).deleteChat
+                  : L10n.of(context).leave,
               destructive: true,
             ),
           ],

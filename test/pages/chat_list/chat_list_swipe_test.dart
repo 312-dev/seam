@@ -121,9 +121,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a left swipe makes the chat low priority, with undo', (
-    tester,
-  ) async {
+  testWidgets('a left swipe set to low priority makes the chat low '
+      'priority, with undo', (tester) async {
+    await AppSettings.chatListSwipeLeft.setItem('lowPriority');
     await pump(tester);
     await swipe(tester, 'Sam Lee', -300);
     expect(rooms['!sam:x']!.calls, ['lowPriority:true']);
@@ -282,7 +282,7 @@ void main() {
     await pump(tester);
     final start = tester.getTopLeft(find.text('Sam Lee'));
     await swipe(tester, 'Sam Lee', -300);
-    expect(find.text('Are you sure?'), findsOneWidget);
+    expect(find.text('Leave this chat?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(rooms['!sam:x']!.calls, isEmpty);
@@ -296,6 +296,7 @@ void main() {
   });
 
   testWidgets('a merged conversation acts on all of its rooms', (tester) async {
+    await AppSettings.chatListSwipeLeft.setItem('lowPriority');
     setMergedContacts(client, {
       'c_1': {
         'rooms': ['!harrison:x', '!squad:x'],
@@ -319,15 +320,17 @@ void main() {
     int id(String label) => CustomSemanticsAction.getIdentifier(
       CustomSemanticsAction(label: label),
     );
-    expect(ids, containsAll([id('Mark as unread'), id('Low priority')]));
+    expect(ids, containsAll([id('Mark as unread'), id('Archive')]));
 
     node.owner!.performAction(
       node.id,
       SemanticsAction.customAction,
-      id('Low priority'),
+      id('Archive'),
     );
     await tester.pumpAndSettle();
-    expect(rooms['!harrison:x']!.calls, ['lowPriority:true']);
+    expect(client.roomAccountDataWrites, [
+      '!harrison:x dev.seam.archived {"event_id":"\$!harrison:x-last"}',
+    ]);
     semantics.dispose();
     await finish(tester);
   });

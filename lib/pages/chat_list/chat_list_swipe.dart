@@ -23,9 +23,11 @@ import 'package:matrix/matrix.dart';
 /// Settings > Chat > Swipe actions and stored by name.
 enum ChatSwipeAction {
   markRead,
-  lowPriority,
+  archive,
+  delete,
   pin,
   mute,
+  lowPriority,
   leave,
   none;
 
@@ -42,6 +44,8 @@ enum ChatSwipeAction {
   /// The action's name in the settings, covering both ways a toggle goes.
   String label(L10n l10n) => switch (this) {
     markRead => l10n.swipeMarkReadOrUnread,
+    archive => l10n.archive,
+    delete => l10n.delete,
     lowPriority => l10n.lowPriority,
     pin => l10n.swipePinOrUnpin,
     mute => l10n.swipeMuteOrUnmute,
@@ -49,12 +53,26 @@ enum ChatSwipeAction {
     none => l10n.swipeNone,
   };
 
+  /// What the action's picker says under its name, for the actions that
+  /// need more than the name: those that ask first, and Archive.
+  String? description(L10n l10n) => switch (this) {
+    archive => l10n.swipeArchiveDescription,
+    delete => l10n.swipeDeleteDescription,
+    leave => l10n.swipeLeaveDescription,
+    _ => null,
+  };
+
+  /// Whether the action removes something, drawn in the error colour.
+  bool get destructive => this == delete || this == leave;
+
   IconData get icon => switch (this) {
     markRead => Icons.mark_email_read_outlined,
+    archive => Icons.archive_outlined,
+    delete => Icons.delete_outlined,
     lowPriority => Icons.low_priority,
     pin => Icons.push_pin_outlined,
     mute => Icons.notifications_off_outlined,
-    leave => Icons.delete_outlined,
+    leave => Icons.logout,
     none => Icons.do_not_disturb_on_outlined,
   };
 
@@ -62,9 +80,10 @@ enum ChatSwipeAction {
   /// threshold, from the scheme's roles so they follow the theme seed.
   (Color, Color) colors(ColorScheme scheme) => switch (this) {
     markRead => (scheme.primaryContainer, scheme.onPrimaryContainer),
+    archive ||
     lowPriority => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
     pin || mute => (scheme.secondaryContainer, scheme.onSecondaryContainer),
-    leave => (scheme.errorContainer, scheme.onErrorContainer),
+    delete || leave => (scheme.errorContainer, scheme.onErrorContainer),
     none => (scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
   };
 }
@@ -127,6 +146,20 @@ SwipeAction? _swipeAction(
             : Icons.mark_email_unread_outlined,
         () => setSelectedRead(controller, chats, read),
       );
+    case ChatSwipeAction.archive:
+      return SwipeAction(
+        action,
+        l10n.archive,
+        Icons.archive_outlined,
+        () => archiveSelected(controller, chats),
+      );
+    case ChatSwipeAction.delete:
+      return SwipeAction(
+        action,
+        l10n.delete,
+        Icons.delete_outlined,
+        () => deleteSelected(controller, chats),
+      );
     case ChatSwipeAction.lowPriority:
       if (chat.isPinned) return null;
       final set = !chat.isLowPriority;
@@ -157,7 +190,7 @@ SwipeAction? _swipeAction(
       return SwipeAction(
         action,
         l10n.leave,
-        Icons.delete_outlined,
+        Icons.logout,
         () => leaveSelected(controller, chats),
       );
     case ChatSwipeAction.none:

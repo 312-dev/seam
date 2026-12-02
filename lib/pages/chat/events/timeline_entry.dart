@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/pages/chat/events/state_event_group.dart';
 import 'package:fluffychat/pages/chat/events/timeline_slot.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +31,12 @@ class TimelineEntries {
   /// sent and, in a group, who has read it.
   final Event? newestOwnEvent;
 
-  TimelineEntries._(this.timeline, this.events)
+  /// Whether the user deleted the chat's earlier messages for themselves
+  /// and the timeline reached that point: [events] stop there, the list
+  /// says so in place of loading more, and asks for no older history.
+  final bool earlierDeleted;
+
+  TimelineEntries._(this.timeline, this.events, {this.earlierDeleted = false})
     : indexByKey = {
         for (var i = 0; i < events.length; i++) keyOf(events[i]): i,
       },
@@ -41,12 +47,16 @@ class TimelineEntries {
       );
 
   /// The events of [timeline] visible in the app, in the thread [threadId]
-  /// when given.
-  factory TimelineEntries.of(Timeline timeline, {String? threadId}) =>
-      TimelineEntries._(
-        timeline,
-        timeline.events.filterByVisibleInGui(threadId: threadId),
-      );
+  /// when given, and after the point the user deleted the chat for
+  /// themselves, if they did (see [clearedCut]).
+  factory TimelineEntries.of(Timeline timeline, {String? threadId}) {
+    final cleared = clearedCut(timeline.events);
+    return TimelineEntries._(
+      timeline,
+      cleared.events.filterByVisibleInGui(threadId: threadId),
+      earlierDeleted: cleared.cut,
+    );
+  }
 
   /// The key an event's entry is built under: its transaction ID while it
   /// has one (the user's own messages), so it keeps its element once the
