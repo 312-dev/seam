@@ -41,6 +41,42 @@ class ShareSheetPage extends StatefulWidget {
       MediaQuery.paddingOf(context).top -
       hostPeek;
 
+  /// Shows the sheet with New chat for [share] over [context]'s page, with
+  /// the conversation [target] in the To field when given, until it is
+  /// closed. Returns the chat the share went to, as its route and name, or
+  /// null when the sheet was closed unsent.
+  ///
+  /// It has one height, so it does not jump as a chat's history comes in,
+  /// and no drag handle: there are no other heights to drag it to. A swipe
+  /// down still closes it, as do the close button and the scrim.
+  static Future<({String route, String name})?> present(
+    BuildContext context,
+    SharedDraft share, {
+    NewChatDelivery delivery = const NewChatDelivery(),
+    String? target,
+  }) {
+    final height = sheetHeight(context);
+    return showModalBottomSheet<({String route, String name})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      useRootNavigator: true,
+      clipBehavior: Clip.hardEdge,
+      builder: (context) => SizedBox(
+        height: height,
+        child: NewPrivateChat(
+          deeplink: null,
+          asSheet: true,
+          share: share,
+          shareTarget: target,
+          delivery: delivery,
+          onSent: (route, name) =>
+              Navigator.of(context).pop((route: route, name: name)),
+        ),
+      ),
+    );
+  }
+
   @override
   State<ShareSheetPage> createState() => _ShareSheetPageState();
 }
@@ -80,28 +116,11 @@ class _ShareSheetPageState extends State<ShareSheetPage> {
 
   Future<void> _show(SharedDraft share) async {
     _showing = true;
-    final height = ShareSheetPage.sheetHeight(context);
-    // One height, so it does not jump as a chat's history comes in, with
-    // no drag handle: there are no other heights to drag it to. A swipe
-    // down still closes it, as do the close button and the scrim.
-    final sent = await showModalBottomSheet<({String route, String name})>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      clipBehavior: Clip.hardEdge,
-      builder: (context) => SizedBox(
-        height: height,
-        child: NewPrivateChat(
-          deeplink: null,
-          asSheet: true,
-          share: share,
-          shareTarget: ShareSheet.target,
-          delivery: widget.delivery,
-          onSent: (route, name) =>
-              Navigator.of(context).pop((route: route, name: name)),
-        ),
-      ),
+    final sent = await ShareSheetPage.present(
+      context,
+      share,
+      delivery: widget.delivery,
+      target: ShareSheet.target,
     );
     _showing = false;
     if (!mounted) return;

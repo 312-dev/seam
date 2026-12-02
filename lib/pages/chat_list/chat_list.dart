@@ -22,6 +22,7 @@ import 'package:fluffychat/pages/chat_list/merged_contact_list.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
+import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
@@ -915,9 +916,38 @@ class ChatListController extends State<ChatList>
             contactIdOf: (roomId) => store.contactForRoom(roomId)?.id,
           );
     final share = SharedDraft(items, fromShareIntent: true);
+    // On iOS the share extension hands what was shared to the app, which
+    // shows the share sheet over the page it is on.
+    if (PlatformInfos.isIOS) {
+      await _shareInSheet(share);
+      return;
+    }
     // The chat a Direct Share picked opens with the share staged; else the
     // compose screen does, for the user to say who it goes to.
     context.go(targetRoute ?? '/rooms/newprivatechat', extra: share);
+  }
+
+  /// Whether the share sheet is up, which a second share leaves as it is.
+  bool _shareSheetShowing = false;
+
+  /// Shows the share sheet for [share], and once it is sent a confirmation
+  /// whose View opens the chat it went to.
+  Future<void> _shareInSheet(SharedDraft share) async {
+    if (_shareSheetShowing) return;
+    _shareSheetShowing = true;
+    final sent = await ShareSheetPage.present(context, share);
+    _shareSheetShowing = false;
+    if (sent == null || !mounted) return;
+    final l10n = L10n.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l10n.sentToName(sent.name)),
+        action: SnackBarAction(
+          label: l10n.shareSheetView,
+          onPressed: () => context.go(sent.route),
+        ),
+      ),
+    );
   }
 
   void _initReceiveSharingIntent() {
