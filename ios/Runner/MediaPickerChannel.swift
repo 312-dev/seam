@@ -23,9 +23,9 @@ import UniformTypeIdentifiers
 /// `takeLost` answers nothing: nothing recreates the app's page while the
 /// picker is open. `copy` takes `id`, has PHPicker write the item to a
 /// temporary file (downloading it from iCloud first when needed), copies
-/// that into `Library/Caches/picked/<id>/<name>` without its location (see
-/// [Representation]) and answers the copy's path; meanwhile it sends
-/// `progress` calls (`id`, `copied`, `total`) in thousandths. A copy that
+/// that into `Library/Caches/picked/<id>/<name>` (see [Representation])
+/// and answers the copy's path; meanwhile it sends `progress` calls (`id`,
+/// `copied`, `total`) in thousandths. A copy that
 /// fails answers `copy_failed`, a cancelled one `cancelled`. `thumbnail`
 /// takes `uri` and `size` and answers `bytes` (JPEG), `width` and `height`,
 /// made from the copy once it is there, or null. `cancel` takes `id` and
@@ -201,43 +201,15 @@ final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         return try representation.copy(from: url, to: target)
       }
-      DispatchQueue.main.async { self.loaded(item, outcome, target: target) }
+      DispatchQueue.main.async {
+        item.progressObservation = nil
+        item.progress = nil
+        self.finish(item, outcome)
+      }
     }
     item.progress = progress
     item.progressObservation = progress.observe(\.fractionCompleted) { [weak self] progress, _ in
-      let share = representation.isVideo ? 0.5 : 1
-      DispatchQueue.main.async { self?.report(item, progress.fractionCompleted * share) }
-    }
-  }
-
-  /// PHPicker's file is in the container at [outcome]: a photo is done, a
-  /// video goes on to lose its location.
-  private func loaded(_ item: Item, _ outcome: Result<URL, Error>, target: URL) {
-    item.progressObservation = nil
-    item.progress = nil
-    guard !item.cancelled, item.representation.isVideo, case .success(let source) = outcome
-    else {
-      finish(item, outcome)
-      return
-    }
-    let session = Representation.exportWithoutLocation(from: source, to: target) {
-      [weak self] outcome in
-      try? FileManager.default.removeItem(at: source)
-      DispatchQueue.main.async {
-        item.export = nil
-        self?.finish(item, outcome)
-      }
-    }
-    item.export = session
-    watchExport(item)
-  }
-
-  /// Reports a running export's progress until it ends.
-  private func watchExport(_ item: Item) {
-    guard let session = item.export else { return }
-    report(item, 0.5 + Double(session.progress) / 2)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-      self?.watchExport(item)
+      DispatchQueue.main.async { self?.report(item, progress.fractionCompleted) }
     }
   }
 
@@ -291,9 +263,8 @@ final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
     item.copyResult = nil
     reply?(FlutterError(code: "cancelled", message: "The copy was cancelled.", details: nil))
     if case .loading = item.state {
-      // The load or export then ends, and finish deletes what it wrote.
+      // The load then ends, and finish deletes what it wrote.
       item.progress?.cancel()
-      item.export?.cancelExport()
     } else {
       deleteCopy(of: id)
       item.takeThumbnailWaiters().forEach { $0(nil) }
@@ -388,7 +359,6 @@ private final class Item {
   var cancelled = false
   var progress: Progress?
   var progressObservation: NSKeyValueObservation?
-  var export: AVAssetExportSession?
   var lastReport = Date.distantPast
   var copyResult: FlutterResult?
   var thumbnailWaiters: [(URL?) -> Void] = []
@@ -416,21 +386,19 @@ private final class Item {
 }
 
 /// The format a picked item is copied in, chosen to send what Android's
-/// Photo Picker sends for the same pick.
+/// Photo Picker sends for the same pick, location aside.
 ///
-/// - Videos come as they were recorded (`.current`: HEVC stays HEVC, a
-///   slow-motion video comes as its original file): PHPicker never
-///   transcodes first, and the send path compresses a video only when the
-///   room needs it.
-/// - A JPEG, PNG, GIF or WebP photo comes as it is. Any other photo (HEIC,
+/// - Videos come in their current format (`.current`: HEVC stays HEVC), so
+///   PHPicker does not transcode first; the send path compresses a video
+///   only when the room needs it.
+/// - A JPEG, PNG, GIF or WebP photo comes as it is, except that PHPicker
+///   re-encodes a JPEG when its Location option is off. Any other photo (HEIC,
 ///   HEIF, ProRAW and other RAW) comes as the JPEG PHPicker renders of it, as
 ///   iOS's image_picker path did: the send path sends a photo's bytes as
 ///   they are, and many Matrix clients and bridged networks cannot show
 ///   HEIC. A Live Photo comes as its still photo.
-/// - Location is removed from photos and videos. Android's Photo Picker
-///   hands an app without `ACCESS_MEDIA_LOCATION` (Seam asks for none) files
-///   with their location redacted, and nothing on the send path removes it,
-///   so iOS removes it here whatever the picker's Location option says.
+/// - Location stays as PHPicker hands it over: the picker's own Location
+///   option decides whether the file it writes has any.
 private struct Representation {
   static let mode = PHPickerConfiguration.AssetRepresentationMode.current
 
@@ -457,76 +425,12 @@ private struct Representation {
     }
   }
 
-  /// Copies PHPicker's temporary file at [source] into the container and
-  /// returns the copy. A photo is written to [target] by ImageIO without its
-  /// GPS data and with its image data unchanged; a video is cloned beside
-  /// [target] (APFS shares its blocks) for [exportWithoutLocation].
+  /// Copies PHPicker's temporary file at [source] to [target]. The copy is
+  /// a clone where both are on one APFS volume (the two share blocks) and
+  /// is streamed otherwise; either way it is never read into memory whole.
   func copy(from source: URL, to target: URL) throws -> URL {
-    let fileManager = FileManager.default
-    if isVideo {
-      let clone = target.deletingLastPathComponent()
-        .appendingPathComponent("source." + (type.preferredFilenameExtension ?? "mov"))
-      try fileManager.copyItem(at: source, to: clone)
-      return clone
-    }
-    if let image = CGImageSourceCreateWithURL(source as CFURL, nil),
-      let imageType = CGImageSourceGetType(image),
-      let metadata = CGImageSourceCopyMetadataAtIndex(image, 0, nil),
-      let destination = CGImageDestinationCreateWithURL(target as CFURL, imageType, 1, nil)
-    {
-      var error: Unmanaged<CFError>?
-      // The photo's own metadata (orientation, date, camera) is kept.
-      if CGImageDestinationCopyImageSource(
-        destination, image,
-        [
-          kCGImageDestinationMetadata: metadata,
-          kCGImageDestinationMergeMetadata: true,
-          kCGImageMetadataShouldExcludeGPS: true,
-        ] as CFDictionary, &error)
-      {
-        return target
-      }
-      NSLog(
-        "[MediaPicker] a photo is copied with its location: %@",
-        "\(String(describing: error?.takeRetainedValue()))")
-      try? fileManager.removeItem(at: target)
-    }
-    // A photo with no metadata, or one ImageIO cannot rewrite losslessly (a
-    // GIF), is copied as it is.
-    try fileManager.copyItem(at: source, to: target)
+    try FileManager.default.copyItem(at: source, to: target)
     return target
-  }
-
-  /// Writes the video at [source] to [target] without re-encoding it,
-  /// leaving out its location and other metadata that identifies the user
-  /// (`AVMetadataItemFilter.forSharing()`). AVFoundation reads and writes
-  /// the samples in pieces.
-  static func exportWithoutLocation(
-    from source: URL, to target: URL, done: @escaping (Result<URL, Error>) -> Void
-  ) -> AVAssetExportSession? {
-    let asset = AVURLAsset(url: source)
-    guard
-      let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough)
-    else {
-      done(.failure(CocoaError(.fileWriteUnknown)))
-      return nil
-    }
-    let fileType = UTType(filenameExtension: target.pathExtension)
-      .map { AVFileType($0.identifier) }
-    session.outputFileType =
-      fileType.flatMap { session.supportedFileTypes.contains($0) ? $0 : nil }
-      ?? session.supportedFileTypes.first
-    session.outputURL = target
-    session.metadataItemFilter = .forSharing()
-    session.exportAsynchronously {
-      switch session.status {
-      case .completed:
-        done(.success(target))
-      default:
-        done(.failure(session.error ?? CocoaError(.userCancelled)))
-      }
-    }
-    return session
   }
 }
 
