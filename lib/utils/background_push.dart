@@ -17,6 +17,7 @@ import 'package:fluffychat/main.dart';
 import 'package:fluffychat/utils/apple_push.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_permission.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/utils/unified_push_gateway.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
@@ -172,7 +173,7 @@ class BackgroundPush {
       await ClientManager.initializeNotificationTaps(
         settings: InitializationSettings(
           android: const AndroidInitializationSettings('notifications_icon'),
-          iOS: DarwinInitializationSettings(
+          iOS: darwinInitializationSettings(
             notificationCategories: darwinNotificationCategories(l10n!),
           ),
         ),
@@ -383,6 +384,12 @@ class BackgroundPush {
       final leavingUnifiedPush =
           route == AndroidPushRoute.firebase &&
           AppSettings.unifiedPushRegistered.value;
+      // iOS asks for permission to show notifications once an account is
+      // signed in, as Android does in setupPusher, and waits for the answer
+      // before it asks for the APNs token.
+      if (PlatformInfos.isIOS) {
+        await requestAppleNotificationPermission(clients);
+      }
       for (final client in clients) {
         Logs().d('SetupPush for Client ${client.clientName}');
         if (client.onLoginStateChanged.value != LoginState.loggedIn ||
