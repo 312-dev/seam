@@ -18,6 +18,11 @@
 // (rendered from the mockup at 93109f694), compare_<theme>_<frame>.png
 // puts it on the left and the built frame on the right.
 //
+// The emoji are drawn in the host's own colour emoji font (Segoe UI Emoji
+// on Windows, Apple Color Emoji on macOS, Noto Color Emoji on Linux), as
+// the app draws them there. On a host with none of these the frames are
+// skipped, as they would show empty boxes for the emoji.
+//
 //   flutter test test/mockups/emoji_popover_built_test.dart
 
 import 'dart:convert';
@@ -54,6 +59,20 @@ const _recents = [
   '😅', '👀', '🤣', '✨', '💀', '😘', '🙌', '😁', '👏', '💯', //
   '🤔', '😎', '🥺', '😢', '😆', '😉', '🤗', '💙',
 ];
+
+/// The host's colour emoji font, by the family name emoji_picker_flutter
+/// asks for (its DefaultEmojiTextStyle), or null on a host without one.
+final (String, File)? _emojiFont = [
+  ('Segoe UI Emoji', File(r'C:\Windows\Fonts\seguiemj.ttf')),
+  ('Apple Color Emoji', File('/System/Library/Fonts/Apple Color Emoji.ttc')),
+  (
+    'Noto Color Emoji',
+    File('/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'),
+  ),
+].where((font) => font.$2.existsSync()).firstOrNull;
+
+/// What the theme falls back to for emoji in the rest of the app's text.
+const _emojiFallback = 'HostEmoji';
 
 class _Matrix extends FakeMatrix {
   _Matrix(super.fakeClient, super.prefs);
@@ -114,13 +133,13 @@ void main() {
           'MaterialIcons',
         )..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync()))))
         .load();
-    final emoji = File(r'C:\Windows\Fonts\seguiemj.ttf');
-    expect(emoji.existsSync(), isTrue, reason: emoji.path);
+    final emoji = _emojiFont;
+    if (emoji == null) return;
     // Under the name the theme's fallback uses, and under the one the
-    // emoji picker asks for on Windows.
-    for (final family in ['SegoeEmoji', 'Segoe UI Emoji']) {
+    // emoji picker asks for.
+    for (final family in [_emojiFallback, emoji.$1]) {
       await (FontLoader(family)..addFont(
-            Future.value(ByteData.sublistView(emoji.readAsBytesSync())),
+            Future.value(ByteData.sublistView(emoji.$2.readAsBytesSync())),
           ))
           .load();
     }
@@ -219,6 +238,13 @@ void main() {
       testWidgets(
         '${brightness.name} ${frame.file}',
         (tester) async {
+          if (_emojiFont == null) {
+            markTestSkipped(
+              'No colour emoji font on this host (Segoe UI Emoji, Apple Color '
+              'Emoji or Noto Color Emoji): the emoji would be empty boxes.',
+            );
+            return;
+          }
           const dpr = 2.0;
           tester.view.physicalSize = frame.size * dpr;
           tester.view.devicePixelRatio = dpr;
@@ -270,11 +296,11 @@ void main() {
                       brightness,
                       _seed,
                     );
-                    // The emoji font Windows falls back to.
+                    // The emoji font the host falls back to.
                     return Theme(
                       data: theme.copyWith(
                         textTheme: theme.textTheme.apply(
-                          fontFamilyFallback: const ['SegoeEmoji'],
+                          fontFamilyFallback: const [_emojiFallback],
                         ),
                       ),
                       child: child!,
