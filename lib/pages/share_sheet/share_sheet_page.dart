@@ -8,17 +8,21 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/utils/incoming_media.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/shared_media_intake.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
-/// What the share sheet's window shows: nothing of its own, so the app
-/// that shared stays visible, and over it the sheet with New chat for what
-/// was shared. Closing the sheet unsent goes back to that app; sending folds
-/// it away and leaves a confirmation a moment, whose View opens the chat in
-/// the main window.
+/// What the share sheet's window shows on Android: nothing of its own, so
+/// the app that shared stays visible, and over it the sheet with New chat
+/// for what was shared. Closing the sheet unsent goes back to that app;
+/// sending folds it away and leaves a confirmation a moment, whose View
+/// opens the chat in the main window.
+///
+/// Where the main window shows the sheet itself ([opensInApp]), it does so
+/// with [presentInApp].
 class ShareSheetPage extends StatefulWidget {
   final NewChatDelivery delivery;
 
@@ -40,6 +44,77 @@ class ShareSheetPage extends StatefulWidget {
       MediaQuery.sizeOf(context).height -
       MediaQuery.paddingOf(context).top -
       hostPeek;
+
+  /// Shows the sheet with New chat for [share] over [context]'s page, with
+  /// the conversation [target] in the To field when given, until it is
+  /// closed. Returns the chat the share went to, as its route and name, or
+  /// null when the sheet was closed unsent.
+  ///
+  /// It has one height, so it does not jump as a chat's history comes in,
+  /// and no drag handle: there are no other heights to drag it to. A swipe
+  /// down still closes it, as do the close button and the scrim.
+  static Future<({String route, String name})?> present(
+    BuildContext context,
+    SharedDraft share, {
+    NewChatDelivery delivery = const NewChatDelivery(),
+    String? target,
+  }) {
+    final height = sheetHeight(context);
+    return showModalBottomSheet<({String route, String name})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      useRootNavigator: true,
+      clipBehavior: Clip.hardEdge,
+      builder: (context) => SizedBox(
+        height: height,
+        child: NewPrivateChat(
+          deeplink: null,
+          asSheet: true,
+          share: share,
+          shareTarget: target,
+          delivery: delivery,
+          onSent: (route, name) =>
+              Navigator.of(context).pop((route: route, name: name)),
+        ),
+      ),
+    );
+  }
+
+  /// Whether the main window shows the sheet for what another app shares:
+  /// on iOS, where the share extension hands the share to the app. On
+  /// Android the sheet has a window of its own, over the app that shared.
+  static bool get opensInApp => PlatformInfos.isIOS;
+
+  /// Shows the sheet for [share] over [context]'s page, as [present] does,
+  /// and once the share is sent a confirmation whose View calls [openChat]
+  /// with the route of the chat it went to.
+  static Future<void> presentInApp(
+    BuildContext context,
+    SharedDraft share, {
+    NewChatDelivery delivery = const NewChatDelivery(),
+    String? target,
+    required void Function(String route) openChat,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = L10n.of(context);
+    final sent = await present(
+      context,
+      share,
+      delivery: delivery,
+      target: target,
+    );
+    if (sent == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(l10n.sentToName(sent.name)),
+        action: SnackBarAction(
+          label: l10n.shareSheetView,
+          onPressed: () => openChat(sent.route),
+        ),
+      ),
+    );
+  }
 
   @override
   State<ShareSheetPage> createState() => _ShareSheetPageState();
@@ -80,28 +155,11 @@ class _ShareSheetPageState extends State<ShareSheetPage> {
 
   Future<void> _show(SharedDraft share) async {
     _showing = true;
-    final height = ShareSheetPage.sheetHeight(context);
-    // One height, so it does not jump as a chat's history comes in, with
-    // no drag handle: there are no other heights to drag it to. A swipe
-    // down still closes it, as do the close button and the scrim.
-    final sent = await showModalBottomSheet<({String route, String name})>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      clipBehavior: Clip.hardEdge,
-      builder: (context) => SizedBox(
-        height: height,
-        child: NewPrivateChat(
-          deeplink: null,
-          asSheet: true,
-          share: share,
-          shareTarget: ShareSheet.target,
-          delivery: widget.delivery,
-          onSent: (route, name) =>
-              Navigator.of(context).pop((route: route, name: name)),
-        ),
-      ),
+    final sent = await ShareSheetPage.present(
+      context,
+      share,
+      delivery: widget.delivery,
+      target: ShareSheet.target,
     );
     _showing = false;
     if (!mounted) return;

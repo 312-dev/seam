@@ -334,6 +334,47 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   }
 
+  /// The main window on a phone, as on iOS, showing the sheet for the
+  /// link another app shared, sent to the chat [target] picked in the
+  /// system's share sheet, if any. Routes View opens land in [opened].
+  final opened = <String>[];
+  Future<void> openInApp(WidgetTester tester, {String? target}) async {
+    tester.view.physicalSize = _screen;
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: _statusBar);
+    addTearDown(tester.view.reset);
+    opened.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _Matrix(client, prefs),
+        child: MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => ShareSheetPage.presentInApp(
+                  context,
+                  SharedDraft([TextShareItem(_link)], fromShareIntent: true),
+                  delivery: delivery,
+                  target: target,
+                  openChat: opened.add,
+                ),
+                child: const Text('the chat list'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The app's strings load first.
+    await settle(tester);
+    await tester.tap(find.text('the chat list'));
+    await settle(tester);
+    await settle(tester);
+  }
+
   final link = [SharedMediaFile(path: _link, type: SharedMediaType.url)];
   final recent = find.byKey(const ValueKey('share-sheet-recent'));
   final sheet = find.byType(BottomSheet);
@@ -746,6 +787,67 @@ void main() {
         tester.getRect(find.byType(ComposeBar)).bottom,
         lessThanOrEqualTo(_screen.height - keyboard + 0.5),
       );
+      await done(tester);
+    });
+  });
+  group('in the main window', () {
+    testWidgets('the sheet shows over the page the app is on, with the '
+        'recent chats and the link in the message field', (tester) async {
+      await openInApp(tester);
+      expect(sheet, findsOneWidget);
+      expect(find.text('the chat list'), findsOneWidget);
+      expect(recent, findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(ComposeBar),
+          matching: find.text(_link),
+        ),
+        findsOneWidget,
+      );
+      expect(calls, isEmpty);
+      await done(tester);
+    });
+
+    testWidgets('a chat picked in the system\'s share sheet opens as the '
+        'chat page', (tester) async {
+      await openInApp(tester, target: '!mia:x');
+      expect(
+        find.descendant(
+          of: find.byType(RecipientField),
+          matching: find.text('Mia Chen'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ChatPageWithRoom), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('sending folds the sheet away and confirms, and View opens '
+        'the chat', (tester) async {
+      await openInApp(tester, target: '!mia:x');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      expect(mia.sentTexts.map((sent) => sent.text), [_link]);
+      expect(sheet, findsNothing);
+      expect(find.text('Sent to Mia Chen'), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.tap(find.text('View'));
+      await settle(tester);
+      expect(opened, ['/rooms/!mia:x']);
+      // The sheet's Android window is not asked for anything.
+      expect(calls, isEmpty);
+      await done(tester);
+    });
+
+    testWidgets('closing the sheet sends nothing and confirms nothing', (
+      tester,
+    ) async {
+      await openInApp(tester, target: '!mia:x');
+      await tester.tap(find.byTooltip('Close'));
+      await settle(tester);
+      expect(sheet, findsNothing);
+      expect(mia.sentTexts, isEmpty);
+      expect(find.textContaining('Sent to'), findsNothing);
       await done(tester);
     });
   });

@@ -22,6 +22,7 @@ import 'package:fluffychat/pages/chat_list/merged_contact_list.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
+import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
@@ -901,7 +902,7 @@ class ChatListController extends State<ChatList>
     final items = incoming.items;
     if (items.isEmpty) return;
 
-    // A chat picked in the Android share sheet skips the To field.
+    // A chat picked in the system's share sheet skips the To field.
     final shortcutId = await AndroidDirectShare.takeTargetShortcutId();
     if (!mounted) return;
     final client = Matrix.of(context).client;
@@ -915,9 +916,35 @@ class ChatListController extends State<ChatList>
             contactIdOf: (roomId) => store.contactForRoom(roomId)?.id,
           );
     final share = SharedDraft(items, fromShareIntent: true);
+    if (ShareSheetPage.opensInApp) {
+      await _shareInSheet(share, shortcutId);
+      return;
+    }
     // The chat a Direct Share picked opens with the share staged; else the
     // compose screen does, for the user to say who it goes to.
     context.go(targetRoute ?? '/rooms/newprivatechat', extra: share);
+  }
+
+  /// Whether the share sheet is up, which a second share leaves as it is.
+  bool _shareSheetShowing = false;
+
+  /// Shows the share sheet for [share] over the page the app is on, with
+  /// the conversation [target] in the To field when one was picked.
+  Future<void> _shareInSheet(SharedDraft share, String? target) async {
+    if (_shareSheetShowing) return;
+    _shareSheetShowing = true;
+    try {
+      await ShareSheetPage.presentInApp(
+        context,
+        share,
+        target: target,
+        openChat: (route) {
+          if (mounted) context.go(route);
+        },
+      );
+    } finally {
+      _shareSheetShowing = false;
+    }
   }
 
   void _initReceiveSharingIntent() {
