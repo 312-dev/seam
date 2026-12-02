@@ -206,8 +206,8 @@ Future<void> startGui(
       PlatformDispatcher.instance.locale,
     ).catchError((_) => lookupL10n(const Locale('en')));
     await WindowsDesktop.init(args, l10n);
-    // A matrix: link Windows started Seam with opens once the chat list
-    // shows.
+    // A matrix: link or a share Windows started Seam with opens once the
+    // chat list shows.
     WindowsActivation.init(args);
     ChatWindows.instance.backend = createChatWindowBackend();
   }

@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "context_menu.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "share_target.cpp"
   "startup_task_channel.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -32,8 +33,9 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
-# The startup task channel awaits WinRT calls with C++/WinRT coroutines,
-# from the Windows SDK, which need C++20 and the WinRT runtime library.
+# The startup task channel and the share target call WinRT through C++/WinRT,
+# from the Windows SDK, which needs C++20 (for the channel's coroutines) and
+# the WinRT runtime library.
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
 
 # Add preprocessor definitions for the build version.

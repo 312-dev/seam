@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The Microsoft Store package that `dart run msix:create` builds from the
-// msix_config block in pubspec.yaml (see docs/windows-store.md).
+// The Microsoft Store package that `dart run scripts/make_msix.dart` builds
+// with msix from the msix_config block in pubspec.yaml (see
+// docs/windows-store.md).
 
 import 'dart:io';
 
