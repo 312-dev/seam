@@ -11,6 +11,7 @@ library;
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -138,19 +139,23 @@ extension SendWithEffect on Room {
   ) => withEffect(formattedContent(text), effect);
 
   /// The content of a text message saying [text], formatted from Markdown
-  /// as [Room.sendTextEvent] formats it. Also the caption on a file sent
-  /// with text.
+  /// as [Room.sendTextEvent] formats it, except that a mention of a member
+  /// the composer wrote as "@[Name]" reads "@Name" in the body and in its
+  /// link (see unbracketMentions). Also the caption on a file sent with
+  /// text.
   Map<String, Object?> formattedContent(String text) {
     final content = <String, Object?>{
       'msgtype': MessageTypes.Text,
-      'body': text,
+      'body': unbracketMentions(text, (mention) => getMention(mention) != null),
     };
-    final html = markdown(
-      text,
-      getEmotePacks: () => getImagePacksFlat(ImagePackUsage.emoticon),
-      getMention: getMention,
-      convertLinebreaks: client.convertLinebreaksInFormatting,
-      enableLatex: client.enableLatexMarkdown,
+    final html = unbracketMentionLinks(
+      markdown(
+        text,
+        getEmotePacks: () => getImagePacksFlat(ImagePackUsage.emoticon),
+        getMention: getMention,
+        convertLinebreaks: client.convertLinebreaksInFormatting,
+        enableLatex: client.enableLatexMarkdown,
+      ),
     );
     // Markdown that only escaped the text added nothing worth sending.
     final plain = html

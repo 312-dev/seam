@@ -16,6 +16,7 @@ import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/forward_content.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart' as add_people;
@@ -279,7 +280,7 @@ class NewChatDelivery {
   /// one was picked.
   Future<void> sendText(Room room, String text, {MessageEffect? effect}) =>
       effect == null
-      ? room.sendTextEvent(text)
+      ? room.sendTextWithMentions(text)
       : room.sendTextEventWithEffect(text, effect);
 
   /// Sends what the compose screen staged to [room] as the chat's composer

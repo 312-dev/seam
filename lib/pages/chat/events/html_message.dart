@@ -12,6 +12,7 @@ import 'package:fluffychat/pages/chat/events/message_detections.dart';
 import 'package:fluffychat/utils/code_highlight_theme.dart';
 import 'package:fluffychat/utils/data_detectors/detection.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -341,14 +342,18 @@ class _HtmlMessageState extends State<HtmlMessage> {
             ?.primaryIdentifier;
         if (matrixId != null) {
           // A pill is labelled with the link text as written, unless that
-          // is empty or a bare ID.
+          // is empty or a bare ID, without its "@" and without the
+          // brackets of a mention written "@[Name]" (see unbracketMentions).
           final linkText = node.text.trim();
           String label(String fallback) =>
               linkText.isEmpty ||
                   linkText.isValidMatrixIdStrict() ||
                   '@$linkText'.isValidMatrixIdStrict() && linkText.contains(':')
               ? fallback
-              : linkText.replaceFirst(RegExp('^@'), '');
+              : unbracketMentions(
+                  linkText,
+                  (_) => true,
+                ).replaceFirst(RegExp('^@'), '');
           if (matrixId.sigil == '@') {
             _pillIds.add(matrixId);
             final user = room.unsafeGetUserFromMemoryOrFallback(matrixId);

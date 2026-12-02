@@ -45,6 +45,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
@@ -1802,7 +1803,8 @@ class ChatController extends State<ChatPageWithRoom>
         threadRootEventId: activeThreadId,
       );
     } else {
-      textSent = target.sendTextEvent(
+      // A mention reads "@Name" in what goes out, not "@[Name]".
+      textSent = target.sendTextWithMentions(
         sendController.text,
         inReplyTo: replyEvent,
         editEventId: editEvent?.eventId,
