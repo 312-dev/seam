@@ -20,6 +20,11 @@ enum MediaTilePicture {
   /// size.
   byEvent,
 
+  /// The file at [MediaItemTile.tileAddress] itself, for a link whose
+  /// preview picture is the site's icon ([MediaItem.thumbnailIsIcon]): a
+  /// server cannot thumbnail the ICO most icons are, and an icon is small.
+  icon,
+
   /// There is nothing small enough to show: a video without a thumbnail, a
   /// link without a preview image, audio, a file, a location. The tile
   /// draws an icon. Loading the attachment for a tile is never an option.
@@ -33,15 +38,17 @@ extension MediaItemTile on MediaItem {
           ? MediaTilePicture.byEvent
           : MediaTilePicture.none;
     }
-    return tileAddress == null
-        ? MediaTilePicture.none
+    if (tileAddress == null) return MediaTilePicture.none;
+    return kind == MediaKind.link && thumbnailIsIcon
+        ? MediaTilePicture.icon
         : MediaTilePicture.byAddress;
   }
 
   /// The `mxc://` address the server scales for a tile: an unencrypted
   /// image itself, and for a video or a link the thumbnail or preview
-  /// picture that came with it. Null when [tilePicture] is not
-  /// [MediaTilePicture.byAddress].
+  /// picture that came with it; for a site icon, the address of the file
+  /// drawn as it is. Null when [tilePicture] is neither
+  /// [MediaTilePicture.byAddress] nor [MediaTilePicture.icon].
   Uri? get tileAddress {
     if (encrypted) return null;
     return switch (kind) {

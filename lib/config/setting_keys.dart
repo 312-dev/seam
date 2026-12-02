@@ -71,13 +71,22 @@ enum AppSettings<T> {
   // OnlineStatus.setEnabled, which open screens follow.
   onlineStatus<bool>('dev.threeonetwo.seam.online_status', true),
   swipeRightToLeftToReply<bool>('chat.fluffy.swipeRightToLeftToReply', false),
+  // On Android, the on-screen keyboard's Enter; elsewhere, every Enter. See
+  // ComposerEnter.
   sendOnEnter<bool>('chat.fluffy.send_on_enter', false),
+  // On Android, a physical keyboard's Enter. Its own switch, on by default,
+  // since Send on enter is stored off on a phone's first start.
+  physicalKeyboardEnterSends<bool>(
+    'dev.threeonetwo.seam.physical_keyboard_enter_sends',
+    true,
+  ),
   voiceMessages<bool>('chat.fluffy.voice_messages', true),
   convertEmoticons<bool>('chat.fluffy.convert_emoticons', true),
   emojiSuggestions<bool>('chat.fluffy.emoji_suggestions', false),
   networkBubbleColors<bool>('chat.fluffy.network_bubble_colors', true),
-  // The network and linked-chat badges on avatars in the main chat list
-  // only; other lists keep theirs.
+  // The network and linked-chat badges on avatars in the main chat list,
+  // and in the share sheet's recent chats, drawn as the chat list draws
+  // them; other lists keep theirs.
   chatListNetworkBadges<bool>('chat.fluffy.chat_list_network_badges', true),
   // Swiping a row in the main chat list. Each direction holds a
   // ChatSwipeAction name: markRead, lowPriority, pin, mute, leave or none.

@@ -76,7 +76,7 @@ MergedContact              rooms, send_via, derived name/avatar/unread/last even
 MergedTimeline             k-way merge of the rooms' Timelines
 SendRouter                 which room a new message, reply, reaction goes to
 MergeSuggester             finds rooms that look like the same person
-UI                         chat list tile, merged chat screen, app bar network buttons, manage sheet
+UI                         chat list tile, merged chat screen, app bar network button, manage sheet
 ```
 
 ### MergedContactsStore (`lib/utils/merged_contacts/store.dart`)
@@ -167,9 +167,9 @@ new goes. Anything that acts on an existing message (reply, reaction, edit,
 redaction, thread reply) must go out on the network that message is on, from
 the account the user has on that network, whatever `send_via` says: an
 iMessage reaction cannot be delivered through SMS. While the user is
-replying, editing or writing in a thread, the network buttons in the app bar
-show that message's network and do not respond, so it is clear the answer
-will not use the default.
+replying, editing or writing in a thread, the network button in the app bar
+shows that message's network, and its menu shows the other networks faded
+with a line saying why, so it is clear the answer will not use the default.
 
 Every send in the chat screen asks `SendRouter` (`route(action,
 eventRoomId:)` and `composerTarget(editRoomId:, replyRoomId:,
@@ -180,7 +180,7 @@ rule. The router works on room IDs only and is unit tested per action.
 
 Target room for a new message:
 
-1. The network picked in the app bar (`ChatNetworkIcons`). Picking also
+1. The network picked in the app bar (`ChatNetworkButton`). Picking also
    stores it as the contact's `send_via`, so the next visit starts on it.
 2. `send_mode == last_received`: room of the newest incoming event.
 3. `send_via`.
@@ -367,7 +367,9 @@ pass.
   network shows that network's square badge instead. "Network badges in the
   chat list" in style settings (`AppSettings.chatListNetworkBadges`, on by
   default) hides both, in the main chat list and its pinned row only.
-- Search matches the contact name and each member room's name.
+- Search matches the contact name and each member room's name, ignoring
+  case and `#` (`nameContains`), so "runnerkid777" finds a chat named
+  "runnerkid#777"; a chat that is not merged matches by its own name.
 - A long press on a row selects chats, as in Google Messages
   (`lib/pages/chat_list/chat_list_selection.dart`), with Android's long press
   haptic. A tap on the avatar opens the chat. A firm press on a row, avatar
@@ -383,27 +385,33 @@ pass.
   finger that opened the peek can slide onto an entry and lift to pick it. A right-click
   opens the menu itself. While chats are selected, a long press anywhere on
   a row picks it and a firm press is not told apart from it.
-  A touch is armed for a firm press when its pressure reaches 185/255 of the
+  A touch is armed for a firm press when its pressure reaches 170/255 of the
   screen's
-  range within 400 ms of going down without the finger moving (read from
+  range within 400 ms of going down (read from
   Flutter's pointer events; the threshold and the Pixel 10 Pro measurements
   behind it are on `FirmPress.pressureThreshold`), or by Android's deep press
   (API 29 and later), which `android/.../FirmPressBridge.kt` reports over the
   `chat.fluffy.fluffychat/firm_press` channel; either one counts.
   `lib/utils/firm_press.dart` matches the deep press to the finger that is
-  down. Armed, it builds up progress towards the peek, faster the harder it
+  down. The finger may drift while the pressure builds: past the touch slop
+  (8 dp on a Pixel) the list scrolls with it, and only once it is 36 dp from
+  where it went down (`FirmPressGate.driftTolerance`) or off its row is the
+  touch no longer a firm press. Once the touch is armed, the list, the row's
+  swipe and a pin's drag hold still until the finger lifts or the press is
+  let go, and a scroll this stopped stays stopped for that touch.
+  Armed, it builds up progress towards the peek, faster the harder it
   is pressed: about 1.3 s just over 160/255, 0.45 s at 218/255 (the hardest
   press measured), rising with the square of the pressure between the two,
-  so the measured firm press opens at about 0.86 s and a light firm one no
-  sooner than about 1.2 s. Under 160/255 the progress drains (in 0.3 s from
+  so the measured firm press opens at about 0.79 s and a light firm one no
+  sooner than about 1.3 s. Under 160/255 the progress drains (in 0.3 s from
   full), and pressing harder again rises on from what is left. Where the
   screen reports no usable pressure, a deep press opens 900 ms after the
   finger went down. A long press that falls due while the touch is armed
   waits: if the press is kept up the peek opens and the chat stays
   unselected and unopened (the row's tap and long press are dropped until
-  the finger lifts); if its progress drains, or it is moved, lifted or
-  joined by another finger first, the touch becomes that long press, from
-  which the finger can drag. A long press of a touch that is
+  the finger lifts); if its progress drains, or it is moved 36 dp away or
+  off the row, lifted or joined by another finger first, the touch becomes
+  that long press, from which the finger can drag. A long press of a touch that is
   not armed fires at the usual 500 ms and ignores a later firm press. On
   touch, rows and pins draw none of Material's ink; their only press effect
   is a hard-edged circle in the primary colour at 16%, clipped to the row or
@@ -412,8 +420,9 @@ pass.
   in about 300 ms. While the touch is armed it follows the progress,
   reaching the far corner as the peek opens and shrinking back while the
   progress drains, with a vibration whose strength follows it (Android);
-  released, it shrinks back and fades in 150 ms. A scroll or an ordinary long press fades
-  it at once. A mouse, a trackpad and the keyboard keep Material's ink.
+  released, it shrinks back and fades in 150 ms. A scroll past 36 dp or an
+  ordinary long press fades it at once, as does lifting after a shorter
+  scroll. A mouse, a trackpad and the keyboard keep Material's ink.
   With animations off an armed touch only tints the row, and a tap flashes
   the tint. Until the
   screen has reported pressures that vary (an older Android, iOS, desktop),
@@ -441,7 +450,7 @@ pass.
   which chats qualify for one conversation; `canMergeTogether` checks a set
   of selected chats, treating a selected contact as its rooms and merging
   into the first selected contact.
-- The chat's app bar ends its network switcher with a dashed "+" that
+- "Add network", the dashed "+" at the end of the app bar's network menu,
   opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
   a dialog in a wide window). It always opens: a search field on top, not
   focused, and with an empty query the chats `mergeCandidateTest` suggests,
@@ -566,7 +575,8 @@ identifier other than `tel:` or `mailto:`, such as Xbox's
 `xbox-gamertag:runnerkid#777`) contains the typed text, or, for three or
 more digits, a number contains them. Names and handles ignore case and
 `#` (`nameContains`), so a classic Xbox gamertag ("runnerkid777") finds
-the modern one ("runnerkid#777"); the chat list's own search does not.
+the modern one ("runnerkid#777"). The chat list's search matches chat
+and contact names the same way.
 
 A bridge contact's name counts only when it names someone
 (`personName`): an empty or blank name, or one that is only a label in
@@ -649,9 +659,8 @@ The first person's networks (`composeNetworksOf`) are each network with a
 chat with them (every room of a merged contact, or the direct chat a
 bridge names for them) or a bridge that reaches them, iMessage first, then
 Google Messages, then the rest. With two or more, the header's top right
-shows them as the chat page's switcher (`NetworkSwitcherChips` in
-`lib/pages/chat/network_switcher_chips.dart`, also behind
-`ChatNetworkIcons`). The selected network starts as the one whose chat had
+shows them as a row of network buttons (`NetworkSwitcherChips` in
+`lib/pages/chat/network_switcher_chips.dart`). The selected network starts as the one whose chat had
 the last message, else the first; picking another moves the conversation,
 the composer's hint and the send button's network colour to it, and for a
 merged contact makes it the contact's default as in the chat. With one
@@ -811,14 +820,21 @@ with a `SharedDraft` (`lib/utils/share_items.dart`) as the route's `extra`.
   own.
 - App bar: the contact's avatar and name, with no subtitle. Tapping them,
   or "Chat details" in the menu, opens the chat details sheet (below).
-  Before the menu, `ChatNetworkIcons`
-  (`lib/pages/chat/chat_app_bar_title.dart`) shows one toggle button per
-  network, the network's logo in a connected button group, ending in the
-  add-chat "+". The selected button is the network the next message goes
-  out on; tapping another switches to it and keeps it as the contact's
-  network. A chat that is not merged shows its own network's button the same
-  way, and a member room opened on its own (`?single=1`) has a network menu
-  under its title that switches to the contact's other rooms.
+  Before the menu, `ChatNetworkButton`
+  (`lib/pages/chat/chat_app_bar_title.dart`) shows the network the next
+  message goes out on: its logo and a chevron on one small tonal button. A
+  tap opens the network menu (`showMergedNetworkMenu` in
+  `merged_network_menu.dart`): each network with its logo, name and who it
+  reaches there (the phone number, email address or name Chat details
+  shows, or a group's number of people), the current one checked and the
+  contact's default marked "Default", then "Add network", which opens the
+  sheet to join another chat. Picking a network switches to it and keeps it
+  as the contact's network. With exactly two networks a long press flips
+  straight to the other one, with a selection tick (`docs/haptics.md`);
+  otherwise a long press opens the menu. A chat that is not merged shows
+  its own network the same way, and a member room opened on its own
+  (`?single=1`) has a network menu under its title that switches to the
+  contact's other rooms.
 - Composer: the hint text is the name of the network the message goes out
   on (`chat_input_row.dart`), and the send button inside the composer takes
   that network's bubble colour.
@@ -952,7 +968,7 @@ is the largest and carries the risk.
 They live in `test/utils/merged_contacts/` (store, chat list collapse,
 `MergedOrder`, `MergedTimeline`, `SendRouter`, phone numbers, identifiers,
 suggester, suggestion service, notification conversations) and
-`test/widgets/merged_contact_tile_test.dart`. The app bar's network buttons
-have no widget test. Rooms in those tests come from a client that is
-never logged in (`fake_rooms.dart`), so they run without a server or the
-encryption library.
+`test/widgets/merged_contact_tile_test.dart`; the app bar's network button
+and its menu in `test/widgets/chat_network_button_test.dart`. Rooms in
+those tests come from a client that is never logged in (`fake_rooms.dart`),
+so they run without a server or the encryption library.

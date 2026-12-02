@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/custom_image_resizer.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/last_event_keeper.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/media_auth_http_client.dart';
 import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/network_error_log.dart';
@@ -20,6 +21,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/seam_client.dart';
 import 'package:fluffychat/utils/session_token_refresh.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/utils/windows_toast_identity.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -136,9 +138,14 @@ abstract class ClientManager {
     final shareKeysWith = AppSettings.shareKeysWith.value;
     final enableSoftLogout = AppSettings.enableSoftLogout.value;
 
-    final client = SeamClient(
+    late final SeamClient client;
+    client = SeamClient(
       clientName,
-      httpClient: CustomHttpClient.createHTTPClient(),
+      // Media downloads refresh an expired access token first.
+      httpClient: MediaAuthHttpClient(
+        CustomHttpClient.createHTTPClient(),
+        () => client,
+      ),
       verificationMethods: verificationMethods,
       // A reaction becomes a room's latest event, so the chat list can
       // preview it and count it as unread.
@@ -190,6 +197,12 @@ abstract class ClientManager {
   /// The toast identity on Windows: Seam's own AppUserModelID, with the name
   /// and icon Windows shows in a toast's header. On Windows it also removes
   /// the registrations Seam made under its earlier IDs.
+  ///
+  /// The packaged build (Microsoft Store) takes its toast name and icon from
+  /// the package manifest, and the plugin shows its toasts under the
+  /// package's own AppUserModelID rather than the one given here. The guid
+  /// is the same in both builds: the manifest's toast activator CLSID must
+  /// equal it (msix_config in pubspec.yaml).
   static WindowsInitializationSettings windowsNotificationSettings() {
     if (PlatformInfos.isWindows) {
       // ignore: discarded_futures
@@ -202,8 +215,10 @@ abstract class ClientManager {
       // Windows reads the toast icon from the IconUri registered for the
       // AUMID, which the plugin only writes when given an absolute path. The
       // registry keeps that path, so it points at a copy outside the
-      // install folder.
-      iconPath: PlatformInfos.isWindows ? windowsToastIcon() : null,
+      // install folder. The packaged build's icon is in its manifest.
+      iconPath: PlatformInfos.isWindows && !WindowsPackage.isPackaged
+          ? windowsToastIcon()
+          : null,
     );
   }
 

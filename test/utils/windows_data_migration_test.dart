@@ -77,7 +77,10 @@ void main() {
       File(p.join(newDir.path, 'shared_preferences.json')).readAsStringSync(),
       '{"flutter.b":2}',
     );
-    expect(File(p.join(newDir.path, 'FluffyChat-2.sqlite')).existsSync(), false);
+    expect(
+      File(p.join(newDir.path, 'FluffyChat-2.sqlite')).existsSync(),
+      false,
+    );
   });
 
   test('an account made in the new folder is never overwritten', () async {
@@ -86,7 +89,9 @@ void main() {
     final result = await migrateData(oldDir: oldDir, newDir: newDir);
 
     expect(result, DataMigrationResult.newHasData);
-    expect(tree(newDir), {'Seam-9.sqlite': sha256.convert('own database'.codeUnits).toString()});
+    expect(tree(newDir), {
+      'Seam-9.sqlite': sha256.convert('own database'.codeUnits).toString(),
+    });
   });
 
   test('settings a first start wrote give way to the copy', () async {
@@ -121,24 +126,27 @@ void main() {
     );
   });
 
-  test('a copy that fails leaves the new folder empty and the old intact', () async {
-    final before = tree(oldDir);
-    var copies = 0;
+  test(
+    'a copy that fails leaves the new folder empty and the old intact',
+    () async {
+      final before = tree(oldDir);
+      var copies = 0;
 
-    final result = await migrateData(
-      oldDir: oldDir,
-      newDir: newDir,
-      copier: (from, to) async {
-        if (++copies == 3) throw const FileSystemException('disk full');
-        await from.copy(to);
-      },
-    );
+      final result = await migrateData(
+        oldDir: oldDir,
+        newDir: newDir,
+        copier: (from, to) async {
+          if (++copies == 3) throw const FileSystemException('disk full');
+          await from.copy(to);
+        },
+      );
 
-    expect(result, DataMigrationResult.failed);
-    expect(tree(newDir), isEmpty);
-    expect(Directory('${newDir.path}.migrating').existsSync(), isFalse);
-    expect(tree(oldDir), before);
-  });
+      expect(result, DataMigrationResult.failed);
+      expect(tree(newDir), isEmpty);
+      expect(Directory('${newDir.path}.migrating').existsSync(), isFalse);
+      expect(tree(oldDir), before);
+    },
+  );
 
   test('old data that changes while copying is not accepted', () async {
     var copies = 0;
@@ -186,6 +194,29 @@ void main() {
       await migrateData(oldDir: oldDir, newDir: newDir),
       DataMigrationResult.migrated,
     );
+  });
+
+  group('at start', () {
+    test('an unpackaged build copies the shared folder', () async {
+      final result = await migrateFluffyChatWindowsData(
+        packaged: false,
+        oldDir: oldDir,
+        newDir: newDir,
+      );
+      expect(result, DataMigrationResult.migrated);
+    });
+
+    test('a packaged build copies nothing and starts empty', () async {
+      final before = tree(oldDir);
+      final result = await migrateFluffyChatWindowsData(
+        packaged: true,
+        oldDir: oldDir,
+        newDir: newDir,
+      );
+      expect(result, isNull);
+      expect(newDir.existsSync(), isFalse);
+      expect(tree(oldDir), before);
+    });
   });
 
   test('the old folder is where FluffyChat keeps it', () {

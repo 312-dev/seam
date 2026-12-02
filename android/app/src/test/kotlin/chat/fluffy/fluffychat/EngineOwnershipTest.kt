@@ -4,7 +4,6 @@
 
 package chat.fluffy.fluffychat
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -12,8 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineOwnershipTest {
-    private val recreated = mutableListOf<String>()
-    private val ownership = EngineOwnership<String> { recreated.add(it) }
+    private val ownership = EngineOwnership<String>()
 
     /** The main window is open and the engine is attached to it. */
     private fun mainOnScreen() {
@@ -22,17 +20,15 @@ class EngineOwnershipTest {
     }
 
     @Test
-    fun `a bubble that finishes after the main window resumed does not detach it`() {
+    fun `a bubble destroyed after the main window took the engine back changes nothing`() {
         // The order of the 18:10 freeze, from the activity manager's events.
         mainOnScreen()
-        ownership.stopped("main")
         ownership.attached("bubble1")
         ownership.started("bubble1")
         ownership.attached("bubble2")
         ownership.started("bubble2")
-        ownership.stopped("bubble1")
-        // Bubble 2 finishes and is destroyed.
-        ownership.stopped("bubble2")
+        // Bubble 2 finishes and is destroyed: it held the engine, so none
+        // does now.
         ownership.destroyed("bubble2")
         assertNull(ownership.owner)
         // The main window resumes before bubble 1 is destroyed: it must
@@ -40,38 +36,29 @@ class EngineOwnershipTest {
         assertTrue(ownership.started("main"))
         ownership.destroyed("main")
         ownership.attached("main")
-        // Bubble 1's teardown now detaches the engine from the new window.
+        // Bubble 2 took the engine from bubble 1, whose teardown then has
+        // nothing left to detach: the new window keeps it.
         ownership.destroyed("bubble1")
         assertSame("main", ownership.owner)
-        // Not started yet: it takes the engine back as it starts.
+        assertFalse(ownership.started("main"))
+    }
+
+    @Test
+    fun `a window that starts while a bubble holds the engine takes it back`() {
+        mainOnScreen()
+        ownership.attached("bubble")
+        ownership.started("bubble")
         assertTrue(ownership.started("main"))
     }
 
     @Test
-    fun `an owner on screen is recreated when another activity is destroyed`() {
+    fun `the holder's teardown leaves the engine to the next window that starts`() {
         mainOnScreen()
         ownership.attached("bubble")
         ownership.started("bubble")
-        ownership.stopped("bubble")
-        // The main window takes the engine from the collapsed bubble.
-        ownership.attached("main2")
-        assertFalse(ownership.started("main2"))
         ownership.destroyed("bubble")
-        assertEquals(listOf("main2"), recreated)
-    }
-
-    @Test
-    fun `a stopped owner is recreated when it starts again`() {
-        mainOnScreen()
-        ownership.attached("bubble")
-        ownership.started("bubble")
-        ownership.stopped("bubble")
-        ownership.attached("main2")
-        ownership.started("main2")
-        ownership.stopped("main2")
-        ownership.destroyed("bubble")
-        assertTrue(recreated.isEmpty())
-        assertTrue(ownership.started("main2"))
+        assertNull(ownership.owner)
+        assertTrue(ownership.started("main"))
     }
 
     @Test
@@ -79,10 +66,8 @@ class EngineOwnershipTest {
         mainOnScreen()
         ownership.attached("bubble1")
         ownership.started("bubble1")
-        ownership.stopped("bubble1")
         ownership.attached("bubble2")
         ownership.started("bubble2")
-        ownership.stopped("bubble2")
         // Bubble 1 is expanded again and is not the owner.
         assertTrue(ownership.started("bubble1"))
     }
@@ -92,6 +77,5 @@ class EngineOwnershipTest {
         mainOnScreen()
         ownership.destroyed("main")
         assertNull(ownership.owner)
-        assertTrue(recreated.isEmpty())
     }
 }

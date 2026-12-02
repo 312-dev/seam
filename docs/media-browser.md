@@ -189,12 +189,16 @@ A grid must never download or decode a full-size image. `MediaItemTile`
 |---|---|---|
 | `byAddress` | `MxcImage(uri: item.tileAddress, width: tile, height: tile, isThumbnail: true, fit: BoxFit.cover)` | The server's thumbnail at the tile's size times the device pixel ratio |
 | `byEvent` | `MxcImage(event: source.eventFor(item), width: tile, height: tile, fit: BoxFit.cover)` | The sender's encrypted thumbnail, decrypted on the device. For an encrypted image without one, the image |
+| `icon` | `MxcImage(uri: item.tileAddress, width: tile, height: tile, isThumbnail: false, fit: BoxFit.contain)` | A link's preview picture that is the site's icon (`thumbnailIsIcon`), as it is: a server cannot thumbnail an ICO, and an icon is small |
 | `none` | An icon | Nothing |
 
 `MxcImage` multiplies the box by `devicePixelRatio` for the request and
 decodes at the size of the box, so the decoded bitmap of a tile is a few
 hundred kilobytes whatever was downloaded. A video without a thumbnail is
-`none`: its file is never fetched for a tile.
+`none`: its file is never fetched for a tile. A link card draws a site icon
+at 40 dp in place of the link glyph, and falls back to the glyph when its
+picture or icon cannot be shown (`MediaThumbnail.onError`); it never fetches
+the file of a picture whose thumbnail failed.
 
 ## Search
 

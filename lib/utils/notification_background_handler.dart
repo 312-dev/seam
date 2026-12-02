@@ -176,12 +176,35 @@ NotificationResponse unpackWindowsResponse(NotificationResponse response) {
   );
 }
 
+/// The notifications [notificationTap] has opened, by [_responseKey].
+final _openedNotifications = <String>{};
+
+String _responseKey(NotificationResponse response) =>
+    '${response.id}|${response.actionId}|${response.payload}';
+
+/// The response of the notification that launched the main window, from
+/// [details], when there is one to open.
+///
+/// A main window recreated to take the engine back from a chat bubble keeps
+/// the intent of the notification it last opened, so its launch details
+/// name that notification again: one already opened is not opened again.
+NotificationResponse? launchResponseToOpen(
+  NotificationAppLaunchDetails? details,
+) {
+  if (details == null || !details.didNotificationLaunchApp) return null;
+  final response = details.notificationResponse;
+  if (response == null) return null;
+  if (_openedNotifications.contains(_responseKey(response))) return null;
+  return response;
+}
+
 Future<void> notificationTap(
   NotificationResponse response, {
   GoRouter? router,
   required List<Client> clients,
   L10n? l10n,
 }) async {
+  _openedNotifications.add(_responseKey(response));
   final notificationResponse = PlatformInfos.isWindows
       ? unpackWindowsResponse(response)
       : response;

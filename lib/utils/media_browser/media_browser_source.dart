@@ -38,8 +38,13 @@ class MediaItem {
   /// The attachment's `mxc://` address. Null for a link or a location.
   final Uri? mxc;
 
-  /// The `mxc://` address of the thumbnail the sender uploaded, if any.
+  /// The `mxc://` address of the thumbnail the sender uploaded, if any. For
+  /// a link, the picture of its preview.
   final Uri? thumbnailMxc;
+
+  /// Whether a link's preview picture ([thumbnailMxc]) is the site's icon
+  /// rather than a picture of the page (`LinkPreviewData.imageIsIcon`).
+  final bool thumbnailIsIcon;
   final int? width;
   final int? height;
   final Duration? duration;
@@ -72,6 +77,7 @@ class MediaItem {
     this.networkId,
     this.mxc,
     this.thumbnailMxc,
+    this.thumbnailIsIcon = false,
     this.width,
     this.height,
     this.duration,

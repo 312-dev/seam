@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:fluffychat/config/setting_keys.dart';
@@ -17,9 +18,11 @@ import 'package:fluffychat/pages/new_private_chat/qr_scanner_modal.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -64,12 +67,25 @@ class NewPrivateChat extends StatefulWidget {
   /// Matrix group page, since every group made here is on a network.
   final bool startGroup;
 
+  /// Shown as the share sheet over the app that shared rather than as a
+  /// page (see NewPrivateChatSheetView). The share goes out as it does from
+  /// the page; then [onSent] gets the chat's route and name.
+  final bool asSheet;
+  final void Function(String route, String name)? onSent;
+
+  /// The conversation a Direct Share picked, as its shortcut ID: a room ID,
+  /// or `contact_<id>` for a merged contact. It starts in the To field.
+  final String? shareTarget;
+
   const NewPrivateChat({
     super.key,
     required this.deeplink,
     this.delivery = const NewChatDelivery(),
     this.startGroup = false,
     this.share,
+    this.asSheet = false,
+    this.onSent,
+    this.shareTarget,
   });
 
   @override
@@ -100,8 +116,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Whether the screen holds a share that was not sent yet.
   bool get sharing => widget.share != null;
 
-  /// The composer's focus. Enter sends when the user's setting says so,
-  /// as in a chat.
+  /// The composer's focus. Enter sends when the user's settings say so, as
+  /// in a chat (see ComposerEnter).
   late final FocusNode messageFocus = FocusNode(onKeyEvent: _onMessageKey);
 
   /// The new group's name, offered for two or more people on a network
@@ -448,9 +464,17 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// by the bridge contacts and phone contacts that are the same person, so
   /// their number reaches the networks the chat is not on.
   List<NewChatPerson<ExistingChat>> get recentPeople {
-    final client = Matrix.of(context).client;
     final locals = MatrixLocals(L10n.of(context));
-    final chats = existingChatsOf(
+    return [
+      for (final chat in _sendableChats().take(recentCount))
+        _personOf(chat, locals),
+    ];
+  }
+
+  /// The chats a share can go to, most recent first.
+  Iterable<ExistingChat> _sendableChats() {
+    final client = Matrix.of(context).client;
+    return existingChatsOf(
       client,
       client.rooms
           .where(
@@ -461,18 +485,38 @@ class NewPrivateChatController extends State<NewPrivateChat> {
           )
           .toList(),
       (_) => true,
-    ).take(recentCount);
-    return [
-      for (final chat in chats)
-        // A search by the chat's name brings the contacts that join its row.
-        sources
-            .people(
-              chat.contact?.displayName(locals) ??
-                  chat.room.chatDisplayname(locals),
-              [chatPersonInput(chat, locals)],
-            )
-            .firstWhere((person) => person.chat == chat),
-    ];
+    );
+  }
+
+  /// [chat] as a person for the To field. A search by the chat's name
+  /// brings the contacts that join its row.
+  NewChatPerson<ExistingChat> _personOf(
+    ExistingChat chat,
+    MatrixLocals locals,
+  ) => sources
+      .people(
+        chat.contact?.displayName(locals) ?? chat.room.chatDisplayname(locals),
+        [chatPersonInput(chat, locals)],
+      )
+      .firstWhere((person) => person.chat == chat);
+
+  /// Puts the conversation a Direct Share picked ([NewPrivateChat.shareTarget])
+  /// in the To field.
+  void _pickShareTarget() {
+    final target = widget.shareTarget;
+    if (target == null || !mounted) return;
+    final contactId = contactIdOfConversation(target);
+    final chat = _sendableChats().firstWhereOrNull(
+      (chat) => contactId != null
+          ? chat.contact?.id == contactId
+          : chat.room.id == target ||
+                (chat.contact?.roomIds.contains(target) ?? false),
+    );
+    if (chat == null) {
+      Logs().w('Direct Share target $target is not a chat to send to');
+      return;
+    }
+    pickPerson(_personOf(chat, MatrixLocals(L10n.of(context))));
   }
 
   /// How many recent chats [recentPeople] offers.
@@ -559,7 +603,10 @@ class NewPrivateChatController extends State<NewPrivateChat> {
         UrlLauncher(context, deeplink).openMatrixToUrl();
       });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSources());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pickShareTarget();
+      _loadSources();
+    });
   }
 
   /// Starts reading the bridges and, when allowed, the phone's contacts.
@@ -1006,11 +1053,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   }
 
   KeyEventResult _onMessageKey(FocusNode node, KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.enter ||
-        HardwareKeyboard.instance.isShiftPressed ||
-        !AppSettings.sendOnEnter.value) {
-      return KeyEventResult.ignored;
-    }
+    if (!ComposerEnter.sends(event)) return KeyEventResult.ignored;
     if (event is KeyDownEvent) send();
     return KeyEventResult.handled;
   }
@@ -1115,8 +1158,23 @@ class NewPrivateChatController extends State<NewPrivateChat> {
         return;
       }
       setState(() => sending = true);
+      final locals = MatrixLocals(L10n.of(context));
+      final route = _routeOf(existing);
+      final name =
+          existing.contact?.displayName(locals) ??
+          existing.room.chatDisplayname(locals);
       try {
-        await widget.delivery.sendShare(context, room, payload, effect: effect);
+        await widget.delivery.sendShare(
+          context,
+          room,
+          payload,
+          effect: effect,
+          // The sheet folds away as the share starts going out; big files
+          // go on uploading behind it (see SendKeepAlive).
+          onSending: widget.asSheet
+              ? () => _afterSend(route, room, name)
+              : null,
+        );
       } catch (e, s) {
         Logs().w('Unable to send the share', e, s);
         if (mounted) {
@@ -1127,14 +1185,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
         }
         return;
       }
-      if (!mounted) return;
-      final locals = MatrixLocals(L10n.of(context));
-      await _afterSend(
-        _routeOf(existing),
-        room,
-        existing.contact?.displayName(locals) ??
-            existing.room.chatDisplayname(locals),
-      );
+      if (!mounted || widget.asSheet) return;
+      await _afterSend(route, room, name);
       return;
     }
     setState(() => sending = true);
@@ -1155,6 +1207,10 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   Future<void> _afterSend(String route, Room room, String name) async {
     final l10n = L10n.of(context);
     _sent = true;
+    if (widget.asSheet) {
+      widget.onSent?.call(route, name);
+      return;
+    }
     context.go(route);
     if (widget.share?.fromShareIntent ?? false) {
       await AndroidDirectShare.returnToSourceApp(
@@ -1166,6 +1222,40 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Whether the message went out, so leaving the screen does not count as
   /// abandoning the share.
   bool _sent = false;
+
+  /// What New chat's composer holds, for the share sheet's chat page
+  /// ([conversation]) to stage in its own.
+  SharedDraft get sheetDraft => SharedDraft([
+    for (final file in stagedFiles) FileShareItem(file),
+    if (messageController.text.isNotEmpty)
+      TextShareItem(messageController.text),
+  ], fromShareIntent: widget.share?.fromShareIntent ?? false);
+
+  /// The share sheet's chat page left with nothing sent, its composer
+  /// holding [text] and [files], which come back to New chat's.
+  void keepChatDraft(String text, List<XFile> files) {
+    // The chat page goes while the sheet is rebuilt; take them after.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        messageController.text = text;
+        stagedFiles
+          ..clear()
+          ..addAll(files);
+      });
+    });
+  }
+
+  /// The share sheet's chat ([conversation], shown as the chat page) sent
+  /// the share to [target], the chat named [name].
+  void sentFromChat(Room target, String name) {
+    _sent = true;
+    final chat = conversation;
+    widget.onSent?.call(
+      chat == null ? '/rooms/${target.id}' : _routeOf(chat),
+      name,
+    );
+  }
 
   /// Sends [payload] to the new room [roomId]: a share waits until all of it
   /// went out; plain text is sent as the chat shows it, without waiting.
@@ -1323,6 +1413,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   @override
   Widget build(BuildContext context) {
+    // The sheet's host returns to the app that shared, sent or not.
+    if (widget.asSheet) return NewPrivateChatSheetView(this);
     final view = NewPrivateChatView(this);
     if (!(widget.share?.fromShareIntent ?? false)) return view;
     // Leaving a share from the share sheet unsent drops it with the screen

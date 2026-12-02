@@ -109,14 +109,32 @@
                <data android:scheme="${appUrlScheme}" android:host="chat" />
             </intent-filter>
 
-            <!-- App can receive shared text -->
+        </activity>
+
+        <!-- Sharing into Seam: a sheet over the app that shared, in a task of
+             its own so that app stays behind it, never the main window. Its
+             theme is translucent before and after Flutter's first frame. -->
+        <activity
+            android:name=".ShareSheetActivity"
+            android:theme="@style/ShareSheetTheme"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:documentLaunchMode="never"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/ShareSheetTheme" />
+            <!-- Shared text -->
             <intent-filter>
                <action android:name="android.intent.action.SEND" />
                <category android:name="android.intent.category.DEFAULT" />
                <data android:mimeType="text/*" />
             </intent-filter>
-
-            <!-- App can receive shared any type of files -->
+            <!-- Shared files of any type -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -17,8 +17,8 @@ import 'chat_list_fakes.dart';
 /// at the current pressure, a continuous vibration whose strength follows
 /// the progress. It is sent again when the time left moves, stopped by
 /// `peekRampStop` the moment the progress stops rising, and ended by the
-/// heavy haptic of the peek. The measured firm curve arms at 300 ms and
-/// opens at about 864 ms.
+/// heavy haptic of the peek. The measured firm curve arms at 150 ms and
+/// opens at about 792 ms.
 void main() {
   late FakeChatListClient client;
 
@@ -84,13 +84,13 @@ void main() {
   ) async {
     await pump(tester);
     final finger = fingerOn(tester);
-    await finger.play(firmCurve.sublist(0, 2));
+    await finger.play(firmCurve.sublist(0, 1));
     expect(calls, isEmpty);
-    await finger.press(300, 190);
-    // 190 opens in 0.86 s.
+    await finger.press(150, 170);
+    // 170 opens in 1.23 s.
     expect(ramps().single.from, 0);
-    expect(ramps().single.ms, inInclusiveRange(862, 866));
-    await finger.play(firmCurve.sublist(3));
+    expect(ramps().single.ms, inInclusiveRange(1229, 1233));
+    await finger.play(firmCurve.sublist(2, 5));
     final sent = ramps();
     expect(sent.length, inInclusiveRange(2, 4));
     // Each one starts where the progress has got to, so the strength only
@@ -98,9 +98,9 @@ void main() {
     for (var i = 1; i < sent.length; i++) {
       expect(sent[i].from, greaterThan(sent[i - 1].from));
     }
-    await finger.waitUntil(855);
+    await finger.waitUntil(785);
     expect(calls.last, isNot(heavy));
-    await finger.waitUntil(875);
+    await finger.waitUntil(800);
     await tester.pumpAndSettle();
     expect(calls.sublist(calls.length - 2), [stop, heavy]);
     expect(calls.where((c) => c == heavy), hasLength(1));
@@ -113,7 +113,7 @@ void main() {
       'it', (tester) async {
     await pump(tester);
     final finger = fingerOn(tester);
-    await finger.play([(0, 60), (150, 170), (300, 190)]);
+    await finger.play([(0, 60), (150, 165), (300, 190)]);
     for (var ms = 316; ms <= 700; ms += 16) {
       await tester.sendEventToBinding(
         PointerMoveEvent(
@@ -146,7 +146,7 @@ void main() {
     await finishFakeChatList(tester, client);
   });
 
-  testWidgets('moving past the slop stops it', (tester) async {
+  testWidgets('moving 36 away stops it', (tester) async {
     await pump(tester);
     final finger = fingerOn(tester);
     await finger.play([(0, 60), (150, 190)]);

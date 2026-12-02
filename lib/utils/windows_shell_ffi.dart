@@ -16,6 +16,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/header_menu.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/utils/windows_startup_entry.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
@@ -436,7 +437,8 @@ Future<void> updateWindowsTaskbarBadge(BuildContext context, int unreadChats) {
 
 /// Window placement, the tray icon, close to tray and launch at login.
 abstract final class WindowsDesktop {
-  /// Passed by the login entry so the app starts in the tray.
+  /// Passed by the login entry, and by the packaged build's startup task,
+  /// so the app starts in the tray.
   static const startHiddenArgument = '--hidden';
 
   static const _runKey = r'Software\Microsoft\Windows\CurrentVersion\Run';
@@ -538,9 +540,13 @@ abstract final class WindowsDesktop {
       windowManager.addListener(_WindowEvents());
       await windowManager.setPreventClose(true);
       await _initTray(l10n);
-      // ignore: discarded_futures
-      retireOldRunEntry(Platform.resolvedExecutable);
-      setLaunchAtStartup(AppSettings.launchAtStartup.value);
+      // The packaged build starts through its startup task, which the user
+      // turns on (WindowsStartupTask).
+      if (!WindowsPackage.isPackaged) {
+        // ignore: discarded_futures
+        retireOldRunEntry(Platform.resolvedExecutable);
+        setLaunchAtStartup(AppSettings.launchAtStartup.value);
+      }
     } catch (e, s) {
       Logs().w('Unable to set up the desktop window', e, s);
     } finally {
@@ -553,7 +559,12 @@ abstract final class WindowsDesktop {
   }
 
   /// Adds or removes the per-user login entry that starts the app hidden.
+  ///
+  /// Never in the packaged build: Windows keeps a packaged app's registry
+  /// writes in a private copy the shell does not read at login, and the
+  /// entry would name an install folder that changes with every update.
   static void setLaunchAtStartup(bool enabled) {
+    if (WindowsPackage.isPackaged) return;
     final key = _runKey.toNativeUtf16();
     final name = _runValueName.toNativeUtf16();
     try {

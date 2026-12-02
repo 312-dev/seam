@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -184,6 +185,20 @@ class SettingsView extends StatelessWidget {
                                   AppSettings.privacyPolicy.value,
                                 ),
                               ),
+                            // Reachable after sign-in, as the Microsoft Store
+                            // requires of an app with user content (policy
+                            // 11.12).
+                            if (AppSettings.termsOfUseUrl.value.isNotEmpty)
+                              SettingsTile(
+                                leading: const Icon(Icons.gavel_outlined),
+                                title: Text(l10n.termsOfUse),
+                                trailing: const Icon(
+                                  Icons.open_in_new_outlined,
+                                ),
+                                onTap: () => launchUrlString(
+                                  AppSettings.termsOfUseUrl.value,
+                                ),
+                              ),
                             SettingsTile(
                               leading: const Icon(Icons.info_outline_rounded),
                               title: Text(l10n.about),
@@ -298,30 +313,26 @@ class _ProfileCard extends StatelessWidget {
                                     icon: cameraIcon,
                                     itemBuilder: (context) => [
                                       for (final action in avatarActions)
-                                        PopupMenuItem(
+                                        menuRow(
                                           value: action,
-                                          child: Row(
-                                            mainAxisSize: .min,
-                                            spacing: 12,
-                                            children: [
-                                              Icon(switch (action) {
-                                                AvatarAction.camera =>
-                                                  Icons.camera_alt_outlined,
-                                                AvatarAction.file =>
-                                                  Icons.photo_outlined,
-                                                AvatarAction.remove =>
-                                                  Icons.delete_outlined,
-                                              }),
-                                              Text(switch (action) {
-                                                AvatarAction.camera =>
-                                                  l10n.openCamera,
-                                                AvatarAction.file =>
-                                                  l10n.openGallery,
-                                                AvatarAction.remove =>
-                                                  l10n.removeYourAvatar,
-                                              }),
-                                            ],
-                                          ),
+                                          icon: switch (action) {
+                                            AvatarAction.camera =>
+                                              Icons.camera_alt_outlined,
+                                            AvatarAction.file =>
+                                              Icons.photo_outlined,
+                                            AvatarAction.remove =>
+                                              Icons.delete_outlined,
+                                          },
+                                          label: switch (action) {
+                                            AvatarAction.camera =>
+                                              l10n.openCamera,
+                                            AvatarAction.file =>
+                                              l10n.openGallery,
+                                            AvatarAction.remove =>
+                                              l10n.removeYourAvatar,
+                                          },
+                                          destructive:
+                                              action == AvatarAction.remove,
                                         ),
                                     ],
                                   ),

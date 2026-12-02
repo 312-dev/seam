@@ -132,6 +132,9 @@ class BackgroundPush {
 
   Future<void> _init() async {
     //<GOOGLE_SERVICES>firebaseEnabled = true;
+    // Notifications shown without their message before the app last
+    // stopped get their message after the next sync, even if no push comes.
+    unawaited(pushRetries.watch(clients, _flutterLocalNotificationsPlugin));
     try {
       mainIsolateReceivePort?.listen((message) async {
         try {
@@ -449,21 +452,16 @@ class BackgroundPush {
     _flutterLocalNotificationsPlugin.getNotificationAppLaunchDetails().then((
       details,
     ) {
-      if (details == null ||
-          !details.didNotificationLaunchApp ||
-          _wentToRoomOnStartup) {
-        return;
-      }
+      if (_wentToRoomOnStartup) return;
+      final response = launchResponseToOpen(details);
+      if (response == null) return;
       _wentToRoomOnStartup = true;
-      final response = details.notificationResponse;
-      if (response != null) {
-        notificationTap(
-          response,
-          clients: clients,
-          router: FluffyChatApp.router,
-          l10n: l10n,
-        );
-      }
+      notificationTap(
+        response,
+        clients: clients,
+        router: FluffyChatApp.router,
+        l10n: l10n,
+      );
     });
   }
 

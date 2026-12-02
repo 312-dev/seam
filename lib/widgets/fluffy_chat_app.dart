@@ -16,6 +16,7 @@ import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/app_zoom_scope.dart';
@@ -61,10 +62,19 @@ class FluffyChatApp extends StatelessWidget {
   static final GoRouter router = GoRouter(
     routes: AppRoutes.routes,
     // Entering or leaving a chat bubble changes what the routes show.
-    refreshListenable: AndroidBubble.isActive,
+    refreshListenable: Listenable.merge([
+      AndroidBubble.isActive,
+      ShareSheet.active,
+    ]),
     debugLogDiagnostics: kDebugMode,
     redirect: (context, state) {
       // A chat bubble shows its one conversation and nothing else.
+      // The share sheet's window shows the share page and nothing else, and
+      // the page is there only while that window is open.
+      if (ShareSheet.active.value || state.uri.path == ShareSheet.route) {
+        return ShareSheet.redirect(state);
+      }
+
       final inBubble = AndroidBubble.redirect(state.uri);
       if (inBubble != null) return inBubble;
 

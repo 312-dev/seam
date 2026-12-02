@@ -6,6 +6,7 @@ import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The firm press bridge and the arbitration between a firm press and a
@@ -333,10 +334,10 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('the threshold is 185 of 255', (tester) async {
-        final g = touch([(0, 0.4), (100, 184 / 255), (200, 186 / 255)]);
-        // 186 opens 0.94 s after arming.
-        await tester.pump(const Duration(milliseconds: 950));
+      testWidgets('the threshold is 170 of 255', (tester) async {
+        final g = touch([(0, 0.4), (100, 169 / 255), (200, 171 / 255)]);
+        // 171 opens 1.22 s after arming.
+        await tester.pump(const Duration(milliseconds: 1230));
         expect(peeks, hasLength(1));
         expect(peeks.single.$3, isFalse);
         g.dispose();
@@ -351,16 +352,14 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('a finger that moves past the touch slop does not peek', (
+      testWidgets('a finger that moves 36 away does not peek, even back', (
         tester,
       ) async {
         final g = touch([
           (0, 0.4),
           (100, 0.5),
-        ], movedTo: at + Offset(kTouchSlop + 5, 0));
-        g.pointerMove(
-          move(at + Offset(kTouchSlop + 5, 0), pressure: 0.9, ms: 200),
-        );
+        ], movedTo: at + const Offset(41, 0));
+        g.pointerMove(move(at + const Offset(41, 0), pressure: 0.9, ms: 200));
         g.pointerMove(move(at, pressure: 0.95, ms: 250));
         await hold(tester);
         expect(peeks, isEmpty);
@@ -557,11 +556,11 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('180 of 255 does not arm, 185 does', (tester) async {
-        final light = touch([(0, 0.3), (200, 180 / 255)]);
+      testWidgets('169 of 255 does not arm, 170 does', (tester) async {
+        final light = touch([(0, 0.3), (200, 169 / 255)]);
         expect(light.armed, isFalse);
         light.dispose();
-        final firm = touch([(0, 0.3), (200, 185 / 255)]);
+        final firm = touch([(0, 0.3), (200, 170 / 255)]);
         expect(firm.armed, isTrue);
         firm.dispose();
       });
@@ -575,11 +574,11 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('at 186 of 255 it opens about 942 ms after arming', (
+      testWidgets('at 171 of 255 it opens about 1217 ms after arming', (
         tester,
       ) async {
-        final g = touch([(0, 0.3), (100, 186 / 255)]);
-        await tester.pump(const Duration(milliseconds: 935));
+        final g = touch([(0, 0.3), (100, 171 / 255)]);
+        await tester.pump(const Duration(milliseconds: 1210));
         expect(peeks, isEmpty);
         await tester.pump(const Duration(milliseconds: 15));
         expect(peeks, hasLength(1));
@@ -629,6 +628,251 @@ void main() {
         expect(g.claimLongPress(), isFalse);
         await tester.pump(const Duration(seconds: 2));
         expect(peeks, hasLength(1));
+        g.dispose();
+      });
+    });
+
+    group('drift', () {
+      const at = Offset(100, 200);
+
+      /// Plays [samples], (time in ms, how far the finger has moved from
+      /// [at], pressure of 255), as one touch, with [touchSlop] as the
+      /// device's (a Pixel's 8 dp).
+      FirmPressGate trace(
+        List<(int, Offset, int)> samples, {
+        double touchSlop = 8,
+        Rect? area,
+      }) {
+        final g = FirmPressGate(
+          service: press,
+          enabled: () => enabled,
+          touchSlop: () => touchSlop,
+          area: () => area,
+          onPeek: (pointer, position, {required afterLongPress}) =>
+              peeks.add((pointer, position, afterLongPress)),
+        );
+        final (ms, moved, pressure) = samples.first;
+        g.pointerDown(
+          down(
+            at + moved,
+            pressure: pressure / 255,
+            timeStamp: Duration(milliseconds: ms),
+          ),
+        );
+        for (final (ms, moved, pressure) in samples.skip(1)) {
+          g.pointerMove(move(at + moved, pressure: pressure / 255, ms: ms));
+        }
+        return g;
+      }
+
+      testWidgets('a finger that drifts past the slop before arming, but '
+          'not 36, still arms and peeks', (tester) async {
+        final g = trace([
+          (0, Offset.zero, 60),
+          (100, const Offset(0, -12), 140),
+          (200, const Offset(0, -30), 190),
+        ]);
+        expect(g.barred, isFalse);
+        expect(g.armed, isTrue);
+        await hold(tester);
+        expect(peeks, [(1, at + const Offset(0, -30), false)]);
+        g.dispose();
+      });
+
+      testWidgets('an armed touch that drifts within 36 stays armed', (
+        tester,
+      ) async {
+        final g = trace([
+          (0, Offset.zero, 60),
+          (150, Offset.zero, 200),
+          (250, const Offset(20, -20), 205),
+          (300, const Offset(25, -25), 210),
+        ]);
+        expect(g.armed, isTrue);
+        await hold(tester);
+        expect(peeks, hasLength(1));
+        g.dispose();
+      });
+
+      testWidgets('past 36 an armed touch is let go, and a long press that '
+          'waited takes it', (tester) async {
+        var pressed = 0;
+        final g = trace([(0, Offset.zero, 60), (150, Offset.zero, 200)]);
+        expect(g.claimLongPress(() => pressed++), isFalse);
+        g.pointerMove(move(at + const Offset(0, -37), pressure: 0.82, ms: 600));
+        expect(g.armed, isFalse);
+        expect(g.barred, isTrue);
+        expect(pressed, 1);
+        await hold(tester);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a scroll 36 away before its pressure arrives never arms, '
+          'however hard', (tester) async {
+        final g = trace([
+          (0, Offset.zero, 60),
+          (16, const Offset(0, -12), 110),
+          (32, const Offset(0, -28), 150),
+          (48, const Offset(0, -44), 220),
+          (64, const Offset(0, -20), 230),
+        ]);
+        expect(g.armed, isFalse);
+        expect(g.barred, isTrue);
+        await hold(tester);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a slow scroll whose pressure stays under 170 never arms, '
+          'and is followed on', (tester) async {
+        final g = trace([
+          (0, Offset.zero, 60),
+          (100, const Offset(0, -8), 120),
+          (200, const Offset(0, -16), 150),
+          (300, const Offset(0, -24), 165),
+          (390, const Offset(0, -32), 169),
+        ]);
+        expect(g.armed, isFalse);
+        expect(g.barred, isFalse);
+        await hold(tester);
+        expect(peeks, isEmpty);
+        g.dispose();
+      });
+
+      testWidgets('a finger that leaves the widget is let go, armed or not, '
+          'however near', (tester) async {
+        // A row 72 tall, the finger 6 under its top.
+        final row = Rect.fromLTWH(0, at.dy - 6, 400, 72);
+        var pressed = 0;
+        final armed = trace([
+          (0, Offset.zero, 60),
+          (150, Offset.zero, 200),
+        ], area: row);
+        expect(armed.claimLongPress(() => pressed++), isFalse);
+        armed.pointerMove(
+          move(at + const Offset(0, -7), pressure: 0.82, ms: 600),
+        );
+        expect(armed.armed, isFalse);
+        expect(armed.barred, isTrue);
+        expect(pressed, 1);
+        armed.dispose();
+
+        final light = trace([
+          (0, Offset.zero, 60),
+          (100, const Offset(0, -7), 120),
+          (200, const Offset(0, 0), 200),
+        ], area: row);
+        expect(light.barred, isTrue);
+        expect(light.armed, isFalse);
+        await hold(tester);
+        expect(peeks, isEmpty);
+        light.dispose();
+      });
+
+      testWidgets('moved is set past the device\'s slop, not before', (
+        tester,
+      ) async {
+        final g = trace([(0, Offset.zero, 60), (50, const Offset(0, 8), 80)]);
+        expect(g.moved, isFalse);
+        g.pointerMove(move(at + const Offset(0, 9), pressure: 0.3, ms: 60));
+        expect(g.moved, isTrue);
+        g.pointerUp(const PointerUpEvent(pointer: 1, position: at));
+        // It stays until the next touch.
+        expect(g.moved, isTrue);
+        g.pointerDown(down(at));
+        expect(g.moved, isFalse);
+        g.dispose();
+      });
+
+      testWidgets('holds the touch while armed and, once peeked, until the '
+          'finger lifts', (tester) async {
+        final g = trace([(0, Offset.zero, 60), (100, Offset.zero, 120)]);
+        expect(g.holding, isFalse);
+        expect(press.holding, isFalse);
+        g.pointerMove(move(at, pressure: 0.85, ms: 150));
+        expect(g.holding, isTrue);
+        expect(press.holding, isTrue);
+        await hold(tester);
+        expect(peeks, hasLength(1));
+        expect(g.holding, isTrue);
+        g.pointerUp(const PointerUpEvent(pointer: 1, position: at));
+        expect(g.holding, isFalse);
+        expect(press.holding, isFalse);
+
+        // Let go by easing off: no longer held.
+        final eased = trace([(0, Offset.zero, 60), (150, Offset.zero, 200)]);
+        expect(eased.holding, isTrue);
+        eased.pointerMove(move(at, pressure: 0.3, ms: 160));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(eased.armed, isFalse);
+        expect(eased.holding, isFalse);
+        expect(press.holding, isFalse);
+        eased.dispose();
+        g.dispose();
+      });
+    });
+
+    group('the lists around it', () {
+      testWidgets('are held still while the touch is held, taken back from a '
+          'drag that starts meanwhile, and let go after', (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        late BuildContext rowContext;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: ListView(
+              controller: controller,
+              children: [
+                for (var i = 0; i < 30; i++)
+                  Builder(
+                    builder: (context) {
+                      if (i == 2) rowContext = context;
+                      return const SizedBox(height: 72);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+        final g = FirmPressGate(
+          service: press,
+          area: () => FirmPressGate.areaOf(rowContext),
+          lists: () => FirmPressGate.listsAround(rowContext),
+          onPeek: (pointer, position, {required afterLongPress}) =>
+              peeks.add((pointer, position, afterLongPress)),
+        );
+        expect(FirmPressGate.listsAround(rowContext), [controller.position]);
+        expect(
+          FirmPressGate.areaOf(rowContext),
+          const Rect.fromLTWH(0, 144, 800, 72),
+        );
+        const at = Offset(400, 180);
+        g.pointerDown(down(at, pressure: 60 / 255));
+        g.pointerMove(move(at, pressure: 120 / 255, ms: 100));
+        g.pointerMove(move(at, pressure: 200 / 255, ms: 150));
+        expect(g.holding, isTrue);
+        // The list's drag starts, as the list's own recognizer starts it
+        // for the finger on the row; the list forgets a drag once told it
+        // was cancelled.
+        Drag? drag;
+        drag = controller.position.drag(
+          DragStartDetails(globalPosition: at),
+          () => drag = null,
+        );
+        expect(drag, isNotNull);
+        // The router hands the gate the same event after the recognizers.
+        GestureBinding.instance.pointerRouter.route(
+          move(at + const Offset(0, -10), pressure: 0.8, ms: 200),
+        );
+        expect(drag, isNull);
+        expect(controller.offset, 0);
+        g.pointerUp(const PointerUpEvent(pointer: 1, position: at));
+        expect(g.holding, isFalse);
+        // Free to scroll again.
+        controller.jumpTo(100);
+        expect(controller.offset, 100);
         g.dispose();
       });
     });

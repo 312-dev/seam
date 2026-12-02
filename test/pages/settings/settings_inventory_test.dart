@@ -147,10 +147,13 @@ void main() {
     // The profile: change the avatar, rename, share the ID.
     expect(find.byTooltip(l10n.changeYourAvatar), findsOneWidget);
     expectTappable(MatrixFeatures.forClient(client).userLabel(client.userID!));
-    // The account page and the default privacy policy open in the browser.
+    // The account page and Seam's privacy policy and Terms of use open in
+    // the browser; the terms stay reachable after sign-in (Microsoft Store
+    // policy 11.12).
     expectTappable(l10n.manageAccount);
     expectTappable(l10n.privacy);
-    expect(find.byIcon(Icons.open_in_new_outlined), findsNWidgets(2));
+    expectTappable(l10n.termsOfUse);
+    expect(find.byIcon(Icons.open_in_new_outlined), findsNWidgets(3));
     // Chat backup is the one switch.
     expectSwitches(1);
     await expectLinks(tester, '/rooms/settings', {
@@ -213,6 +216,10 @@ void main() {
       l10n.recordVoiceMessagesDescription,
       l10n.convertEmoticonsDescription,
       l10n.emojiSuggestionsSettingDescription,
+      if (PlatformInfos.isAndroid) ...[
+        l10n.sendOnEnterOnScreenKeyboardDescription,
+        l10n.physicalKeyboardEnterSendsDescription,
+      ],
       l10n.doubleTapToReactDescription,
       l10n.doubleTapReaction,
       AppSettings.doubleTapReaction.value,
@@ -238,6 +245,8 @@ void main() {
       if (PlatformInfos.isMobile)
         l10n.autoplayImages: AppSettings.autoplayImages,
       l10n.sendOnEnter: AppSettings.sendOnEnter,
+      if (PlatformInfos.isAndroid)
+        l10n.physicalKeyboardEnterSends: AppSettings.physicalKeyboardEnterSends,
       l10n.recordVoiceMessages: AppSettings.voiceMessages,
       l10n.convertEmoticons: AppSettings.convertEmoticons,
       l10n.emojiSuggestionsSetting: AppSettings.emojiSuggestions,

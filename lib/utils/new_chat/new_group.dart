@@ -285,7 +285,8 @@ class NewChatDelivery {
   /// does: the files through [sendAttachments], with the text as their
   /// caption when there are files, then the forwarded messages, then the
   /// text when there are no files. The message goes with [effect] when one
-  /// was picked. Throws
+  /// was picked. [onSending] is called once the user agreed to send and the
+  /// sending begins, which can take long for big files. Throws
   /// when anything was not sent, or when the user turned down sending to
   /// the room's unverified devices.
   Future<void> sendShare(
@@ -293,11 +294,13 @@ class NewChatDelivery {
     Room room,
     SharePayload payload, {
     MessageEffect? effect,
+    void Function()? onSending,
   }) async {
     final proceed = await showTrustUserInRoomDialog(context, room);
     if (!proceed || !context.mounted) {
       throw StateError('Sending to ${room.id} was cancelled');
     }
+    onSending?.call();
     Object? failure;
     final captioned = payload.files.isNotEmpty;
     await sendAttachments(

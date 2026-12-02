@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/layouts/max_width_body.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/mxc_image_viewer.dart';
 import 'package:flutter/services.dart';
@@ -82,14 +83,16 @@ class EmotesSettingsView extends StatelessWidget {
               },
               itemBuilder: (context) => [
                 if (!controller.readonly)
-                  PopupMenuItem(
+                  menuRow(
                     value: PopupMenuEmojiActions.import,
-                    child: Text(L10n.of(context).importFromZipFile),
+                    icon: Icons.upload_file_outlined,
+                    label: L10n.of(context).importFromZipFile,
                   ),
                 if (imageKeys.isNotEmpty)
-                  PopupMenuItem(
+                  menuRow(
                     value: PopupMenuEmojiActions.export,
-                    child: Text(L10n.of(context).exportEmotePack),
+                    icon: Icons.download_outlined,
+                    label: L10n.of(context).exportEmotePack,
                   ),
               ],
             ),
@@ -301,36 +304,32 @@ class EmotesSettingsView extends StatelessWidget {
                                 onSelected: (usage) =>
                                     controller.toggleUsage(imageCode, usage),
                                 itemBuilder: (context) => [
-                                  PopupMenuItem(
-                                    value: ImagePackUsage.sticker,
-                                    child: Row(
-                                      mainAxisSize: .min,
-                                      children: [
-                                        if (image.usage?.contains(
-                                              ImagePackUsage.sticker,
-                                            ) ??
-                                            true)
-                                          const Icon(Icons.check_outlined),
-                                        const SizedBox(width: 12),
-                                        Text(L10n.of(context).useAsSticker),
-                                      ],
+                                  for (final (usage, icon, label) in [
+                                    (
+                                      ImagePackUsage.sticker,
+                                      Icons.sticky_note_2_outlined,
+                                      L10n.of(context).useAsSticker,
                                     ),
-                                  ),
-                                  PopupMenuItem(
-                                    value: ImagePackUsage.emoticon,
-                                    child: Row(
-                                      mainAxisSize: .min,
-                                      children: [
-                                        if (image.usage?.contains(
-                                              ImagePackUsage.emoticon,
-                                            ) ??
-                                            true)
-                                          const Icon(Icons.check_outlined),
-                                        const SizedBox(width: 12),
-                                        Text(L10n.of(context).useAsEmoji),
-                                      ],
+                                    (
+                                      ImagePackUsage.emoticon,
+                                      Icons.emoji_emotions_outlined,
+                                      L10n.of(context).useAsEmoji,
                                     ),
-                                  ),
+                                  ])
+                                    menuRow(
+                                      value: usage,
+                                      icon: icon,
+                                      label: label,
+                                      // A check while the image is used
+                                      // this way.
+                                      trailing: SizedBox(
+                                        width: 24,
+                                        child:
+                                            image.usage?.contains(usage) ?? true
+                                            ? const Icon(Icons.check, size: 20)
+                                            : null,
+                                      ),
+                                    ),
                                 ],
                                 icon: const Icon(Icons.edit_outlined),
                               ),

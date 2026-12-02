@@ -1718,6 +1718,14 @@
     "type": "String",
     "placeholders": {}
   },
+  "shareSheetTitle": "Send to",
+  "@shareSheetTitle": {
+    "description": "Title of the sheet that sends something another app shared with Seam"
+  },
+  "shareSheetView": "View",
+  "@shareSheetView": {
+    "description": "Button on the confirmation after sharing into Seam that opens the chat"
+  },
   "sharedTheLocation": "{username} shared their location",
   "@sharedTheLocation": {
     "type": "String",
@@ -2593,7 +2601,7 @@
   "pause": "Pause",
   "resume": "Resume",
   "removeFromSpaceDescription": "The chat will be removed from the space but still appear in your chat list.",
-  "countChats": "{chats} chats",
+  "countChats": "{chats, plural, =1{1 chat} other{{chats} chats}}",
   "@countChats": {
     "type": "String",
     "placeholders": {
@@ -2654,6 +2662,14 @@
   "quit": "Quit",
   "closeToTray": "Keep running in the tray when the window is closed",
   "launchAtStartup": "Start with Windows",
+  "launchAtStartupOffInWindows": "Turned off in Windows. Turn it back on in Settings > Apps > Startup.",
+  "@launchAtStartupOffInWindows": {
+    "description": "Under the Start with Windows switch of the Microsoft Store app when the user turned its startup task off in Windows, which only Windows can turn back on."
+  },
+  "launchAtStartupByPolicy": "Set by your organization.",
+  "@launchAtStartupByPolicy": {
+    "description": "Under the Start with Windows switch of the Microsoft Store app when a group policy decides whether it starts with Windows."
+  },
   "markAllAsRead": "Mark all as read",
   "snoozeNotifications": "Snooze notifications",
   "snoozeForOneHour": "For 1 hour",
@@ -3084,6 +3100,24 @@
   "sendModePreferred": "Keep sending on the selected network",
   "sendModeLastReceived": "Send on the network they last wrote from",
   "defaultNetwork": "Default",
+  "addNetwork": "Add network",
+  "@addNetwork": {
+    "description": "Last item of the network menu behind the network button in a chat's app bar: joins a chat of the same person or group on another network to this one"
+  },
+  "switchToNetwork": "Switch to {network}",
+  "@switchToNetwork": {
+    "description": "Spoken hint for a long press on the network button in a chat's app bar, which switches to the chat's other network",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "holdToSwitchNetwork": "Hold to switch to {network}",
+  "@holdToSwitchNetwork": {
+    "description": "Second line of the tooltip of the network button in a chat's app bar, under the current network's name",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "networkFollowsMessage": "Locked to the message's network",
+  "@networkFollowsMessage": {
+    "description": "Note in the network menu of a chat while replying, editing or writing in a thread, under the other networks, which cannot be picked then"
+  },
   "sendVia": "Send via {network}",
   "@sendVia": {
     "type": "String",
@@ -4372,6 +4406,18 @@
   "@emojiSuggestionsSettingDescription": {
     "description": "Subtitle of the setting that lists emoji while a colon and letters are typed."
   },
+  "sendOnEnterOnScreenKeyboardDescription": "The on-screen keyboard's Enter key sends instead of starting a new line",
+  "@sendOnEnterOnScreenKeyboardDescription": {
+    "description": "Subtitle of the Send on enter switch on Android, where it governs the on-screen keyboard only; a physical keyboard has its own switch."
+  },
+  "physicalKeyboardEnterSends": "Send on enter with a physical keyboard",
+  "@physicalKeyboardEnterSends": {
+    "description": "Settings > Chat > Writing switch on Android: Enter on a Bluetooth or USB keyboard sends the message. On by default."
+  },
+  "physicalKeyboardEnterSendsDescription": "Enter on a Bluetooth or USB keyboard sends, and Shift+Enter starts a new line",
+  "@physicalKeyboardEnterSendsDescription": {
+    "description": "Subtitle of the physical keyboard Enter switch."
+  },
   "moreStateEvents": "{count, plural, other{+{count} more}}",
   "@moreStateEvents": {
     "description": "Faint line above a folded run of system events in a chat (members joining, the chat being renamed), counting the events folded behind the one shown.",
@@ -5293,5 +5339,7 @@
     "description": "Spoken label of a reaction under a message",
     "type": "String",
     "placeholders": {"reaction": {"type": "String"}, "count": {"type": "int"}}
-  }
+  },
+  "notificationNewMessage": "New message",
+  "@notificationNewMessage": {"description": "The line of a chat's notification for a message that could not be loaded (no network) or decrypted; the chat's name and the sender show beside it"}
 }

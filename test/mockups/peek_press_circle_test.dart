@@ -9,8 +9,8 @@
 // build/peek_press_circle/<scene>/: "tap", a light tap that opens the chat;
 // "hold", the measured firm press held until the peek opens; "ease", eased
 // off at 600 ms so that the long press takes the touch once the progress has
-// drained; and the same at two pressures, "hold-light" (186 of 255, just
-// over the arming level, about 1.24 s) and "hold-hard" (218, 0.45 s from
+// drained; and the same at two pressures, "hold-light" (171 of 255, just
+// over the arming level, about 1.37 s) and "hold-hard" (218, 0.45 s from
 // arming), "ease-light" (190, eased off for good) and "ease-hard" (218,
 // eased off, then pressed on again from what was left):
 //
@@ -35,7 +35,7 @@ const _scenes = {
   'tap': [(0, 60), (100, 80)],
   'hold': [(0, 60), (150, 170), (300, 190), (450, 210), (600, 218), (800, 205)],
   'ease': [(0, 60), (150, 170), (300, 190), (450, 200), (580, 200), (620, 120)],
-  'hold-light': [(0, 60), (150, 170), (300, 186)],
+  'hold-light': [(0, 60), (150, 171)],
   'hold-hard': [(0, 60), (150, 180), (250, 218)],
   'ease-light': [(0, 60), (150, 170), (300, 190), (680, 190), (720, 120)],
   'ease-hard': [

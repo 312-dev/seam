@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
@@ -164,64 +165,35 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
       );
     return <PopupMenuEntry<Object>>[
       if (features.isRelevant(MatrixFeature.status))
-        PopupMenuItem(
+        menuRow(
           value: SettingsAction.setStatus,
-          child: Row(
-            children: [
-              const Icon(Icons.edit_outlined),
-              const SizedBox(width: 18),
-              Text(L10n.of(context).setStatus),
-            ],
-          ),
+          icon: Icons.edit_outlined,
+          label: L10n.of(context).setStatus,
         ),
-      PopupMenuItem(
+      menuRow(
         value: SettingsAction.snooze,
-        child: Row(
-          children: [
-            Icon(
-              notificationsSnoozedUntil == null
-                  ? Icons.notifications_paused_outlined
-                  : Icons.notifications_active_outlined,
-            ),
-            const SizedBox(width: 18),
-            Text(
-              notificationsSnoozedUntil == null
-                  ? L10n.of(context).snoozeNotifications
-                  : L10n.of(context).resumeNotifications,
-            ),
-          ],
-        ),
+        icon: notificationsSnoozedUntil == null
+            ? Icons.notifications_paused_outlined
+            : Icons.notifications_active_outlined,
+        label: notificationsSnoozedUntil == null
+            ? L10n.of(context).snoozeNotifications
+            : L10n.of(context).resumeNotifications,
       ),
       if (features.isRelevant(MatrixFeature.identity))
-        PopupMenuItem(
+        menuRow(
           value: SettingsAction.invite,
-          child: Row(
-            children: [
-              Icon(Icons.adaptive.share_outlined),
-              const SizedBox(width: 18),
-              Text(L10n.of(context).inviteContact),
-            ],
-          ),
+          icon: Icons.adaptive.share_outlined,
+          label: L10n.of(context).inviteContact,
         ),
-      PopupMenuItem(
+      menuRow(
         value: SettingsAction.archive,
-        child: Row(
-          children: [
-            const Icon(Icons.archive_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).archive),
-          ],
-        ),
+        icon: Icons.archive_outlined,
+        label: L10n.of(context).archive,
       ),
-      PopupMenuItem(
+      menuRow(
         value: SettingsAction.settings,
-        child: Row(
-          children: [
-            const Icon(Icons.settings_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).settings),
-          ],
-        ),
+        icon: Icons.settings_outlined,
+        label: L10n.of(context).settings,
       ),
       const PopupMenuDivider(),
       for (final bundle in bundles) ...[
@@ -285,15 +257,10 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
               ),
             ),
       ],
-      PopupMenuItem(
+      menuRow(
         value: SettingsAction.addAccount,
-        child: Row(
-          children: [
-            const Icon(Icons.person_add_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).addAccount),
-          ],
-        ),
+        icon: Icons.person_add_outlined,
+        label: L10n.of(context).addAccount,
       ),
     ];
   }

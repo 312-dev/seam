@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as path;
@@ -51,7 +52,11 @@ String? _valueOf(String regQuery, String name) {
 /// the icon experiments, so Windows has one registration to show. A
 /// registration under a retired ID that is not Seam's is left alone: an
 /// installed FluffyChat may own it. Failures are logged, never thrown.
+///
+/// The packaged build has none to remove: Windows keeps the registry writes
+/// of a packaged app in a private copy that no unpackaged Seam ever wrote.
 Future<void> retireOldToastIdentities({RegistryRunner run = _reg}) async {
+  if (WindowsPackage.isPackaged) return;
   try {
     for (final id in retiredToastIds) {
       final query = await run(['query', '$_aumidKey\\$id']);
@@ -133,8 +138,14 @@ ProcessResult _regSync(List<String> arguments) =>
 /// Windows is unless set otherwise.
 bool systemUsesLightTheme({RegistryRunnerSync run = _regSync}) {
   try {
-    final result = run(['query', _personalizeKey, '/v', 'SystemUsesLightTheme']);
-    return result.exitCode == 0 && (parseLightTheme('${result.stdout}') ?? false);
+    final result = run([
+      'query',
+      _personalizeKey,
+      '/v',
+      'SystemUsesLightTheme',
+    ]);
+    return result.exitCode == 0 &&
+        (parseLightTheme('${result.stdout}') ?? false);
   } catch (e, s) {
     Logs().w('Unable to read the Windows theme', e, s);
     return false;
@@ -146,6 +157,11 @@ bool? _registeredLightTheme;
 
 /// The toast icon for the current Windows theme: the glyph of
 /// [toastIconAsset] shipped with the app, kept under `%LOCALAPPDATA%\Seam`.
+///
+/// The packaged build shows the shipped glyph itself. Its toasts take their
+/// header icon from the package manifest, and a copy under LOCALAPPDATA
+/// would land in the package's private copy of that folder, where Windows,
+/// drawing the toast, does not look.
 String windowsToastIcon({bool? lightTheme, Directory? directory}) {
   final light = lightTheme ?? systemUsesLightTheme();
   _registeredLightTheme = light;
@@ -157,6 +173,7 @@ String windowsToastIcon({bool? lightTheme, Directory? directory}) {
     'seam',
     toastIconAsset(lightTheme: light),
   );
+  if (WindowsPackage.isPackaged) return bundled;
   final base = Platform.environment['LOCALAPPDATA'];
   if (base == null && directory == null) return bundled;
   return stableToastIconPath(
@@ -168,12 +185,14 @@ String windowsToastIcon({bool? lightTheme, Directory? directory}) {
 /// Points the toast icon at the glyph for the current Windows theme if the
 /// theme changed since it was registered. Called before a toast goes out,
 /// so a switch between light and dark shows in the next toast whether or not
-/// the app restarted. Never throws.
+/// the app restarted. Never throws. The packaged build registers no icon
+/// (see [windowsToastIcon]), so there it does nothing.
 Future<void> refreshToastIcon({
   bool? lightTheme,
   Directory? directory,
   RegistryRunner run = _reg,
 }) async {
+  if (WindowsPackage.isPackaged) return;
   try {
     final light = lightTheme ?? systemUsesLightTheme();
     if (light == _registeredLightTheme) return;

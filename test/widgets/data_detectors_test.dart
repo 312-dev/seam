@@ -7,6 +7,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/message_detections.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
 import 'package:fluffychat/utils/data_detectors/data_detections.dart';
 import 'package:fluffychat/utils/data_detectors/data_detector_platform.dart';
@@ -370,6 +371,49 @@ void main() {
       expect(launcher.calls, ['copy (404) 555-0123']);
       expect(detector.ran, isEmpty);
     });
+
+    testWidgets(
+      'the menu has the platform\'s rows and stays 4 dp clear of the bubble',
+      variant: TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.android,
+      }),
+      (tester) async {
+        await open(tester, [(r'$own', client.userID!, _phoneText)]);
+        // The newest message's status line slides in under its bubble just
+        // after the bubble enters, which moves the bubble up 13 dp; a
+        // reader taps the number once that is over.
+        await tester.pumpAndSettle();
+        final bubble = tester.getRect(find.byType(DetectionScope));
+        await tester.tapAt(locate(tester, '(404) 555-0123').$2.center);
+        await tester.pumpAndSettle();
+        final rows = find.byType(PopupMenuItem<DetectionAction>);
+        expect(rows, findsNWidgets(4));
+        final desktop =
+            Theme.of(tester.element(rows.first)).platform ==
+            TargetPlatform.windows;
+        for (final row in rows.evaluate()) {
+          expect(
+            (row.renderObject! as RenderBox).size.height,
+            desktop ? 44 : 48,
+          );
+        }
+        // Opening the menu leaves the bubble where it was.
+        expect(tester.getRect(find.byType(DetectionScope)), bubble);
+        // Placed from the height it reckons the menu has, so a wrong one
+        // leaves a gap or overlaps the bubble.
+        final menu = tester.getRect(
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString().startsWith('_PopupMenu<'),
+          ),
+        );
+        if (menu.top > bubble.bottom) {
+          expect(menu.top, moreOrLessEquals(bubble.bottom + 4));
+        } else {
+          expect(menu.bottom, moreOrLessEquals(bubble.top - 4));
+        }
+      },
+    );
 
     testWidgets('a menu item from Android runs that action', (tester) async {
       await open(tester, [(r'$own', client.userID!, _phoneText)]);

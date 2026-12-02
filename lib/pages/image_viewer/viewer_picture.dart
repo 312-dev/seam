@@ -202,11 +202,11 @@ class ViewerPicture extends StatelessWidget {
               // Keeps a 12 MP photo from becoming a 48 MB texture; 4096 px
               // still leaves headroom for pinch zoom.
               maxDecodeDimension: 4096,
-              placeholder: (_) => shown != null || thumbnail != null
-                  ? const SizedBox.shrink()
-                  : const Center(
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    ),
+              // The default placeholder, a spinner, only when nothing of
+              // the picture is shown under it.
+              placeholder: shown != null || thumbnail != null
+                  ? (_) => const SizedBox.shrink()
+                  : null,
             ),
           ],
         ),

@@ -16,6 +16,7 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -338,18 +339,19 @@ class _ChatAccountPicker extends StatelessWidget {
               .map(
                 (client) => PopupMenuItem(
                   value: client!.userID,
+                  height: MenuRows.height,
+                  padding: MenuRows.padding,
                   child: FutureBuilder<Profile>(
                     future: client.fetchOwnProfile(),
-                    builder: (context, snapshot) => ListTile(
+                    builder: (context, snapshot) => MenuRowContent(
                       leading: Avatar(
                         mxContent: snapshot.data?.avatarUrl,
                         name:
                             snapshot.data?.displayName ??
                             client.userID!.localpart,
-                        size: 20,
+                        size: MenuRows.iconSize,
                       ),
-                      title: Text(snapshot.data?.displayName ?? client.userID!),
-                      contentPadding: const EdgeInsets.all(0),
+                      label: snapshot.data?.displayName ?? client.userID!,
                     ),
                   ),
                 ),

@@ -374,13 +374,13 @@ void main() {
         await finishFakeChatList(tester, client);
       }
 
-      testWidgets('the measured firm press opens at about 864 ms, and not '
+      testWidgets('the measured firm press opens at about 792 ms, and not '
           'before', (tester) async {
         final finger = await pumpPins(tester);
-        await finger.play(firmCurve);
-        await finger.waitUntil(860);
+        await finger.play(firmCurve.sublist(0, 5));
+        await finger.waitUntil(788);
         expectOnly();
-        await finger.waitUntil(868);
+        await finger.waitUntil(796);
         expectOnly(peek: true);
         await tester.pumpAndSettle();
         expectOnly(peek: true);
@@ -412,11 +412,11 @@ void main() {
         await finger.play(easedCurve.sublist(0, 4));
         await finger.waitUntil(599);
         expectOnly();
-        // 0.39 of the progress drains in about 118 ms.
+        // 0.51 of the progress drains in about 154 ms.
         await finger.press(600, 120);
-        await finger.waitUntil(710);
+        await finger.waitUntil(745);
         expectOnly();
-        await finger.waitUntil(725);
+        await finger.waitUntil(760);
         expectOnly(select: true);
         await finger.waitUntil(1500);
         expectOnly(select: true);
@@ -429,7 +429,7 @@ void main() {
         await finishFakeChatList(tester, client);
       });
 
-      testWidgets('moved after the hold time drags at once', (tester) async {
+      testWidgets('moved 36 away after the hold time drags', (tester) async {
         final finger = await pumpPins(tester);
         await finger.play(firmCurve.sublist(0, 5));
         expectOnly();
@@ -441,7 +441,7 @@ void main() {
         await finishFakeChatList(tester, client);
       });
 
-      testWidgets('moved after arming scrolls', (tester) async {
+      testWidgets('moved 36 away after arming does neither', (tester) async {
         final finger = await pumpPins(tester);
         await finger.play([(0, 60), (150, 190)]);
         await finger.drag(slotLeft(tester), pressure: 210);
@@ -450,9 +450,10 @@ void main() {
         await end(tester, finger);
       });
 
-      testWidgets('lifted at 800 ms selects', (tester) async {
+      testWidgets('lifted at 700 ms selects', (tester) async {
         final finger = await pumpPins(tester);
-        await finger.play(firmCurve);
+        await finger.play(firmCurve.sublist(0, 5));
+        await finger.waitUntil(700);
         expectOnly();
         await finger.lift();
         expectOnly(select: true);
@@ -495,7 +496,7 @@ void main() {
 
       testWidgets('a cancelled touch does nothing', (tester) async {
         final finger = await pumpPins(tester);
-        await finger.play(firmCurve);
+        await finger.play(firmCurve.sublist(0, 5));
         await finger.cancel();
         await tester.pump(const Duration(seconds: 2));
         expectOnly();

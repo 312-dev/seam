@@ -4,8 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/new_private_chat/compose_widgets.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -42,7 +44,6 @@ class NewPrivateChatView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
-    final client = Matrix.of(context).client;
     final conversation = controller.conversation;
     final typing = controller.controller.text.isNotEmpty;
     final Widget body;
@@ -72,18 +73,7 @@ class NewPrivateChatView extends StatelessWidget {
             : l10n.composeNewChatHint,
       );
     }
-    // The composer names the network the message goes out on: the one
-    // selected for the conversation, else the chat's bridge space.
-    final selected = controller.selectedNetwork;
-    final sendRoom = controller.sendRoom;
-    final hintText =
-        (selected != null && selected.isNetwork ? selected.name : null) ??
-        (sendRoom == null
-            ? null
-            : spacesByChild(
-                client,
-              )[sendRoom.id]?.chatDisplayname(MatrixLocals(l10n))) ??
-        l10n.writeAMessage;
+    final hintText = _composerHint(context, controller);
     final checking =
         !controller.showNetworkSwitcher && controller.checkingNetworks;
     return Scaffold(
@@ -143,6 +133,305 @@ class NewPrivateChatView extends StatelessWidget {
           ),
           ComposeBar(controller, hintText: hintText),
         ],
+      ),
+    );
+  }
+}
+
+/// What the composer says while empty: the network the message goes out
+/// on, the one selected for the conversation, else the chat's bridge space.
+String _composerHint(
+  BuildContext context,
+  NewPrivateChatController controller,
+) {
+  final l10n = L10n.of(context);
+  final selected = controller.selectedNetwork;
+  final sendRoom = controller.sendRoom;
+  return (selected != null && selected.isNetwork ? selected.name : null) ??
+      (sendRoom == null
+          ? null
+          : spacesByChild(
+              Matrix.of(context).client,
+            )[sendRoom.id]?.chatDisplayname(MatrixLocals(l10n))) ??
+      l10n.writeAMessage;
+}
+
+/// New chat as the share sheet, over the app that shared. Its header and
+/// To field stay; under them, while nobody is picked, the recent chats as a
+/// row of avatars (or New chat's suggestions while a name is typed) over
+/// New chat's composer. A recipient with a chat already shows that chat as
+/// the chat page does, its history, network switcher (in the header) and
+/// composer; a new person or group shows that the first message starts it,
+/// over New chat's composer. What was shared is staged in the composer, and
+/// what the composer holds goes along as the one shown changes.
+class NewPrivateChatSheetView extends StatelessWidget {
+  final NewPrivateChatController controller;
+
+  const NewPrivateChatSheetView(this.controller, {super.key});
+
+  /// The tallest the suggestions get under a chat, so it stays in view.
+  static const double suggestionsHeight = 280;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final typing = controller.controller.text.isNotEmpty;
+    final conversation = controller.conversation;
+    if (conversation != null) {
+      return ChatPage(
+        // A merged contact's chat stays as the network changes.
+        key: ValueKey(
+          'share-chat-${conversation.contact?.id ?? conversation.room.id}',
+        ),
+        roomId: conversation.room.id,
+        contactId: conversation.contact?.id,
+        share: controller.sheetDraft,
+        sheet: ChatInSheet(
+          header: (context, networkSwitcher) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SheetHeader(controller, networkSwitcher: networkSwitcher),
+              RecipientField(controller),
+              ComposeNetworkCheckFailed(controller),
+              if (typing)
+                SizedBox(
+                  key: const ValueKey('share-sheet-suggestions'),
+                  height: suggestionsHeight,
+                  child: _Suggestions(controller),
+                ),
+            ],
+          ),
+          onShareSent: controller.sentFromChat,
+          onLeave: controller.keepChatDraft,
+        ),
+      );
+    }
+    // Without a chat yet, what shows in its place.
+    final note = controller.recipients.isEmpty
+        ? null
+        : controller.unreachable
+        ? (controller.failedNetworks.isEmpty
+              ? l10n.noNetworkCanReach
+              : l10n.networkCheckFailedTitle)
+        : controller.group.isGroup
+        ? l10n.composeNewGroupHint
+        : l10n.composeNewChatHint;
+    final checking =
+        !controller.showNetworkSwitcher && controller.checkingNetworks;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SheetHeader(
+            controller,
+            networkSwitcher: controller.showNetworkSwitcher
+                ? ComposeNetworkSwitcher(controller)
+                : checking
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                    ),
+                  )
+                : null,
+          ),
+          RecipientField(controller),
+          ComposeNetworkCheckFailed(controller),
+          Expanded(
+            child: typing
+                ? KeyedSubtree(
+                    key: const ValueKey('share-sheet-suggestions'),
+                    child: _Suggestions(controller),
+                  )
+                : note != null
+                ? ConversationEmptyHistory(text: note)
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: _RecentPeopleRow(controller),
+                  ),
+          ),
+          ComposeBar(controller, hintText: _composerHint(context, controller)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The share sheet's header: its title, or a new group's name, then the
+/// network switcher and the close button.
+class _SheetHeader extends StatelessWidget {
+  final NewPrivateChatController controller;
+  final Widget? networkSwitcher;
+
+  const _SheetHeader(this.controller, {this.networkSwitcher});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final networkSwitcher = this.networkSwitcher;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(24, 8, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: controller.showGroupName
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: GroupTitleButton(controller),
+                  )
+                : Text(
+                    controller.group.isGroup
+                        ? l10n.newGroupChat
+                        : l10n.shareSheetTitle,
+                    style: theme.textTheme.titleLarge,
+                  ),
+          ),
+          if (networkSwitcher != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: networkSwitcher,
+            ),
+          IconButton(
+            key: const ValueKey('share-sheet-close'),
+            tooltip: l10n.close,
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The recent chats of the share sheet while nobody is picked: each one's
+/// avatar, with its network in the corner when the chat list shows those
+/// ([AppSettings.chatListNetworkBadges]), and its name in up to two lines.
+/// A tap puts the chat in the To field.
+class _RecentPeopleRow extends StatelessWidget {
+  final NewPrivateChatController controller;
+
+  const _RecentPeopleRow(this.controller);
+
+  @override
+  Widget build(BuildContext context) {
+    final people = controller.recentPeople;
+    if (people.isEmpty) return const SizedBox.shrink();
+    // As tall as two lines of name, so the row keeps its height whatever
+    // the names.
+    final label = _RecentPerson.labelStyle(context);
+    final lines = MediaQuery.textScalerOf(
+      context,
+    ).scale(label.fontSize! * (label.height ?? 1.2) * 2);
+    return SizedBox(
+      key: const ValueKey('share-sheet-recent'),
+      height: 8 + Avatar.defaultSize + 6 + lines.ceilToDouble() + 4,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        children: [
+          for (final person in people)
+            _RecentPerson(
+              person: person,
+              onTap: () => controller.pickPerson(person),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentPerson extends StatelessWidget {
+  final NewChatPerson<ExistingChat> person;
+  final void Function() onTap;
+
+  const _RecentPerson({required this.person, required this.onTap});
+
+  /// The style of the name under the avatar.
+  static TextStyle labelStyle(BuildContext context) =>
+      Theme.of(context).textTheme.labelMedium!;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Read on each build, as the chat list does.
+    final badges = AppSettings.chatListNetworkBadges.value;
+    final chat = person.chat;
+    final room = chat?.room;
+    final contact = chat?.contact;
+    // The sheet's colour, which the badge is outlined in.
+    final background = theme.colorScheme.surfaceContainerLow;
+    final space = room == null
+        ? null
+        : spacesByChild(Matrix.of(context).client)[room.id];
+    final avatar = room != null && contact == null && GroupAvatar.shows(room)
+        ? GroupAvatar(room: room, name: person.name)
+        : Avatar(
+            mxContent: person.avatar,
+            name: person.name,
+            size: Avatar.defaultSize,
+          );
+    return Semantics(
+      button: true,
+      label: person.name,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  avatar,
+                  if (!badges)
+                    const SizedBox.shrink()
+                  else if (contact != null && contact.spansNetworks)
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: MergedBadge(
+                        contact: contact,
+                        size: Avatar.defaultSize * 0.42,
+                        outlineColor: background,
+                      ),
+                    )
+                  else if (space != null)
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Avatar(
+                        shapeBorder: RoundedSuperellipseBorder(
+                          side: BorderSide(width: 2, color: background),
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.spaceBorderRadius * 0.5,
+                          ),
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          AppConfig.spaceBorderRadius * 0.5,
+                        ),
+                        mxContent: space.avatar,
+                        size: Avatar.defaultSize * 0.42,
+                        name: space.chatDisplayname(),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                person.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: labelStyle(context),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -496,10 +785,6 @@ class NewChatPersonTile extends StatelessWidget {
         ? formatPhoneForDisplay(phone)
         : person.email;
     final reason = blockedReason;
-    final chat = person.chat;
-    final room = chat is ExistingChat && chat.contact == null
-        ? chat.room
-        : null;
     // One stop for a screen reader: the name, then why the person cannot
     // be picked or how they are reached, then their networks. The avatar's
     // initials and the network logos only repeat these.
@@ -529,9 +814,7 @@ class NewChatPersonTile extends StatelessWidget {
                       : Icons.dialpad_outlined,
                 ),
               )
-            : room != null && GroupAvatar.shows(room)
-            ? GroupAvatar(room: room, name: person.name)
-            : Avatar(name: person.name, mxContent: person.avatar),
+            : NewChatPersonAvatar(person),
         title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: reason != null
             ? Text(reason, maxLines: 1, overflow: TextOverflow.ellipsis)

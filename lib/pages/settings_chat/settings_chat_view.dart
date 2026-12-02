@@ -11,7 +11,6 @@ import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/video_auto_download.dart';
-import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
 import 'package:fluffychat/widgets/settings_switch_list_tile.dart';
@@ -19,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'hidden_rail_spaces_tile.dart';
+import 'launch_at_startup_tile.dart';
 import 'message_search_index_tile.dart';
 import 'settings_chat.dart';
 import 'settings_swipe_actions.dart';
@@ -105,10 +105,21 @@ class SettingsChatView extends StatelessWidget {
         SettingsSectionHeader(l10n.settingsWriting),
         SettingsGroup(
           children: [
+            // On Android, Send on enter is the on-screen keyboard's, and a
+            // physical keyboard has its own switch (see ComposerEnter).
             SettingsSwitchListTile.adaptive(
               title: l10n.sendOnEnter,
+              subtitle: PlatformInfos.isAndroid
+                  ? l10n.sendOnEnterOnScreenKeyboardDescription
+                  : null,
               setting: AppSettings.sendOnEnter,
             ),
+            if (PlatformInfos.isAndroid)
+              SettingsSwitchListTile.adaptive(
+                title: l10n.physicalKeyboardEnterSends,
+                subtitle: l10n.physicalKeyboardEnterSendsDescription,
+                setting: AppSettings.physicalKeyboardEnterSends,
+              ),
             SettingsSwitchListTile.adaptive(
               title: l10n.recordVoiceMessages,
               subtitle: l10n.recordVoiceMessagesDescription,
@@ -255,11 +266,7 @@ class SettingsChatView extends StatelessWidget {
                 title: l10n.closeToTray,
                 setting: AppSettings.closeToTray,
               ),
-              SettingsSwitchListTile.adaptive(
-                title: l10n.launchAtStartup,
-                setting: AppSettings.launchAtStartup,
-                onChanged: WindowsDesktop.setLaunchAtStartup,
-              ),
+              const LaunchAtStartupTile(),
             ],
           ),
         ],

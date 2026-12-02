@@ -16,12 +16,13 @@ import 'package:material_ui/material_ui.dart';
 /// with it. One loop takes [SeamStitchMotion.loop] seconds.
 ///
 /// While [loading] is true it loops. When [loading] turns false it carries
-/// on to the end of the current pass, stops on the logo pose, calls
-/// [onLanded] and crossfades to [settled] (if given). With reduced motion
-/// it shows the logo pose and does not move. It can also take its time
-/// from elsewhere for a while ([SeamStitchLoaderState.follow]): the start
-/// screen does so to take over from the Android splash screen's icon,
-/// which plays the opening of the same loop.
+/// on to the end of the current pass (or, with [landEarly], settles at
+/// once), stops on the logo pose, calls [onLanded] and crossfades to
+/// [settled] (if given). With reduced motion it shows the logo pose and
+/// does not move. It can also take its time from elsewhere for a while
+/// ([SeamStitchLoaderState.follow]): the start screen does so to take over
+/// from the Android splash screen's icon, which plays the opening of the
+/// same loop.
 ///
 /// The mark is drawn in [color], with stitches and gaps cut out so that
 /// whatever is behind shows through: white on Seam Cobalt for the start
@@ -48,6 +49,12 @@ class SeamStitchLoader extends StatefulWidget {
   final Widget? settled;
   final VoidCallback? onLanded;
 
+  /// When [loading] turns false, settle on the logo pose within
+  /// [SeamStitchMotion.settle] seconds rather than finish the pass: for a
+  /// screen that only stands between the user and what has just become
+  /// ready, as the start screen does.
+  final bool landEarly;
+
   const SeamStitchLoader({
     super.key,
     this.size = 192,
@@ -57,6 +64,7 @@ class SeamStitchLoader extends StatefulWidget {
     this.startAt = SeamStitchMotion.tSew,
     this.settled,
     this.onLanded,
+    this.landEarly = false,
   });
 
   @override
@@ -78,6 +86,8 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
   bool _done = false;
   bool _reduced = false;
   double Function()? _follow;
+  double? _settleFrom;
+  double _settled = 0;
 
   /// Seconds into the loop.
   @visibleForTesting
@@ -88,8 +98,9 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
   bool get landed => _done;
 
   /// Whether [follow] can take over from an animation drawn elsewhere: the
-  /// loader is moving, so not landed and not held still by reduced motion.
-  bool get canFollow => !_done && !_reduced;
+  /// loader is moving, so not landed, not settling on the logo and not
+  /// held still by reduced motion.
+  bool get canFollow => !_done && !_reduced && _settleFrom == null;
 
   /// Draws, on every frame until [release], the pose [at] returns, in
   /// seconds into a loop that began at 0 (so the loose end's sway, timed
@@ -140,6 +151,8 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
     _done = false;
     _finishing = false;
     _follow = null;
+    _settleFrom = null;
+    _settled = 0;
     _tau = widget.startAt % SeamStitchMotion.loop;
     motion.clock = 0;
     motion.evalAt(_tau);
@@ -172,6 +185,20 @@ class SeamStitchLoaderState extends State<SeamStitchLoader>
     if (follow != null) {
       _tau = motion.clock = follow();
       motion.evalAt(_tau);
+      _repaint.notify();
+      return;
+    }
+    if (_finishing && widget.landEarly) {
+      final from = _settleFrom ??= _tau;
+      _settled += dt;
+      motion.clock += dt;
+      _tau = (from + _settled) % SeamStitchMotion.loop;
+      if (_settled >= SeamStitchMotion.settle) {
+        motion.land();
+        _landNow(animate: true);
+      } else {
+        motion.settleFrom(from, _settled);
+      }
       _repaint.notify();
       return;
     }
@@ -293,6 +320,11 @@ class SeamStitchMotion {
   static const double tIn = tLand + .55;
   static const double loop = tIn + .45;
 
+  /// An early landing ([SeamStitchLoader.landEarly]) settles on the logo
+  /// pose over [settle] seconds, each stitch finishing [settleStagger]
+  /// seconds after the one before.
+  static const double settle = .3, settleStagger = .03;
+
   /// Where the Android 12+ system splash screen's animated icon
   /// (`seam_splash_icon.xml`, written by `brand/source/splash_icon.py`)
   /// stops: it plays the loop from 0 to here. The first stitch is sewn and
@@ -389,6 +421,32 @@ class SeamStitchMotion {
         cut[k] = ua[k];
       }
     }
+  }
+
+  /// Sets the pose [elapsed] seconds into an early landing that began
+  /// [from] seconds into the loop. The loop runs on underneath and the logo
+  /// pose takes it over across [settle] seconds with a smooth step, each
+  /// stitch a little after the one before, so the mark slows into the logo
+  /// rather than cutting to it.
+  void settleFrom(double from, double elapsed) {
+    final t = from + elapsed;
+    // The stitches start over at tIn; a landing keeps the ones it found.
+    evalAt((from < tIn ? math.min(t, tIn - 1e-6) : t) % loop);
+    final sewn = List.of(cut);
+    final alpha = cutA;
+    evalAt(t % loop);
+    for (var k = 0; k < 4; k++) {
+      final e = _ss(
+        (elapsed - k * settleStagger) / (settle - 3 * settleStagger),
+      );
+      cut[k] = sewn[k] + (ub[k] - sewn[k]) * e;
+    }
+    final e = _ss(elapsed / settle);
+    cutA = alpha + (1 - alpha) * e;
+    pulse += (1 - pulse) * e;
+    wiggleNow *= 1 - e;
+    out *= 1 - e;
+    still += (1 - still) * e;
   }
 
   /// The exact logo pose.

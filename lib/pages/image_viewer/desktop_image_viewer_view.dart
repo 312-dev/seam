@@ -11,6 +11,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/download_progress_builder.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -432,20 +433,14 @@ class _TopBar extends StatelessWidget {
               tooltip: l10n.more,
               icon: const Icon(Icons.more_vert, size: 22),
               itemBuilder: (context) => [
-                PopupMenuItem(
+                menuRow(
                   onTap: controller.toggleFullScreen,
-                  child: ListTile(
-                    leading: Icon(
-                      controller.fullScreen
-                          ? Icons.fullscreen_exit
-                          : Icons.fullscreen,
-                    ),
-                    title: Text(
-                      controller.fullScreen
-                          ? l10n.exitFullScreen
-                          : l10n.fullScreen,
-                    ),
-                  ),
+                  icon: controller.fullScreen
+                      ? Icons.fullscreen_exit
+                      : Icons.fullscreen,
+                  label: controller.fullScreen
+                      ? l10n.exitFullScreen
+                      : l10n.fullScreen,
                 ),
               ],
             ),

@@ -61,6 +61,12 @@ class MainActivity : FlutterFragmentActivity() {
         // Before super, which hands the share to receive_sharing_intent.
         rememberShareTarget(intent)
         SendingService.rememberTap(intent)
+        // While a chat bubble holds the engine, super cannot hand the intent
+        // on: the recreate that takes the engine back gets it instead (see
+        // RetakeIntents).
+        if (RetakeIntents.keepsForRecreate(holdsEngine = EngineHandoff.holder === this)) {
+            setIntent(intent)
+        }
         super.onNewIntent(intent)
     }
 
@@ -83,14 +89,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // A chat bubble took the shared engine, or a destroyed one detached
-        // it; recreate to take it back (see EngineOwnership).
+        // A chat bubble took the shared engine; recreate to take it back
+        // (see EngineOwnership).
         if (EngineHandoff.ownership.started(this)) recreate()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        EngineHandoff.ownership.stopped(this)
     }
 
     override fun onDestroy() {
@@ -109,6 +110,11 @@ class MainActivity : FlutterFragmentActivity() {
         }
         // After leaving the bubble, so the chat opens in the full app.
         SendingService.openTapped()
+        // The plugins have read a share or link by now; the next recreate
+        // must not bring it again.
+        if (EngineHandoff.holder === this && RetakeIntents.spentOnResume(intent?.action)) {
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -159,6 +165,7 @@ class MainActivity : FlutterFragmentActivity() {
             MethodChannel(eng.dartExecutor.binaryMessenger, SendingService.CHANNEL_NAME)
                 .also { SendingService.channel = it }
                 .setMethodCallHandler(SendingService.Bridge(context.applicationContext))
+            ShareSheetActivity.register(eng)
             MethodChannel(eng.dartExecutor.binaryMessenger, BubbleActivity.CHANNEL_NAME)
                 .setMethodCallHandler { call, result ->
                     when (call.method) {

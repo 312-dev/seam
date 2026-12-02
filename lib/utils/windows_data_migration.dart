@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:fluffychat/utils/windows_package.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
@@ -56,7 +57,8 @@ bool _hasData(Directory directory) {
 /// path.
 Map<String, (int, DateTime)> _snapshot(Directory directory) => {
   for (final file
-      in directory.listSync(recursive: true, followLinks: false)
+      in directory
+          .listSync(recursive: true, followLinks: false)
           .whereType<File>())
     path.relative(file.path, from: directory.path): (
       file.lengthSync(),
@@ -112,7 +114,8 @@ Future<DataMigrationResult> migrateData({
     for (final name in before.keys) {
       final copy = File(path.join(staging.path, name));
       if (!copy.existsSync() ||
-          await _hash(copy) != await _hash(File(path.join(oldDir.path, name)))) {
+          await _hash(copy) !=
+              await _hash(File(path.join(oldDir.path, name)))) {
         throw FileSystemException('The copy of $name differs', copy.path);
       }
     }
@@ -163,14 +166,25 @@ Directory? oldWindowsDataDirectory([Map<String, String>? environment]) {
   return Directory(path.join(appData, 'chat.fluffy', 'fluffychat'));
 }
 
-/// Copies the shared folder into Seam's own (the application support
+/// Copies the shared folder ([oldDir], by default [oldWindowsDataDirectory])
+/// into Seam's own ([newDir], by default the application support
 /// directory), before anything opens the database or the settings. Never
 /// throws.
-Future<DataMigrationResult?> migrateFluffyChatWindowsData() async {
+///
+/// The packaged build (Microsoft Store) copies nothing: it starts signed
+/// out in the package's own folder, so no two installs on one PC ever share
+/// an account's encryption sessions. [packaged] defaults to
+/// [WindowsPackage.isPackaged].
+Future<DataMigrationResult?> migrateFluffyChatWindowsData({
+  bool? packaged,
+  Directory? oldDir,
+  Directory? newDir,
+}) async {
+  if (packaged ?? WindowsPackage.isPackaged) return null;
   try {
-    final oldDir = oldWindowsDataDirectory();
+    oldDir ??= oldWindowsDataDirectory();
     if (oldDir == null) return null;
-    final newDir = await getApplicationSupportDirectory();
+    newDir ??= await getApplicationSupportDirectory();
     final result = await migrateData(oldDir: oldDir, newDir: newDir);
     Logs().i('Data of FluffyChat: ${result.name}', newDir.path);
     return result;

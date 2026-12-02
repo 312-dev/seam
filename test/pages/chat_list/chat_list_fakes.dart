@@ -4,6 +4,8 @@
 
 // ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
+import 'dart:async';
+
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -139,6 +141,10 @@ class FakeChatListRoom extends Room {
   final sentFiles =
       <({String name, String? inReplyTo, Map<String, dynamic>? extra})>[];
 
+  /// While set, [sendFileEvent] holds each file back until it completes, as
+  /// a long upload does.
+  Completer<void>? fileGate;
+
   @override
   Future<String?> sendFileEvent(
     MatrixFile file, {
@@ -166,12 +172,56 @@ class FakeChatListRoom extends Room {
         displayPendingEvent: displayPendingEvent,
       );
     }
+    await fileGate?.future;
     sentFiles.add((
       name: file.name,
       inReplyTo: inReplyTo?.eventId,
       extra: extraContent,
     ));
     return '\$file${sentFiles.length}';
+  }
+
+  /// Whether [sendTextEvent] records the messages in [sentTexts] instead of
+  /// sending them.
+  bool recordTexts = false;
+
+  /// The messages [sendTextEvent] was asked to send while [recordTexts],
+  /// with the event each one edits, if any.
+  final sentTexts = <({String text, String? editEventId})>[];
+
+  @override
+  Future<String?> sendTextEvent(
+    String message, {
+    String? txid,
+    Event? inReplyTo,
+    String? editEventId,
+    bool parseMarkdown = true,
+    bool parseCommands = true,
+    String msgtype = MessageTypes.Text,
+    String? threadRootEventId,
+    String? threadLastEventId,
+    StringBuffer? commandStdout,
+    bool addMentions = true,
+    bool displayPendingEvent = true,
+  }) async {
+    if (!recordTexts) {
+      return super.sendTextEvent(
+        message,
+        txid: txid,
+        inReplyTo: inReplyTo,
+        editEventId: editEventId,
+        parseMarkdown: parseMarkdown,
+        parseCommands: parseCommands,
+        msgtype: msgtype,
+        threadRootEventId: threadRootEventId,
+        threadLastEventId: threadLastEventId,
+        commandStdout: commandStdout,
+        addMentions: addMentions,
+        displayPendingEvent: displayPendingEvent,
+      );
+    }
+    sentTexts.add((text: message, editEventId: editEventId));
+    return '\$text${sentTexts.length}';
   }
 
   /// The messages [getTimeline] returns, oldest first, instead of the
@@ -590,9 +640,16 @@ class PressingFinger {
 
   final WidgetTester tester;
   final int pointer;
+
+  /// Where the next event puts the finger; a test may move it between
+  /// presses.
   Offset position;
   int _now = 0;
   bool _down = false;
+
+  /// Where the last event put the finger, for the next move's delta, which
+  /// the drag recognizers go by.
+  Offset? _sent;
 
   /// Lets time pass, without an event, until [ms] after touch-down.
   Future<void> waitUntil(int ms) async {
@@ -601,7 +658,7 @@ class PressingFinger {
     await tester.pump();
   }
 
-  /// Reports [pressure], of 255, at [ms].
+  /// Reports [pressure], of 255, at [ms], with the finger at [position].
   Future<void> press(int ms, int pressure) async {
     await waitUntil(ms);
     final time = Duration(milliseconds: ms);
@@ -610,6 +667,7 @@ class PressingFinger {
           ? PointerMoveEvent(
               pointer: pointer,
               position: position,
+              delta: position - (_sent ?? position),
               timeStamp: time,
               pressure: pressure / 255,
               pressureMin: 0,
@@ -623,7 +681,17 @@ class PressingFinger {
             ),
     );
     _down = true;
+    _sent = position;
     await tester.pump();
+  }
+
+  /// Plays [samples], (ms after touch-down, how far the finger has moved
+  /// from [from], pressure of 255), with [press].
+  Future<void> trace(Offset from, List<(int, Offset, int)> samples) async {
+    for (final (ms, moved, pressure) in samples) {
+      position = from + moved;
+      await press(ms, pressure);
+    }
   }
 
   Future<void> play(List<(int, int)> curve) async {
@@ -646,6 +714,7 @@ class PressingFinger {
           pressureMin: 0,
         ),
       );
+      _sent = position;
       await tester.pump(const Duration(milliseconds: 16));
       _now += 16;
     }
