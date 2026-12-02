@@ -413,4 +413,75 @@ void main() {
       expect(find.byType(MatrixPill), findsNothing);
     });
   });
+
+  group('a mention Seam sent as "@[Name]"', () {
+    const drew = '@imessage_drew:d.graysons.network';
+
+    /// A message as Seam sent it, with the composer's "@[Name]" in the body
+    /// and as the text of its mention link.
+    Event sent(Room room, {String? sender, EventStatus? status}) => Event(
+      content: {
+        'msgtype': 'm.text',
+        'body': '@[Drew Andersen] see this',
+        'format': 'org.matrix.custom.html',
+        'formatted_body':
+            '<a href="https://matrix.to/#/$drew">@[Drew Andersen]</a> see this',
+        'm.mentions': {
+          'user_ids': [drew],
+        },
+      },
+      type: EventTypes.Message,
+      eventId: '\$sent',
+      senderId: sender ?? client.userID!,
+      originServerTs: DateTime(2026, 12, 1, 22),
+      status: status ?? EventStatus.synced,
+      room: room,
+    );
+
+    /// Any text on screen with a bracket in it.
+    final brackets = find.textContaining('[', findRichText: true);
+
+    testWidgets('in the own bubble it is a chip named for them', (
+      tester,
+    ) async {
+      final room = groupRoom();
+      await pump(tester, sent(room));
+      expect(pill(drew), findsOneWidget);
+      expect(pillName(tester, drew), 'Drew Andersen');
+      expect(brackets, findsNothing);
+    });
+
+    testWidgets('before the server echoes it back, too', (tester) async {
+      final room = groupRoom();
+      await pump(tester, sent(room, status: EventStatus.sent));
+      expect(pill(drew), findsOneWidget);
+      expect(pillName(tester, drew), 'Drew Andersen');
+      expect(brackets, findsNothing);
+    });
+
+    testWidgets('from someone else it is a chip too', (tester) async {
+      final room = groupRoom();
+      await pump(tester, sent(room, sender: harrison));
+      expect(pillName(tester, drew), 'Drew Andersen');
+      expect(brackets, findsNothing);
+    });
+
+    testWidgets('"@[Name]" that mentions no one is text, not a chip', (
+      tester,
+    ) async {
+      final room = groupRoom();
+      await pump(
+        tester,
+        message(room, {
+          'msgtype': 'm.text',
+          'body': '@[Drew Andersen] see this',
+        }),
+      );
+      expect(find.byType(MatrixPill), findsNothing);
+      expect(
+        find.textContaining('@[Drew Andersen] see this', findRichText: true),
+        findsOneWidget,
+      );
+    });
+  });
 }

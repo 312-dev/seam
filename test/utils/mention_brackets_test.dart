@@ -1,0 +1,106 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:fluffychat/utils/mention_brackets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart';
+
+import '../pages/chat_list/chat_list_fakes.dart';
+
+/// A mention the composer writes as "@[Name]" goes out as "@Name", in the
+/// body the bridges send on and in the mention's link, and shows that way
+/// wherever a message is shown as plain text.
+void main() {
+  late FakeChatListClient client;
+  late Room room;
+  const drew = '@imessage_drew:x';
+
+  setUp(() async {
+    client = await setUpFakeChatList('mention brackets');
+    room = addFakeChat(client, '!squad:x', 'Squad Goals');
+    for (final (id, name) in [
+      (drew, 'Drew Andersen'),
+      ('@imessage_mia:x', 'Mia Chen'),
+      (client.userID!, 'Gray'),
+    ]) {
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': name},
+          senderId: id,
+          stateKey: id,
+        ),
+      );
+    }
+  });
+
+  tearDown(() => tearDownFakeChatList(client));
+
+  group('a message mentioning someone as "@[Name]"', () {
+    late Map<String, Object?> content;
+    setUp(
+      () => content = room.textContentWithMentions('@[Drew Andersen] see this'),
+    );
+
+    test('says "@Name" in its body', () {
+      expect(content['body'], '@Drew Andersen see this');
+    });
+
+    test('links the mention to them, with "@Name" as its text', () {
+      expect(
+        content['formatted_body'],
+        '<a href="https://matrix.to/#/$drew">@Drew Andersen</a> see this',
+      );
+    });
+
+    test('lists them in m.mentions', () {
+      expect(content['m.mentions'], {
+        'user_ids': [drew],
+      });
+    });
+  });
+
+  test('"@[Name]" that names no member stays as written', () {
+    final content = room.textContentWithMentions('@[Nobody Here] see this');
+    expect(content['body'], '@[Nobody Here] see this');
+    expect(content.containsKey('formatted_body'), isFalse);
+    expect(content.containsKey('m.mentions'), isFalse);
+  });
+
+  group('shown as plain text', () {
+    Event event(Map<String, Object?> content) => Event(
+      content: content,
+      type: EventTypes.Message,
+      eventId: r'$e',
+      senderId: client.userID!,
+      originServerTs: DateTime(2026, 12, 1),
+      room: room,
+    );
+
+    test('a message that mentions them reads "@Name"', () {
+      final sent = event({
+        'msgtype': 'm.text',
+        'body': '@[Drew Andersen] see this',
+        'format': 'org.matrix.custom.html',
+        'formatted_body':
+            '<a href="https://matrix.to/#/$drew">@[Drew Andersen]</a> see this',
+      });
+      expect(
+        withPlainMentions(sent, '@[Drew Andersen] see this'),
+        '@Drew Andersen see this',
+      );
+    });
+
+    test('"@[Name]" in a message that mentions no one stays', () {
+      final plain = event({
+        'msgtype': 'm.text',
+        'body': '@[Drew Andersen] see this',
+      });
+      expect(
+        withPlainMentions(plain, '@[Drew Andersen] see this'),
+        '@[Drew Andersen] see this',
+      );
+    });
+  });
+}
