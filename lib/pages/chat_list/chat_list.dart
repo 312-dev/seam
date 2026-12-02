@@ -902,7 +902,7 @@ class ChatListController extends State<ChatList>
     final items = incoming.items;
     if (items.isEmpty) return;
 
-    // A chat picked in the Android share sheet skips the To field.
+    // A chat picked in the system's share sheet skips the To field.
     final shortcutId = await AndroidDirectShare.takeTargetShortcutId();
     if (!mounted) return;
     final client = Matrix.of(context).client;
@@ -916,10 +916,8 @@ class ChatListController extends State<ChatList>
             contactIdOf: (roomId) => store.contactForRoom(roomId)?.id,
           );
     final share = SharedDraft(items, fromShareIntent: true);
-    // On iOS the share extension hands what was shared to the app, which
-    // shows the share sheet over the page it is on.
-    if (PlatformInfos.isIOS) {
-      await _shareInSheet(share);
+    if (ShareSheetPage.opensInApp) {
+      await _shareInSheet(share, shortcutId);
       return;
     }
     // The chat a Direct Share picked opens with the share staged; else the
@@ -930,24 +928,23 @@ class ChatListController extends State<ChatList>
   /// Whether the share sheet is up, which a second share leaves as it is.
   bool _shareSheetShowing = false;
 
-  /// Shows the share sheet for [share], and once it is sent a confirmation
-  /// whose View opens the chat it went to.
-  Future<void> _shareInSheet(SharedDraft share) async {
+  /// Shows the share sheet for [share] over the page the app is on, with
+  /// the conversation [target] in the To field when one was picked.
+  Future<void> _shareInSheet(SharedDraft share, String? target) async {
     if (_shareSheetShowing) return;
     _shareSheetShowing = true;
-    final sent = await ShareSheetPage.present(context, share);
-    _shareSheetShowing = false;
-    if (sent == null || !mounted) return;
-    final l10n = L10n.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(l10n.sentToName(sent.name)),
-        action: SnackBarAction(
-          label: l10n.shareSheetView,
-          onPressed: () => context.go(sent.route),
-        ),
-      ),
-    );
+    try {
+      await ShareSheetPage.presentInApp(
+        context,
+        share,
+        target: target,
+        openChat: (route) {
+          if (mounted) context.go(route);
+        },
+      );
+    } finally {
+      _shareSheetShowing = false;
+    }
   }
 
   void _initReceiveSharingIntent() {
