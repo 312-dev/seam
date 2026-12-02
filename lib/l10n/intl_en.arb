@@ -2087,7 +2087,7 @@
     }
   },
   "pinMessage": "Pin",
-  "confirmEventUnpin": "Are you sure to permanently unpin the event?",
+  "confirmEventUnpin": "Are you sure you want to permanently unpin the event?",
   "emojis": "Emojis",
   "chatListWidth": "Chat list width",
   "@chatListWidth": {
