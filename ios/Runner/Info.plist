@@ -81,6 +81,10 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Record voice messages to send in a chat.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Seam saves photos and videos from your chats to your library when you ask it to.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Seam reads the photos and videos you choose to send.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Transcribe voice messages on this device.</string>
 	<key>UIApplicationSceneManifest</key>
