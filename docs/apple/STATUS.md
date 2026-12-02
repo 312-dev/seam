@@ -194,6 +194,13 @@ typing indicators, read status, app lock, one-time-code detection.
   `simctl pbpaste` with the app suspended and with it not running, so the button does not open
   the app. The Swift port of the code detector agrees with the 27 cases of
   `test/utils/one_time_code_test.dart` and with the Dart original on 120,000 generated texts.
+- 2026-12-01 (late): a notification button pressed while the app was not running signed the
+  account out. The app registered its isolate for button presses on Android only, so on iOS every
+  press made a second client; a press that launched the app raced the app's own start, which failed
+  on the locked database, and the SDK cleared the session. The app registers on iOS too and the
+  handler waits for it (`mainIsolatePort`). Seen on the simulator with the app terminated: the
+  press goes to the app's isolate, one client start per account, read marker moved. The simulator's
+  first test account (alice) was signed out by the bug and has to be signed in again.
 
 ## Needs Grayson
 
