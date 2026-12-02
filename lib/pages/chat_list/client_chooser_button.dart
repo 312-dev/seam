@@ -186,9 +186,9 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
           label: L10n.of(context).inviteContact,
         ),
       menuRow(
-        value: SettingsAction.archive,
-        icon: Icons.archive_outlined,
-        label: L10n.of(context).archive,
+        value: SettingsAction.leftChats,
+        icon: Icons.logout,
+        label: L10n.of(context).leftChats,
       ),
       menuRow(
         value: SettingsAction.settings,
@@ -307,8 +307,8 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
         case SettingsAction.settings:
           context.go('/rooms/settings');
           break;
-        case SettingsAction.archive:
-          context.go('/rooms/archive');
+        case SettingsAction.leftChats:
+          context.go('/rooms/left');
           break;
         case SettingsAction.addAccount:
           controller.addAccountAction();
@@ -324,4 +324,11 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
   }
 }
 
-enum SettingsAction { setStatus, snooze, invite, settings, archive, addAccount }
+enum SettingsAction {
+  setStatus,
+  snooze,
+  invite,
+  settings,
+  leftChats,
+  addAccount,
+}

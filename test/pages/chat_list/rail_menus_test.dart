@@ -97,7 +97,7 @@ void main() {
       'Settings',
       'Notification settings',
       'Appearance',
-      'Archive',
+      'Left chats',
     ]) {
       expect(item(label), findsOneWidget, reason: label);
     }
@@ -116,9 +116,9 @@ void main() {
   testWidgets('the All chats tile menu opens the Seam pages', (tester) async {
     await pump(tester);
     await rightClick(tester, tile('Chats'));
-    await tester.tap(item('Archive'));
+    await tester.tap(item('Left chats'));
     await tester.pumpAndSettle();
-    expect(location(), '/rooms/archive');
+    expect(location(), '/rooms/left');
     await finishFakeChatList(tester, client);
   });
 

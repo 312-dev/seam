@@ -30,6 +30,7 @@ import 'package:fluffychat/pages/chat/utils/web_file_to_x_file.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
@@ -737,8 +738,11 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> requestHistory([_]) async {
+    final timeline = this.timeline;
+    // Nothing older shows once the point the user deleted up to is loaded.
+    if (timeline == null || clearedCut(timeline.events).cut) return;
     Logs().v('Requesting history...');
-    await timeline?.requestHistory(historyCount: _loadHistoryCount);
+    await timeline.requestHistory(historyCount: _loadHistoryCount);
   }
 
   Future<void> requestFuture() async {

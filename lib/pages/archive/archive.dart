@@ -13,6 +13,10 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+/// The Left chats page, at `/rooms/left`: the rooms the user left, which
+/// can still be read and forgotten here. Not to be confused with the
+/// Archived page (see `ArchivedChats`), which lists chats the user is still
+/// in.
 class Archive extends StatefulWidget {
   const Archive({super.key});
 

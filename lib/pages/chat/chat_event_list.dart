@@ -11,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
+import 'package:fluffychat/pages/chat/events/state_message.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/message_context_menu.dart';
@@ -198,6 +199,14 @@ class ChatEventList extends StatelessWidget {
 
                         // Request history button or progress indicator:
                         if (i == events.length + 1) {
+                          // The user deleted what came before for
+                          // themselves: say so, and load nothing older.
+                          if (entries.earlierDeleted &&
+                              controller.activeThreadId == null) {
+                            return EarlierMessagesDeleted(
+                              key: const ValueKey('earlier-messages-deleted'),
+                            );
+                          }
                           if (controller.activeThreadId != null ||
                               !timeline.canRequestHistory) {
                             return const SizedBox.shrink();

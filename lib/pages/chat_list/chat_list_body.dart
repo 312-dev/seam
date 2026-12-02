@@ -9,6 +9,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/archived/archived_chats.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_header.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
@@ -245,6 +246,14 @@ class ChatListViewBody extends StatelessWidget {
                 if (pinnedRooms.isNotEmpty) {
                   shownRooms.removeWhere(controller.listedChatIsPinned);
                 }
+                // The way to the archived chats, above all chats only.
+                final archivedChats =
+                    client.prevBatch != null &&
+                        !controller.isSearchMode &&
+                        filterSpace == null &&
+                        controller.activeFilter == ActiveFilter.allChats
+                    ? controller.archivedChats
+                    : const <Room>[];
                 // Lets the list find a tile's new index when its chat moves,
                 // so the tile keeps its State instead of being rebuilt.
                 // The unread chip reads the listed rooms after this frame.
@@ -340,6 +349,15 @@ class ChatListViewBody extends StatelessWidget {
                           rooms: pinnedRooms,
                           spaces: spaceDelegateCandidates,
                           controller: controller,
+                        ),
+                      ),
+                    if (archivedChats.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: ArchivedChatsRow(
+                          names: [
+                            for (final room in archivedChats)
+                              room.chatDisplayname(matrixLocals),
+                          ],
                         ),
                       ),
                     if (client.prevBatch != null)

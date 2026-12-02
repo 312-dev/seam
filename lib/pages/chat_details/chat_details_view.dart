@@ -243,14 +243,16 @@ class ChatDetailsView extends StatelessWidget {
                 iconColor: theme.colorScheme.error,
                 textColor: theme.colorScheme.error,
                 leading: Icon(
-                  isGroup ? Icons.logout_rounded : Icons.delete_outline_rounded,
+                  ChatDetailsController.deletesForMe(room)
+                      ? Icons.delete_outline_rounded
+                      : Icons.logout_rounded,
                 ),
                 title: Text(
                   isGroup
                       ? l10n.leaveGroup
-                      : plumbing
-                      ? l10n.leave
-                      : l10n.deleteConversation,
+                      : ChatDetailsController.deletesForMe(room)
+                      ? l10n.deleteChat
+                      : l10n.leave,
                 ),
                 onTap: controller.leaveGroupAction,
               ),

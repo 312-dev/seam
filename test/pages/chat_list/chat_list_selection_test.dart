@@ -244,7 +244,8 @@ void main() {
   testWidgets('leave asks once for all selected chats', (tester) async {
     await pumpChatList(tester);
     await select(tester, ['Harrison Young', 'Squad Goals']);
-    await tester.tap(find.byTooltip('Leave'));
+    await openMore(tester);
+    await tester.tap(find.text('Leave'));
     await tester.pumpAndSettle();
     expect(find.text('Leave 2 chats?'), findsOneWidget);
     await tester.tap(find.text('Leave').last);
