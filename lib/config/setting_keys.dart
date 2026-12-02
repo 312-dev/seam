@@ -51,6 +51,11 @@ enum AppSettings<T> {
   fontSizeFactor<double>('chat.fluffy.font_size_factor', 1.0),
   // The desktop app-wide zoom, as a factor (1.25 is 125%); see AppZoomController.
   appZoom<double>('chat.fluffy.app_zoom', 1.0),
+  // The chat list's width in column mode, set with the handle on its edge,
+  // and the width a double-click on the handle goes back to from the
+  // standard one (see ChatListWidth in two_column_layout.dart). Per device.
+  chatListWidth<double>('chat.fluffy.chat_list_width', 380.0),
+  chatListCustomWidth<double>('chat.fluffy.chat_list_custom_width', 380.0),
   hideRedactedEvents<bool>('chat.fluffy.hideRedactedEvents', false),
   hideUnknownEvents<bool>('chat.fluffy.hideUnknownEvents', true),
   autoplayImages<bool>('chat.fluffy.autoplay_images', true),
