@@ -20,8 +20,8 @@ rule or gotcha below changes, change it here in the same commit.
   gitignored, so regenerate after any `.arb` change or branch switch. Stale ones show up as
   "isn't defined for the type 'L10n'".
 - `flutter analyze lib test` must report no errors.
-- `flutter test`: the whole suite. Known failure on Windows: `test/screenshots/chat_list_test.dart`
-  runs a `.sh` in `setUpAll`.
+- `flutter test`: the whole suite. Known failure on Windows, and on a Mac without `yq` and
+  `cargo`: `test/screenshots/chat_list_test.dart` runs `scripts/prepare_vodozemac.sh` in `setUpAll`.
 - `test/mockups/`: widget tests that render PNG mockups from the real widgets and theme. New UI is
   shown this way before it is built.
 
@@ -56,9 +56,12 @@ rule or gotcha below changes, change it here in the same commit.
   logcat under the tag `Seam`. Use `Logs().i`/`Logs().w` for anything a device log must show.
 - Access tokens expire every few minutes. All Matrix media requests go through
   `MediaAuthHttpClient`, which refreshes before sending and retries once after a 401.
-- `test/flutter_test_config.dart` installs the test binding and disables the media load watchdog
-  timer. A test that needs its own binding lives in a folder with its own `flutter_test_config.dart`
-  (see `test/zoom_binding/`).
+- `test/flutter_test_config.dart` installs the test binding and turns off the media load watchdog
+  timer and sqflite's lock warning timer. A test that needs its own binding lives in a folder with
+  its own `flutter_test_config.dart` (see `test/zoom_binding/`).
+- Tests run on Windows and Mac hosts, and `PlatformInfos` answers for the host. A test of one
+  platform's behaviour sets `PlatformInfos.debugOperatingSystem` (and clears it after), as
+  `debugDefaultTargetPlatformOverride` does not reach `PlatformInfos`.
 - Bridges (mautrix bridgev2 behind the provisioning proxy, `lib/utils/bridge_provisioning.dart`):
   - Never send `com.beeper.delete_chat`: bridges delete the chat on the real network.
   - Never store Seam-private state in `m.lowpriority` or `m.favourite`: bridges copy those tags to
