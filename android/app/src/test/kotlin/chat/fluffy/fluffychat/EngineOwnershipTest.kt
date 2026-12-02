@@ -16,7 +16,7 @@ class EngineOwnershipTest {
     /** The main window is open and the engine is attached to it. */
     private fun mainOnScreen() {
         ownership.attached("main")
-        assertFalse(ownership.started("main"))
+        assertFalse(ownership.needsEngine("main"))
     }
 
     @Test
@@ -24,52 +24,52 @@ class EngineOwnershipTest {
         // The order of the 18:10 freeze, from the activity manager's events.
         mainOnScreen()
         ownership.attached("bubble1")
-        ownership.started("bubble1")
+        ownership.needsEngine("bubble1")
         ownership.attached("bubble2")
-        ownership.started("bubble2")
+        ownership.needsEngine("bubble2")
         // Bubble 2 finishes and is destroyed: it held the engine, so none
         // does now.
         ownership.destroyed("bubble2")
         assertNull(ownership.owner)
         // The main window resumes before bubble 1 is destroyed: it must
         // take the engine back, which is a recreate.
-        assertTrue(ownership.started("main"))
+        assertTrue(ownership.needsEngine("main"))
         ownership.destroyed("main")
         ownership.attached("main")
         // Bubble 2 took the engine from bubble 1, whose teardown then has
         // nothing left to detach: the new window keeps it.
         ownership.destroyed("bubble1")
         assertSame("main", ownership.owner)
-        assertFalse(ownership.started("main"))
+        assertFalse(ownership.needsEngine("main"))
     }
 
     @Test
     fun `a window that starts while a bubble holds the engine takes it back`() {
         mainOnScreen()
         ownership.attached("bubble")
-        ownership.started("bubble")
-        assertTrue(ownership.started("main"))
+        ownership.needsEngine("bubble")
+        assertTrue(ownership.needsEngine("main"))
     }
 
     @Test
     fun `the holder's teardown leaves the engine to the next window that starts`() {
         mainOnScreen()
         ownership.attached("bubble")
-        ownership.started("bubble")
+        ownership.needsEngine("bubble")
         ownership.destroyed("bubble")
         assertNull(ownership.owner)
-        assertTrue(ownership.started("main"))
+        assertTrue(ownership.needsEngine("main"))
     }
 
     @Test
     fun `a bubble expanded again takes the engine from the other one`() {
         mainOnScreen()
         ownership.attached("bubble1")
-        ownership.started("bubble1")
+        ownership.needsEngine("bubble1")
         ownership.attached("bubble2")
-        ownership.started("bubble2")
+        ownership.needsEngine("bubble2")
         // Bubble 1 is expanded again and is not the owner.
-        assertTrue(ownership.started("bubble1"))
+        assertTrue(ownership.needsEngine("bubble1"))
     }
 
     @Test

@@ -77,8 +77,16 @@ abstract final class AndroidBubble {
   static String? conversation;
   static int? notificationId;
 
+  /// Where the app was before the bubble took the router over, while
+  /// [isActive]: the main window goes back there when it comes back to the
+  /// front, so a bubble for another chat leaves the window on its own.
+  static String? _returnTo;
+
+  static GoRouter? _router;
+
   static void init(GoRouter router, List<Client> Function() clients) {
     if (!PlatformInfos.isAndroid) return;
+    _router = router;
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'openRoom':
@@ -110,14 +118,21 @@ abstract final class AndroidBubble {
   }
 
   /// The main window came back to the front: the app is no longer in a
-  /// bubble. The conversation's notification, kept while the bubble was
+  /// bubble, and the window shows again what it showed before the bubble
+  /// opened. The conversation's notification, kept while the bubble was
   /// open, goes now: the chat was read there.
   static void leave() {
     final id = notificationId;
+    final back = _returnTo;
     isActive.value = false;
     location = null;
     conversation = null;
     notificationId = null;
+    _returnTo = null;
+    final router = _router;
+    if (back != null && router != null && back != _locationOf(router)) {
+      router.go(back);
+    }
     if (id == null) return;
     FlutterLocalNotificationsPlugin().cancel(id: id).catchError((
       Object e,
@@ -129,6 +144,8 @@ abstract final class AndroidBubble {
 
   /// Opens the bubble's conversation in the full app and closes the bubble.
   static Future<void> openInApp() async {
+    // The window takes the bubble's conversation, not what it showed before.
+    _returnTo = null;
     try {
       await _channel.invokeMethod<void>('openInApp');
     } catch (e, s) {
@@ -156,10 +173,15 @@ abstract final class AndroidBubble {
       Logs().w('Bubble for an unknown conversation $conversationId');
       return;
     }
+    // A bubble opened over another keeps the first one's return.
+    if (!isActive.value) _returnTo = _locationOf(router);
     location = route;
     conversation = conversationId;
     notificationId = '${client.clientName}_$conversationId'.hashCode;
     isActive.value = true;
     router.go(route);
   }
+
+  static String _locationOf(GoRouter router) =>
+      router.routerDelegate.currentConfiguration.uri.toString();
 }
