@@ -894,8 +894,9 @@ The share sheet:
   the user's own bubbles are one flat colour, that of the network each
   message went out on (`NetworkColors.bubbleColorOf`, passed to `Message`
   as `networkColor`), so the network of every message shows at a glance.
-  The chat list's peek and the compose screen's history colour them the
-  same way. With
+  A photo, video, sticker or message of one big emoji (other than a
+  reply) has no bubble, so no colour. The chat list's peek and the compose screen's history colour
+  them the same way. With
   it off, a message from a different network than the one before it (the
   older message above it) carries the network's name under the bubble
   instead.

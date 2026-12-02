@@ -352,11 +352,20 @@ class Message extends StatelessWidget {
     // bubble like any text.
     final timedOut =
         PendingMedia.of(displayEvent)?.isTimedOut(DateTime.now()) ?? false;
+    // A reply shows the message it answers in the bubble, above its own.
+    final quotesReply =
+        event.inReplyToEventId(includingFallback: false) != null;
     // A photo, video or sticker is a bubble of its own, with no colour,
     // border or padding around it: a caption is a text bubble under it
-    // (see [MediaCaption]). Judged by the message as shown, since an edit
-    // can bring the media of a placeholder.
+    // (see [MediaCaption]). A message that is one big emoji
+    // ([MessageContent.isBigEmoji]) has no bubble either, nor padding at
+    // its sides (see [MessageContent.noBubble]), unless it quotes a reply,
+    // whose colours are made to sit on the bubble. Judged by the message as
+    // shown, since an edit can bring the media of a placeholder or change
+    // the text.
     final captionBelow = hasMediaCaption(displayEvent);
+    final bareEmoji =
+        MessageContent.isBigEmoji(displayEvent, bigEmojis) && !quotesReply;
     final noBubble =
         (fromPendingMedia && !timedOut) ||
         ({
@@ -364,7 +373,8 @@ class Message extends StatelessWidget {
               MessageTypes.Image,
               MessageTypes.Sticker,
             }.contains(displayEvent.messageType) &&
-            !displayEvent.redacted);
+            !displayEvent.redacted) ||
+        bareEmoji;
 
     if (ownMessage) color = ownBubbleColor;
 
@@ -1088,11 +1098,7 @@ class Message extends StatelessWidget {
                                                                       : CrossAxisAlignment
                                                                             .start,
                                                                   children: <Widget>[
-                                                                    if (event.inReplyToEventId(
-                                                                          includingFallback:
-                                                                              false,
-                                                                        ) !=
-                                                                        null)
+                                                                    if (quotesReply)
                                                                       ReplyEventBuilder(
                                                                         event:
                                                                             event,
@@ -1150,8 +1156,15 @@ class Message extends StatelessWidget {
                                                                       displayEvent,
                                                                       fromPendingMedia:
                                                                           fromPendingMedia,
+                                                                      noBubble:
+                                                                          bareEmoji,
+                                                                      // With no bubble behind it, an
+                                                                      // emote's "*" before the emoji
+                                                                      // is drawn as text on the chat.
                                                                       textColor:
-                                                                          textColor,
+                                                                          bareEmoji
+                                                                          ? theme.colorScheme.onSurface
+                                                                          : textColor,
                                                                       linkColor:
                                                                           linkColor,
                                                                       onInfoTab:
