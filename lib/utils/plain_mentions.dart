@@ -6,13 +6,13 @@ import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:matrix/matrix.dart';
 
 /// Finds "@Name" mentions in a plain text message body, as SMS, Google
-/// Messages and older iMessage messages carry them, so they can show as
-/// pills like the links of a formatted mention.
+/// Messages and older iMessage messages carry them, so they show as
+/// mentions like the links of a formatted mention (see MentionName).
 ///
 /// A name is a member's display name or its first word, matched without
 /// regard to case. It counts only when it names exactly one member: with
 /// two members called Drew, "@Drew" stays text while "@Drew Andersen" is
-/// a pill. The "@" must not follow a letter, digit or the punctuation of an
+/// a mention. The "@" must not follow a letter, digit or the punctuation of an
 /// address, so e-mail addresses and URLs stay as they are, and the name must
 /// end at a word boundary.
 class PlainMentions {

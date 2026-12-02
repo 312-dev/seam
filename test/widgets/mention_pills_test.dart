@@ -8,7 +8,6 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/html_message.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
-import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -99,11 +98,14 @@ void main() {
   }
 
   Finder pill(String userId) => find.byKey(Key('user_pill_$userId'));
-  const chipKey = ValueKey('mention_chip');
-  const labelKey = ValueKey('mention_label');
-  const roomGlyphKey = ValueKey('mention_room_glyph');
   String pillName(WidgetTester tester, String userId) =>
-      tester.widget<MatrixPill>(pill(userId)).name;
+      tester.widget<MentionName>(pill(userId)).name;
+
+  /// Whether a mention is drawn in the accent colour, as a mention of the
+  /// user on someone else's bubble is.
+  bool highlighted(WidgetTester tester, MentionName mention) =>
+      mention.color ==
+      Theme.of(tester.element(find.byType(HtmlMessage))).colorScheme.primary;
 
   /// The iMessage bridge's mention, as it sends it.
   Map<String, Object?> bridgeMention(String formattedBody) => {
@@ -117,7 +119,7 @@ void main() {
   };
 
   group('a formatted mention from the bridge', () {
-    testWidgets('is a pill for the member, whose ID has =3a and +', (
+    testWidgets('is a mention of the member, whose ID has =3a and +', (
       tester,
     ) async {
       final room = groupRoom();
@@ -209,7 +211,10 @@ void main() {
         }),
       );
       expect(pill(client.userID!), findsOneWidget);
-      expect(tester.widget<MatrixPill>(pill(client.userID!)).isUser, isTrue);
+      expect(
+        highlighted(tester, tester.widget<MentionName>(pill(client.userID!))),
+        isTrue,
+      );
     });
 
     testWidgets('a mention of someone else is not highlighted', (tester) async {
@@ -222,140 +227,9 @@ void main() {
         ),
       );
       expect(
-        find.byWidgetPredicate((w) => w is MatrixPill && w.isUser),
-        findsNothing,
+        highlighted(tester, tester.widget<MentionName>(pill(harrison))),
+        isFalse,
       );
-    });
-  });
-
-  group('one mention chip', () {
-    Finder chip(Finder pill) =>
-        find.descendant(of: pill, matching: find.byKey(chipKey));
-    Finder label(Finder pill) =>
-        find.descendant(of: pill, matching: find.byKey(labelKey));
-
-    Future<void> pumpBoth(WidgetTester tester) async {
-      final room = groupRoom();
-      await pump(
-        tester,
-        message(
-          room,
-          bridgeMention(
-            'Friday, <a href="https://matrix.to/#/${client.userID}">Gray</a>'
-            ' after <a href="https://matrix.to/#/$harrison">Harrison</a>'
-            ' in <a href="https://matrix.to/#/#lounge:x">#lounge</a>',
-          ),
-        ),
-      );
-    }
-
-    testWidgets('every mention has the same shape, avatar and type', (
-      tester,
-    ) async {
-      await pumpBoth(tester);
-      final own = pill(client.userID!);
-      final other = pill(harrison);
-      final room = find.byKey(const Key('room_pill_#lounge:x'));
-      final chips = [chip(own), chip(other), chip(room)];
-      for (final c in chips) {
-        expect(c, findsOneWidget);
-      }
-      final height = tester.getSize(chips.first).height;
-      for (final c in chips) {
-        expect(tester.getSize(c).height, height);
-        final box = tester.widget<DecoratedBox>(c).decoration as BoxDecoration;
-        expect(box.borderRadius, BorderRadius.circular(height / 2));
-      }
-      for (final p in [own, other]) {
-        final avatar = tester.widget<Avatar>(
-          find.descendant(of: p, matching: find.byType(Avatar)),
-        );
-        expect(avatar.size, 16);
-      }
-      // The room pill has a # in the avatar's place, the same size.
-      expect(
-        tester.getSize(
-          find.descendant(of: room, matching: find.byKey(roomGlyphKey)),
-        ),
-        const Size(16, 16),
-      );
-      final styles = [
-        for (final p in [own, other, room])
-          tester.widget<Text>(label(p)).style!,
-      ];
-      for (final style in styles) {
-        expect(style.decoration, isNot(TextDecoration.underline));
-        expect(style.fontSize, styles.first.fontSize);
-        expect(style.height, styles.first.height);
-      }
-    });
-
-    testWidgets('in the user\'s own bubble a chip for someone else or a room '
-        'takes the bubble\'s text colour, bold, on a layer of it', (
-      tester,
-    ) async {
-      final room = groupRoom();
-      addFakeBridge(room);
-      await pump(
-        tester,
-        Event(
-          content: {
-            'msgtype': 'm.text',
-            'body': 'Harrison in #lounge',
-            'format': 'org.matrix.custom.html',
-            'formatted_body':
-                '<a href="https://matrix.to/#/$harrison">Harrison</a> in '
-                '<a href="https://matrix.to/#/#lounge:x">#lounge</a>',
-          },
-          type: EventTypes.Message,
-          eventId: r'$own',
-          senderId: client.userID!,
-          originServerTs: DateTime(2026, 12, 1),
-          status: EventStatus.synced,
-          room: room,
-        ),
-      );
-      final textColor = tester
-          .widget<HtmlMessage>(find.byType(HtmlMessage))
-          .textColor;
-      final scheme = Theme.of(tester.element(pill(harrison))).colorScheme;
-      // The bubble's text is not the theme's, or this would prove nothing.
-      expect(textColor, isNot(scheme.onSurface));
-      for (final p in [
-        pill(harrison),
-        find.byKey(const Key('room_pill_#lounge:x')),
-      ]) {
-        final style = tester.widget<Text>(label(p)).style!;
-        expect(style.color, textColor);
-        expect(style.fontWeight, FontWeight.bold);
-        expect(
-          (tester.widget<DecoratedBox>(chip(p)).decoration as BoxDecoration)
-              .color,
-          textColor.withAlpha(36),
-        );
-      }
-    });
-
-    testWidgets('someone else is a neutral chip, the user the accent one', (
-      tester,
-    ) async {
-      await pumpBoth(tester);
-      final room = find.byKey(const Key('room_pill_#lounge:x'));
-      final scheme = Theme.of(tester.element(pill(harrison))).colorScheme;
-      Color fill(Finder p) =>
-          (tester.widget<DecoratedBox>(chip(p)).decoration as BoxDecoration)
-              .color!;
-      TextStyle style(Finder p) => tester.widget<Text>(label(p)).style!;
-
-      expect(fill(pill(harrison)), MatrixPill.neutralFill(scheme));
-      expect(fill(room), MatrixPill.neutralFill(scheme));
-      expect(style(pill(harrison)).color, scheme.onSurface);
-      expect(style(pill(harrison)).fontWeight, FontWeight.bold);
-      expect(style(room).fontWeight, FontWeight.bold);
-
-      expect(fill(pill(client.userID!)), scheme.primaryContainer);
-      expect(style(pill(client.userID!)).color, scheme.onPrimaryContainer);
-      expect(style(pill(client.userID!)).fontWeight, FontWeight.bold);
     });
   });
 
@@ -387,15 +261,15 @@ void main() {
       expect(pillName(tester, harrison), 'harrison young');
     });
 
-    testWidgets('of the user is a highlighted pill', (tester) async {
+    testWidgets('of the user is highlighted', (tester) async {
       final room = groupRoom();
       await pump(
         tester,
         message(room, {'msgtype': 'm.text', 'body': 'Friday, @Gray'}),
       );
       expect(
-        find.byWidgetPredicate((w) => w is MatrixPill && w.isUser),
-        findsOneWidget,
+        highlighted(tester, tester.widget<MentionName>(pill(client.userID!))),
+        isTrue,
       );
     });
 
@@ -406,7 +280,7 @@ void main() {
         tester,
         message(room, {'msgtype': 'm.text', 'body': '@Drew you in?'}),
       );
-      expect(find.byType(MatrixPill), findsNothing);
+      expect(find.byType(MentionName), findsNothing);
       expect(
         find.textContaining('@Drew you in?', findRichText: true),
         findsWidgets,
@@ -457,7 +331,7 @@ void main() {
           'body': 'mail harrison@harrison.com @2pm',
         }),
       );
-      expect(find.byType(MatrixPill), findsNothing);
+      expect(find.byType(MentionName), findsNothing);
     });
   });
 
@@ -488,7 +362,7 @@ void main() {
     /// Any text on screen with a bracket in it.
     final brackets = find.textContaining('[', findRichText: true);
 
-    testWidgets('in the own bubble it is a chip named for them', (
+    testWidgets('in the own bubble it is a mention named for them', (
       tester,
     ) async {
       final room = groupRoom();
@@ -506,14 +380,14 @@ void main() {
       expect(brackets, findsNothing);
     });
 
-    testWidgets('from someone else it is a chip too', (tester) async {
+    testWidgets('from someone else it is a mention too', (tester) async {
       final room = groupRoom();
       await pump(tester, sent(room, sender: harrison));
       expect(pillName(tester, drew), 'Drew Andersen');
       expect(brackets, findsNothing);
     });
 
-    testWidgets('"@[Name]" that mentions no one is text, not a chip', (
+    testWidgets('"@[Name]" that mentions no one is text, not a mention', (
       tester,
     ) async {
       final room = groupRoom();
@@ -524,7 +398,7 @@ void main() {
           'body': '@[Drew Andersen] see this',
         }),
       );
-      expect(find.byType(MatrixPill), findsNothing);
+      expect(find.byType(MentionName), findsNothing);
       expect(
         find.textContaining('@[Drew Andersen] see this', findRichText: true),
         findsOneWidget,

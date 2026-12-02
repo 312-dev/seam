@@ -4,12 +4,15 @@
 
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
-// Renders mention chips in real bubbles at phone width, light and dark: an
-// outgoing iMessage bubble, an outgoing Google Messages bubble and an
-// incoming one, each mentioning someone else, a room and the user. To
-// build/mention_chip_colour/<theme>.png:
+// Renders mentions as built, bold names, in real bubbles at phone width,
+// light and dark: an outgoing iMessage bubble, an outgoing Google Messages
+// bubble and an incoming one, each mentioning someone else, a room and the
+// user, as mention links. To build/mention_bold_built/<theme>.png, and
+// beside the approved mockup's panel (build/mention_bold_built/
+// mockup_<theme>.png, copied in from the mockup's render) to
+// <theme>_side_by_side.png:
 //
-//   flutter test test/mockups/mention_chip_colour_test.dart
+//   flutter test test/mockups/mention_bold_built_test.dart
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -22,6 +25,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:matrix/src/models/timeline_chunk.dart';
@@ -34,10 +38,11 @@ const _harrison = '@imessage_harrison:x';
 
 void main() {
   late FakeChatListClient client;
+  final out = Directory('build/mention_bold_built');
 
   setUpAll(() async {
     final loader = FontLoader('GoogleSansFlex');
-    for (final weight in ['Regular', 'Medium']) {
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
       final file = File(
         'assets/fonts/google_sans_flex/GoogleSansFlex-$weight.ttf',
       );
@@ -46,10 +51,11 @@ void main() {
       );
     }
     await loader.load();
+    out.createSync(recursive: true);
   });
 
   setUp(() async {
-    client = await setUpFakeChatList('mention chip colour');
+    client = await setUpFakeChatList('mention bold built');
   });
 
   tearDown(() => tearDownFakeChatList(client));
@@ -93,7 +99,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(brightness.name, (tester) async {
-      tester.view.physicalSize = const Size(412 * 2, 420 * 2);
+      tester.view.physicalSize = const Size(412 * 2, 330 * 2);
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       final events = [
@@ -123,31 +129,40 @@ void main() {
                 data: FluffyThemes.buildTheme(context, brightness),
                 child: child!,
               ),
-              home: Scaffold(
-                body: ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  children: [
-                    for (final event in events)
-                      Message(
-                        event,
-                        bigEmojis: const {},
-                        onSelect: (_) {},
-                        onInfoTab: (_) {},
-                        scrollToEventId: (_) {},
-                        onSwipe: () {},
-                        onMention: () {},
-                        onEdit: () {},
-                        enterThread: null,
-                        singleSelected: false,
-                        hideReactionPicker: true,
-                        // As the chat page colours the user's bubbles.
-                        networkColor: NetworkColors.bubbleColorOf(event.room),
-                        timeline: Timeline(
-                          room: event.room,
-                          chunk: TimelineChunk(events: [event]),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: ListView(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    children: [
+                      Container(
+                        color: Theme.of(context).colorScheme.surfaceContainer,
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Text(
+                          'Built: bold names, you in the accent colour',
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ),
-                  ],
+                      for (final event in events)
+                        Message(
+                          event,
+                          bigEmojis: const {},
+                          onSelect: (_) {},
+                          onInfoTab: (_) {},
+                          scrollToEventId: (_) {},
+                          onSwipe: () {},
+                          onMention: () {},
+                          onEdit: () {},
+                          enterThread: null,
+                          singleSelected: false,
+                          hideReactionPicker: true,
+                          networkColor: NetworkColors.bubbleColorOf(event.room),
+                          timeline: Timeline(
+                            room: event.room,
+                            chunk: TimelineChunk(events: [event]),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -162,11 +177,31 @@ void main() {
         final image = await boundary.toImage(pixelRatio: 2);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
         image.dispose();
-        final out = Directory('build/mention_chip_colour')
-          ..createSync(recursive: true);
+        final built = bytes!.buffer.asUint8List();
+        File('${out.path}/${brightness.name}.png').writeAsBytesSync(built);
+        final mockupFile = File('${out.path}/mockup_${brightness.name}.png');
+        if (!mockupFile.existsSync()) return;
+        // The approved mockup on the left, as built on the right.
+        final mockup = img.decodePng(mockupFile.readAsBytesSync())!;
+        final shot = img.decodePng(built)!;
+        const gap = 24;
+        final sheet = img.Image(
+          width: mockup.width + shot.width + 3 * gap,
+          height:
+              (mockup.height > shot.height ? mockup.height : shot.height) +
+              2 * gap,
+        );
+        img.fill(sheet, color: img.ColorRgb8(18, 18, 20));
+        img.compositeImage(sheet, mockup, dstX: gap, dstY: gap);
+        img.compositeImage(
+          sheet,
+          shot,
+          dstX: 2 * gap + mockup.width,
+          dstY: gap,
+        );
         File(
-          '${out.path}/${brightness.name}.png',
-        ).writeAsBytesSync(bytes!.buffer.asUint8List());
+          '${out.path}/${brightness.name}_side_by_side.png',
+        ).writeAsBytesSync(img.encodePng(sheet));
       });
     });
   }
