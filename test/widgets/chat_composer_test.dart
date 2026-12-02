@@ -10,7 +10,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
-import 'package:fluffychat/utils/native_emoji_picker.dart';
+import 'package:fluffychat/utils/android_spell_check.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/services.dart';
@@ -46,14 +46,24 @@ void main() {
     room = addFakeChat(client, '!grp:x', 'Squad Goals');
     room.recordFiles = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler(
-          'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
-          (_) async =>
-              const StandardMessageCodec().encodeMessage(<Object?>[null]),
-        );
+      ..setMockMessageHandler(
+        'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+        (_) async =>
+            const StandardMessageCodec().encodeMessage(<Object?>[null]),
+      )
+      // Android's spell checker, which finds no typos here.
+      ..setMockMethodCallHandler(
+        const MethodChannel(AndroidSpellCheckService.channelName),
+        (_) async => const <Object?>[],
+      );
   });
 
   tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AndroidSpellCheckService.channelName),
+          null,
+        );
     PlatformInfos.debugOperatingSystem = null;
     tearDownFakeChatList(client);
   });
@@ -177,12 +187,13 @@ void main() {
     expect(attach.hitTestable(), findsOneWidget, reason: 'replying');
   });
 
-  // A desktop with a system emoji picker, and a phone without one.
-  for (final (width, native) in [(1000.0, true), (400.0, false)]) {
+  // A desktop, with the emoji button, and a phone, whose emoji are in its
+  // keyboard.
+  for (final (width, os) in [(1000.0, 'windows'), (400.0, 'android')]) {
+    final emojiButton = os == 'windows';
     testWidgets('attach leads and emoji trails, spaced as a text field, '
         '${width.toInt()} wide', (tester) async {
-      NativeEmojiPicker.debugSupported = native;
-      addTearDown(() => NativeEmojiPicker.debugSupported = null);
+      PlatformInfos.debugOperatingSystem = os;
       final chat = await open(tester, width: width);
       final send = find.byKey(const Key('send_button'));
       void expectSpacing(String state) {
@@ -198,7 +209,7 @@ void main() {
         // 16 between an icon and the text.
         expect(plus.left - edge, 12, reason: state);
         expect(text.left - plus.right, 16, reason: state);
-        if (!native) {
+        if (!emojiButton) {
           expect(emoji, findsNothing, reason: state);
           return;
         }
@@ -271,56 +282,17 @@ void main() {
     expect(chat.replyEvent, isNull);
     expect(chat.sendController.text, isEmpty);
   });
-  for (final native in [true, false]) {
-    testWidgets('the emoji button shows only with a system emoji picker, '
-        '${native ? 'which there is' : 'which there is not'}', (tester) async {
-      NativeEmojiPicker.debugSupported = native;
-      addTearDown(() => NativeEmojiPicker.debugSupported = null);
+  for (final (os, shown) in [('windows', true), ('android', false)]) {
+    testWidgets('the emoji button ${shown ? 'shows' : 'does not show'} on '
+        '$os in a chat without stickers', (tester) async {
+      PlatformInfos.debugOperatingSystem = os;
       await open(tester);
-      // The group offers no stickers, which would need the app's picker.
-      expect(emoji, native ? findsOneWidget : findsNothing);
+      expect(emoji, shown ? findsOneWidget : findsNothing);
       expect(attach, findsOneWidget);
-      if (!native) {
+      if (!shown) {
         // The text still starts 16 after the attach icon.
         expect(textStart(tester) - iconOf(tester, attach).right, 16);
       }
-    });
-  }
-  for (final focusedBefore in [true, false]) {
-    testWidgets('the system emoji picker opens with the composer focused, '
-        '${focusedBefore ? 'as it was' : 'though it was not'}', (tester) async {
-      var opened = 0;
-      bool? focusedAtOpen;
-      bool? connectedAtOpen;
-      NativeEmojiPicker.debugSupported = true;
-      late ChatController chat;
-      NativeEmojiPicker.debugOpen = () async {
-        opened++;
-        focusedAtOpen = chat.inputFocus.hasFocus;
-        connectedAtOpen = tester.testTextInput.hasAnyClients;
-      };
-      addTearDown(() {
-        NativeEmojiPicker.debugSupported = null;
-        NativeEmojiPicker.debugOpen = null;
-      });
-      chat = await open(tester);
-      if (focusedBefore) {
-        chat.inputFocus.requestFocus();
-      } else {
-        chat.inputFocus.unfocus();
-      }
-      await tester.pump();
-      expect(chat.inputFocus.hasFocus, focusedBefore);
-
-      await tester.tap(emoji);
-      await tester.pump();
-      await tester.pump();
-      expect(opened, 1);
-      // The picker types into what has focus: the composer's text field,
-      // with its text input connection open.
-      expect(focusedAtOpen, isTrue);
-      expect(connectedAtOpen, isTrue);
-      expect(chat.inputFocus.hasFocus, isTrue);
     });
   }
 }

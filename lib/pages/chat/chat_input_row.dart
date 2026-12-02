@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/emoji_popover.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
@@ -272,17 +273,27 @@ class ChatInputRow extends StatelessWidget {
                   ),
                   // A trailing icon, beside send as in Google Messages. The
                   // row aligns to its end, so it stays on the last line.
+                  // Selected while it has the emoji popover open; the
+                  // panel in the keyboard's place offers the keyboard back.
                   if (controller.emojiButtonShown)
-                    ComposerIconButton(
-                      buttonKey: const ValueKey('composer-emoji'),
-                      tooltip: L10n.of(context).emojis,
-                      icon: Icon(
-                        controller.showEmojiPicker
-                            ? Icons.keyboard
-                            : Icons.add_reaction_outlined,
-                        key: ValueKey(controller.showEmojiPicker),
+                    EmojiPopoverAnchor(
+                      controller: controller,
+                      child: ComposerIconButton(
+                        buttonKey: const ValueKey('composer-emoji'),
+                        tooltip: L10n.of(context).emojis,
+                        selected:
+                            controller.showEmojiPicker &&
+                            controller.emojiPickerAsPopover,
+                        icon: Icon(
+                          !controller.showEmojiPicker
+                              ? Icons.add_reaction_outlined
+                              : controller.emojiPickerAsPopover
+                              ? Icons.add_reaction
+                              : Icons.keyboard,
+                          key: ValueKey(controller.showEmojiPicker),
+                        ),
+                        onPressed: controller.emojiPickerAction,
                       ),
-                      onPressed: controller.emojiButtonAction,
                     ),
                   if (showSendButton)
                     Padding(
@@ -482,6 +493,7 @@ class ChatComposer extends StatelessWidget {
           children: [
             Expanded(
               child: Material(
+                key: controller.composerPillKey,
                 clipBehavior: Clip.hardEdge,
                 color: controller.selectedEvents.isNotEmpty
                     ? theme.colorScheme.tertiaryContainer
@@ -524,6 +536,10 @@ class ComposerIconButton extends StatelessWidget {
   final Widget icon;
   final void Function() onPressed;
 
+  /// Whether the button is toggled on: its icon then takes the primary
+  /// colour, md.comp.icon-button.standard.selected.icon.color.
+  final bool selected;
+
   /// The button's width and touch target.
   static const double size = 48;
 
@@ -532,6 +548,7 @@ class ComposerIconButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.selected = false,
     super.key,
   });
 
@@ -549,7 +566,10 @@ class ComposerIconButton extends StatelessWidget {
           padding: EdgeInsets.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        color: Theme.of(context).colorScheme.onPrimaryContainer,
+        isSelected: selected,
+        color: selected
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.onPrimaryContainer,
         icon: icon,
         onPressed: onPressed,
       ),

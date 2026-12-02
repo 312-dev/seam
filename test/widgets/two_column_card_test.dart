@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/windows_shell_ffi.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -40,12 +41,17 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: theme,
+        // The width handle's label.
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
         home: const TwoColumnLayout(
           mainView: SizedBox.expand(key: Key('list')),
           sideView: Scaffold(body: SizedBox.expand(key: Key('chat'))),
         ),
       ),
     );
+    // The strings load first.
+    await tester.pumpAndSettle();
   }
 
   group('column mode', () {
@@ -129,6 +135,8 @@ void main() {
             key: key,
             child: MaterialApp(
               theme: theme,
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
               builder: (context, child) =>
                   WindowsChrome(showChatList: () {}, child: child!),
               home: const TwoColumnLayout(

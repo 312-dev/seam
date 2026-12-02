@@ -56,7 +56,6 @@ import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_effects.dart';
-import 'package:fluffychat/utils/native_emoji_picker.dart';
 import 'package:fluffychat/utils/ogg_opus_remuxer.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pasted_file_type.dart';
@@ -478,7 +477,7 @@ class ChatController extends State<ChatPageWithRoom>
 
   /// Takes the composer back to keyboard mode once media is staged: the
   /// attachment panel closes and the text field is focused, its cursor at
-  /// the end of what is typed. Left alone while the emoji panel is open
+  /// the end of what is typed. Left alone while the emoji picker is open
   /// (it keeps its own behaviour), once another page is on top of the chat
   /// and while the app is in the background, where focus is not the
   /// chat's to take.
@@ -2157,30 +2156,31 @@ class ChatController extends State<ChatPageWithRoom>
     setState(() => showEmojiPicker = false);
   }
 
-  /// Whether the composer shows an emoji button: where the system has an
-  /// emoji picker the app can open (see [NativeEmojiPicker]), or where the
-  /// chat offers stickers, which only the app's own picker lists.
-  bool get emojiButtonShown => NativeEmojiPicker.supported || _stickersOffered;
+  /// Closes the emoji popover, if it is open, and gives the composer focus.
+  void closeEmojiPopover() {
+    if (showEmojiPicker) emojiPickerAction();
+  }
+
+  /// Whether the composer shows an emoji button: on the desktops, and on
+  /// phones and tablets, whose keyboards have the emoji, where the chat
+  /// offers stickers, which only the app's own picker lists.
+  bool get emojiButtonShown => PlatformInfos.isDesktop || _stickersOffered;
+
+  /// Whether the emoji picker opens as a popover anchored to the emoji
+  /// button (EmojiPopover), on the desktops and on a tablet showing two
+  /// columns, rather than as the panel in the keyboard's place.
+  bool get emojiPickerAsPopover =>
+      PlatformInfos.isDesktop || FluffyThemes.isColumnMode(context);
+
+  /// The composer's pill, which the emoji popover opens above.
+  final composerPillKey = GlobalKey();
 
   bool get _stickersOffered => MatrixFeatures.forClient(
     room.client,
   ).isRelevant(MatrixFeature.customEmotes, room: room);
 
-  /// The composer's emoji button: the app's own picker while the chat offers
-  /// stickers, which it lists beside the emoji, else the system's picker,
-  /// opened over the composer.
-  void emojiButtonAction() {
-    if (_stickersOffered || !NativeEmojiPicker.supported) {
-      emojiPickerAction();
-      return;
-    }
-    inputFocus.requestFocus();
-    // The picker types where focus is, so it opens once the composer has it.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => NativeEmojiPicker.open(),
-    );
-  }
-
+  /// Opens or closes the emoji picker. The composer gives up focus while it
+  /// is open and takes it back when it closes.
   void emojiPickerAction() {
     if (showEmojiPicker) {
       inputFocus.requestFocus();
