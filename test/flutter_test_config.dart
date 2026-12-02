@@ -7,6 +7,8 @@ import 'dart:async';
 import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:sqflite_common/utils/utils.dart' as sqflite_utils;
 
 /// Runs before every test file (see flutter_test's `flutter_test_config.dart`).
 ///
@@ -30,12 +32,21 @@ import 'package:flutter_test/flutter_test.dart';
 /// report's timer never fires here; that watch's own tests put real ones
 /// back.
 ///
+/// The Matrix SDK's database answers from another isolate, outside a widget
+/// test's fake clock, and takes one query at a time. A query sent while an
+/// earlier one is still out starts sqflite's 10 s lock warning timer, which
+/// stays pending until that query's turn comes, so whether a test that loads
+/// a picture or a member ends with it pending depends on how fast the host
+/// answers. That warning is turned off here.
+///
 /// A test that installs its own binding cannot run under this file, which
 /// installs the test binding first; it lives in a folder with its own
 /// `flutter_test_config.dart` (test/zoom_binding/).
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
   MediaLoadWatch.makeTimer = (_, _) => _NeverTimer();
+  // ignore: deprecated_member_use
+  sqflite_utils.lockWarningDuration = null;
   setUpAll(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       ..setMockMethodCallHandler(
