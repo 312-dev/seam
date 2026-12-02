@@ -192,9 +192,10 @@ class FluffyChatApp extends StatelessWidget {
 }
 
 /// The app as a chat window shows it: [target] on its own, in the main
-/// window's theme and language. The window has its own router over the
-/// app's routes, so the chat's details, search and other pages open inside
-/// it; any other page opens in the main window, which comes to the front.
+/// window's language and the theme of its chat pane ([ChatWindowPane]). The
+/// window has its own router over the app's routes, so the chat's details,
+/// search and other pages open inside it; any other page opens in the main
+/// window, which comes to the front.
 class _ChatWindowApp extends StatefulWidget {
   final ChatWindowTarget target;
   final ThemeMode themeMode;
@@ -282,7 +283,7 @@ class _ChatWindowAppState extends State<_ChatWindowApp> {
     supportedLocales: L10n.supportedLocales,
     routerConfig: _router,
     builder: (context, child) => AppZoomScope(
-      child: ChatWindowTitleBarSync(child: child ?? const SizedBox.shrink()),
+      child: ChatWindowPane(child: child ?? const SizedBox.shrink()),
     ),
   );
 }

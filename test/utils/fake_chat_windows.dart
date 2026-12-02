@@ -27,6 +27,10 @@ class FakeChatWindow implements ChatWindowHandle {
   bool destroyed = false;
   int focusCount = 0;
 
+  /// The title bar colours asked for, oldest first.
+  final titleBarColors =
+      <({Brightness brightness, Color caption, Color text})>[];
+
   /// Resizes the window as the user would, dragging its frame.
   void resize(Size newSize) {
     size = newSize;
@@ -53,7 +57,11 @@ class FakeChatWindow implements ChatWindowHandle {
     required Brightness brightness,
     required Color caption,
     required Color text,
-  }) {}
+  }) => titleBarColors.add((
+    brightness: brightness,
+    caption: caption,
+    text: text,
+  ));
 
   @override
   void destroy() {
