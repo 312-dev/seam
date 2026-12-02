@@ -168,8 +168,11 @@ class _PlayGlyph extends StatelessWidget {
 /// The thumbnail of a picture, video or link preview, fetched at [extent]
 /// times the device pixel ratio (see [MediaItemTile.tilePicture]). An
 /// encrypted file's thumbnail is decrypted through its event, and a site
-/// icon is drawn from its file, fitted into the square. Without a thumbnail
-/// it draws its placeholder: a tile never loads the attachment itself.
+/// icon is drawn from its file, fitted into the square. A picture the server
+/// cannot make a thumbnail of (a BMP) is drawn from its file, and one the
+/// server no longer has says so (see [MxcImage]). Without a thumbnail a
+/// video, link or file draws its placeholder: a tile never loads a video's
+/// or a file's attachment.
 class MediaThumbnail extends StatelessWidget {
   final MediaItem item;
   final double extent;

@@ -59,8 +59,11 @@ class MxcImage extends StatefulWidget {
   /// download (a thumbnail it has none of, a file that is gone) or the
   /// bytes do not decode. A network error is retried instead. The
   /// placeholder stays up, for the caller to try another source or take the
-  /// image away. Without it, a refused download keeps the placeholder and
-  /// bytes that do not decode show a broken image icon.
+  /// image away. Without it, a thumbnail the server keeps none of is asked
+  /// for as the file itself, a file that is gone says so (see
+  /// [_MxcImageState._gone]), another refused download offers to try again
+  /// over the placeholder, and bytes that do not decode show a broken image
+  /// icon.
   final VoidCallback? onError;
 
   /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
@@ -199,17 +202,31 @@ class _MxcImageState extends State<MxcImage> {
       final height = widget.height;
       final realHeight = height == null ? null : height * devicePixelRatio;
 
-      final remoteData = await _watched(
-        'download',
-        () => client.downloadMxcCached(
-          uri,
-          width: realWidth,
-          height: realHeight,
-          thumbnailMethod: widget.thumbnailMethod,
-          isThumbnail: widget.isThumbnail,
-          animated: widget.animated,
-        ),
-      );
+      Uint8List remoteData;
+      try {
+        remoteData = await _watched(
+          'download',
+          () => client.downloadMxcCached(
+            uri,
+            width: realWidth,
+            height: realHeight,
+            thumbnailMethod: widget.thumbnailMethod,
+            isThumbnail: widget.isThumbnail,
+            animated: widget.animated,
+          ),
+        );
+      } on MatrixException catch (e) {
+        // No thumbnail: one the server cannot make (of a BMP, an ICO), or
+        // of a file that is gone. The file itself tells the two apart,
+        // unless the caller has a way of its own (see [MxcImage.onError]).
+        if (!widget.isThumbnail || !_isLasting(e) || widget.onError != null) {
+          rethrow;
+        }
+        remoteData = await _watched(
+          'download file',
+          () => client.downloadMxcCached(uri, animated: widget.animated),
+        );
+      }
       if (!mounted) return;
       _watch?.step = 'decode';
       setState(() {
@@ -238,10 +255,29 @@ class _MxcImageState extends State<MxcImage> {
           )) {
         return;
       }
-      final data = await _watched(
-        'download',
-        () => event.downloadAndDecryptAttachment(getThumbnail: useThumbnail),
-      );
+      MatrixFile data;
+      try {
+        data = await _watched(
+          'download',
+          () => event.downloadAndDecryptAttachment(getThumbnail: useThumbnail),
+        );
+      } on MatrixException catch (e) {
+        // A thumbnail the server no longer has: a picture's own file.
+        final picture = {
+          MessageTypes.Image,
+          MessageTypes.Sticker,
+        }.contains(event.messageType);
+        if (!useThumbnail ||
+            !picture ||
+            !_isLasting(e) ||
+            widget.onError != null) {
+          rethrow;
+        }
+        data = await _watched(
+          'download file',
+          event.downloadAndDecryptAttachment,
+        );
+      }
       if (data.detectFileType is MatrixImageFile) {
         if (!mounted) return;
         _watch?.step = 'decode';
@@ -301,7 +337,12 @@ class _MxcImageState extends State<MxcImage> {
         'Unable to load ${_describeLoad()} after ${_failures + 1} tries',
         e,
       );
-      if (mounted) setState(() => _failed = true);
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _gone = _isGone(e);
+        });
+      }
       // Only once the retries are spent, so a card does not drop its
       // picture over a token that is being refreshed.
       _reportError();
@@ -347,8 +388,17 @@ class _MxcImageState extends State<MxcImage> {
         status != 429;
   }
 
+  /// Whether [e] says the file is gone from the server.
+  static bool _isGone(Object e) =>
+      e is MatrixException &&
+      (e.error == MatrixError.M_NOT_FOUND || e.response?.statusCode == 404);
+
   /// The loads that failed in a row.
   int _failures = 0;
+
+  /// Whether the server said the file is gone: the image then says so, as
+  /// trying again would not bring it back (see [_gonePicture]).
+  bool _gone = false;
 
   /// Whether the load gave up: the image then shows a button that tries
   /// again in place of its placeholder.
@@ -367,7 +417,10 @@ class _MxcImageState extends State<MxcImage> {
   void _tryAgain() {
     _failures = 0;
     _errorReported = false;
-    setState(() => _failed = false);
+    setState(() {
+      _failed = false;
+      _gone = false;
+    });
     _tryLoad();
   }
 
@@ -395,6 +448,54 @@ class _MxcImageState extends State<MxcImage> {
                     ? 24
                     : min(24, height / 2),
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The smallest box, in either direction, that says in words that a file
+  /// is gone; a smaller one, such as an avatar, keeps its placeholder.
+  static const _goneLabelExtent = 72.0;
+
+  /// What a file the server no longer has shows: an icon over "No longer
+  /// available" in the box's own colours, or in a box too small for words
+  /// the placeholder alone. Nothing to try again.
+  Widget _gonePicture(BuildContext context) {
+    final width = widget.width;
+    final height = widget.height;
+    final placeholder = widget.placeholder;
+    if ((width != null && width < _goneLabelExtent) ||
+        (height != null && height < _goneLabelExtent)) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: placeholder?.call(context),
+      );
+    }
+    final theme = Theme.of(context);
+    final onColor = theme.colorScheme.onSurfaceVariant;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: ColoredBox(
+        color: theme.colorScheme.surfaceContainerHighest,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 4,
+            children: [
+              Icon(Icons.hide_image_outlined, size: 24, color: onColor),
+              Text(
+                Localizations.of<L10n>(context, L10n)?.noLongerAvailable ??
+                    'No longer available',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(color: onColor),
               ),
             ],
           ),
@@ -517,7 +618,9 @@ class _MxcImageState extends State<MxcImage> {
     final data = _imageData;
     final hasData = data != null && data.isNotEmpty;
     if (!hasData) _skipFade = false;
-    if (_failed && !hasData) return _failedPicture(context);
+    if (_failed && !hasData) {
+      return _gone ? _gonePicture(context) : _failedPicture(context);
+    }
     final ungzippedLottieData = data == null ? null : _ungzippedLottie(data);
 
     Widget errorFallback(

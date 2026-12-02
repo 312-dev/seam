@@ -4,13 +4,14 @@
 
 import 'media_browser_source.dart';
 
-/// How a grid tile or a link card gets its picture without ever loading
-/// more than a thumbnail's worth of bytes.
+/// How a grid tile or a link card gets its picture, loading a thumbnail's
+/// worth of bytes but for a picture the server cannot make a thumbnail of,
+/// whose file it then loads (see `MxcImage`).
 enum MediaTilePicture {
   /// From the homeserver's thumbnail endpoint, by [MediaItemTile.tileAddress]:
   /// `MxcImage(uri: address, width: tile, height: tile, isThumbnail: true)`
   /// asks for the tile's size in device pixels, so the server sends a
-  /// picture of about that size.
+  /// picture of about that size; where it has none to send, the file.
   byAddress,
 
   /// From the event, because the file is encrypted and the server cannot

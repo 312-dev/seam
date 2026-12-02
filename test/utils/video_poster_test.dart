@@ -9,6 +9,7 @@ import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:matrix/matrix.dart';
 
 import 'message_search/search_test_client.dart';
@@ -56,16 +57,14 @@ void main() {
       expect(frame, lit2);
     });
 
-    test(
-      'settles for the first frame it could read when all are black',
-      () async {
-        final frame = await pickPosterFrame(
-          grab: (position) async => position == 1000 ? null : black,
-          isBlack: isBlack,
-        );
-        expect(frame, black);
-      },
-    );
+    test('is null when every frame it could read is black, so the video '
+        'shows its placeholder rather than a black still', () async {
+      final frame = await pickPosterFrame(
+        grab: (position) async => position == 1000 ? null : black,
+        isBlack: isBlack,
+      );
+      expect(frame, isNull);
+    });
 
     test('is null when no frame can be read', () async {
       expect(
@@ -128,6 +127,17 @@ void main() {
       expect(await VideoPoster.stored(event), [9, 9, 9]);
       expect(VideoPoster.cached(event), [9, 9, 9]);
       expect(extractions, 1);
+    });
+
+    test('a black still kept before is not shown: the video shows its '
+        'placeholder instead', () async {
+      final black = Uint8List.fromList(
+        img.encodeJpg(img.Image(width: 64, height: 36)),
+      );
+      VideoPoster.debugExtract = (_) async => black;
+      await VideoPoster.fromFile(event, '/video.mp4');
+      MxcImage.clearCache(event.room.id);
+      expect(await VideoPoster.stored(event), isNull);
     });
 
     test('a file that gives no frame leaves nothing stored', () async {

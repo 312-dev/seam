@@ -985,6 +985,10 @@
     }
   },
   "noChatDescriptionYet": "No chat description created yet.",
+  "noLongerAvailable": "No longer available",
+  "@noLongerAvailable": {
+    "description": "Where a picture or video was, when the server no longer has its file."
+  },
   "tryAgain": "Try again",
   "invalidServerName": "Invalid server name",
   "invited": "Invited",
