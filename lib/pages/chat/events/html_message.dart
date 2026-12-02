@@ -53,6 +53,10 @@ class HtmlMessage extends StatefulWidget {
     this.incoming = false,
   });
 
+  /// The text's line height, as a multiple of its font size: 1.5 gives a
+  /// 24dp line at the default size of 16.
+  static const double lineHeight = 1.5;
+
   /// Keep in sync with: https://spec.matrix.org/latest/client-server-api/#mroommessage-msgtypes
   static const Set<String> allowedHtmlTags = {
     'font',
@@ -848,8 +852,11 @@ class _HtmlMessageState extends State<HtmlMessage> {
     final configuredMaxLines = AppSettings.messagePreviewMaxLines.value;
     final maxLines = configuredMaxLines <= 0 ? null : configuredMaxLines;
     final span = _renderHtml(element, context);
-    // 1.5 gives a 24 line at the default size of 16.
-    final style = TextStyle(fontSize: fontSize, color: textColor, height: 1.5);
+    final style = TextStyle(
+      fontSize: fontSize,
+      color: textColor,
+      height: HtmlMessage.lineHeight,
+    );
 
     if (maxLines == null) {
       return Text.rich(

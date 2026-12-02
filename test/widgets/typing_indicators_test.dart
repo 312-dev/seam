@@ -334,6 +334,175 @@ void main() {
     );
   }
 
+  /// Lays [rows] out one under another as the chat stacks them, and
+  /// returns how tall they are together.
+  Future<double> stackHeight(WidgetTester tester, List<Widget> rows) async {
+    const stack = ValueKey('stack');
+    await tester.pumpWidget(
+      Provider<MatrixState>.value(
+        value: _FakeMatrix(client),
+        child: MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: ListView(
+              children: [Column(key: stack, children: rows)],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return tester.getSize(find.byKey(stack)).height;
+  }
+
+  Widget messageRow(
+    Event event,
+    Timeline timeline, {
+    Event? next,
+    Event? previous,
+  }) => Message(
+    event,
+    nextEvent: next,
+    previousEvent: previous,
+    bigEmojis: const {},
+    onSelect: (_) {},
+    onInfoTab: (_) {},
+    scrollToEventId: (_) {},
+    onSwipe: () {},
+    onMention: () {},
+    onEdit: () {},
+    enterThread: null,
+    singleSelected: false,
+    hideReactionPicker: true,
+    timeline: timeline,
+  );
+
+  group('the dots bubble', () {
+    for (final (name, oneToOne) in [('one-to-one', true), ('group', false)]) {
+      testWidgets('is as tall as a one-line message bubble and round, $name', (
+        tester,
+      ) async {
+        final room = oneToOne
+            ? client.getRoomById('!726s6s6q:example.com')!
+            : groupRoom();
+        final sender = oneToOne ? '@bob:example.com' : '@alice:example.org';
+        setTyping(room, [sender]);
+        addTearDown(() => room.ephemerals.remove('m.typing'));
+        await pump(
+          tester,
+          room: room,
+          sender: sender,
+          typing: TypingIndicatorRow(
+            rooms: [room],
+            oneToOne: oneToOne,
+            newestFromOwn: false,
+            newestSenderId: sender,
+          ),
+        );
+
+        final line = bubbleRect(tester, 'Hello there');
+        final dots = typingBubbleRect(tester);
+        expect(dots.height, line.height);
+        // Worked out from the message's own font size, line height and
+        // padding, so the two stay equal.
+        expect(TypingIndicatorRow.bubbleHeight, line.height);
+        final material = tester.widget<Material>(
+          find
+              .ancestor(
+                of: find.byType(TypingAnimation),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        final shape = material.shape;
+        final radius = material.borderRadius;
+        expect(
+          shape is StadiumBorder ||
+              (radius is BorderRadius && radius.topLeft.x >= dots.height / 2),
+          isTrue,
+          reason: 'fully round ends',
+        );
+        // The dots sit in from the bubble's ends as a message's text does.
+        final dotsContent = tester.getRect(find.byType(TypingAnimation));
+        expect(dotsContent.left - dots.left, 16);
+        expect(dots.right - dotsContent.right, 16);
+      });
+    }
+
+    testWidgets('and the avatar of someone else typing end on one line', (
+      tester,
+    ) async {
+      await typeIn(tester, groupRoom(), ['@bob:example.org']);
+      final avatar = tester.getRect(typingAvatars().first);
+      expect(avatar.bottom, typingBubbleRect(tester).bottom);
+    });
+  });
+
+  group('a one-line message arriving takes the dots\' place, so nothing '
+      'above moves:', () {
+    final sent = DateTime(2026, 11, 20, 10, 58);
+    Event from(Room room, String id, String sender, String body) => Event(
+      content: {'msgtype': 'm.text', 'body': body},
+      type: EventTypes.Message,
+      eventId: id,
+      senderId: sender,
+      originServerTs: sent,
+      room: room,
+    );
+
+    for (final (name, oneToOne, ownLast) in [
+      ('one-to-one, continuing their run', true, false),
+      ('one-to-one, after the user\'s message', true, true),
+      ('group, continuing their run', false, false),
+    ]) {
+      testWidgets(name, (tester) async {
+        final room = oneToOne
+            ? client.getRoomById('!726s6s6q:example.com')!
+            : groupRoom();
+        final sender = oneToOne ? '@bob:example.com' : '@alice:example.org';
+        if (room.getState(EventTypes.RoomMember, sender) == null) {
+          room.setState(
+            StrippedStateEvent(
+              type: EventTypes.RoomMember,
+              stateKey: sender,
+              senderId: sender,
+              content: {'membership': 'join'},
+            ),
+          );
+        }
+        final newest = from(
+          room,
+          r'$newest',
+          ownLast ? client.userID! : sender,
+          'Hello there',
+        );
+        final arrived = from(room, r'$arrived', sender, 'On my way');
+        final timeline = Timeline(
+          room: room,
+          chunk: TimelineChunk(events: [arrived, newest]),
+        );
+        setTyping(room, [sender]);
+        addTearDown(() => room.ephemerals.remove('m.typing'));
+
+        final typing = await stackHeight(tester, [
+          messageRow(newest, timeline),
+          TypingIndicatorRow(
+            rooms: [room],
+            oneToOne: oneToOne,
+            newestFromOwn: ownLast,
+            newestSenderId: newest.senderId,
+          ),
+        ]);
+        final landed = await stackHeight(tester, [
+          messageRow(newest, timeline, previous: arrived),
+          messageRow(arrived, timeline, next: newest),
+        ]);
+        expect(typing, landed);
+      });
+    }
+  });
+
   testWidgets('the sender typing continues their run: the dots at the bubble '
       'column 2dp under it, their avatar staying on the message', (
     tester,
