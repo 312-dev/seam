@@ -11,6 +11,10 @@ import 'package:matrix/matrix.dart';
 /// sheet (published by `AndroidShareTargets` and by message notifications),
 /// and picking one names its shortcut (see `MainActivity.kt`). Once a share
 /// is sent or left, Seam returns to the app that shared.
+///
+/// On iOS the same channel answers [takeTargetShortcutId] with the
+/// conversation picked among the suggestions of the system's share sheet,
+/// which the share extension hands to the app with the share.
 abstract final class AndroidDirectShare {
   static const _channel = MethodChannel('chat.fluffy.fluffychat/share');
 
@@ -24,7 +28,7 @@ abstract final class AndroidDirectShare {
   /// if any: a room ID, or `contact_<id>` for a merged contact. Turn it into
   /// a route with `shareTargetRoute`.
   static Future<String?> takeTargetShortcutId() async {
-    if (!PlatformInfos.isAndroid) return null;
+    if (!PlatformInfos.isAndroid && !PlatformInfos.isIOS) return null;
     try {
       return await _channel.invokeMethod<String>('takeShareTarget');
     } catch (e, s) {
