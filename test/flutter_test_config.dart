@@ -19,6 +19,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// `SoundPlayer` and never reaches the channel; one that wants its own
 /// handler sets it and wins.
 ///
+/// The chat list listens for shares from other apps wherever the main
+/// window shows the share sheet, a Mac host among them, through the
+/// receive_sharing_intent plugin, which has no host side under
+/// `flutter test`. Its channels answer that nothing was shared; a test
+/// that shares something sets `ReceiveSharingIntent.setMockValues`.
+///
 /// A picture or video load a test leaves running would keep
 /// [MediaLoadWatch]'s report timer pending, which fails the test, so the
 /// report's timer never fires here; that watch's own tests put real ones
@@ -32,10 +38,19 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   MediaLoadWatch.makeTimer = (_, _) => _NeverTimer();
   setUpAll(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('com.ryanheise.just_audio.methods'),
-          (_) async => <String, Object?>{},
-        );
+      ..setMockMethodCallHandler(
+        const MethodChannel('com.ryanheise.just_audio.methods'),
+        (_) async => <String, Object?>{},
+      )
+      ..setMockMethodCallHandler(
+        const MethodChannel('receive_sharing_intent/messages'),
+        (_) async => null,
+      )
+      // An event channel's listen and cancel calls.
+      ..setMockMethodCallHandler(
+        const MethodChannel('receive_sharing_intent/events-media'),
+        (_) async => null,
+      );
   });
   await testMain();
 }

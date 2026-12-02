@@ -25,6 +25,16 @@
 //   W1 dark, a link from the Windows share sheet, nobody in the To field
 //   W2 dark, as W1 with Mia Chen picked: her chat as the chat page shows it
 //
+// and the same dialog on a Mac, where the share extension hands the share
+// to the chat list (macos/Runner/ShareIntake.swift), over the real chat
+// list at 1280 by 800, to build/share_sheet_built/mac-<frame>.png and the
+// four together in mac.png:
+//
+//   mac-A  dark, a link, nobody in the To field
+//   mac-B  dark, Mia Chen picked from the recent chats: her chat page
+//   mac-C  dark, after sending: the confirmation
+//   mac-D  light, as mac-A
+//
 //   flutter test test/mockups/share_sheet_built_test.dart
 //
 // The page behind the sheet is build/share_sheet/host.png when there is
@@ -36,6 +46,7 @@ import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -48,6 +59,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
@@ -710,6 +722,155 @@ void main() {
     (tester) => renderDesktop(tester, 'W2', target: '!mia:x'),
     variant: windows,
   );
+
+  /// The Mac's main window, 1280 by 800, as the share intake hands it
+  /// [shared]: the real chat list beside an empty chat pane, and over it
+  /// the share sheet as a dialog. [then] runs before the picture is taken.
+  Future<void> renderMac(
+    WidgetTester tester,
+    String name, {
+    Brightness brightness = Brightness.dark,
+    List<SharedMediaFile>? shared,
+    Future<void> Function()? then,
+  }) async {
+    const dpr = 1.5;
+    tester.view.physicalSize = const Size(1280, 800) * dpr;
+    tester.view.devicePixelRatio = dpr;
+    addTearDown(tester.view.reset);
+    debugDisableShadows = false;
+    ShareSheetPage.debugReceivesFromExtension = true;
+    ReceiveSharingIntent.setMockValues(
+      initialMedia:
+          shared ?? [SharedMediaFile(path: _link, type: SharedMediaType.url)],
+      mediaStream: const Stream.empty(),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: Provider<MatrixState>.value(
+          value: _Matrix(client, prefs),
+          child: MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            builder: (context, child) => Theme(
+              data: FluffyThemes.buildTheme(context, brightness),
+              child: child!,
+            ),
+            routerConfig: GoRouter(
+              initialLocation: '/rooms',
+              routes: [
+                GoRoute(
+                  path: '/rooms',
+                  builder: (context, _) => Scaffold(
+                    body: Row(
+                      children: [
+                        const SizedBox(
+                          width: FluffyThemes.columnWidth,
+                          child: ChatList(activeChat: null),
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: ColoredBox(
+                            color: Theme.of(context).colorScheme.surface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await settle(tester);
+    await then?.call();
+    await settle(tester);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('shot')),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: dpr);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      File(
+        '${out.path}/$name.png',
+      ).writeAsBytesSync(bytes!.buffer.asUint8List());
+      image.dispose();
+    });
+    await finishFakeChatList(tester, client);
+    await tester.pump(const Duration(seconds: 11));
+    ShareSheetPage.debugReceivesFromExtension = null;
+    debugDisableShadows = true;
+  }
+
+  final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+  testWidgets('mac-A', (tester) => renderMac(tester, 'mac-A'), variant: mac);
+  testWidgets(
+    'mac-B',
+    (tester) => renderMac(
+      tester,
+      'mac-B',
+      then: () async {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('share-sheet-recent')),
+            matching: find.text('Mia Chen'),
+          ),
+        );
+        await settle(tester);
+      },
+    ),
+    variant: mac,
+  );
+  testWidgets(
+    'mac-C',
+    (tester) => renderMac(
+      tester,
+      'mac-C',
+      then: () async {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('share-sheet-recent')),
+            matching: find.text('Mia Chen'),
+          ),
+        );
+        await settle(tester);
+        await tester.tap(find.byKey(const Key('send_button')));
+        await settle(tester);
+      },
+    ),
+    variant: mac,
+  );
+  testWidgets(
+    'mac-D',
+    (tester) => renderMac(tester, 'mac-D', brightness: Brightness.light),
+    variant: mac,
+  );
+
+  test('mac grid', () {
+    final frames = [
+      for (final name in ['mac-A', 'mac-B', 'mac-C', 'mac-D'])
+        img.decodePng(File('${out.path}/$name.png').readAsBytesSync())!,
+    ];
+    const gap = 40;
+    final w = frames.first.width;
+    final h = frames.first.height;
+    final grid = img.Image(width: 2 * w + 3 * gap, height: 2 * h + 3 * gap);
+    img.fill(grid, color: img.ColorRgb8(18, 18, 20));
+    for (final (i, frame) in frames.indexed) {
+      img.compositeImage(
+        grid,
+        frame,
+        dstX: gap + (i % 2) * (w + gap),
+        dstY: gap + (i ~/ 2) * (h + gap),
+      );
+    }
+    File('${out.path}/mac.png').writeAsBytesSync(img.encodePng(grid));
+  });
 
   test('side by side', () {
     final frames = [
