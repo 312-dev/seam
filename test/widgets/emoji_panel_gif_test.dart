@@ -94,9 +94,11 @@ void main() {
           return clipboard.html;
         case 'image':
           // On Windows the plugin hands the bitmap over as a temporary
-          // file, which it deletes once read.
+          // file, which it deletes once read; elsewhere as its bytes. The
+          // plugin picks by the test's host.
           final image = clipboard.image;
           if (image == null) return null;
+          if (!Platform.isWindows) return image;
           final file = File(
             '${Directory.systemTemp.createTempSync('paste').path}/image.png',
           )..writeAsBytesSync(image);
@@ -193,6 +195,9 @@ void main() {
       .where((file) => file.mimeType == 'image/gif')
       .length;
 
+  // The pasteboard plugin reads a clipboard's HTML, which carries the
+  // panel's GIF link, only when the test's host is Windows or Android, so
+  // the emoji panel tests run on a Windows host.
   testWidgets('the emoji panel copies a GIF and pastes it: staged once', (
     tester,
   ) async {
@@ -206,7 +211,7 @@ void main() {
       expect(gifs(chat), 1);
       expect(chat.pendingAttachments, hasLength(1));
     });
-  });
+  }, skip: !Platform.isWindows);
 
   testWidgets('the emoji panel writes the clipboard twice: staged once', (
     tester,
@@ -220,7 +225,7 @@ void main() {
       expect(gifs(chat), 1);
       expect(chat.pendingAttachments, hasLength(1));
     });
-  });
+  }, skip: !Platform.isWindows);
 
   testWidgets('the same GIF picked again later is staged again', (
     tester,
@@ -237,7 +242,7 @@ void main() {
       await settle(tester);
       expect(gifs(chat), 2);
     });
-  });
+  }, skip: !Platform.isWindows);
 
   testWidgets('Ctrl+V of an image stages it once', (tester) async {
     await withGifs(() async {
