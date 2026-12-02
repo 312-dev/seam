@@ -4,8 +4,10 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/message_preview_cache.dart';
+import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/mention_brackets.dart';
+import 'package:fluffychat/utils/message_effects.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -51,10 +53,10 @@ void main() {
       expect(content['body'], '@Drew Andersen see this');
     });
 
-    test('links the mention to them, with "@Name" as its text', () {
+    test('links the mention to them, with their name alone as its text', () {
       expect(
         content['formatted_body'],
-        '<a href="https://matrix.to/#/$drew">@Drew Andersen</a> see this',
+        '<a href="https://matrix.to/#/$drew">Drew Andersen</a> see this',
       );
     });
 
@@ -62,6 +64,65 @@ void main() {
       expect(content['m.mentions'], {
         'user_ids': [drew],
       });
+    });
+  });
+
+  group('a mention picked in the composer, shortened to "Drew"', () {
+    late Map<String, Object?> content;
+    setUp(
+      () => content = room.textContentWithMentions(
+        'Drew see this',
+        mentions: const [ComposerMention(0, 4, drew)],
+      ),
+    );
+
+    test('says "@Drew" in its body', () {
+      expect(content['body'], '@Drew see this');
+    });
+
+    test('links "Drew" to the user it was picked for', () {
+      expect(
+        content['formatted_body'],
+        '<a href="https://matrix.to/#/$drew">Drew</a> see this',
+      );
+    });
+
+    test('lists them in m.mentions', () {
+      expect(content['m.mentions'], {
+        'user_ids': [drew],
+      });
+    });
+  });
+
+  test('a picked mention keeps the Markdown around it', () {
+    final content = room.textContentWithMentions(
+      'Drew, **look** at this',
+      mentions: const [ComposerMention(0, 4, drew)],
+    );
+    expect(content['body'], '@Drew, **look** at this');
+    expect(
+      content['formatted_body'],
+      '<a href="https://matrix.to/#/$drew">Drew</a>, <strong>look</strong> at this',
+    );
+  });
+
+  test('a caption mentions them too', () {
+    final caption = room.formattedContent(
+      'Drew see this',
+      mentions: const [ComposerMention(0, 4, drew)],
+    );
+    expect(caption['m.mentions'], {
+      'user_ids': [drew],
+    });
+  });
+
+  test('a message with an effect mentions them too', () {
+    final content = room.textContentWithEffect(
+      '@[Drew Andersen] see this',
+      MessageEffect.values.first,
+    );
+    expect(content['m.mentions'], {
+      'user_ids': [drew],
     });
   });
 

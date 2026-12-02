@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -18,6 +20,7 @@ import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/member_updates.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/one_time_code.dart';
 import 'package:fluffychat/utils/read_up_to.dart';
@@ -234,8 +237,33 @@ class _ChatListItemState extends State<ChatListItem> {
     widget.onTap();
   }
 
+  /// Redraws the row when a member of its rooms changes in memory, as the
+  /// name of a chat with no name of its own comes from its members.
+  StreamSubscription<String>? _memberUpdates;
+
+  void _listenToMembers() {
+    _memberUpdates?.cancel();
+    _memberUpdates = widget.room.client.memberUpdates.listen((roomId) {
+      final rooms = widget.contact?.rooms ?? [widget.room];
+      if (mounted && rooms.any((room) => room.id == roomId)) setState(() {});
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _listenToMembers();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatListItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.room.client != widget.room.client) _listenToMembers();
+  }
+
   @override
   void dispose() {
+    _memberUpdates?.cancel();
     _gate.dispose();
     super.dispose();
   }

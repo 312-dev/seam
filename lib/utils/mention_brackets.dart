@@ -2,16 +2,20 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:matrix/matrix.dart';
 
-// The composer writes a mention of a member whose display name is more than
-// one word as "@[Name]" (the Matrix SDK's `User.mention`), with "#" and a
-// short hash after it when two members share the name. The SDK sends that
-// text as it is: in the message's plain body and as the text of the
-// mention's link. Everything here keeps the brackets to the composer.
+// The Matrix SDK writes a mention of a member whose display name is more
+// than one word as "@[Name]" (`User.mention`), with "#" and a short hash
+// after it when two members share the name, and sends that text as it is:
+// in the message's plain body and as the text of the mention's link. Seam's
+// composer binds a picked mention to its member instead (see
+// MentionController), but "@[Name]" still comes in typed by hand and in
+// messages sent before. Everything here keeps the brackets out of what is
+// sent and shown.
 
-/// A mention as the composer writes it: "@[Name]", maybe with "#hash".
+/// A mention as the SDK writes it: "@[Name]", maybe with "#hash".
 final _bracketed = RegExp(r'@\[([^\]:]+)\](?:#\w+)?');
 
 /// [text] with each "@[Name]" for which [isMention] holds written "@Name".
@@ -30,12 +34,16 @@ final _userLink = RegExp(
   r'''<a\s[^>]*href=["']https://matrix\.to/#/@[^"']*["'][^>]*>([^<]*)</a>''',
 );
 
-/// [html] with the text of each link to a user written "@Name" where it
-/// says "@[Name]".
+/// [html] with the text of each link to a user written as the name alone,
+/// "Name" where it says "@[Name]" or "@Name": the bridges send a mention on
+/// with its link's text, and iMessage shows a mention without an "@".
 String unbracketMentionLinks(String html) =>
     html.replaceAllMapped(_userLink, (match) {
       final text = match[1]!;
-      final plain = unbracketMentions(text, (_) => true);
+      final plain = unbracketMentions(
+        text,
+        (_) => true,
+      ).replaceFirst(RegExp(r'^@'), '');
       return plain == text
           ? match[0]!
           : match[0]!.replaceRange(
@@ -59,23 +67,22 @@ String withPlainMentions(Event event, String text) {
 
 extension MentionContent on Room {
   /// The content of a text message saying [text], as [Room.sendTextEvent]
-  /// builds it: formatted from Markdown, with `m.mentions` for the members
-  /// it mentions and the sender of [inReplyTo].
+  /// builds it, with [mentions] picked into it: see [formattedContent].
   Map<String, Object?> textContentWithMentions(
     String text, {
+    List<ComposerMention> mentions = const [],
     Event? inReplyTo,
-  }) {
-    final content = Map<String, Object?>.of(formattedContent(text));
-    final mentions = _mentionsIn(text, inReplyTo);
-    if (mentions != null) content['m.mentions'] = mentions;
-    return content;
-  }
+  }) => Map<String, Object?>.of(
+    formattedContent(text, mentions: mentions, inReplyTo: inReplyTo),
+  );
 
-  /// Sends [text] as [Room.sendTextEvent] does, but builds a message that
-  /// mentions someone as "@[Name]" with [textContentWithMentions]. Commands
-  /// and text with no such mention go to [Room.sendTextEvent].
+  /// Sends [text] as [Room.sendTextEvent] does, but builds a message with
+  /// [mentions] picked into it, or that mentions someone as "@[Name]", with
+  /// [textContentWithMentions]. Commands and text with no mention go to
+  /// [Room.sendTextEvent].
   Future<String?> sendTextWithMentions(
     String text, {
+    List<ComposerMention> mentions = const [],
     Event? inReplyTo,
     String? editEventId,
     bool parseCommands = true,
@@ -84,7 +91,8 @@ extension MentionContent on Room {
   }) {
     final command = parseCommands && text.startsWith('/');
     if (command ||
-        unbracketMentions(text, (m) => getMention(m) != null) == text) {
+        mentions.isEmpty &&
+            unbracketMentions(text, (m) => getMention(m) != null) == text) {
       return sendTextEvent(
         text,
         inReplyTo: inReplyTo,
@@ -95,7 +103,7 @@ extension MentionContent on Room {
       );
     }
     return sendEvent(
-      textContentWithMentions(text, inReplyTo: inReplyTo),
+      textContentWithMentions(text, mentions: mentions, inReplyTo: inReplyTo),
       inReplyTo: inReplyTo,
       editEventId: editEventId,
       threadRootEventId: threadRootEventId,
@@ -104,8 +112,12 @@ extension MentionContent on Room {
   }
 
   /// The `m.mentions` of a message saying [text], as [Room.sendTextEvent]
-  /// works them out, or null for none.
-  Map<String, Object?>? _mentionsIn(String text, Event? inReplyTo) {
+  /// works them out, with [userIds] mentioned too, or null for none.
+  Map<String, Object?>? mentionsIn(
+    String text, {
+    Iterable<String> userIds = const [],
+    Event? inReplyTo,
+  }) {
     var mentioned =
         text
             .split('@')
@@ -126,6 +138,7 @@ extension MentionContent on Room {
                   : getMention(mention),
             )
             .nonNulls
+            .followedBy(userIds)
             .toSet()
             .toList()
           ..remove(client.userID);

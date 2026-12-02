@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/session_refresh_lock.dart';
 import 'package:matrix/matrix.dart';
 import 'package:matrix/msc_extensions/msc_unpublished_custom_refresh_token_lifetime/msc_unpublished_custom_refresh_token_lifetime.dart';
@@ -140,6 +141,10 @@ Future<StoredTokenRefresh> refreshExpiredStoredToken(
         olmAccount: latest['olm_account'] as String?,
         oidcClientId: latest['oidc_client_id'] as String?,
       );
+      await writeSessionBackup(
+        client.clientName,
+        await client.database.getClient(client.clientName),
+      );
       return StoredTokenRefresh.refreshed;
     }, directory: lockDirectory);
   } catch (e, s) {
@@ -151,7 +156,15 @@ Future<StoredTokenRefresh> refreshExpiredStoredToken(
 /// The soft logout handler of the app's own client: its refresh under
 /// [SessionRefreshLock], so it does not run beside a push's refresh.
 Future<void> refreshSessionLocked(Client client) =>
-    SessionRefreshLock.run(client.refreshAccessToken);
+    SessionRefreshLock.run(() async {
+      await client.refreshAccessToken();
+      // The refresh token rotated: the backup must hold the new one.
+      await writeSessionBackup(
+        client.clientName,
+        await client.database.getClient(client.clientName),
+        olmAccount: client.encryption?.pickledOlmAccount,
+      );
+    });
 
 /// After the homeserver turned down [rejected] with 401 M_UNKNOWN_TOKEN,
 /// refreshes the access token of [client] through its soft logout handling,

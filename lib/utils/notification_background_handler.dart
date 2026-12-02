@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
+import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/logcat_mirror.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -123,11 +124,7 @@ Future<void> notificationTapBackground(
   final client = clientName == null
       ? (await ClientManager.getClients(store: store, initialize: false)).first
       : (await ClientManager.createClient(clientName, store));
-  await client.abortSync();
-  await client.init(
-    waitForFirstSync: false,
-    waitUntilLoadCompletedLoaded: false,
-  );
+  await initClientForNotificationTap(client);
 
   if (!client.isLogged()) {
     throw Exception('Notification tab in background but not logged in!');
@@ -140,6 +137,26 @@ Future<void> notificationTapBackground(
     IsolateNameServer.removePortNameMapping(AppConfig.pushIsolatePortName);
   }
   return;
+}
+
+/// Starts [client], the one a notification action in its own isolate works
+/// with, on the database the app's isolate shares.
+///
+/// With the restore the app's own start uses: the SDK ends a failed init by
+/// clearing the session in that shared database, and the restore puts it
+/// back from the backup. Its notification ("session restored" or "lost")
+/// goes through [notify] as in the app: `ClientManager.sendInitNotification`
+/// in this short-lived isolate sets the plugin up with no tap handlers of
+/// its own, and does not touch the background handler the app registered, so
+/// it is safe here and the user still hears of a lost session.
+@visibleForTesting
+Future<void> initClientForNotificationTap(
+  Client client, {
+  SessionBackupStorage? storage,
+  Future<void> Function(String title, String body)? notify,
+}) async {
+  await client.abortSync();
+  await client.initWithRestore(storage: storage, notify: notify);
 }
 
 /// Packs a notification action with its payload into a Windows toast

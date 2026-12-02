@@ -25,6 +25,7 @@ import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
@@ -422,6 +423,35 @@ void main() {
         ['ramen.png'],
       );
       expect(find.text('Look at this'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('a recent chat named after a person takes their name once '
+        'the server answers for their member event', (tester) async {
+      const bob = '@bob:localhost';
+      final room = addFakeUnloadedDirectChat(client, '!bob:localhost', bob);
+      // The server's answer to the request for the member alone.
+      final server = Completer<Map<String, Object?>>();
+      client.serverMemberStates[(room.id, bob)] = server.future;
+      await open(tester, link);
+      Finder named(String name) =>
+          find.descendant(of: recent, matching: find.text(name));
+      // It is the last of the recent chats.
+      await tester.scrollUntilVisible(
+        named('Bob'),
+        200,
+        scrollable: find.descendant(
+          of: recent,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(named('Bob'), findsOneWidget);
+
+      server.complete({'membership': 'join', 'displayname': 'bob'});
+      await settle(tester);
+      expect(room.chatDisplayname(), 'bob');
+      expect(named('bob'), findsOneWidget);
+      expect(named('Bob'), findsNothing);
       await done(tester);
     });
 

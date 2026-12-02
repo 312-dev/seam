@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:async/async.dart' show Result;
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/encoded_image_size.dart';
 import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
@@ -94,6 +95,7 @@ Future<void> sendAttachments({
   required Room room,
   required List<XFile> files,
   String? caption,
+  List<ComposerMention> captionMentions = const [],
   Event? inReplyTo,
   MessageEffect? effect,
   String? threadRootEventId,
@@ -132,6 +134,7 @@ Future<void> sendAttachments({
         room: room,
         files: files,
         caption: caption,
+        captionMentions: captionMentions,
         inReplyTo: inReplyTo,
         effect: effect,
         threadRootEventId: threadRootEventId,
@@ -159,6 +162,7 @@ Future<void> _sendAll({
   required Room room,
   required List<XFile> files,
   required String? caption,
+  required List<ComposerMention> captionMentions,
   required Event? inReplyTo,
   required MessageEffect? effect,
   required String? threadRootEventId,
@@ -178,7 +182,7 @@ Future<void> _sendAll({
     files,
     composerFrame,
     caption: caption != null && caption.trim().isNotEmpty
-        ? room.formattedContent(caption)
+        ? room.formattedContent(caption, mentions: captionMentions)
         : null,
   );
 
@@ -204,7 +208,9 @@ Future<void> _sendAll({
         room: room,
         features: features,
         xfile: xfile,
-        caption: last && hasCaption ? room.formattedContent(caption) : null,
+        caption: last && hasCaption
+            ? room.formattedContent(caption, mentions: captionMentions)
+            : null,
         inReplyTo: last ? inReplyTo : null,
         effect: last ? effect : null,
         maxUploadSize: maxUploadSize,
@@ -237,8 +243,11 @@ Future<void> _sendAll({
     try {
       await room.sendEvent(
         effectSent
-            ? room.formattedContent(caption!)
-            : withEffect(room.formattedContent(caption!), effect!),
+            ? room.formattedContent(caption!, mentions: captionMentions)
+            : withEffect(
+                room.formattedContent(caption!, mentions: captionMentions),
+                effect!,
+              ),
         inReplyTo: inReplyTo,
         threadRootEventId: threadRootEventId,
         threadLastEventId: threadLastEventId,
