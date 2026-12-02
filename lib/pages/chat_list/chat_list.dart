@@ -618,6 +618,18 @@ class ChatListController extends State<ChatList>
 
   final ScrollController scrollController = ScrollController();
 
+  /// The list's scroll view for each account, so a different account starts
+  /// from fresh tile state. Global, so the view moves when a change of
+  /// layout wraps it in a scrollbar or unwraps it: a view built anew
+  /// attaches to [scrollController] while the old one is still attached,
+  /// and [ScrollController.position] fails until the old one is gone.
+  final _scrollViewKeys = <String?, GlobalKey>{};
+
+  GlobalKey scrollViewKey(Client client) => _scrollViewKeys.putIfAbsent(
+    client.userID,
+    () => GlobalKey(debugLabel: 'chat list of ${client.userID}'),
+  );
+
   /// The content of the phone's header, kept through the rebuild of the bar
   /// that pins it while searching.
   final GlobalKey phoneTitleKey = GlobalKey(debugLabel: 'phone title');
