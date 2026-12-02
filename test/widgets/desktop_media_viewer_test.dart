@@ -13,6 +13,7 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell_ffi.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/foundation.dart';
@@ -92,6 +93,8 @@ void main() {
   /// picture.
   Future<void> open(WidgetTester tester, Size size, {bool video = true}) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    PlatformInfos.debugOperatingSystem = 'windows';
+    addTearDown(() => PlatformInfos.debugOperatingSystem = null);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
