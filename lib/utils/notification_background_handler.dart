@@ -61,15 +61,40 @@ Future<void> waitForPushIsolateDone() async {
   }
 }
 
+/// The port of the app's own isolate, which handles a notification button
+/// itself when it is there, or null when it is not.
+///
+/// With [wait] the app's isolate is given [timeout] to appear. That is for
+/// iOS, where a button pressed while the app is not running launches the
+/// process, and the app's isolate starts beside the one the button is
+/// handled in: a client made here would open the account's database at the
+/// same moment as the app's, whose start then fails on the locked database
+/// and clears the session.
+@visibleForTesting
+Future<SendPort?> mainIsolatePort({
+  required bool wait,
+  Duration timeout = const Duration(seconds: 10),
+  Duration interval = const Duration(milliseconds: 50),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (true) {
+    final port = IsolateNameServer.lookupPortByName(
+      AppConfig.mainIsolatePortName,
+    );
+    if (port != null || !wait || !DateTime.now().isBefore(deadline)) {
+      return port;
+    }
+    await Future<void>.delayed(interval);
+  }
+}
+
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(
   NotificationResponse notificationResponse,
 ) async {
   // An isolate of its own, so its log lines need their own mirror.
   LogcatMirror.install();
-  final sendPort = IsolateNameServer.lookupPortByName(
-    AppConfig.mainIsolatePortName,
-  );
+  final sendPort = await mainIsolatePort(wait: PlatformInfos.isIOS);
   if (sendPort != null) {
     sendPort.send(notificationResponse.toJsonString());
     Logs().i('Notification tap sent to main isolate!');
