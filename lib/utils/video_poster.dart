@@ -40,21 +40,20 @@ const blackFrameLuma = 14.0;
 const posterPositionsMs = [1000, 3000, 0];
 
 /// The first frame from [grab] at one of [positions] that [isBlack] does not
-/// call black, or, when every one is, the first frame that could be read.
+/// call black, or null when there is none: a black still would show as a
+/// solid black square, where the video's placeholder shows what it is.
 /// [grab] answers null for a frame it cannot make.
 Future<Uint8List?> pickPosterFrame({
   required Future<Uint8List?> Function(int positionMs) grab,
   required Future<bool> Function(Uint8List frame) isBlack,
   List<int> positions = posterPositionsMs,
 }) async {
-  Uint8List? fallback;
   for (final position in positions) {
     final frame = await grab(position);
     if (frame == null || frame.isEmpty) continue;
-    fallback ??= frame;
     if (!await isBlack(frame)) return frame;
   }
-  return fallback;
+  return null;
 }
 
 /// Makes a still image of a video: for video messages that arrive without
@@ -122,7 +121,8 @@ abstract class VideoPoster {
   }
 
   /// [event]'s still from the media cache or the disk, never from the
-  /// network: null when none was made yet.
+  /// network: null when none was made yet, or the one on disk is black (an
+  /// older version kept a black still when it found nothing better).
   static Future<Uint8List?> stored(Event event) async {
     final memory = cached(event);
     if (memory != null) return memory;
@@ -130,7 +130,7 @@ abstract class VideoPoster {
       final file = await _diskFile(event);
       if (!await file.exists()) return null;
       final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return null;
+      if (bytes.isEmpty || await _isBlack(bytes)) return null;
       _remember(event, bytes);
       return bytes;
     } catch (e, s) {
