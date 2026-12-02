@@ -851,4 +851,112 @@ void main() {
       await done(tester);
     });
   });
+
+  group('on a desktop', () {
+    const window = Size(1280, 800);
+    final desktop = TargetPlatformVariant.only(TargetPlatform.windows);
+
+    /// The sheet for [share] presented over a page of the main window, with
+    /// [target] in the To field; what it returns lands in [sent].
+    Future<List<({String route, String name})?>> present(
+      WidgetTester tester,
+      SharedDraft share, {
+      String? target,
+    }) async {
+      tester.view.physicalSize = window;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final sent = <({String route, String name})?>[];
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        Provider<MatrixState>.value(
+          value: _Matrix(client, prefs),
+          child: MaterialApp(
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => sent.add(
+                  await ShareSheetPage.present(
+                    context,
+                    share,
+                    delivery: delivery,
+                    target: target,
+                  ),
+                ),
+                child: const Text('share'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('share'));
+      await settle(tester);
+      await settle(tester);
+      return sent;
+    }
+
+    final draft = SharedDraft([TextShareItem(_link)], fromShareIntent: true);
+
+    testWidgets(
+      'the sheet is a dialog in the middle of the window, as wide as a '
+      'dialog gets and 56 in from its top and bottom',
+      (tester) async {
+        await present(tester, draft);
+        expect(sheet, findsNothing);
+        final dialog = find.byType(Dialog);
+        expect(dialog, findsOneWidget);
+        expect(
+          find.descendant(of: dialog, matching: find.byType(NewPrivateChat)),
+          findsOneWidget,
+        );
+        final rect = tester.getRect(
+          find.descendant(of: dialog, matching: find.byType(Material)).first,
+        );
+        expect(rect.width, 560);
+        expect(rect.top, 56);
+        expect(rect.bottom, window.height - 56);
+        expect(rect.center.dx, window.width / 2);
+        expect(
+          find.descendant(
+            of: find.byType(ComposeBar),
+            matching: find.text(_link),
+          ),
+          findsOneWidget,
+        );
+        await done(tester);
+      },
+      variant: desktop,
+    );
+
+    testWidgets(
+      'sending to the chat in the To field closes it and returns that chat',
+      (tester) async {
+        final sent = await present(tester, draft, target: '!mia:x');
+        expect(find.byType(ChatPageWithRoom), findsOneWidget);
+        await tester.tap(find.byKey(const Key('send_button')));
+        await settle(tester);
+        expect(mia.sentTexts.map((sent) => sent.text), [_link]);
+        expect(find.byType(Dialog), findsNothing);
+        expect(sent, [(route: '/rooms/!mia:x', name: 'Mia Chen')]);
+        // The window that shared is not Seam's: nothing goes back to it.
+        expect(calls, isEmpty);
+        await done(tester);
+      },
+      variant: desktop,
+    );
+
+    testWidgets('closing it sends nothing and returns no chat', (
+      tester,
+    ) async {
+      final sent = await present(tester, draft, target: '!mia:x');
+      await tester.tap(find.byKey(const ValueKey('share-sheet-close')));
+      await settle(tester);
+      expect(mia.sentTexts, isEmpty);
+      expect(find.byType(Dialog), findsNothing);
+      expect(sent, [null]);
+      await done(tester);
+    }, variant: desktop);
+  });
 }

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:fluffychat/utils/windows_activation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 /// What the runner of a second launch sends: each argument in UTF-8,
 /// followed by a zero byte.
@@ -108,6 +109,107 @@ void main() {
     });
   });
 
+  group('a share from the Windows share sheet', () {
+    (SharedMediaType, String, String?) described(SharedMediaFile file) =>
+        (file.type, file.path, file.mimeType);
+
+    test('is read from the arguments the runner adds', () {
+      final shared = sharedMediaFromArguments([
+        '-ToastActivated',
+        '${SharedArguments.text}Dinner at 7?\nBring a jacket',
+        '${SharedArguments.link}https://chicago.eater.com/ramen',
+        '${SharedArguments.file}C:\\Users\\a\\Pictures\\ramen.JPG',
+        '${SharedArguments.file}C:\\Users\\a\\Videos\\clip.mp4',
+        '${SharedArguments.file}C:\\Users\\a\\notes.txt',
+        '${SharedArguments.file}C:\\Users\\a\\archive',
+        SharedArguments.unreadable,
+      ]);
+      expect(shared.map(described), [
+        (SharedMediaType.text, 'Dinner at 7?\nBring a jacket', null),
+        (SharedMediaType.url, 'https://chicago.eater.com/ramen', null),
+        (
+          SharedMediaType.image,
+          'C:\\Users\\a\\Pictures\\ramen.JPG',
+          'image/jpeg',
+        ),
+        (SharedMediaType.video, 'C:\\Users\\a\\Videos\\clip.mp4', 'video/mp4'),
+        (SharedMediaType.file, 'C:\\Users\\a\\notes.txt', 'text/plain'),
+        (SharedMediaType.file, 'C:\\Users\\a\\archive', null),
+        (SharedMediaType.error, '', null),
+      ]);
+    });
+
+    test('is absent from other launches', () {
+      expect(sharedMediaFromArguments([]), isEmpty);
+      expect(
+        sharedMediaFromArguments([
+          'matrix:u/alice:example.org',
+          '--hidden',
+          '-ToastActivated',
+          r'C:\Users\a\file.txt',
+        ]),
+        isEmpty,
+      );
+    });
+
+    testWidgets('Seam was started with waits for the chat list', (
+      tester,
+    ) async {
+      WindowsActivation.init(['${SharedArguments.link}https://example.org']);
+      final received = <List<SharedMediaFile>>[];
+      WindowsActivation.attachShares(received.add);
+      expect(received.map((files) => files.map(described)), [
+        [(SharedMediaType.url, 'https://example.org', null)],
+      ]);
+
+      // It is received once, not again for the next chat list.
+      final later = <List<SharedMediaFile>>[];
+      WindowsActivation.attachShares(later.add);
+      expect(later, isEmpty);
+    });
+
+    testWidgets('forwarded by a second launch reaches the running app', (
+      tester,
+    ) async {
+      WindowsActivation.init([]);
+      final received = <List<SharedMediaFile>>[];
+      WindowsActivation.attachShares(received.add);
+      final links = <String>[];
+      WindowsActivation.attach(links.add);
+      await _forward(tester, [
+        '${SharedArguments.text}Look at this',
+        '${SharedArguments.file}C:\\shared\\ramen.png',
+      ]);
+      expect(received.map((files) => files.map(described)), [
+        [
+          (SharedMediaType.text, 'Look at this', null),
+          (SharedMediaType.image, 'C:\\shared\\ramen.png', 'image/png'),
+        ],
+      ]);
+      // A share is no link to open.
+      expect(links, isEmpty);
+
+      // A second launch without a share only brings the window forward.
+      await _forward(tester, []);
+      await _forward(tester, ['matrix:u/bob:example.org']);
+      expect(received, hasLength(1));
+      expect(links, ['matrix:u/bob:example.org']);
+    });
+
+    testWidgets('forwarded while no chat list shows waits for one', (
+      tester,
+    ) async {
+      WindowsActivation.init([]);
+      void first(List<SharedMediaFile> files) => fail('detached, yet got it');
+      WindowsActivation.attachShares(first);
+      WindowsActivation.detachShares(first);
+      await _forward(tester, ['${SharedArguments.text}hi']);
+      final received = <List<SharedMediaFile>>[];
+      WindowsActivation.attachShares(received.add);
+      expect(received, hasLength(1));
+    });
+  });
+
   group('the Windows runner', () {
     String read(String name) => File('windows/runner/$name').readAsStringSync();
 
@@ -119,6 +221,32 @@ void main() {
       expect(window, contains('#include "activation.h"'));
       expect(window, contains('WM_COPYDATA'));
       expect(window, contains('kForwardedArgumentsTag'));
+    });
+
+    test('adds what the share sheet hands it to the arguments, before a '
+        'second launch forwards them', () {
+      final mainCpp = read('main.cpp');
+      expect(mainCpp, contains('#include "share_target.h"'));
+      final taken = mainCpp.indexOf('TakeSharedContent()');
+      expect(taken, isNot(-1));
+      expect(taken, lessThan(mainCpp.indexOf('ForwardArguments(')));
+      expect(mainCpp, contains('ForwardArguments(running, arguments)'));
+      expect(
+        read('CMakeLists.txt'),
+        contains('"share_target.cpp"'),
+      );
+    });
+
+    test('names the arguments the app reads a share from', () {
+      final shareTarget = read('share_target.cpp');
+      for (final argument in [
+        SharedArguments.text,
+        SharedArguments.link,
+        SharedArguments.file,
+        SharedArguments.unreadable,
+      ]) {
+        expect(shareTarget, contains('"$argument"'));
+      }
     });
 
     test('names the channel the app listens on', () {

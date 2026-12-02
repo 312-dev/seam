@@ -1101,9 +1101,11 @@ class ChatListController extends State<ChatList>
         Matrix.of(context).backgroundPush?.setupPush(context);
         UpdateNotifier.showUpdateDialog(context);
         UpdateNotifier.showUpdateAvailableBanner(context);
-        // matrix: links Windows opened Seam with, now and later.
+        // matrix: links Windows opened Seam with, and what its share sheet
+        // handed Seam, now and later.
         if (PlatformInfos.isWindows) {
           WindowsActivation.attach(_openMatrixToLink);
+          WindowsActivation.attachShares(_processIncomingSharedMedia);
         }
       }
 
@@ -1147,6 +1149,7 @@ class ChatListController extends State<ChatList>
   @override
   void dispose() {
     WindowsActivation.detach(_openMatrixToLink);
+    WindowsActivation.detachShares(_processIncomingSharedMedia);
     _intentDataStreamSubscription?.cancel();
     _intentFileStreamSubscription?.cancel();
     _onRoomTagUpdate?.cancel();

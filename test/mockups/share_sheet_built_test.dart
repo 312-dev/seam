@@ -19,6 +19,12 @@
 //   H  dark, Squad Goals (an iMessage group) sent with Direct Share
 //   I  dark, as A with the keyboard down
 //
+// and the dialog the share sheet is on Windows, over Seam's main window at
+// 1280 by 800, to build/share_sheet_built/W1.png and W2.png:
+//
+//   W1 dark, a link from the Windows share sheet, nobody in the To field
+//   W2 dark, as W1 with Mia Chen picked: her chat as the chat page shows it
+//
 //   flutter test test/mockups/share_sheet_built_test.dart
 //
 // The page behind the sheet is build/share_sheet/host.png when there is
@@ -241,6 +247,36 @@ class _Delivery extends NewChatDelivery {
     MessageEffect? effect,
     void Function()? onSending,
   }) async => onSending?.call();
+}
+
+/// Seam's main window, empty, with the share sheet presented over it once
+/// it shows.
+class _DesktopHost extends StatefulWidget {
+  final SharedDraft share;
+  final String? target;
+
+  const _DesktopHost({required this.share, this.target});
+
+  @override
+  State<_DesktopHost> createState() => _DesktopHostState();
+}
+
+class _DesktopHostState extends State<_DesktopHost> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => ShareSheetPage.present(
+        context,
+        widget.share,
+        delivery: _Delivery(),
+        target: widget.target,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
 }
 
 class _Matrix extends FakeMatrix {
@@ -613,6 +649,67 @@ void main() {
   );
   testWidgets('H', (tester) => render(tester, 'H', target: '!squad:x'));
   testWidgets('I', (tester) => render(tester, 'I', keyboard: false));
+
+  /// The share sheet as a desktop shows it: a dialog over the main window,
+  /// [target] in its To field.
+  Future<void> renderDesktop(
+    WidgetTester tester,
+    String name, {
+    String? target,
+  }) async {
+    const window = Size(1280, 800);
+    const dpr = 1.5;
+    tester.view.physicalSize = window * dpr;
+    tester.view.devicePixelRatio = dpr;
+    addTearDown(tester.view.reset);
+    debugDisableShadows = false;
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: Provider<MatrixState>.value(
+          value: _Matrix(client, prefs),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            builder: (context, child) => Theme(
+              data: FluffyThemes.buildTheme(context, Brightness.dark),
+              child: child!,
+            ),
+            home: _DesktopHost(
+              share: SharedDraft([TextShareItem(_link)], fromShareIntent: true),
+              target: target,
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await settle(tester);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('shot')),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: dpr);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      File(
+        '${out.path}/$name.png',
+      ).writeAsBytesSync(bytes!.buffer.asUint8List());
+      image.dispose();
+    });
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 11));
+    debugDisableShadows = true;
+  }
+
+  final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+  testWidgets('W1', (tester) => renderDesktop(tester, 'W1'), variant: windows);
+  testWidgets(
+    'W2',
+    (tester) => renderDesktop(tester, 'W2', target: '!mia:x'),
+    variant: windows,
+  );
 
   test('side by side', () {
     final frames = [
