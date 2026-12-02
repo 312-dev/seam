@@ -48,33 +48,48 @@ class EngineOwnershipModelTest {
         /** Started activities, the one in front last. */
         val started = mutableListOf<String>()
 
-        /** Started activities another one took the engine from since they started. */
-        val evictedWhileStarted = mutableSetOf<String>()
-
         /** Recreates asked for although Flutter had the activity attached. */
         val needless = mutableListOf<String>()
 
         fun create(activity: String) {
-            flutter.attached?.let { if (it in started) evictedWhileStarted.add(it) }
             flutter.create(activity) // super.onCreate attaches the fragment
             ownership.attached(activity)
         }
 
+        /** onStart; the activity is then the top resumed one, and holds the engine. */
         fun start(activity: String) {
             started.remove(activity)
             started.add(activity)
-            evictedWhileStarted.remove(activity)
-            if (ownership.started(activity)) {
+            retakeIfNeeded(activity)
+        }
+
+        fun stop(activity: String) = leaveFront { started.remove(activity) }
+
+        fun destroy(activity: String) = leaveFront { tearDown(activity) }
+
+        /**
+         * Runs [change]; when it takes the front away, the activity left in
+         * front, which stayed started, becomes the top resumed one again
+         * with no onStart, as the main window does when a chat bubble
+         * expanded over it collapses.
+         */
+        private fun leaveFront(change: () -> Unit) {
+            val before = front
+            change()
+            front?.let { if (it != before) topResumed(it) }
+        }
+
+        /** onTopResumedActivityChanged(true). */
+        private fun topResumed(activity: String) = retakeIfNeeded(activity)
+
+        private fun retakeIfNeeded(activity: String) {
+            if (ownership.needsEngine(activity)) {
                 if (flutter.attached == activity) needless.add(activity)
                 recreate(activity)
             }
         }
 
-        fun stop(activity: String) {
-            started.remove(activity)
-        }
-
-        fun destroy(activity: String) {
+        private fun tearDown(activity: String) {
             started.remove(activity)
             flutter.destroy(activity) // super.onDestroy tears the fragment down
             ownership.destroyed(activity)
@@ -82,7 +97,7 @@ class EngineOwnershipModelTest {
 
         private fun recreate(activity: String) {
             val position = started.indexOf(activity)
-            destroy(activity)
+            tearDown(activity)
             create(activity)
             if (position >= 0) started.add(position.coerceAtMost(started.size), activity)
         }
@@ -103,6 +118,22 @@ class EngineOwnershipModelTest {
         assertEquals("main", phone.flutter.attached)
         assertEquals("main", phone.ownership.owner)
         // The bubble's teardown detached nothing: no second recreate.
+        assertEquals(emptyList<String>(), phone.needless)
+    }
+
+    @Test
+    fun `a bubble expanded over the open window and collapsed hands the engine back`() {
+        val phone = Phone()
+        // Seam in front; the bubble expands over it, which stays started.
+        phone.create("main"); phone.start("main")
+        phone.create("bubble"); phone.start("bubble")
+        assertEquals("bubble", phone.flutter.attached)
+        assertEquals(listOf("main", "bubble"), phone.started)
+        // Collapsed: the window is in front again with no onStart.
+        phone.stop("bubble")
+        assertEquals("main", phone.front)
+        assertEquals("main", phone.flutter.attached)
+        assertEquals("main", phone.ownership.owner)
         assertEquals(emptyList<String>(), phone.needless)
     }
 
@@ -137,12 +168,12 @@ class EngineOwnershipModelTest {
      * time. The main window may stay started under an expanded bubble.
      */
     @Test
-    fun `no order of two bubbles recreates needlessly or leaves the window in front detached by its own doing`() =
+    fun `no order of two bubbles recreates needlessly or leaves the window in front detached`() =
         exhaust(listOf("main", "b1", "b2"))
 
     /** The same with a bubble and the share sheet, which opens over another app. */
     @Test
-    fun `no order of a bubble and the share sheet recreates needlessly or leaves the window in front detached by its own doing`() =
+    fun `no order of a bubble and the share sheet recreates needlessly or leaves the window in front detached`() =
         exhaust(listOf("main", "bubble", "share"))
 
     private fun exhaust(names: List<String>) {
@@ -162,9 +193,7 @@ class EngineOwnershipModelTest {
             val last = steps.lastOrNull()
             val front = phone.front
             // Right after a create, the activity starts at once; checked then.
-            if (last !is Create && front != null && phone.flutter.attached != front &&
-                front !in phone.evictedWhileStarted
-            ) {
+            if (last !is Create && front != null && phone.flutter.attached != front) {
                 unexplained += "$steps front=$front"
             }
             if (left == 0) return
@@ -196,9 +225,6 @@ class EngineOwnershipModelTest {
         explore(emptyList(), emptySet(), 10)
         assertTrue("orders explored: $orders", orders > 1000)
         assertEquals(emptyList<String>(), needless.take(3))
-        // A window evicted while it stayed started (the main window under an
-        // expanded bubble) never starts again, so no ownership rule reaches
-        // it; every other window in front draws the engine.
         assertEquals(emptyList<String>(), unexplained.take(3))
     }
 }

@@ -109,7 +109,7 @@ class RetakeIntentsTest {
         /** onStart, then onResume, of the main activity brought to the front. */
         private fun startMain() {
             mainStarted = true
-            val retake = ownership.started(main!!)
+            val retake = ownership.needsEngine(main!!)
             // recreate() only posts the relaunch: onResume runs first.
             resumeMain(newInstance = false)
             if (retake) recreateMain()
@@ -121,7 +121,7 @@ class RetakeIntentsTest {
             ownership.destroyed(old)
             createMain()
             if (mainStarted) {
-                ownership.started(main!!)
+                ownership.needsEngine(main!!)
                 resumeMain(newInstance = true)
             }
         }
@@ -129,7 +129,7 @@ class RetakeIntentsTest {
         fun launch() {
             createMain()
             mainStarted = true
-            ownership.started(main!!)
+            ownership.needsEngine(main!!)
             resumeMain(newInstance = true)
         }
 
@@ -144,7 +144,7 @@ class RetakeIntentsTest {
             bubble = name
             attached = name
             ownership.attached(name)
-            ownership.started(name)
+            ownership.needsEngine(name)
             showingBubble = true
             chatListBuilt = false
         }

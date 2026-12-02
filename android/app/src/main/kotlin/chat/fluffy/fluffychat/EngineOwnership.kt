@@ -12,12 +12,18 @@ package chat.fluffy.fluffychat
  * is created takes it over, and Flutter detaches the one that held it, whose
  * fragment from then on forwards nothing. Only the holder's own teardown
  * detaches the engine; an activity destroyed after another took the engine
- * over has nothing left to detach. So an activity that starts again without
- * holding the engine must recreate itself to take it back, and nothing else
- * needs to.
+ * over has nothing left to detach. So an activity that comes back to the
+ * front without holding the engine must recreate itself to take it back,
+ * and nothing else needs to.
+ *
+ * It comes back to the front in onStart, or, when it stayed started, in
+ * onTopResumedActivityChanged alone: a window under an expanded chat bubble
+ * is neither paused nor stopped, and when the bubble collapses it gets no
+ * onStart or onResume, only that call.
  *
  * An activity reports [attached] once Flutter has attached it (end of
- * onCreate), [started] from onStart, and [destroyed] after its onDestroy.
+ * onCreate), asks [needsEngine] from onStart and when it becomes the top
+ * resumed activity, and reports [destroyed] after its onDestroy.
  *
  * Plain Kotlin on purpose, so that the ordering is unit tested on the JVM.
  */
@@ -33,11 +39,12 @@ class EngineOwnership<T : Any> {
     }
 
     /**
-     * [activity] is starting (first time or again). True when it must
-     * recreate itself to take the engine: another activity took it over,
-     * or its holder was destroyed and none holds it.
+     * [activity] is starting (first time or again) or became the top resumed
+     * activity. True when it must recreate itself to take the engine:
+     * another activity took it over, or its holder was destroyed and none
+     * holds it.
      */
-    fun started(activity: T): Boolean = owner !== activity
+    fun needsEngine(activity: T): Boolean = owner !== activity
 
     /** [activity] has been destroyed: when it held the engine, none does. */
     fun destroyed(activity: T) {

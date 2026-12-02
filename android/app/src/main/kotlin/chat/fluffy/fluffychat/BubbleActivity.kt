@@ -52,7 +52,14 @@ class BubbleActivity : FlutterFragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (EngineHandoff.ownership.started(this)) recreate()
+        if (EngineHandoff.ownership.needsEngine(this)) recreate()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        // Back in front without an onStart, as when a chat bubble expanded
+        // over this window collapses (see EngineOwnership).
+        if (isTopResumedActivity && EngineHandoff.ownership.needsEngine(this)) recreate()
     }
 
     override fun onDestroy() {

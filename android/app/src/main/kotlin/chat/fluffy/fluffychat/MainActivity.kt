@@ -91,7 +91,14 @@ class MainActivity : FlutterFragmentActivity() {
         super.onStart()
         // A chat bubble took the shared engine; recreate to take it back
         // (see EngineOwnership).
-        if (EngineHandoff.ownership.started(this)) recreate()
+        if (EngineHandoff.ownership.needsEngine(this)) recreate()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        // Back in front without an onStart, as when a chat bubble expanded
+        // over this window collapses (see EngineOwnership).
+        if (isTopResumedActivity && EngineHandoff.ownership.needsEngine(this)) recreate()
     }
 
     override fun onDestroy() {
