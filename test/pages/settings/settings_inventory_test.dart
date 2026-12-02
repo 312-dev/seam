@@ -22,6 +22,7 @@ import 'package:fluffychat/pages/settings_notifications/settings_notifications.d
 import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
+import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/seam_about_dialog.dart';
@@ -216,7 +217,7 @@ void main() {
       l10n.recordVoiceMessagesDescription,
       l10n.convertEmoticonsDescription,
       l10n.emojiSuggestionsSettingDescription,
-      if (PlatformInfos.isAndroid) ...[
+      if (ComposerEnter.physicalKeyboardHasOwnSwitch) ...[
         l10n.sendOnEnterOnScreenKeyboardDescription,
         l10n.physicalKeyboardEnterSendsDescription,
       ],
@@ -245,7 +246,7 @@ void main() {
       if (PlatformInfos.isMobile)
         l10n.autoplayImages: AppSettings.autoplayImages,
       l10n.sendOnEnter: AppSettings.sendOnEnter,
-      if (PlatformInfos.isAndroid)
+      if (ComposerEnter.physicalKeyboardHasOwnSwitch)
         l10n.physicalKeyboardEnterSends: AppSettings.physicalKeyboardEnterSends,
       l10n.recordVoiceMessages: AppSettings.voiceMessages,
       l10n.convertEmoticons: AppSettings.convertEmoticons,
@@ -277,6 +278,35 @@ void main() {
     expect(find.text(l10n.doubleTapReaction), findsNothing);
     await finishFakeSettings(tester, client);
   });
+
+  for (final (platform, ownSwitch) in [
+    ('android', true),
+    ('ios', true),
+    ('macos', false),
+    ('windows', false),
+  ]) {
+    testWidgets('chat settings on $platform: a physical keyboard\'s Enter '
+        '${ownSwitch ? 'has' : 'has no'} switch of its own', (tester) async {
+      PlatformInfos.debugOperatingSystem = platform;
+      addTearDown(() => PlatformInfos.debugOperatingSystem = null);
+      await open(tester, '/rooms/settings/chat');
+      expect(
+        find.text(l10n.physicalKeyboardEnterSends),
+        ownSwitch ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text(l10n.sendOnEnterOnScreenKeyboardDescription),
+        ownSwitch ? findsOneWidget : findsNothing,
+      );
+      if (ownSwitch) {
+        await expectToggles(tester, {
+          l10n.physicalKeyboardEnterSends:
+              AppSettings.physicalKeyboardEnterSends,
+        });
+      }
+      await finishFakeSettings(tester, client);
+    });
+  }
 
   testWidgets('swipe actions', (tester) async {
     await open(tester, '/rooms/settings/chat/swipe_actions');

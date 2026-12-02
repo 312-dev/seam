@@ -8,6 +8,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
+import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/video_auto_download.dart';
@@ -105,16 +106,16 @@ class SettingsChatView extends StatelessWidget {
         SettingsSectionHeader(l10n.settingsWriting),
         SettingsGroup(
           children: [
-            // On Android, Send on enter is the on-screen keyboard's, and a
-            // physical keyboard has its own switch (see ComposerEnter).
+            // Where a physical keyboard has its own switch, Send on enter is
+            // the on-screen keyboard's (see ComposerEnter).
             SettingsSwitchListTile.adaptive(
               title: l10n.sendOnEnter,
-              subtitle: PlatformInfos.isAndroid
+              subtitle: ComposerEnter.physicalKeyboardHasOwnSwitch
                   ? l10n.sendOnEnterOnScreenKeyboardDescription
                   : null,
               setting: AppSettings.sendOnEnter,
             ),
-            if (PlatformInfos.isAndroid)
+            if (ComposerEnter.physicalKeyboardHasOwnSwitch)
               SettingsSwitchListTile.adaptive(
                 title: l10n.physicalKeyboardEnterSends,
                 subtitle: l10n.physicalKeyboardEnterSendsDescription,

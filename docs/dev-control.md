@@ -206,7 +206,7 @@ field has focus. Returns the field's text.
 `HardwareKeyboard` and the focus system, so `Shortcuts`, `CallbackShortcuts`
 and `Focus.onKeyEvent` see them. Text fields take typed text from the input
 method, not from key events: use `/type` for text. Each key carries its USB
-HID physical key, as a physical keyboard's does, so on Android `enter` in a
+HID physical key, as a physical keyboard's does, so on Android and iOS `enter` in a
 composer follows the physical keyboard's Send on enter switch, not the
 on-screen keyboard's (see `ComposerEnter`). Returns whether the app handled
 each chord.

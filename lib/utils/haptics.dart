@@ -39,18 +39,15 @@ class Haptics {
   final DateTime Function() _now;
   final bool Function() _enabled;
   final bool Function() _supported;
-  final bool Function() _android;
   DateTime? _lastIncoming;
 
   Haptics({
     DateTime Function()? now,
     bool Function()? enabled,
     bool Function()? supported,
-    bool Function()? android,
   }) : _now = now ?? DateTime.now,
        _enabled = enabled ?? (() => AppSettings.hapticFeedback.value),
-       _supported = supported ?? _onPhone,
-       _android = android ?? _onAndroid;
+       _supported = supported ?? _onPhone;
 
   static bool _onPhone() =>
       !kIsWeb &&
@@ -92,15 +89,16 @@ class Haptics {
   }
 
   /// A firm press in the chat list rises towards its peek, now at
-  /// [progress] (0 to 1) and [remaining] from it at its current pace: on
-  /// Android, one continuous vibration whose strength follows the progress,
-  /// from barely felt to moderate, until [chatPeeked] takes over
-  /// (`PeekRamp.kt`, played through the effect haptics channel). Sent again
-  /// when the pace changes, it replaces the one playing. Only on a vibrator
-  /// with amplitude control; other phones and platforms feel nothing until
-  /// the peek.
+  /// [progress] (0 to 1) and [remaining] from it at its current pace: one
+  /// continuous vibration whose strength follows the progress, from barely
+  /// felt to moderate, until [chatPeeked] takes over, played through the
+  /// effect haptics channel (`PeekRamp.kt` on Android, a Core Haptics
+  /// pattern in `ios/Runner/EffectHaptics.swift` on iOS). Sent again when
+  /// the pace changes, it replaces the one playing. Only on a vibrator with
+  /// amplitude control or a Taptic Engine; other devices and platforms feel
+  /// nothing until the peek.
   void chatPeekRamp(double progress, Duration remaining) {
-    if (!_active || !_android() || remaining <= Duration.zero) return;
+    if (!_active || !_onPhone() || remaining <= Duration.zero) return;
     _rising = true;
     _invoke('peekRamp', {
       'from': progress,
@@ -117,9 +115,6 @@ class Haptics {
 
   /// Whether a [chatPeekRamp] may still be playing.
   bool _rising = false;
-
-  static bool _onAndroid() =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   static const _channel = MethodChannel('chat.fluffy.fluffychat/haptics');
 

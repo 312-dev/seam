@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/utils/haptics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -138,6 +139,59 @@ void main() {
         ..reactionChosen();
       expect(played, isEmpty);
     });
+  });
+
+  // The vibration that builds under a firm press: Android plays it from a
+  // waveform (PeekRamp.kt), iOS from a Core Haptics pattern
+  // (ios/Runner/EffectHaptics.swift), both on the effect haptics channel.
+  group('the firm press ramp', () {
+    /// Each call as its method and, when it has some, its arguments.
+    late List<String> sent;
+
+    setUp(() {
+      sent = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('chat.fluffy.fluffychat/haptics'),
+            (call) async {
+              sent.add(
+                call.arguments == null
+                    ? call.method
+                    : '${call.method} ${call.arguments}',
+              );
+              return true;
+            },
+          );
+    });
+
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('chat.fluffy.fluffychat/haptics'),
+            null,
+          );
+    });
+
+    for (final (platform, plays) in [
+      (TargetPlatform.android, true),
+      (TargetPlatform.iOS, true),
+      (TargetPlatform.macOS, false),
+      (TargetPlatform.windows, false),
+    ]) {
+      test('${plays ? 'plays' : 'plays nothing'} on ${platform.name}', () {
+        debugDefaultTargetPlatformOverride = platform;
+        haptics()
+          ..chatPeekRamp(0.25, const Duration(milliseconds: 600))
+          ..chatPeekRampStop();
+        expect(
+          sent,
+          plays
+              ? ['peekRamp {from: 0.25, durationMs: 600}', 'peekRampStop']
+              : isEmpty,
+        );
+      });
+    }
   });
 
   group('the throttle on incoming events', () {
