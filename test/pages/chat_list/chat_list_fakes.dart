@@ -65,6 +65,25 @@ class FakeChatListClient extends Client {
     return members;
   }
 
+  /// The member events the server returns for a single member, by room ID
+  /// and user ID, once each future completes. Others go to the real
+  /// request.
+  final serverMemberStates = <(String, String), Future<Map<String, Object?>>>{};
+
+  @override
+  Future<Map<String, Object?>> getRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey, {
+    Format? format,
+  }) {
+    final member = eventType == EventTypes.RoomMember
+        ? serverMemberStates[(roomId, stateKey)]
+        : null;
+    return member ??
+        super.getRoomStateWithKey(roomId, eventType, stateKey, format: format);
+  }
+
   @override
   String? get userID => '@me:x';
 
@@ -550,6 +569,42 @@ FakeChatListRoom addFakeChat(
       content: direct,
     );
   }
+  return room;
+}
+
+/// A one-to-one chat with [partner] that has no name of its own, so it is
+/// named after [partner], its summary's hero, whose member event is neither
+/// in memory nor in the database: as lazy loading leaves a chat whose
+/// recent messages are all the user's. The last message is the user's.
+FakeChatListRoom addFakeUnloadedDirectChat(
+  Client client,
+  String id,
+  String partner,
+) {
+  final room = FakeChatListRoom(id: id, client: client);
+  room.summary = RoomSummary.fromJson({
+    'm.heroes': [partner],
+    'm.joined_member_count': 2,
+    'm.invited_member_count': 0,
+  });
+  room.lastEvent = Event(
+    content: {'msgtype': 'm.text', 'body': 'see you there'},
+    type: EventTypes.Message,
+    eventId: '\$$id-last',
+    senderId: client.userID!,
+    originServerTs: DateTime.now(),
+    room: room,
+  );
+  client.rooms.add(room);
+  client.presences[partner] = CachedPresence.neverSeen(partner);
+  final direct = Map<String, Object?>.from(
+    client.accountData['m.direct']?.content ?? {},
+  );
+  direct[partner] = [...?(direct[partner] as List?), id];
+  client.accountData['m.direct'] = BasicEvent(
+    type: 'm.direct',
+    content: direct,
+  );
   return room;
 }
 

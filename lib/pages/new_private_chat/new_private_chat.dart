@@ -23,6 +23,7 @@ import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/member_updates.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
@@ -497,11 +498,22 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// their number reaches the networks the chat is not on.
   List<NewChatPerson<ExistingChat>> get recentPeople {
     final locals = MatrixLocals(L10n.of(context));
-    return [
-      for (final chat in _sendableChats().take(recentCount))
-        _personOf(chat, locals),
-    ];
+    final chats = _sendableChats().take(recentCount).toList();
+    _recentRoomIds = {
+      for (final chat in chats)
+        for (final room in chat.contact?.rooms ?? [chat.room]) room.id,
+    };
+    return [for (final chat in chats) _personOf(chat, locals)];
   }
+
+  /// The rooms of the chats [recentPeople] offered last.
+  Set<String> _recentRoomIds = const {};
+
+  /// Redraws the recent chats when a member of one of their rooms changes
+  /// in memory, as the name of a chat with no name of its own comes from
+  /// its members.
+  StreamSubscription<String>? _memberUpdates;
+  Client? _memberUpdatesClient;
 
   /// The chats a share can go to, most recent first.
   Iterable<ExistingChat> _sendableChats() {
@@ -1431,7 +1443,20 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final client = Matrix.of(context).client;
+    if (client == _memberUpdatesClient) return;
+    _memberUpdatesClient = client;
+    _memberUpdates?.cancel();
+    _memberUpdates = client.memberUpdates.listen((id) {
+      if (mounted && _recentRoomIds.contains(id)) setState(() {});
+    });
+  }
+
+  @override
   void dispose() {
+    _memberUpdates?.cancel();
     _searchCoolDown?.cancel();
     group.dispose();
     sources.dispose();
