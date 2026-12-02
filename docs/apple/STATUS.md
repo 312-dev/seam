@@ -336,6 +336,12 @@ typing indicators, read status, app lock, one-time-code detection.
   no category or thread; the Mac shows notifications from the running app's sync
   (`local_notifications_extension.dart`, which gives `macOS:`), and runs this path only to clear.
 
+- 2026-12-02: the push path gives macOS its own Darwin details, the same category and thread as
+  iOS, for a message and for the generic text (`push_helper.dart`); the plugin reads `macOS:` on
+  a Mac and had found nothing there. Tests pinned to macOS went red first. The error
+  notification in `client_manager.dart` sets only `iOS:` (a sound), with no category or thread;
+  it is not a message notification and is left as it is.
+
 ## Needs Grayson
 
 1. Push gateway decision (asked).
