@@ -39,7 +39,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Suggested conversations in the system share UI | yes (Direct Share) | iOS conversation suggestions in the system share sheet: plumbing built, unverified on device, owner seam-apple | no | no | iOS: plumbing done on `feat/apple` 545ae8cc5: the share extension declares `INSendMessageIntent` and leaves the suggested conversation's room id in the app group, and Runner answers `takeShareTarget` once, which fills the sheet's To field; seen on the simulator with a planted room id. The device check is pending (Device checks, below); iOS may want sent messages donated, not just incoming (seam-apple). macOS: not assessed (seam-apple). Windows: the contacts row needs contacts registered with the package, Windows |
 | Chat bubbles | yes | n/a | no chat windows | yes, as chat windows | macOS: one `NSWindow` per chat, seam-apple |
 | Firm press peek with pressure and haptics | yes | partial: peeks after a long hold with a heavy haptic at the peek; no pressure ramp | partial: no peek with a mouse or trackpad; right-click opens the menu without the preview | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: answer `peekRamp` with Core Haptics, seam-apple. macOS: Force Touch, seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
-| Sending in the background (`SendingService`) | yes | no on `feat/integration2`: the foreground-task plugin does nothing on iOS (unverified on device) | yes, nothing needed | yes, nothing needed | iOS: background time for in-flight sends, seam-apple; a large upload surviving backgrounding needs a device (Device checks, below) |
+| Sending in the background (`SendingService`) | yes | yes: `SendKeepAlive` uses the native host on iOS too (`feat/integration2`), and `SendingTask.swift` on `feat/apple` holds a UIKit background task, plus a `BGContinuedProcessingTask` from iOS 26. The UIKit task was seen on the simulator; the continued task cannot run there. Tapping the system's progress UI opens nothing | yes, nothing needed | yes, nothing needed | iOS: a large upload surviving backgrounding needs a device (Device checks, below), seam-apple |
 | Splash with the stitch animation | yes | partial: a static mark on cobalt, then the Dart loader if loading takes over 300 ms | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: launch screen matching the loader's first pose, seam-apple |
 | Network switcher dropdown in the chat app bar | yes | yes | yes | yes | |
 | Menus with icons, 48 dp rows on phones and 44 dp on desktops | yes | yes | yes | yes | The Windows composer's right-click menu is a native Win32 menu by design |
@@ -126,15 +126,21 @@ and the constraints, and where it stands. Dart contracts are on
    re-check: the cap of 10 images, movies or files in the activation rule
    (`docs/apple/STATUS.md`, Share-to), which seam-apple believes the rule no
    longer has. Items offered only as data (vCard, pass) are not accepted.
-4. **Background sending on iOS.** `SendKeepAlive` (`lib/utils/send_keep_alive.dart`)
-   picks a host per platform; on iOS today that is `_ForegroundServicesHost`,
-   which does nothing there. Add an iOS host answering the Android contract
-   on `chat.fluffy.fluffychat/sending` (`show` with `title`, `files`, `done`,
-   `route`; `hide`): begin a `BGContinuedProcessingTask` (iOS 26 and later)
-   with the files as its progress, else `UIApplication.beginBackgroundTask`,
-   and end it on `hide`. Uploads run in Dart, so a background `URLSession`
-   would only help if uploads moved to native code. Check on a device that a
-   large video keeps uploading after the app is left (Device checks, below).
+4. **Background sending on iOS.** Built; one check left. `SendKeepAlive`
+   (`lib/utils/send_keep_alive.dart`) gives iOS the same native host as
+   Android (`_NativeSendingHost`), answering `chat.fluffy.fluffychat/sending`
+   (`show` with `title`, `files`, `done`, `route`; `hide`). On `feat/apple`,
+   `ios/Runner/SendingTask.swift` begins a UIKit background task on every iOS
+   version and, from iOS 26, also submits a `BGContinuedProcessingTaskRequest`
+   (`dev.threeonetwo.seam.sending`, listed in
+   `BGTaskSchedulerPermittedIdentifiers`) with the title, and "done/files" as
+   subtitle and progress; `hide` ends both. Taps on the progress UI are
+   Android only (`listenForTaps`), since iOS's system UI has no tap route.
+   Seen on the simulator: the UIKit task begins and ends with a send, and the
+   continued request is submitted; the simulator cannot run it ("BGTaskScheduler
+   is not available on this platform"), leaving the UIKit task's ~30 seconds.
+   Left: a large video still uploading after the app is left, on a device
+   (Device checks, below).
 5. **Firm press peek.** iOS: answer `peekRamp` (`from`, `durationMs`) and
    `peekRampStop` on `chat.fluffy.fluffychat/haptics` with a Core Haptics
    continuous event whose intensity rises from `from` to the peek over
