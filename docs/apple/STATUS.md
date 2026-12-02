@@ -69,6 +69,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Voice transcripts | whisper (`isAndroid \|\| isWindows`) | hidden | hidden | Speech framework, on device |
 | Contacts import | Android | hidden | hidden | `flutter_contacts` gate plus purpose string |
 | Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | none | `NSSpellChecker` |
+| Hardware keyboard Enter | Android: its own switch, Send on enter with a physical keyboard | **built, seen on the iPhone simulator**: the same switch (`ComposerEnter.physicalKeyboardHasOwnSwitch`); a hardware Return sends, Shift+Return starts a line, the on-screen keyboard's Return follows Send on enter. With Send on enter on and the hardware switch off, the composer types the line break itself, since UIKit would turn the Return into the send action (`ComposerEnter.typesLineBreak`). Not seen on an iPad | Enter sends, Shift+Enter a new line | none needed |
 | Context menus | Windows native menu | Flutter menu | Flutter menu | `SystemContextMenu` on iOS, `NSMenu` on macOS |
 | Chat windows | Windows | n/a | hidden | one `NSWindow` per chat |
 | Stay running, launch at login | Windows tray | n/a | quits with the last window | keep running after close, `SMAppService`, `NSStatusItem` |
@@ -201,6 +202,14 @@ typing indicators, read status, app lock, one-time-code detection.
   handler waits for it (`mainIsolatePort`). Seen on the simulator with the app terminated: the
   press goes to the app's isolate, one client start per account, read marker moved. The simulator's
   first test account (alice) was signed out by the bug and has to be signed in again.
+- 2026-12-02: a hardware keyboard's Return has its own switch on iPhone and iPad, as on Android.
+  iOS gives Flutter key events only for hardware keys (`FlutterViewController` `pressesBegan`, the
+  key's HID usage as its physical key); the on-screen Return arrives as typed text. On the
+  simulator, driven with HID key events (`axe key 40`): Return sends with the defaults; with Send
+  on enter on and the hardware switch off it sent before the fix (UIKit typed the line break and
+  the composer's send action took it) and starts a new line after; the on-screen Return sends or
+  starts a line as Send on enter says, whatever the hardware switch. No iPad run: the iPad
+  simulators have no signed-in account.
 
 ## Needs Grayson
 

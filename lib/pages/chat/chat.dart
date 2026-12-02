@@ -962,7 +962,8 @@ class ChatController extends State<ChatPageWithRoom>
 
     // Enter sends or starts a new line as ComposerEnter decides. A new line
     // in a Markdown list or checklist starts the next item; otherwise the
-    // text field types the line break.
+    // text field types the line break, or the composer does where the field
+    // would take it for its send action (ComposerEnter.typesLineBreak).
     if (ComposerEnter.sends(evt)) {
       if (evt is KeyDownEvent) {
         send();
@@ -988,18 +989,38 @@ class ChatController extends State<ChatPageWithRoom>
       ]) {
         if (currentLine.startsWith(pattern)) {
           if (currentLine == pattern) {
-            return KeyEventResult.ignored;
+            return _lineBreak(evt);
           }
           sendController.text += '\n$pattern';
           return KeyEventResult.handled;
         }
       }
 
-      return KeyEventResult.ignored;
+      return _lineBreak(evt);
     } else {
       return KeyEventResult.ignored;
     }
   }
+
+  /// Leaves the line break of [evt], an Enter that does not send, to the
+  /// text field, or types it where the field would send instead (see
+  /// [ComposerEnter.typesLineBreak]).
+  KeyEventResult _lineBreak(KeyEvent evt) {
+    final value = sendController.value;
+    if (!ComposerEnter.typesLineBreak(evt, composerInputAction, value)) {
+      return KeyEventResult.ignored;
+    }
+    sendController.value = value.replaced(value.selection, '\n');
+    return KeyEventResult.handled;
+  }
+
+  /// The composer's text input action: the on-screen keyboard's Return
+  /// sends on a phone with Send on enter on, and otherwise starts a new
+  /// line.
+  TextInputAction? get composerInputAction =>
+      AppSettings.sendOnEnter.value == true && PlatformInfos.isMobile
+      ? TextInputAction.send
+      : null;
 
   @override
   void initState() {

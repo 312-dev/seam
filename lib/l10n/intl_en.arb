@@ -4412,11 +4412,11 @@
   },
   "sendOnEnterOnScreenKeyboardDescription": "The on-screen keyboard's Enter key sends instead of starting a new line",
   "@sendOnEnterOnScreenKeyboardDescription": {
-    "description": "Subtitle of the Send on enter switch on Android, where it governs the on-screen keyboard only; a physical keyboard has its own switch."
+    "description": "Subtitle of the Send on enter switch on Android and iOS, where it governs the on-screen keyboard only; a physical keyboard has its own switch."
   },
   "physicalKeyboardEnterSends": "Send on enter with a physical keyboard",
   "@physicalKeyboardEnterSends": {
-    "description": "Settings > Chat > Writing switch on Android: Enter on a Bluetooth or USB keyboard sends the message. On by default."
+    "description": "Settings > Chat > Writing switch on Android and iOS: Enter on a Bluetooth or USB keyboard sends the message. On by default."
   },
   "physicalKeyboardEnterSendsDescription": "Enter on a Bluetooth or USB keyboard sends, and Shift+Enter starts a new line",
   "@physicalKeyboardEnterSendsDescription": {

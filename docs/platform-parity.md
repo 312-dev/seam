@@ -49,7 +49,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Group avatars in New chat | yes | yes | yes | yes | |
 | Contacts per bridge (bridge contact search) | yes | yes | yes | yes | |
 | Chat list search ignoring `#` | yes | yes | yes | yes | |
-| Hardware keyboard Enter sends | yes, with its own switch | partial: an iPad keyboard's Enter follows "Send on enter" (off by default on iOS); no switch of its own | yes (Enter sends, Shift+Enter is a new line) | yes, as macOS | iOS: give the hardware keyboard its own switch, seam-apple |
+| Hardware keyboard Enter sends | yes, with its own switch | yes on `feat/apple`, with its own switch as on Android: a hardware keyboard's Return sends, Shift+Return is a new line, and the on-screen keyboard's Return follows Send on enter. Seen on the iPhone simulator with hardware key events; not yet on an iPad | yes (Enter sends, Shift+Enter is a new line) | yes, as macOS | iOS: see it on an iPad with a hardware keyboard, seam-apple |
 | Image viewer open flight | yes | yes | yes, the desktop viewer's own flight | yes, as macOS | |
 | Reactions keep the list at the bottom | yes | yes | yes | yes | |
 | Photo send flow (picker with instant tiles) | yes | partial: system multi-pick, no instant tiles | partial: a file dialog, no camera row; videos go without a thumbnail | partial: a file dialog, no camera row | iOS and macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
@@ -168,11 +168,16 @@ and the constraints, and where it stands. Dart contracts are on
    room's push rule. The photo thumbnail and the
    first end-to-end push through the push gateway need a device (Device
    checks, below).
-8. **iPad hardware keyboard Enter.** `ComposerEnter.sends`
-   (`lib/utils/composer_enter.dart`) gives a hardware keyboard its own switch
-   only on Android; extend it and the settings row
-   (`settings_chat_view.dart`) to iOS, and check on an iPad that the soft
-   keyboard's Return is not reported as a physical Enter.
+8. **iPad hardware keyboard Enter.** Built on `feat/apple`:
+   `ComposerEnter.physicalKeyboardHasOwnSwitch` is true on Android and iOS,
+   and the settings row follows it. iOS sends Flutter a key event only for a
+   hardware key (a `UIPress`, keyed by its USB HID usage); the on-screen
+   keyboard's Return is typed text, never a key event, so it cannot be taken
+   for a physical Enter. A hardware Return the app leaves alone is typed by
+   UIKit and becomes the field's text input action, which sends with Send on
+   enter on, so the composer types that line break itself
+   (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
+   key events; still to see on an iPad.
 9. **macOS gaps that are Dart or AppKit.** Chat windows (one `NSWindow` per
    chat behind `ChatWindows`' backend), video poster frames
    (`VideoPoster.isSupported` excludes macOS), viewer full screen
