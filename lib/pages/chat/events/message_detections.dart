@@ -243,6 +243,9 @@ class _MessageDetectionsState extends State<MessageDetections> {
           ? DetectionChips(
               key: ValueKey('chips_${widget.event.eventId}'),
               detections: detections.take(DataDetections.maxChips).toList(),
+              // They hang under the sender's side of the bubble.
+              alignEnd:
+                  widget.event.senderId == widget.event.room.client.userID,
               actionOf: (detection) => chipActionFor(detection, l10n),
               onPressed: (detection, action) => DetectionActions.run(
                 context,
@@ -266,27 +269,38 @@ extension on List<Detection> {
 }
 
 /// The assist chips under a bubble, 8dp apart: the app's [ActionChip]s,
-/// each with the action's app icon or Material icon as its avatar.
+/// each with the action's app icon or Material icon as its avatar. Side by
+/// side where they fit, as they do beside most bubbles; one under the other,
+/// 8dp apart, in a chat card too narrow for both.
 class DetectionChips extends StatelessWidget {
   final List<Detection> detections;
   final DetectionAction Function(Detection detection) actionOf;
   final void Function(Detection detection, DetectionAction action) onPressed;
 
+  /// Whether the chips line up on the right, under a message of the user's
+  /// own, rather than on the left.
+  final bool alignEnd;
+
   const DetectionChips({
     required this.detections,
     required this.actionOf,
     required this.onPressed,
+    this.alignEnd = false,
     super.key,
   });
+
+  /// Between the chips, across and down.
+  static const double spacing = 8;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      spacing: spacing,
+      runSpacing: spacing,
+      alignment: alignEnd ? WrapAlignment.end : WrapAlignment.start,
       children: [
-        for (final (i, detection) in detections.indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
+        for (final detection in detections)
           Builder(
             builder: (context) {
               final action = actionOf(detection);
@@ -305,7 +319,6 @@ class DetectionChips extends StatelessWidget {
               );
             },
           ),
-        ],
       ],
     );
   }
