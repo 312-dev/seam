@@ -778,38 +778,81 @@ a notice in the chat, not seen by the page.
 
 ### Sharing and forwarding
 
-Something shared into Seam from the Android share sheet (with no chat
-shortcut picked), messages forwarded from a chat and an image forwarded
-from the image viewer all open the compose screen (`/rooms/newprivatechat`)
-with a `SharedDraft` (`lib/utils/share_items.dart`) as the route's `extra`.
+Messages forwarded from a chat and an image forwarded from the image viewer
+open the compose screen (`/rooms/newprivatechat`) with a `SharedDraft`
+(`lib/utils/share_items.dart`) as the route's `extra`. Something another app
+shares into Seam opens the share sheet instead: the same New chat, shown as a
+sheet (`ShareSheetPage`, `NewPrivateChat` with `asSheet`). Which platforms
+have it, how, and what is still missing on each is in
+`docs/platform-parity.md`.
+
+On both:
 
 - The share is staged in the composer, never sent on arrival: files as
   attachment tiles (`ComposerAttachmentStrip`, as in the chat), forwarded
   messages as a "N messages" row with a remove button, and shared text or
   a link in the text field.
-- The To field starts empty. Until a name is typed, "Recent conversations"
-  lists the user's eight most recent chats in chat list order (a merged
-  contact once); a tap makes one the recipient. Typing searches as New
-  Chat does. A group chat picked from the list or the search is the
-  recipient on its own; nobody else can join it.
+- The To field starts empty unless the system's share sheet picked a
+  conversation (below). Until a name is typed, the eight most recent chats
+  are offered (a merged contact once): a list on the compose screen, a row
+  of avatars in the share sheet. A tap makes one the recipient. Typing
+  searches as New Chat does. A group chat picked from the recent chats or
+  the search is the recipient on its own; nobody else can join it.
 - With a recipient, the conversation and the header's network switcher
   show as for New Chat; the network picked is where the share goes.
 - Send works as New Chat's (an existing chat, a new direct chat on the
   picked network, or a new group), then sends the files through
   `sendAttachments`, the forwarded messages and the text, in that order
-  (`NewChatDelivery.sendShare`), and opens the chat. A failure is a
-  snackbar and the screen stays.
-- From the share sheet (`SharedDraft.fromShareIntent`), once everything
-  went out Seam returns to the app that shared: the `returnToSourceApp`
-  call on the share channel moves the single-task `MainActivity` to the
-  back and shows "Sent to <name> on <network>" as a system toast
-  (`shareSentToast`, "Sent to <name>" off the bridges). Leaving with back
-  instead drops the share and returns the same way, without a toast.
+  (`NewChatDelivery.sendShare`). A failure is a snackbar and the screen
+  stays.
 - A long press on send offers iMessage's effects as in the chat when the
   message goes out on iMessage (the chat's network, else the new group's
   or the new direct chat's) and no forwarded messages are staged. Staged
   photos and videos are previewed with the text and go out with the
   effect too.
+
+The share sheet:
+
+- It has one height, so a chat's history coming in does not resize it, and
+  no drag handle. Picking a chat that is already there shows that chat's
+  own page inside it (history, network switcher, its composer holding the
+  share); text typed carries over between New chat's composer and the chat
+  page as recipients change. A chat's own draft is left as it was: the
+  shared text is never stored as one.
+- Sending folds it away as soon as the share starts going out; large files
+  go on uploading behind it (`SendKeepAlive`). "Sent to <name>" then shows
+  for a moment with View, which opens the chat. Closing it unsent sends
+  nothing.
+- **Android:** `ShareSheetActivity`, a see-through window on the shared
+  engine, shows the sheet over the app that shared, rising from the bottom
+  to 48 under the status bar. Its close button, a swipe down or the scrim
+  close it and return to that app, as does the confirmation timing out;
+  View opens the chat in the main window. A conversation picked in Android's
+  Direct Share starts in the To field (Android share sheet, below). A
+  matrix.to link shared from another app goes out as a link.
+- **iOS:** the share extension saves what was shared in the app group and
+  opens Seam, whose main window shows the sheet over the page it is on
+  (`ShareSheetPage.presentInApp`), so the app that shared is not visible
+  above it. A conversation picked among the system share sheet's
+  suggestions starts in the To field (its native side is on `feat/apple`;
+  status in `docs/platform-parity.md`).
+- **Desktops:** `ShareSheetPage.present` shows the sheet as a dialog in the
+  middle of the main window, 560 wide and 56 from the window's edges; its
+  close button, Escape or the scrim close it.
+- **Windows:** only the MSIX package is a share target
+  (`scripts/make_msix.dart` declares it, `windows/runner/share_target.cpp`
+  reads the share); the runner hands the share to the running app
+  (`WindowsActivation`), which shows the dialog. The direct download build
+  has no package identity, so Windows does not list it.
+- Where the main window receives the share (iOS, Windows), it goes through
+  `ChatListController._processIncomingSharedMedia`: a matrix.to link is
+  opened rather than sent, and a file that could not be read is reported in
+  a snackbar.
+- Should a share reach Android's main window while the sheet's window is
+  closed, it opens the compose screen; sending, or leaving with back, then
+  returns to the app that shared (`returnToSourceApp`), with "Sent to <name>
+  on <network>" as a system toast after a send (`shareSentToast`, "Sent to
+  <name>" off the bridges).
 
 ### Merged chat screen
 
@@ -896,16 +939,14 @@ chips, with a link to the rest.
   category, a few seconds after a sync and only when the list changed. A
   merged contact is one shortcut, `contact_<id>`, named and pictured like
   its notification. Message notifications publish the same shortcut IDs.
-- Picking a chat in the share sheet hands its shortcut ID to Dart
-  (`MainActivity.kt`, `AndroidDirectShare`). `shareTargetRoute` turns
-  `contact_<id>` into `/rooms/contact/<id>`, and a room ID into the room,
-  or into its contact's screen when the room has since been merged. The
-  shared files are staged as the composer's attachments and the text goes
-  in its field; nothing is sent until the user presses send. Sending, or
-  leaving with back, returns to the sharing app as above, and the shared
-  text is never stored as the chat's draft.
-- Sharing to Seam itself, without a chat shortcut, opens the compose
-  screen (Sharing and forwarding, above).
+- The shortcuts' share target is `ShareSheetActivity`. Picking a chat hands
+  its shortcut ID to Dart with the sheet's `open` (`ShareSheet.target`), and
+  the sheet starts with that conversation in the To field: a room ID, or
+  `contact_<id>` for a merged contact, or the contact a room has since been
+  merged into. Nothing is sent until the user presses send (Sharing and
+  forwarding, above).
+- Sharing to Seam itself, without a chat shortcut, opens the same sheet with
+  the To field empty.
 
 ## Phases
 
