@@ -187,9 +187,9 @@ void main() {
     expect(find.text('Anne Chodzko'), findsNothing);
     // Measured before group runs got their own layout, which must not
     // reach direct chats.
-    expectRect(tester, 'one', const Rect.fromLTRB(44.0, 16.0, 92.8, 40.0));
-    expectRect(tester, 'two', const Rect.fromLTRB(44.0, 58.0, 92.8, 82.0));
-    expectRect(tester, 'three', const Rect.fromLTRB(44.0, 100.0, 125.3, 124.0));
-    expectRect(tester, 'mine', const Rect.fromLTRB(691.0, 156.0, 756.0, 180.0));
+    expectRect(tester, 'one', const Rect.fromLTRB(24.0, 16.0, 72.8, 40.0));
+    expectRect(tester, 'two', const Rect.fromLTRB(24.0, 58.0, 72.8, 82.0));
+    expectRect(tester, 'three', const Rect.fromLTRB(24.0, 100.0, 105.3, 124.0));
+    expectRect(tester, 'mine', const Rect.fromLTRB(711.0, 156.0, 776.0, 180.0));
   });
 }

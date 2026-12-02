@@ -700,9 +700,6 @@ class Message extends StatelessWidget {
           // A reply goes out on the network of the message it answers.
           color: this.networkColor,
           child: Container(
-            constraints: const BoxConstraints(
-              maxWidth: FluffyThemes.maxTimelineWidth,
-            ),
             padding: EdgeInsets.only(
               left: 8.0,
               right: 8.0,
