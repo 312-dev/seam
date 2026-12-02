@@ -225,7 +225,7 @@ class MessageContent extends StatelessWidget {
             }
             var html = AppSettings.renderHtml.value && event.isRichMessage
                 ? effectBodyHtml(event, event.formattedText)
-                // Plain text gets pills for its "@Name" mentions too.
+                // Plain text shows its "@Name" mentions as mentions too.
                 : PlainMentions.htmlOf(
                     event,
                     event.calcUnlocalizedBody(
@@ -254,6 +254,7 @@ class MessageContent extends StatelessWidget {
                 ),
                 onOpen: (url) => UrlLauncher(context, url.url).launchUrl(),
                 eventId: event.eventId,
+                incoming: event.senderId != event.room.client.userID,
                 checkboxCheckedEvents: event.aggregatedEvents(
                   timeline,
                   EventCheckboxRoomExtension.relationshipType,

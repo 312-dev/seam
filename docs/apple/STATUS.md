@@ -91,7 +91,7 @@ iOS 27 simulator (2026-11-27). No change made there.
 ### No gap (platform-neutral Dart)
 
 Merged contacts, network bubble colours, effect visuals and replay, chat peek, search, chat list,
-reply thumbnails, link previews, stitch loader, settings, About dialog, emoticons, mention pills,
+reply thumbnails, link previews, stitch loader, settings, About dialog, emoticons, mentions as bold names,
 typing indicators, read status, app lock, one-time-code detection.
 
 ## Log

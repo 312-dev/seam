@@ -14,7 +14,6 @@ import 'package:fluffychat/utils/data_detectors/detection.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
 import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/gestures.dart';
@@ -37,6 +36,10 @@ class HtmlMessage extends StatefulWidget {
   final String? eventId;
   final Set<Event>? checkboxCheckedEvents;
 
+  /// Whether the message is someone else's, where a mention of the user is
+  /// drawn in the accent colour.
+  final bool incoming;
+
   const HtmlMessage({
     super.key,
     required this.html,
@@ -47,6 +50,7 @@ class HtmlMessage extends StatefulWidget {
     required this.onOpen,
     this.eventId,
     this.checkboxCheckedEvents,
+    this.incoming = false,
   });
 
   /// Keep in sync with: https://spec.matrix.org/latest/client-server-api/#mroommessage-msgtypes
@@ -175,8 +179,8 @@ class _HtmlMessageState extends State<HtmlMessage> {
   Widget? _built;
   _HtmlInputs? _builtFor;
 
-  /// Mentioned user and room ids, recorded while rendering, whose pills
-  /// show names and avatars read from memory at render time.
+  /// Mentioned user and room ids, recorded while rendering, whose mentions
+  /// show names read from memory at render time.
   List<String> _pillIds = const [];
   List<Object?> _pillValues = const [];
 
@@ -341,9 +345,9 @@ class _HtmlMessageState extends State<HtmlMessage> {
             ?.parseIdentifierIntoParts()
             ?.primaryIdentifier;
         if (matrixId != null) {
-          // A pill is labelled with the link text as written, unless that
-          // is empty or a bare ID, without its "@" and without the
-          // brackets of a mention written "@[Name]" (see unbracketMentions).
+          // A mention reads as the link text as written, unless that is
+          // empty or a bare ID, without its "@" and without the brackets of
+          // a mention written "@[Name]" (see unbracketMentions).
           final linkText = node.text.trim();
           String label(String fallback) =>
               linkText.isEmpty ||
@@ -357,18 +361,20 @@ class _HtmlMessageState extends State<HtmlMessage> {
           if (matrixId.sigil == '@') {
             _pillIds.add(matrixId);
             final user = room.unsafeGetUserFromMemoryOrFallback(matrixId);
+            final fullName = user.calcDisplayname();
+            // A mention of the user stands out on someone else's bubble.
+            final you = matrixId == room.client.userID && widget.incoming;
             return WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: MatrixPill(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: MentionName(
                 key: Key('user_pill_$matrixId'),
-                name: label(user.calcDisplayname()),
-                avatarName: user.calcDisplayname(),
-                avatar: user.avatarUrl,
+                name: label(fullName),
+                fullName: fullName,
                 uri: href,
                 outerContext: context,
                 fontSize: fontSize,
-                isUser: matrixId == room.client.userID,
-                textColor: textColor,
+                color: you ? Theme.of(context).colorScheme.primary : textColor,
               ),
             );
           }
@@ -377,18 +383,22 @@ class _HtmlMessageState extends State<HtmlMessage> {
             final room = matrixId.sigil == '!'
                 ? this.room.client.getRoomById(matrixId)
                 : this.room.client.getRoomByAlias(matrixId);
+            final shown = linkText.isEmpty || linkText == matrixId
+                ? room?.chatDisplayname() ?? matrixId
+                : linkText;
             return WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: MatrixPill(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: MentionName(
                 key: Key('room_pill_$matrixId'),
-                name: linkText.isEmpty || linkText == matrixId
-                    ? room?.chatDisplayname() ?? matrixId
-                    : linkText.replaceFirst(RegExp('^#'), ''),
+                name: shown.startsWith('#') || shown.startsWith('!')
+                    ? shown
+                    : '#$shown',
+                fullName: room?.chatDisplayname() ?? shown,
                 uri: href,
                 outerContext: context,
                 fontSize: fontSize,
-                isRoom: true,
-                textColor: textColor,
+                color: textColor,
               ),
             );
           }
@@ -760,9 +770,9 @@ class _HtmlMessageState extends State<HtmlMessage> {
     }
   }
 
-  /// What the rendered pills showed for each id in [ids]. Member state
+  /// What the rendered mentions showed for each id in [ids]. Member state
   /// events are replaced, not mutated, when a member changes, so identity is
-  /// enough to notice a new name or avatar without side effects.
+  /// enough to notice a new name without side effects.
   List<Object?> _readPillValues(List<String> ids) => [
     for (final id in ids)
       if (id.startsWith('@'))
@@ -771,8 +781,8 @@ class _HtmlMessageState extends State<HtmlMessage> {
         ...switch (id.startsWith('!')
             ? room.client.getRoomById(id)
             : room.client.getRoomByAlias(id)) {
-          null => const [null, null],
-          final pillRoom => [pillRoom.chatDisplayname(), pillRoom.avatar],
+          null => const [null],
+          final pillRoom => [pillRoom.chatDisplayname()],
         },
   ];
 
@@ -874,8 +884,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
   }
 }
 
-/// Compares member state events by identity and room names and avatars by
-/// value.
+/// Compares member state events by identity and room names by value.
 class _PillValueEquality implements Equality<Object?> {
   const _PillValueEquality();
 
@@ -890,7 +899,7 @@ class _PillValueEquality implements Equality<Object?> {
   bool isValidKey(Object? o) => true;
 }
 
-/// Everything besides pills that the rendered message depends on.
+/// Everything besides mentions that the rendered message depends on.
 class _HtmlInputs {
   final String html;
   final Room room;
@@ -999,131 +1008,56 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
   }
 }
 
-/// A mention chip: a stadium-shaped tag in the text for a user or a room,
-/// with a 16dp avatar (a "#" glyph for a room) before its bold label. Every
-/// mention is the same chip; a mention of someone else, or of a room, is
-/// drawn in the colour of the text around it on a translucent layer of that
-/// colour, and a mention of the user has the accent fill, so it stands out
-/// in the conversation.
-class MatrixPill extends StatelessWidget {
+/// A mention in a message: the name of the person or room it mentions, in
+/// bold, in [color] and the size of the text around it, with no "@" (a
+/// room's with its "#"). A tap opens whom or what it mentions; a pointer over
+/// it shows the click cursor, and a screen reader reads it as a button named
+/// [fullName].
+class MentionName extends StatelessWidget {
+  /// The name as the message shows it.
   final String name;
-  final BuildContext outerContext;
-  final Uri? avatar;
+
+  /// The person's or room's whole name, for screen readers.
+  final String fullName;
+
   final String uri;
-  final double? fontSize;
+  final BuildContext outerContext;
+  final double fontSize;
+  final Color color;
 
-  /// Whether the chip mentions the user, which gives it the accent fill.
-  final bool isUser;
-
-  /// Whether the chip mentions a room, which shows "#" for the avatar.
-  final bool isRoom;
-
-  /// The colour of the text around the chip, the bubble's: a chip for
-  /// someone else or a room is drawn in it. The theme's onSurface when null.
-  final Color? textColor;
-
-  const MatrixPill({
+  const MentionName({
     super.key,
     required this.name,
-    required this.outerContext,
-    this.avatar,
+    required this.fullName,
     required this.uri,
+    required this.outerContext,
     required this.fontSize,
-    this.isUser = false,
-    this.isRoom = false,
-    this.avatarName,
-    this.textColor,
+    required this.color,
   });
 
-  static const double avatarSize = 16;
-
-  /// The fill of a chip for someone else or a room: a translucent layer of
-  /// the text around it, [textColor], or of the theme's onSurface.
-  static Color neutralFill(ColorScheme scheme, [Color? textColor]) =>
-      (textColor ?? scheme.onSurface).withAlpha(36);
-
-  /// The name the avatar's initial and colour come from, when it differs
-  /// from the label: the member's display name for a label written as
-  /// "harrison".
-  final String? avatarName;
-
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // The neutral fill is a translucent layer of the bubble's text colour,
-    // and the label that colour, rather than a surface tone: incoming
-    // bubbles already are a surface tone, and an outgoing one can be any
-    // network's colour, with white text on it.
-    final text = textColor ?? scheme.onSurface;
-    final fill = isUser ? scheme.primaryContainer : neutralFill(scheme, text);
-    final onFill = isUser ? scheme.onPrimaryContainer : text;
-    final fontSize = this.fontSize;
-    const height = avatarSize + 4;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        splashColor: Colors.transparent,
-        borderRadius: BorderRadius.circular(height / 2),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: fullName,
+    excludeSemantics: true,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: UrlLauncher(outerContext, uri).launchUrl,
-        child: DecoratedBox(
-          key: const ValueKey('mention_chip'),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(height / 2),
-          ),
-          child: SizedBox(
-            height: height,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 2, end: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  if (isRoom)
-                    SizedBox.square(
-                      key: const ValueKey('mention_room_glyph'),
-                      dimension: avatarSize,
-                      child: Center(
-                        child: Text(
-                          '#',
-                          style: TextStyle(
-                            color: onFill,
-                            fontSize: 12,
-                            height: 1,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Avatar(
-                      mxContent: avatar,
-                      name: avatarName ?? name,
-                      size: avatarSize,
-                    ),
-                  Flexible(
-                    child: Text(
-                      name,
-                      key: const ValueKey('mention_label'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: onFill,
-                        fontSize: fontSize == null ? null : fontSize * 0.9,
-                        // As bold text in a bubble is.
-                        fontWeight: FontWeight.bold,
-                        height: 1.25,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        child: Text(
+          name,
+          key: const ValueKey('mention_label'),
+          style: TextStyle(
+            color: color,
+            fontSize: fontSize,
+            // As bold text in a bubble is.
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 extension on String {
