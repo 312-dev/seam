@@ -10,6 +10,10 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // What the Share menu's Seam extension hands the app (ShareIntake.swift).
+    ShareIntake.register(
+      with: flutterViewController.registrar(forPlugin: "ShareIntake"), window: self)
+
     // Opens the system's Character Viewer, its emoji picker, for the
     // composer's emoji button (see native_emoji_picker_ffi.dart).
     FlutterMethodChannel(

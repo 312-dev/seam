@@ -10,3 +10,8 @@ stock plugin copies each shared `content://` URI in `onAttachedToActivity`
 while Android re-delivered the intent. Now `toJsonObject` catches the failure
 per item and reports it as `SharedMediaType.error`, and `handleIntent` catches
 anything else. The Dart side drops `error` items and shows a notice.
+
+The plugin has no macOS side. On macOS the app answers its channels
+(`receive_sharing_intent/messages`, `receive_sharing_intent/events-media`)
+itself, in `macos/Runner/ShareIntake.swift`, with what the `Seam Share`
+extension saved.
