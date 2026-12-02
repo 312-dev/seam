@@ -18,6 +18,10 @@ class MainFlutterWindow: NSWindow {
     // (ios/Runner/VoiceTranscription.swift).
     VoiceTranscriptionChannel.attach(to: flutterViewController.engine.binaryMessenger)
 
+    // The message input's spell checking with NSSpellChecker
+    // (SpellCheckChannel.swift).
+    SpellCheckChannel.attach(to: flutterViewController.engine.binaryMessenger)
+
     super.awakeFromNib()
   }
 }

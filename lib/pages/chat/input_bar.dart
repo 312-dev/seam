@@ -618,6 +618,7 @@ class InputBar extends StatelessWidget {
                       : MarkdownContextBuilder(
                           editableTextState: e,
                           controller: controller,
+                          dictionary: messageSpellCheckDictionary(),
                           onPasteImage:
                               PlatformInfos.isIOS && onSubmitImage != null
                               ? () async {

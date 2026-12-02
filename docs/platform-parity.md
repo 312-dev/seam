@@ -64,7 +64,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Video poster frames | yes | yes | no | yes | macOS: seam-apple |
 | App zoom | n/a | n/a | yes (Cmd) | yes (Ctrl) | |
 | Desktop image viewer full screen | n/a | n/a | no | yes | macOS: seam-apple |
-| Spell check in the composer | yes | yes | no | yes | macOS: `NSSpellChecker`, seam-apple |
+| Spell check in the composer | yes | yes | yes on `feat/apple`: `NSSpellChecker` through `SpellCheckChannel.swift`; suggestions, Ignore and Add to dictionary lead the right-click menu. Seen in the running app | yes | |
 | Photos in notifications | yes | yes on `feat/apple`: message photos are attached, decrypted for end-to-end encrypted rooms; seen on the simulator, where the thumbnail itself cannot be drawn | no | yes | iOS: the thumbnail needs a device (Device checks, below); macOS: seam-apple |
 | Conversation notifications and shortcuts | yes | yes on `feat/apple`: pushes are communication notifications with the sender's avatar and the group's name (simulator), and the intent donated for them holds no message text; conversation suggestions as in the share UI row | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | macOS: `INSendMessageIntent` communication notifications, seam-apple |
 | Data detectors, add to calendar | yes | yes (unverified in a chat) | yes | yes | |
@@ -212,12 +212,17 @@ and the constraints, and where it stands. Dart contracts are on
    enter on, so the composer types that line break itself
    (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
    key events; still to see on an iPad.
-9. **macOS gaps that are Dart or AppKit.** Chat windows (one `NSWindow` per
-   chat behind `ChatWindows`' backend), video poster frames
+9. **macOS gaps that are Dart or AppKit.** Open: chat windows (one
+   `NSWindow` per chat behind `ChatWindows`' backend), video poster frames
    (`VideoPoster.isSupported` excludes macOS), viewer full screen
-   (`image_viewer.dart` is Windows-only), spell check (`NSSpellChecker`;
-   `messageSpellCheckConfiguration` returns null for macOS), video thumbnails
-   when sending (`_desktopVideoPoster`).
+   (`image_viewer.dart` is Windows-only), video thumbnails when sending
+   (`_desktopVideoPoster`). Done on `feat/apple`: spell check. Flutter's
+   macOS embedding has no spell check service, so
+   `macos/Runner/SpellCheckChannel.swift` answers
+   `chat.fluffy.fluffychat/spell_check` with `NSSpellChecker` and
+   `messageSpellCheckConfiguration` gives macOS `MacSpellCheckService`;
+   the right-click menu leads with the suggestions, Ignore and Add to
+   dictionary (`spellingButtonItems`). Seen in the running app.
 10. **Photo picker on iOS.** Done on `feat/apple`:
     `ios/Runner/MediaPickerChannel.swift` answers
     `chat.fluffy.fluffychat/media_picker` as `MediaPickerBridge.kt` does,
