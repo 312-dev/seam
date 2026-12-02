@@ -12,6 +12,8 @@ import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/plain_mentions.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -37,6 +39,11 @@ class MessageContent extends StatelessWidget {
   final bool selected;
   final Set<String> bigEmojis;
 
+  /// Whether [Message] draws this with no bubble around it. A big emoji
+  /// ([isBigEmoji]) then has no padding at its sides: its drawn edge meets
+  /// the edge the bubbles of its side keep (see [_emojiSideBearing]).
+  final bool noBubble;
+
   /// Whether the message began as a bridge's placeholder for an attachment
   /// ([PendingMedia]), so the media its edit brings swaps in for the tile
   /// with an animation ([PendingMediaSwitcher]).
@@ -46,11 +53,18 @@ class MessageContent extends StatelessWidget {
   /// message shows it in a bubble of its own (see [MediaCaption]).
   final bool captionBelow;
 
+  /// The room a message's text keeps from the edges of its bubble.
+  static const EdgeInsets textPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 8,
+  );
+
   const MessageContent(
     this.event, {
     this.onInfoTab,
     this.fromPendingMedia = false,
     this.captionBelow = false,
+    this.noBubble = false,
     super.key,
     required this.timeline,
     required this.textColor,
@@ -78,6 +92,9 @@ class MessageContent extends StatelessWidget {
       !event.redacted &&
       !event.isRichMessage &&
       bigEmojis.contains(event.body);
+
+  /// The font size of a big emoji ([isBigEmoji]): five times a message's.
+  static const double bigEmojiFontSize = AppConfig.messageFontSize * 5;
 
   @override
   Widget build(BuildContext context) {
@@ -258,12 +275,14 @@ class MessageContent extends StatelessWidget {
             final bigEmotes = isBigEmoji(event, bigEmojis);
 
             final text = Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: textPadding,
               child: HtmlMessage(
                 html: html,
                 textColor: textColor,
                 room: event.room,
-                fontSize: AppConfig.messageFontSize * (bigEmotes ? 5 : 1),
+                fontSize: bigEmotes
+                    ? bigEmojiFontSize
+                    : AppConfig.messageFontSize,
                 linkStyle: TextStyle(
                   color: linkColor,
                   fontSize: AppConfig.messageFontSize,
@@ -279,7 +298,15 @@ class MessageContent extends StatelessWidget {
                 ),
               ),
             );
-            if (bigEmotes) return text;
+            if (bigEmotes) {
+              if (!noBubble) return text;
+              final bearing = _emojiSideBearing;
+              return _TrimSides(
+                left: textPadding.left + bearing.left * bigEmojiFontSize,
+                right: textPadding.right + bearing.right * bigEmojiFontSize,
+                child: text,
+              );
+            }
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,5 +417,86 @@ class _ButtonContent extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// How far the platform's colour emoji font draws 😂 in from the left and
+/// right of its glyph box, as a fraction of the font size. Measured at
+/// 80sp, a big emoji's size, with test/mockups/emoji_side_bearing_test.dart.
+/// The tears of 😂 reach further out than any other common face (😀, 🙂, 😱
+/// sit 1 to 3dp further in), so with this taken off, a face's drawn edge
+/// meets the bubble edge and nothing a face draws crosses it.
+({double left, double right}) get _emojiSideBearing {
+  if (PlatformInfos.isWindows) {
+    // Segoe UI Emoji.
+    return (left: 12.5 / 80, right: 11.84 / 80);
+  }
+  if (PlatformInfos.isAndroid || PlatformInfos.isLinux) {
+    // Noto Color Emoji.
+    return (left: 3.75 / 80, right: 3.36 / 80);
+  }
+  // Apple Color Emoji is not measured yet: the glyph keeps the font's own
+  // side bearing (docs/platform-parity.md).
+  return (left: 0, right: 0);
+}
+
+/// Lays [child] out and takes [left] and [right] off its width, drawing it
+/// shifted left by [left], so what it draws inside that margin may reach
+/// the box's edges. A big emoji with no bubble sheds its text padding and
+/// its font's side bearing this way.
+class _TrimSides extends SingleChildRenderObjectWidget {
+  final double left;
+  final double right;
+
+  const _TrimSides({
+    required this.left,
+    required this.right,
+    required Widget super.child,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTrimSides(left, right);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTrimSides renderObject) {
+    renderObject
+      ..left = left
+      ..right = right;
+  }
+}
+
+class _RenderTrimSides extends RenderShiftedBox {
+  _RenderTrimSides(this._left, this._right) : super(null);
+
+  double _left;
+  double _right;
+
+  set left(double value) {
+    if (value == _left) return;
+    _left = value;
+    markNeedsLayout();
+  }
+
+  set right(double value) {
+    if (value == _right) return;
+    _right = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!;
+    child.layout(
+      BoxConstraints(maxWidth: constraints.maxWidth + _left + _right),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(
+      Size(
+        (child.size.width - _left - _right).clamp(0, double.infinity),
+        child.size.height,
+      ),
+    );
+    (child.parentData! as BoxParentData).offset = Offset(-_left, 0);
   }
 }

@@ -358,10 +358,11 @@ class Message extends StatelessWidget {
     // A photo, video or sticker is a bubble of its own, with no colour,
     // border or padding around it: a caption is a text bubble under it
     // (see [MediaCaption]). A message that is one big emoji
-    // ([MessageContent.isBigEmoji]) has no bubble either, unless it quotes
-    // a reply, whose colours are made to sit on the bubble. Judged by the
-    // message as shown, since an edit can bring the media of a placeholder
-    // or change the text.
+    // ([MessageContent.isBigEmoji]) has no bubble either, nor padding at
+    // its sides (see [MessageContent.noBubble]), unless it quotes a reply,
+    // whose colours are made to sit on the bubble. Judged by the message as
+    // shown, since an edit can bring the media of a placeholder or change
+    // the text.
     final captionBelow = hasMediaCaption(displayEvent);
     final bareEmoji =
         MessageContent.isBigEmoji(displayEvent, bigEmojis) && !quotesReply;
@@ -1155,6 +1156,8 @@ class Message extends StatelessWidget {
                                                                       displayEvent,
                                                                       fromPendingMedia:
                                                                           fromPendingMedia,
+                                                                      noBubble:
+                                                                          bareEmoji,
                                                                       // With no bubble behind it, an
                                                                       // emote's "*" before the emoji
                                                                       // is drawn as text on the chat.
