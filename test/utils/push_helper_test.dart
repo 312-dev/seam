@@ -555,6 +555,20 @@ void main() {
     MessagingStyleInformation styleOf(_Shown shown) =>
         shown.details!.android!.styleInformation as MessagingStyleInformation;
 
+    test('that was redacted or is out of reach shows nothing', () async {
+      _knownRoom(client);
+      // What the SDK throws when neither the event nor /notifications has
+      // the message.
+      client.loadEvent = () => Future.error(
+        Exception('Unable to find event for this push notification!'),
+      );
+
+      await push(withEvent);
+
+      expect(plugin.notifications, isEmpty);
+      expect(fallbackWarnings(), isEmpty);
+    });
+
     test('shows its room with "New message", as the room\'s own '
         'notification', () async {
       _knownRoom(client);
