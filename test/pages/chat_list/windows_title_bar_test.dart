@@ -525,10 +525,14 @@ void main() {
       find.descendant(of: toolbar, matching: find.text('1')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: toolbar, matching: find.byTooltip('Leave')),
-      findsOneWidget,
-    );
+    // Leaving is in the toolbar's overflow menu.
+    for (final action in ['Archive', 'Delete chat', 'More']) {
+      expect(
+        find.descendant(of: toolbar, matching: find.byTooltip(action)),
+        findsOneWidget,
+        reason: action,
+      );
+    }
 
     await tester.tap(find.byTooltip('Clear selection'));
     await tester.pumpAndSettle();

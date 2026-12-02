@@ -7,8 +7,10 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_header.dart';
+import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
 import 'package:fluffychat/pages/chat_list/merged_contact_actions.dart';
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merge_rules.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
@@ -17,7 +19,6 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
@@ -75,7 +76,8 @@ enum _MoreAction {
   lowPriority,
   addTag,
   removeTag,
-  block;
+  block,
+  leave;
 
   IconData get icon => switch (this) {
     openInNewWindow => Icons.open_in_new,
@@ -88,10 +90,11 @@ enum _MoreAction {
     addTag => Icons.label_outline,
     removeTag => Icons.label_off_outlined,
     block => Icons.block,
+    leave => Icons.logout,
   };
 
   /// Drawn in the error colour in a menu.
-  bool get destructive => this == block;
+  bool get destructive => this == block || this == leave;
 }
 
 /// The chat list's app bar while chats are selected on a phone or without
@@ -241,9 +244,23 @@ List<Widget> _selectionActions(
         ),
         onPressed: () => setSelectedRead(controller, chats, markRead),
       ),
-    if (chats.isNotEmpty)
+    // Joined chats are archived or deleted for the user here, and left from
+    // the overflow menu; invites are declined.
+    if (joined)
       IconButton(
-        tooltip: leavesInvites ? l10n.delete : l10n.leave,
+        tooltip: l10n.archive,
+        icon: const Icon(Icons.archive_outlined),
+        onPressed: () => archiveSelected(controller, chats),
+      ),
+    if (joined)
+      IconButton(
+        tooltip: l10n.deleteChat,
+        icon: const Icon(Icons.delete_outlined),
+        onPressed: () => deleteSelected(controller, chats),
+      )
+    else if (leavesInvites)
+      IconButton(
+        tooltip: l10n.delete,
         icon: const Icon(Icons.delete_outlined),
         onPressed: () => leaveSelected(controller, chats),
       ),
@@ -286,7 +303,9 @@ class ChatMenuEntry {
 
 /// The selection bar's actions for [room] alone, without selecting it:
 /// opening it in a new window first, as in the bar's overflow menu, then
-/// pin, mute and read, the overflow entries, and leaving it last.
+/// pin, mute, read and archive, the overflow entries, and last the ones
+/// that remove it: delete for the user, then leave (or, for an invite,
+/// decline).
 List<ChatMenuEntry> chatMenuEntries(ChatListController controller, Room room) {
   final l10n = L10n.of(controller.context);
   final chats = [SelectedChat(room, controller.mergedContactFor(room))];
@@ -298,6 +317,7 @@ List<ChatMenuEntry> chatMenuEntries(ChatListController controller, Room room) {
     () => _onMore(controller, chats, action),
     destructive: action.destructive,
   );
+  const ends = {_MoreAction.openInNewWindow, _MoreAction.leave};
   return [
     for (final (action, label) in more)
       if (action == _MoreAction.openInNewWindow) moreEntry(action, label),
@@ -323,19 +343,36 @@ List<ChatMenuEntry> chatMenuEntries(ChatListController controller, Room room) {
             : Icons.mark_email_unread_outlined,
         () => setSelectedRead(controller, chats, chat.isUnread),
       ),
+    if (chat.isJoined)
+      ChatMenuEntry(
+        l10n.archive,
+        Icons.archive_outlined,
+        () => archiveSelected(controller, chats),
+      ),
     for (final (action, label) in more)
-      if (action != _MoreAction.openInNewWindow) moreEntry(action, label),
-    ChatMenuEntry(
-      room.membership == .invite ? l10n.delete : l10n.leave,
-      Icons.delete_outlined,
-      () => leaveSelected(controller, chats),
-      destructive: true,
-    ),
+      if (!ends.contains(action)) moreEntry(action, label),
+    if (chat.isJoined)
+      ChatMenuEntry(
+        l10n.deleteChat,
+        Icons.delete_outlined,
+        () => deleteSelected(controller, chats),
+        destructive: true,
+      ),
+    for (final (action, label) in more)
+      if (action == _MoreAction.leave) moreEntry(action, label),
+    if (room.membership == .invite)
+      ChatMenuEntry(
+        l10n.delete,
+        Icons.delete_outlined,
+        () => leaveSelected(controller, chats),
+        destructive: true,
+      ),
   ];
 }
 
 /// The menu a right-click on [room]'s row opens at [position]: the
-/// entries of [chatMenuEntries], each with its icon.
+/// entries of [chatMenuEntries], each with its icon, and a divider above
+/// the destructive ones at the end.
 Future<void> showChatContextMenu(
   ChatListController controller,
   Room room,
@@ -343,6 +380,8 @@ Future<void> showChatContextMenu(
 ) async {
   final context = controller.context;
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  final entries = chatMenuEntries(controller, room);
+  final firstDestructive = entries.indexWhere((entry) => entry.destructive);
   final choice = await showMenu<Future<void> Function()>(
     context: context,
     position: RelativeRect.fromRect(
@@ -350,13 +389,15 @@ Future<void> showChatContextMenu(
       Offset.zero & overlay.size,
     ),
     items: [
-      for (final entry in chatMenuEntries(controller, room))
+      for (final (i, entry) in entries.indexed) ...[
+        if (i == firstDestructive && i > 0) const PopupMenuDivider(),
         menuRow(
           value: entry.onSelected,
           icon: entry.icon,
           label: entry.label,
           destructive: entry.destructive,
         ),
+      ],
     ],
   );
   await choice?.call();
@@ -414,6 +455,9 @@ List<(_MoreAction, String)> _moreActions(
           : (_MoreAction.removeTag, l10n.removeTag),
     if (room != null && single!.contact == null && room.membership == .invite)
       (_MoreAction.block, l10n.block),
+    // Invites are declined with the bar's Delete instead.
+    if (!chats.every((chat) => chat.room.membership == .invite))
+      (_MoreAction.leave, l10n.leave),
   ];
 }
 
@@ -504,33 +548,48 @@ Future<List<Room>> setSelectedLowPriority(
 }
 
 /// Asks, then leaves every room of the selected chats (declining the
-/// invites among them) and ends the selection.
+/// invites among them) and ends the selection. The question says what
+/// leaving does for the kind of chat (see [leaveChatsMessage]).
 Future<void> leaveSelected(
   ChatListController controller,
   List<SelectedChat> chats,
 ) async {
-  final context = controller.context;
-  final l10n = L10n.of(context);
   final rooms = [for (final chat in chats) ...chat.rooms];
-  final confirmed = await showOkCancelAlertDialog(
-    context: context,
-    title: rooms.length == 1
-        ? l10n.areYouSure
-        : l10n.leaveChatsQuestion(rooms.length),
-    message: l10n.archiveRoomDescription,
-    okLabel: l10n.leave,
-    cancelLabel: l10n.cancel,
-    isDestructive: true,
+  if (!await confirmLeaveChats(controller.context, rooms)) return;
+  controller.clearSelection();
+}
+
+/// The name a chat list row shows for [chat].
+String _nameOf(ChatListController controller, SelectedChat chat) {
+  final locals = MatrixLocals(L10n.of(controller.context));
+  return chat.contact?.displayName(locals) ?? chat.room.chatDisplayname(locals);
+}
+
+/// Archives every room of the selected chats (see
+/// [ChatVisibility.archive]), offers to undo that, and ends the selection.
+Future<void> archiveSelected(
+  ChatListController controller,
+  List<SelectedChat> chats,
+) async {
+  final rooms = [for (final chat in chats) ...chat.rooms];
+  await archiveChatsWithUndo(
+    controller.context,
+    rooms,
+    name: chats.length == 1 ? _nameOf(controller, chats.single) : null,
+    onChanged: controller.chatsChanged,
   );
-  if (confirmed != OkCancelResult.ok || !context.mounted) return;
-  await showFutureLoadingDialog(
-    context: context,
-    future: () async {
-      for (final room in rooms) {
-        await room.leave();
-      }
-    },
-  );
+  controller.clearSelection();
+}
+
+/// Asks, then deletes every room of the selected chats for the user only
+/// (see [ChatVisibility.deleteForMe]), and ends the selection.
+Future<void> deleteSelected(
+  ChatListController controller,
+  List<SelectedChat> chats,
+) async {
+  final rooms = [for (final chat in chats) ...chat.rooms];
+  if (!await confirmDeleteChatsForMe(controller.context, rooms)) return;
+  controller.chatsChanged();
   controller.clearSelection();
 }
 
@@ -663,6 +722,8 @@ Future<void> _onMore(
         '/rooms/settings/security/ignorelist',
         extra: inviteEvent?.senderId,
       );
+    case _MoreAction.leave:
+      await leaveSelected(controller, chats);
   }
 }
 

@@ -58,11 +58,7 @@ Future<void> showAllChatsRailMenu(
       l10n.appearance,
       () async => context.go('/rooms/settings/style'),
     ),
-    _item(
-      Icons.archive_outlined,
-      l10n.archive,
-      () async => context.go('/rooms/archive'),
-    ),
+    _item(Icons.logout, l10n.leftChats, () async => context.go('/rooms/left')),
   ]);
 }
 

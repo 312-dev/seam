@@ -138,8 +138,20 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          _expectRows(tester, height: 44, icon: 20, destructive: {'Leave'}),
-          containsAllInOrder(['Pin', 'Mute chat', 'Merge with…', 'Leave']),
+          _expectRows(
+            tester,
+            height: 44,
+            icon: 20,
+            destructive: {'Delete chat', 'Leave'},
+          ),
+          containsAllInOrder([
+            'Pin',
+            'Mute chat',
+            'Archive',
+            'Merge with…',
+            'Delete chat',
+            'Leave',
+          ]),
         );
         await finishFakeChatList(tester, client);
       },
@@ -153,8 +165,13 @@ void main() {
       await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
       expect(
-        _expectRows(tester, height: 48, icon: 24),
-        containsAllInOrder(['Merge with…', 'Set low priority', 'Add tag']),
+        _expectRows(tester, height: 48, icon: 24, destructive: {'Leave'}),
+        containsAllInOrder([
+          'Merge with…',
+          'Set low priority',
+          'Add tag',
+          'Leave',
+        ]),
       );
       await finishFakeChatList(tester, client);
     });
@@ -190,7 +207,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           _expectRows(tester, height: 44, icon: 20),
-          containsAllInOrder(['Mark all as read', 'Settings', 'Archive']),
+          containsAllInOrder(['Mark all as read', 'Settings', 'Left chats']),
         );
         await finishFakeChatList(tester, client);
       },
@@ -346,7 +363,7 @@ void main() {
               tester,
               height: height,
               icon: icon,
-              destructive: {l10n.deleteConversation, l10n.leave},
+              destructive: {l10n.deleteChat, l10n.leave},
             ),
             containsAllInOrder([l10n.chatDetails, l10n.search]),
           );

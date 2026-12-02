@@ -25,6 +25,7 @@ import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
 import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/firm_press.dart';
@@ -183,7 +184,7 @@ class ChatListController extends State<ChatList>
       return;
     }
     if (room.membership == Membership.leave) {
-      context.go('/rooms/archive/${room.id}');
+      context.go('/rooms/left/${room.id}');
       return;
     }
 
@@ -241,15 +242,39 @@ class ChatListController extends State<ChatList>
 
   /// The chats to list under the active filter and [where], with each
   /// merged contact collapsed into one entry (see [MergedChatList]).
+  /// Archived and deleted chats are left out until a fresh message brings
+  /// them back (see [ChatVisibilityRoom.isHiddenFromChatList]); a search
+  /// still finds archived ones.
   List<Room> listedChats(bool Function(Room room) where) {
     _watchMergedContacts(Matrix.of(context).client);
     final filter = getRoomFilterByActiveFilter(activeFilter);
+    final search = isSearchMode;
     _mergedChatList = MergedChatList.build(
       Matrix.of(context).client,
       Matrix.of(context).client.rooms,
-      (room) => filter(room) && where(room),
+      (room) =>
+          filter(room) &&
+          where(room) &&
+          (search ? !room.isDeletedForMe : !room.isHiddenFromChatList),
     );
     return _mergedChatList.rooms;
+  }
+
+  /// The archived chats, each merged contact once, for the Archived row at
+  /// the top of the list.
+  List<Room> get archivedChats {
+    final client = Matrix.of(context).client;
+    return MergedChatList.build(
+      client,
+      client.rooms,
+      (room) => room.membership == Membership.join && room.isArchivedChat,
+    ).rooms;
+  }
+
+  /// Rebuilds the list after chats were archived, deleted or brought back
+  /// here, ahead of the echo of their account data.
+  void chatsChanged() {
+    if (mounted) setState(() {});
   }
 
   /// The merged contact [room] stands for in the list, if it is one.

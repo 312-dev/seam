@@ -14,6 +14,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/forward_content.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -369,12 +370,18 @@ String groupBlockReason(L10n l10n, GroupBlock block, BridgeInfo? bridge) =>
       GroupBlock.member => l10n.alreadyInThisGroup,
     };
 
+/// The people the user chose to add although they left their bridged chat
+/// with them (see [LeftPortals]), so that adding them later asks the bridge
+/// without asking the user again.
+final leftChatConfirmed = Expando<bool>('leftChatConfirmed');
+
 /// Adds [person] to [draft], or removes them when they are in it. They are
 /// checked against the draft's bridge, which must be set: one it cannot
 /// reach is marked so and named in a snackbar, one it fails to answer about
 /// is named with the reason and can be asked about again, and one it names
-/// as a member of the existing group is marked a member. True when [person]
-/// was added.
+/// as a member of the existing group is marked a member. Someone whose
+/// chat on that bridge the user left is asked about only once the user
+/// says so. True when [person] was added.
 Future<bool> toggleGroupMember(
   BuildContext context,
   Client client,
@@ -404,6 +411,27 @@ Future<bool> toggleGroupMember(
       bridge,
       lookups: draft.lookups,
     )!;
+    // Asking the bridge about someone whose chat on it the user left can
+    // make it drop that chat and start a new one: only on the user's word.
+    final left = LeftPortals.matching(
+      client,
+      bot: bridge.bridgeBot,
+      identifier: identifier,
+      userIds: person.userIds,
+      phones: person.phones,
+      emails: person.emails,
+    );
+    if (left != null) {
+      final anyway = await showOkCancelAlertDialog(
+        context: context,
+        title: l10n.leftChatAddTitle(person.name),
+        message: l10n.leftChatAddMessage(bridge.displayName),
+        okLabel: l10n.leftChatAddAnyway,
+        cancelLabel: l10n.cancel,
+      );
+      if (anyway != OkCancelResult.ok || !context.mounted) return false;
+      leftChatConfirmed[person] = true;
+    }
     while (true) {
       // The error is caught here rather than by the loading dialog, which
       // would show it without saying who or where.

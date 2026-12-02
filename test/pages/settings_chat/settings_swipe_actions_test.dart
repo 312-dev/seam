@@ -41,13 +41,12 @@ void main() {
     find.ancestor(of: find.text(title).last, matching: find.byType(ListTile)),
   );
 
-  testWidgets('defaults: on, right marks read, left is low priority', (
-    tester,
-  ) async {
+  testWidgets('defaults: on, right marks read, left archives', (tester) async {
     await pump(tester);
     expect(AppSettings.chatListSwipe.value, isTrue);
     expect(ChatSwipeAction.right, ChatSwipeAction.markRead);
-    expect(ChatSwipeAction.left, ChatSwipeAction.lowPriority);
+    expect(ChatSwipeAction.left, ChatSwipeAction.archive);
+    expect((direction(tester, 'Swipe left').subtitle as Text).data, 'Archive');
     expect(find.text('Mark as read or unread'), findsWidgets);
     // The preview shows each direction past its threshold.
     expect(find.byType(SwipeRowFrame), findsNWidgets(2));
@@ -61,18 +60,23 @@ void main() {
     await tester.pumpAndSettle();
     for (final label in [
       'Mark as read or unread',
+      'Archive',
+      'Delete',
       'Pin or unpin',
       'Mute or unmute',
+      'Low priority',
       'Leave',
       'None',
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
+    expect(find.text('Hides the chat until a new message'), findsOneWidget);
+    expect(find.text('Asks first. Clears it for you only'), findsOneWidget);
     expect(find.text('Asks first. Others see that you left'), findsOneWidget);
     // The current action carries the check.
     expect(
       find.descendant(
-        of: find.widgetWithText(ListTile, 'Low priority').last,
+        of: find.widgetWithText(ListTile, 'Archive').last,
         matching: find.byIcon(Icons.check),
       ),
       findsOneWidget,
@@ -108,6 +112,8 @@ void main() {
   });
 
   test('an unknown stored action reads as none', () {
-    expect(ChatSwipeAction.named('archive'), ChatSwipeAction.none);
+    expect(ChatSwipeAction.named('shout'), ChatSwipeAction.none);
+    expect(ChatSwipeAction.named('archive'), ChatSwipeAction.archive);
+    expect(ChatSwipeAction.named('delete'), ChatSwipeAction.delete);
   });
 }

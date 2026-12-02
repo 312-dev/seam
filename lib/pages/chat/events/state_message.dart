@@ -79,3 +79,29 @@ class StateMessage extends StatelessWidget {
     );
   }
 }
+
+/// The line at the top of a chat the user deleted for themselves, above
+/// the messages that came after, in the style of a [StateMessage].
+class EarlierMessagesDeleted extends StatelessWidget {
+  const EarlierMessagesDeleted({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: StateEventGroup.rhythm,
+      ),
+      child: Center(
+        child: Text(
+          L10n.of(context).earlierMessagesDeleted,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall!.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -18,6 +18,7 @@ import 'package:fluffychat/pages/new_private_chat/qr_scanner_modal.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
@@ -325,9 +326,18 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     );
   }
 
-  /// Asks [bridge] again about [person] after it failed to answer.
-  void retryNetwork(NewChatPerson<ExistingChat> person, BridgeInfo bridge) =>
-      _recheck(person, bridge: bridge.name);
+  /// Asks [bridge] again about [person] after it failed to answer, or after
+  /// it was not asked because the user left their chat on it (see
+  /// [_check]): Try again is the user's go-ahead.
+  void retryNetwork(NewChatPerson<ExistingChat> person, BridgeInfo bridge) {
+    _askDespiteLeftChat.add('${groupMemberKey(person)} ${bridge.name}');
+    _recheck(person, bridge: bridge.name);
+  }
+
+  /// The people and networks, each as the person's key and the bridge's
+  /// name with a space between, that the user asked to be checked although
+  /// they left their chat with the person there.
+  final Set<String> _askDespiteLeftChat = {};
 
   /// Forgets the failed answers about [person], of [bridge] or of every
   /// network, and asks again.
@@ -348,6 +358,11 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// [person]: a bridge that lists them answers without being asked, and
   /// one with nothing it can look them up by does not reach them. A bridge
   /// whose lookups are not known yet is asked once they are.
+  ///
+  /// A bridge is not asked about someone whose one-to-one chat on it the
+  /// user left (see [LeftPortals]): on some networks the question alone
+  /// makes the bridge drop that chat and start a new one. The network shows
+  /// as one that could not be checked until the user taps Try again.
   void _check(NewChatPerson<ExistingChat> person) {
     if (person.group) return;
     final client = Matrix.of(context).client;
@@ -363,6 +378,23 @@ class NewPrivateChatController extends State<NewPrivateChat> {
       final known = person.bridgeUsers[bridge.name];
       if (known != null || identifier == null) {
         reach.users[bridge.name] = known;
+        continue;
+      }
+      final left =
+          !_askDespiteLeftChat.contains(
+            '${groupMemberKey(person)} ${bridge.name}',
+          ) &&
+          LeftPortals.matching(
+                client,
+                bot: bridge.bridgeBot,
+                identifier: identifier,
+                userIds: person.userIds,
+                phones: person.phones,
+                emails: person.emails,
+              ) !=
+              null;
+      if (left) {
+        reach.errors[bridge.name] = L10n.of(context).leftChatCheckSkipped;
         continue;
       }
       reach

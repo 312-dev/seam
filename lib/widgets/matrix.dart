@@ -10,6 +10,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
@@ -200,6 +201,10 @@ class MatrixState extends State<Matrix> {
   final onNotification = <String, StreamSubscription>{};
   final onReceipts = <String, StreamSubscription>{};
   final onTaskbarBadge = <String, StreamSubscription>{};
+
+  /// Brings archived and deleted chats back when a new message arrives
+  /// (see [ChatVisibilityWatcher]).
+  final onChatVisibility = <String, StreamSubscription>{};
   final onLogoutSub = <String, StreamSubscription<LoginState>>{};
   final onUiaRequest = <String, StreamSubscription<UiaRequest>>{};
 
@@ -362,6 +367,7 @@ class MatrixState extends State<Matrix> {
         (_) => _updateTaskbarBadge(),
       );
     }
+    onChatVisibility[name] ??= ChatVisibilityWatcher(c).listen();
   }
 
   /// Shows the number of unread chats on the Windows taskbar button or the
@@ -391,6 +397,8 @@ class MatrixState extends State<Matrix> {
     onReceipts.remove(name);
     onTaskbarBadge[name]?.cancel();
     onTaskbarBadge.remove(name);
+    onChatVisibility[name]?.cancel();
+    onChatVisibility.remove(name);
   }
 
   Future<void> initMatrix() async {
@@ -484,7 +492,11 @@ class MatrixState extends State<Matrix> {
     for (final sub in onTaskbarBadge.values) {
       sub.cancel();
     }
+    for (final sub in onChatVisibility.values) {
+      sub.cancel();
+    }
     onTaskbarBadge.clear();
+    onChatVisibility.clear();
     onRoomKeyRequestSub.clear();
     onKeyVerificationRequestSub.clear();
     onLogoutSub.clear();

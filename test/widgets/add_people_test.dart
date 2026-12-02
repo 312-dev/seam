@@ -8,6 +8,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/add_people/add_people.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
@@ -351,6 +352,50 @@ void main() {
       expect(delivery.invited, ['!group:x @imessage_tel=3a+14045550199:x']);
       expect(find.text('chat !group:x'), findsOneWidget);
       expect(find.text('1 person added'), findsOneWidget);
+    });
+
+    testWidgets('someone whose bridged chat the user left is looked up only '
+        'once the user says so', (tester) async {
+      room = bridgedGroup();
+      await LeftPortals.record(client, [
+        const LeftPortal(
+          roomId: '!old-imsg:x',
+          bot: '@imessagebot:x',
+          network: 'iMessage',
+          ghost: '@imessage_tel=3a+14045550199:x',
+          identifiers: ['tel:+14045550199'],
+        ),
+      ]);
+      delivery.reachable['+14045550199'] = const BridgeUser(
+        id: 'tel:+14045550199',
+        mxid: '@imessage_tel=3a+14045550199:x',
+      );
+      await pumpApp(tester, '/rooms/!group:x/add-people');
+      await search(tester, '404-555-0199');
+      await tester.tap(find.text('Phone number'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('You left your chat with +1 404 555 0199'),
+        findsOneWidget,
+      );
+      expect(delivery.resolved, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(delivery.resolved, isEmpty);
+      expect(
+        find.byKey(const ValueKey('group-chip-+14045550199')),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Phone number'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add anyway'));
+      await tester.pumpAndSettle();
+      expect(delivery.resolved, ['imessage +14045550199']);
+      expect(
+        find.byKey(const ValueKey('group-chip-+14045550199')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a typed email is resolved and its ghost invited', (

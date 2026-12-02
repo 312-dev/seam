@@ -66,14 +66,15 @@ class _SettingsSwipeActionsState extends State<SettingsSwipeActions> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context);
-    final destructive = action == ChatSwipeAction.leave;
+    final destructive = action.destructive;
+    final description = action.description(l10n);
     return ListTile(
       leading: Icon(action.icon, color: destructive ? scheme.error : null),
       title: Text(
         action.label(l10n),
         style: destructive ? TextStyle(color: scheme.error) : null,
       ),
-      subtitle: destructive ? Text(l10n.swipeLeaveDescription) : null,
+      subtitle: description == null ? null : Text(description),
       trailing: selected ? Icon(Icons.check, color: scheme.primary) : null,
       selected: selected,
       onTap: () => Navigator.of(context).pop(action),
