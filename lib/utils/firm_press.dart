@@ -225,11 +225,16 @@ typedef FirmPressPeek =
 ///
 /// Where the screen reports no usable pressure, a long press that was never
 /// armed and is then held still for [extendedHold] more calls [onPeek] with
-/// `afterLongPress`, so a peek stays reachable. A mouse never peeks this way;
-/// its right-click menu is the way there.
+/// `afterLongPress`, so a peek stays reachable. Meanwhile a haptic builds
+/// from nothing over [extendedHold] ([Haptics.chatPeekRamp]), stopped the
+/// moment the hold is given up (the finger lifts or moves past the touch
+/// slop, the touch is cancelled, another finger goes down on the widget, or
+/// the widget goes away) and ended by the heavy haptic of the peek. A mouse
+/// never peeks this way; its right-click menu is the way there.
 class FirmPressGate {
   /// How long after a long press the finger must stay put to peek, where
-  /// the screen reports no usable pressure.
+  /// the screen reports no usable pressure. The haptic that builds towards
+  /// the peek meanwhile lasts as long.
   static const extendedHold = Duration(milliseconds: 600);
 
   /// How long after the finger goes down its pressure may reach
@@ -362,6 +367,10 @@ class FirmPressGate {
   bool _longPress = false;
   bool _firm = false;
   Timer? _holdTimer;
+
+  /// Whether the haptic of a long press held on towards its peek was sent
+  /// and not yet stopped.
+  bool _holdRamp = false;
 
   /// Runs until the progress reaches 1, or drains to 0, at its [rate].
   Timer? _progressTimer;
@@ -510,10 +519,7 @@ class FirmPressGate {
     _position = event.position;
     _lastTime = event.timeStamp;
     final distance = (_position - _downPosition).distance;
-    if (distance > kTouchSlop) {
-      _holdTimer?.cancel();
-      _holdTimer = null;
-    }
+    if (distance > kTouchSlop) _cancelHold();
     // The slop of the recognizers that share the touch: the device's, or
     // [kTouchSlop].
     if (distance > (_touchSlop() ?? kTouchSlop)) _moved = true;
@@ -590,8 +596,10 @@ class FirmPressGate {
     _longPress = true;
     _notify();
     if (_pointer != null && !_service.pressureReliable && _enabled()) {
-      _holdTimer?.cancel();
+      _cancelHold();
       _holdTimer = Timer(extendedHold, _extendedHold);
+      _holdRamp = true;
+      Haptics.instance.chatPeekRamp(0, extendedHold);
     }
     return true;
   }
@@ -617,8 +625,7 @@ class FirmPressGate {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(_anyPointer);
     }
     _pointer = null;
-    _holdTimer?.cancel();
-    _holdTimer = null;
+    _cancelHold();
     _stopProgress();
     _armed = false;
     _waiting = null;
@@ -797,8 +804,7 @@ class FirmPressGate {
     _waiting = null;
     _progress = 1;
     _service._gates.remove(this);
-    _holdTimer?.cancel();
-    _holdTimer = null;
+    _cancelHold();
     _notify();
     // The ramp ends now; whatever is left of it gives way to the heavy
     // click.
@@ -807,8 +813,24 @@ class FirmPressGate {
     onPeek(pointer, _position, afterLongPress: false);
   }
 
+  /// Ends the wait of a long press held on towards its peek, and its
+  /// haptic.
+  void _cancelHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _stopHoldRamp();
+  }
+
+  void _stopHoldRamp() {
+    if (!_holdRamp) return;
+    _holdRamp = false;
+    Haptics.instance.chatPeekRampStop();
+  }
+
   void _extendedHold() {
     _holdTimer = null;
+    // The ramp ends now and gives way to the heavy click.
+    _stopHoldRamp();
     final pointer = _pointer;
     // Not checked against [_enabled] again: the long press that came first
     // may itself have turned it off, by starting a selection.

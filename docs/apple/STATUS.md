@@ -66,7 +66,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Conversation shortcuts, direct share | Android | **half built**: the share extension declares `INSendMessageIntent` and hands the suggested conversation's room ID to the app (`ShareTarget` in the app group's defaults, taken once over the `chat.fluffy.fluffychat/share` channel), and the share sheet opens on that chat. Seen on the simulator with the room ID planted in the app group. Not seen: the system's share sheet offering a Seam conversation (the simulator shows no suggestions row), which needs a physical iPhone; Seam donates incoming messages only, and outgoing ones may be needed before iOS suggests anything | none | iOS: confirm suggestions on a device, donate sent messages if needed |
 | Unread badge | Windows taskbar | extension sets it | **seen**: against the local test server the Dock badge read `1` with one unread chat and cleared when the chat was read from another session (`_updateTaskbarBadge` in `lib/widgets/matrix.dart`) | `NSApp.dockTile.badgeLabel` from sync |
 | Effect haptics | `effect_haptics.dart` (Android channel) | **built**: `ios/Runner/EffectHaptics.swift` answers the same channel; not yet felt on a device | n/a | Core Haptics patterns behind the same channel |
-| Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. It plays only where a press arms on pressure, which needs a finger whose force varies: a 3D Touch iPhone (XS, XS Max). Other iPhones peek after a long hold, without it. The pattern builds (checked with the same code on macOS); the simulator has no haptics, so nothing plays there | n/a (Force Touch trackpad not done) | device check on a 3D Touch iPhone, and a design choice on a ramp for the long hold |
+| Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. A 3D Touch iPhone (XS, XS Max) arms on pressure and gets it as Android does; other iPhones peek after a long hold and get it over the hold (`from` 0, 600 ms, stopped when the hold is given up). The calls were seen on the simulator through the channel; the simulator has no haptics, so nothing plays there | n/a (Force Touch trackpad not done) | device check of the feel |
 | Voice transcripts | whisper (`isAndroid \|\| isWindows`) | hidden | hidden | Speech framework, on device |
 | Contacts import | Android | **seen on the simulator**: New chat offers the address book as on Android (`PhoneContacts.isSupported`), with `NSContactsUsageDescription`. Limited access (iOS 18 and later) counts as allowed and reads only the shared contacts; the system prompt is shown once, and once it was refused, or access is off in Settings, there is no offer row (the plugin reports `permanentlyDenied` or `restricted`, and a request would show nothing). Entries are matched on the device; a picked person's number or email goes to the user's bridges (`resolve_identifier`, `create_dm`), as on Android | hidden | macOS: `flutter_contacts` gate, not assessed |
 | Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | none | `NSSpellChecker` |
@@ -235,6 +235,12 @@ typing indicators, read status, app lock, one-time-code detection.
   picture, title and group name look as before (`~/.cache/seam-apple/shots/nb-*`). Whether iOS
   keeps the donation could not be seen: the simulator wrote nothing to its Biome interaction
   streams for either push.
+- 2026-12-02: the peek ramp plays during the long hold where pressure does not vary (every
+  iPhone without 3D Touch, and such Android screens), from nothing over the hold's 600 ms, as
+  Grayson decided. Seen on the simulator with a temporary log in the haptics channel handler: a
+  1.2 s hold on a chat row sent `peekRamp` (`from` 0, `durationMs` 600) 0.53 s after touch-down
+  and `peekRampStop` 0.6 s later as the peek opened; a 0.8 s hold sent the stop at the lift and
+  left the chat selected, no peek. Not felt: no Taptic Engine in the simulator.
 
 ## Needs Grayson
 
