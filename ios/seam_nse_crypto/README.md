@@ -101,9 +101,11 @@ Seam passes `secureStorage` to `MatrixSdkDatabase.init` on iOS
 (`builder.dart:144`), so the client values are also written to the keychain
 item `client_data_<clientName>`, and `getClient` lets those win over
 `box_client` (`matrix_sdk_database.dart:488-499`). `storeClient` writes both
-in the same call (:914-990), and apart from restoring a database dump
-(`importDump`, :1520-1527) nothing else writes `token` or `homeserver_url`
-to the box, so the NSE reads `box_client`.
+in the same call (:914-990). The NSE reads the keychain item first and
+`box_client` for anything it lacks, and it writes the keychain item when it
+refreshes an expired access token (`refreshAccount`), which is where the
+SDK takes the refresh token from for its own next refresh
+(`client.dart:330-331`).
 
 `EventDecryptor` follows the Dart SDK's decryption path
 (`encryption.dart:165-275`): it requires `m.megolm.v1.aes-sha2` and a
@@ -146,7 +148,7 @@ event JSON and the plaintext.
    ```swift
    Task {
        do {
-           let event = try await EventDecryptor(database: database)
+           let event = try await EventDecryptor(database: database, clientName: clientName)
                .event(roomId: roomId, eventId: eventId)
            let sender = getUserFromDatabase(database: database, userId: event.senderId, roomId: roomId)?
                .content.displayname ?? event.senderId

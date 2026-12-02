@@ -11,9 +11,10 @@ Android and Windows, then kept there as features land.
 | Xcode | 27.0 (27A266a), iOS 27.0 simulator runtime |
 | Flutter | 3.47.9 through `fvm` (`.fvmrc`); run as `fvm flutter ...` |
 | rsync | put `/usr/bin` first on `PATH`: Flutter's SwiftPM plugin copy fails with Homebrew rsync 3.4.4 (`mkdir ... SourcePackages ... No such file or directory`) |
-| Signing | no identities on the Mac yet. iOS: simulator only. macOS: `FLUTTER_XCODE_CODE_SIGN_IDENTITY=- FLUTTER_XCODE_DEVELOPMENT_TEAM= FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS=<copy of DebugProfile.entitlements without keychain-access-groups>` in front of `fvm flutter build macos --debug` (that entitlement needs a development certificate) |
+| Signing | no identities on the Mac yet. iOS: simulator only. macOS: `FLUTTER_XCODE_CODE_SIGN_IDENTITY=- FLUTTER_XCODE_DEVELOPMENT_TEAM= FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS=<copy of DebugProfile.entitlements without keychain-access-groups>` in front of `fvm flutter build macos --debug` (that entitlement needs a development certificate). The override applies to every target, the `Seam Share` extension included, so the copy keeps `com.apple.security.application-groups` |
 | Native tools | `brew install cmake ninja` (webcrypto's build hook); `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` (vodozemac) |
 | One build at a time | iOS and macOS builds share `.dart_tool` and the Swift package state; running both at once fails with unrelated errors |
+| Test account | a throwaway Synapse in a container on the Mac, `seam-test-synapse`, listening on `127.0.0.1:8008` only, data and the two test users' fixture passwords in `~/.cache/seam-apple/synapse` (`alice`, `bob`; `seed.py` has bob open a chat with alice and send messages). Sign in on the simulator with server `http://localhost:8008`. No bridges, so merged contacts and network colours are not covered |
 | Driving the app | build with `--dart-define=SEAM_DEV_CONTROL=true` and use `tools/devctl/devctl.py` with `DEVCTL_FILE` pointing at the app's `devctl.json` (docs/dev-control.md). The simulator is headless and `screencapture` has no Screen Recording permission over ssh, so this is also how macOS screenshots are taken |
 | Git | the Mac has no GitHub credentials: commit here, fetch from the laptop over ssh, push there |
 
@@ -57,13 +58,13 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 
 | Area | Android / Windows today | iOS today | macOS today | Apple route |
 |---|---|---|---|---|
-| Push delivery | UnifiedPush | **app side built**: `ApnsTokenChannel.swift`, `lib/utils/apple_push.dart`, `setupApplePush`; inert until `SEAM_PUSH_GATEWAY_URL` is set; not yet run against APNs | none (local only) | APNs token channel, `setupPusher` to the gateway |
-| Notification content | `MessagingStyle`, `Person`, sender icons | **decryption built**: `ios/seam_nse_crypto` + `EventDecryptor.swift` set sender and text; not yet run against a real database; communication notifications still to do | plain text while a window is open | decrypt in the Notification Service Extension; `INSendMessageIntent` communication notifications |
-| Notification actions | reply, mark read, mute, copy code | none | none | `UNNotificationCategory`, `UNTextInputNotificationAction` |
+| Push delivery | UnifiedPush | **seen on the simulator**: `ApnsTokenChannel.swift` gets a real APNs sandbox token (80 bytes there, so the pushkey is 160 hex characters), `setupApplePush` registers the pusher as `dev.threeonetwo.seam.ios-sandbox.<device>` (production: `.ios.<device>`), and a push sent to Apple's sandbox with the Seam sandbox key arrives. Needs `--dart-define=SEAM_PUSH_GATEWAY_URL=...`; the gateway itself (a Cloudflare Worker, `~/repos/seam-push` on the laptop) is not deployed, so no push has gone homeserver to gateway to Apple yet. Not tried on a device or with the production key | none (local only) | APNs token channel, `setupPusher` to the gateway |
+| Notification content | `MessagingStyle`, `Person`, sender icons | **seen on the simulator**: for a real APNs push the extension shows the chat name and the message text, for a plain event and for a megolm-encrypted one (decrypted with `ios/seam_nse_crypto` from the app's database). It reads `event_id`, `room_id`, `unread_count` and `client_name` from the payload. A message whose megolm session the app has not synced yet keeps the placeholder text. Shown as a communication notification (`INSendMessageIntent`): the sender's picture, or an initial on a colour when there is none, with the Seam icon as a badge; seen for a one-to-one chat, for a sender with a real picture (the extension fetches a thumbnail from the homeserver when the app has not cached one), and for a named group (sender, then the group's name). A room with no name and one other person shows as that person. An image message or sticker carries its picture as an attachment, an encrypted one decrypted in the extension (AES-256-CTR, hash checked): **half seen**. The system took the attachment for a plain and for an encrypted picture, and the stored file of the encrypted one is byte for byte the original, but this simulator draws no thumbnail (its QuickLook agent refuses the system's own request: `Invalid type identifier com.apple.private.quicklook.notification`), so how the picture looks in the banner needs a physical iPhone. Not yet seen: a group with a picture of its own, a physical device | plain text while a window is open | macOS: the same styling for local notifications |
+| Notification actions | reply, mark read, mute, copy code | **iPhone, mostly seen on the simulator**: a message push carries Reply (typed in the notification), Mark as read and Mute; a push whose message holds a one-time code carries Copy code, Reply and Mark as read instead, as on Android. None opens the app. The extension gives a push the `seam.message` category, or `seam.code` once the decrypted message holds a code (`OneTimeCode.swift`, a port of `findOneTimeCode` with the conditions of `oneTimeCodeOf`), and the notifications plugin's own keys, so the plugin routes a tap or a button to `notificationTap` like on Android; a code travels as the payload's fourth field (`FluffyChatPushPayload.code`). The categories are `darwinNotificationCategories` in `lib/utils/push_helper.dart`. Seen with real APNs sandbox pushes: tapping the banner opened its chat, a reply arrived as the signed-in user, and Mark as read moved the read marker. Seen with `simctl push` notifications that carry the plugin's keys: both button sets, and Copy code writing the code to the pasteboard and moving the read marker from the background engine, with the app suspended and with it not running. Not yet seen: the extension choosing `seam.code` for a real push, and Mute changing the room's push rule. | **written, half seen**: message notifications carry `seam.message` or, when `oneTimeCodeOf` finds a code, `seam.code`, with the same buttons as iPhone, and the system log shows macOS delivering each with its category. How the buttons look and whether they act is unseen: the screen cannot be captured over ssh, so it needs a look at the Mac. | `UNNotificationCategory`, `UNTextInputNotificationAction` |
 | Photos in notifications | Android | none | none | `UNNotificationAttachment` from the extension |
 | Group collage icon | Android shortcut icon, Windows toast | room avatar only | none | collage rendered for the intent's `INImage` |
-| Conversation shortcuts, direct share | Android | none | none | `INInteraction` donation, share suggestions |
-| Unread badge | Windows taskbar | extension sets it | **built**: the Dock icon shows the unread chat count on every sync (`_updateTaskbarBadge` in `lib/widgets/matrix.dart`); not yet seen with an account | `NSApp.dockTile.badgeLabel` from sync |
+| Conversation shortcuts, direct share | Android | **half built**: the share extension declares `INSendMessageIntent` and hands the suggested conversation's room ID to the app (`ShareTarget` in the app group's defaults, taken once over the `chat.fluffy.fluffychat/share` channel), and the share sheet opens on that chat. Seen on the simulator with the room ID planted in the app group. Not seen: the system's share sheet offering a Seam conversation (the simulator shows no suggestions row), which needs a physical iPhone; Seam donates incoming messages only, and outgoing ones may be needed before iOS suggests anything | none | iOS: confirm suggestions on a device, donate sent messages if needed |
+| Unread badge | Windows taskbar | extension sets it | **seen**: against the local test server the Dock badge read `1` with one unread chat and cleared when the chat was read from another session (`_updateTaskbarBadge` in `lib/widgets/matrix.dart`) | `NSApp.dockTile.badgeLabel` from sync |
 | Effect haptics | `effect_haptics.dart` (Android channel) | **built**: `ios/Runner/EffectHaptics.swift` answers the same channel; not yet felt on a device | n/a | Core Haptics patterns behind the same channel |
 | Voice transcripts | whisper (`isAndroid \|\| isWindows`) | hidden | hidden | Speech framework, on device |
 | Contacts import | Android | hidden | hidden | `flutter_contacts` gate plus purpose string |
@@ -71,10 +72,11 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Context menus | Windows native menu | Flutter menu | Flutter menu | `SystemContextMenu` on iOS, `NSMenu` on macOS |
 | Chat windows | Windows | n/a | hidden | one `NSWindow` per chat |
 | Stay running, launch at login | Windows tray | n/a | quits with the last window | keep running after close, `SMAppService`, `NSStatusItem` |
-| Menu bar | n/a | n/a | **built**: `lib/widgets/mac_menu_bar.dart` (Settings, New chat, New group, Edit commands, Chats, Window); menu read back from the running app, items not yet exercised signed in; File/Edit/View/Window/Undo/Redo titles are English only | `PlatformMenuBar` |
+| Menu bar | n/a | n/a | **built**: `lib/widgets/mac_menu_bar.dart` (Settings, New chat, New group, Edit commands, Chats, Window); signed in, Settings, New chat, New group and Chats each went to their route when clicked through accessibility; File/Edit/View/Window/Undo/Redo titles are English only | `PlatformMenuBar` |
 | Title bar with search | `WindowsChrome` | n/a | standard | unified `NSToolbar` title bar |
-| Data detectors | Android `TextClassifier`, Windows Seam's own (`lib/utils/data_detectors`, branch `feat/data-detectors-v3`) | **built**: `ios/Runner/DataDetectors.swift` answers `chat.fluffy.fluffychat/data_detectors` with `NSDataDetector` (Maps, Call, FaceTime, Create Event, Show in Calendar); compiles, not yet seen in a chat; relative dates resolve from today, titles are English, no icons | Seam's own Dart detector | `NSDataDetector` behind that channel (contract in `data_detector_platform.dart`) |
-| Share-to | Android intents (`SEND`, `SEND_MULTIPLE`, any type) | upstream share extension, three known gaps: at most 10 images, movies or files per share (an 11th hides Seam from the sheet); no rule for items offered as data (vCard, pass, note attachment), and `RSIShareViewController` only accepts a `String`, `URL` or `UIImage`, so widening the rule alone would list Seam and then drop the item; slow-motion video not checked on a device | none: no share extension, no `CFBundleDocumentTypes`, so Seam is absent from the Share menu and Open With | iOS: own `ShareViewController` that copies any attachment into the app group, then a `SUBQUERY` activation rule; macOS: share extension plus document types |
+| Data detectors | Android `TextClassifier`, Windows Seam's own (`lib/utils/data_detectors`, branch `feat/data-detectors-v3`) | **built**: `ios/Runner/DataDetectors.swift` answers `chat.fluffy.fluffychat/data_detectors` with `NSDataDetector` (Maps, Call, FaceTime, Create Event, Show in Calendar); seen in a chat on the simulator: address, date, phone and flight are underlined, the tap menu lists Create Event and Show in Calendar before Seam's Copy, and Create Event opens the system sheet on the right day and hour. Call, FaceTime and Maps not exercised (the simulator has no phone). Relative dates resolve from today, titles are English, no icons | Seam's own Dart detector | `NSDataDetector` behind that channel (contract in `data_detector_platform.dart`) |
+| Sending in the background | `SendingService`, a foreground service with a notification | **built, half seen**: `SendingTask` (ios/Runner/SendingTask.swift) answers the `chat.fluffy.fluffychat/sending` channel: a UIKit background task on every version, and from iOS 26 a continued processing task the system shows with "Sending 2 files" and its progress (identifier `<bundle id>.sending` in `BGTaskSchedulerPermittedIdentifiers`). Seen on the simulator: the UIKit task begins with a send and ends with it, and the continued request is submitted with the right title. Not seen: the continued task itself, which the simulator refuses ("BGTaskScheduler is not available on this platform"), so a large video outliving the app on screen needs a physical iPhone | nothing needed, the process keeps running | iOS: device check with a large video |
+| Share-to | Android intents (`SEND`, `SEND_MULTIPLE`, any type) | **built**: Seam's own `ShareViewController` copies every attachment as a file into the app group's `SharedItems` folder and a `SUBQUERY` activation rule takes any number of data, link or text items. Seen on the simulator against the local test server: 12 photos from Photos list Seam, are staged on the New chat screen, and arrive on the server as 12 `m.image` messages. What is shared opens in the share sheet Android shows (`ShareSheetPage.presentInApp`): To field, recent chats, the picked chat's own page and composer, then a Sent to / View confirmation; seen with one photo sent to a chat. It opens in Seam, over the page Seam is on, so the app that shared is not visible above it as on Android. Not yet seen: a contact card or pass, slow-motion video, a physical device | **built, app side seen in part**: the `Seam Share` extension (`macos/Seam Share/`, AppKit, no Flutter) takes the same data, link and text items, copies each into a folder of its own under the app group `8MRX27GBLK.dev.threeonetwo.seam` (`SharedItems/<time>-<uuid>/`, list in `Share.json`) and opens the app that embeds it with `ShareMedia-dev.threeonetwo.seam:share`. `Runner/ShareIntake.swift` answers the receive_sharing_intent channels, so Dart takes the share exactly as on iOS (`ShareSheetPage.receivesFromExtension`) and shows the sheet as the desktop dialog `ShareSheetPage.present` draws. Files opened with Seam from Finder's Open With (`CFBundleDocumentTypes`, rank Alternate: images, movies, audio, PDF, any data) go the same way, from where they are. Seen: the extension builds into `Seam.app/Contents/PlugIns`, the system registers it, and once enabled in System Settings (Login Items & Extensions, Sharing) AppKit offers Seam for a link, text and a file. Opening a PNG with the running app (`open -a Seam.app file.png`, as Open With does) showed the desktop dialog with the photo staged, through `ShareIntake` and the plugin channels. Ad hoc builds: macOS refuses the group container to an app with no team ID ("Group containers identifiers should be prefixed by requestor's team ID") and asks the user "would like to access data from other apps" instead, so an unattended share was not run. Not yet seen: a share from Finder, Safari, Photos or Preview reaching the sheet; a signed build | macOS: see a share and an Open With end to end in a signed build |
 | Push settings row | UnifiedPush distributors | hidden | hidden | APNs status row |
 
 ### Present through a fallback, below parity
@@ -108,11 +110,105 @@ typing indicators, read status, app lock, one-time-code detection.
 - 2026-11-27 (night): macOS menu bar and Dock badge wiring; macOS debug build green. `dart analyze`
   cannot run here: the `dart_code_linter` analyzer plugin fails to resolve (`version "latest"`).
 
+- 2026-11-28 (overnight): iOS data detectors (`NSDataDetector` behind the shared channel), Seam's own
+  share extension (12 photos from Photos arrive as 12 files), pusher app ids per APNs environment
+  (`dev.threeonetwo.seam.ios` and `.ios-sandbox`), and the layered icon `ios/Runner/AppIcon.icon`
+  (Icon Composer format: `brand/apple/icon-composer` layers at scale 1024/432 on a cobalt fill,
+  dark and tinted left to the system). The iOS 27 simulator Home Screen shows the layered icon; the
+  flat `AppIcon.appiconset` stays as the icon for iOS 17 and 18. Simulator taps and screenshots of
+  other apps come from a scripted XCUITest driver kept outside the repo
+  (`~/.cache/seam-apple/uidriver`).
+
+- 2026-11-28 (overnight): privacy manifests `ios/Runner/PrivacyInfo.xcprivacy` and
+  `ios/Seam Share/PrivacyInfo.xcprivacy`: no tracking, no collected data types, `UserDefaults`
+  reasons CA92.1 (the app's own) and 1C8F.1 (the app group). The collected data answer must match
+  the App Store privacy labels (stores session to confirm). macOS has none yet.
+
+- 2026-11-28 (overnight): signed in on the simulator against a local test homeserver, which
+  unblocked in-app checks without the store reviewer's account. Seen working there: sign-in with a
+  password, chat list with unread count, data detectors and Create Event, 12 shared photos sent.
+  Found on the way: the New chat screen's recent conversation rows carry no accessibility label
+  (the driver could not find "Group with bob" by name; VoiceOver users likely cannot either).
+
+- 2026-11-28 (overnight): Mac app signed in to the local test server as the second user (ad hoc
+  signed, no keychain group). Menu items and Dock badge seen working. Emoji button: it reaches
+  `TSMLaunchCharacterPalette`, which answers `okToLaunch: 0`; the system's own Edit > Emoji &
+  Symbols gets the same refusal in this session, where another app (a KVM viewer) holds the front
+  and Seam cannot be made frontmost over ssh. So the Character Viewer and the emoji landing in
+  the composer still need a look at the Mac in person.
+
+- 2026-11-28 (overnight): first real pushes. `simctl push` does not start the notification
+  extension, so the test sends to Apple's sandbox API with the Seam sandbox key (through
+  sandbroker) and the simulator's own APNs token. Found and fixed on the way: the extension only
+  understood FluffyChat's gateway payload (`counts` and `devices` JSON strings) and fell back to
+  "New message - open app to read"; Runner defines no `DEBUG` condition, so the APNs environment
+  was reported as production on a simulator.
+
+- 2026-11-28 morning: merged integration2 `af686eb4e`; both platforms build. iPhone pushes gained
+  Reply and Mark as read, verified against the test server with real sandbox pushes.
+  **Found and fixed:** the extension read the access token from the app's database and could not
+  refresh it. On a server with refreshable tokens (Synapse's default lifetime is 5 minutes) the
+  token has expired once the app has been in the background longer than that, the event fetch
+  answers 401 "Access token has expired", and the push showed "New message - open app to read"
+  (reproduced twice). The extension now refreshes an expired token itself and writes the new pair
+  to the keychain record the SDK reads before its own refresh; both sides hold a file lock in the
+  app group while refreshing (`lib/utils/session_refresh_lock.dart`). Seen: app 7 minutes in the
+  background, push shows the text (server log: 401, refresh 200, event 200), app reopened still
+  signed in and syncing. An account signed in through a homeserver's OIDC provider (matrix.org's MAS) is covered too: it
+  refreshes at the provider's token endpoint, and the expired token there answers `M_UNKNOWN_TOKEN`
+  with `soft_logout: false`, so a refresh is tried for any unknown token while a refresh token is
+  held. Seen against a local Synapse with MAS 1.30 (`~/.cache/seam-apple/mas` on the MacBook, 2
+  minute tokens): Seam signed in on the simulator through the MAS page as a second account, and
+  after 160 seconds in the background a push showed the text (event 401, auth_metadata 200, token
+  200 from the extension, event 200); the app reopened still signed in and syncing. Not seen:
+  matrix.org itself.
+- 2026-12-01: merged integration2 `c8c523276` then `8ffb52456`; both platforms build and the
+  simulator reopens signed in. Sharing into Seam on iPhone now uses the share sheet (shared Dart on
+  `feat/share-sheet-ios-shared`, four tests in `test/pages/share_sheet/share_sheet_page_test.dart`),
+  with the suggested conversation passed from the extension to the To field. The push gateway is
+  live at `push.seam.312.dev`; the route through it is not tested yet.
+- 2026-12-01: macOS share-to. A `Seam Share` share extension target in `macos/Runner.xcodeproj`
+  (bundle id `dev.threeonetwo.seam.share`, display name Seam) and an app side in
+  `Runner/ShareIntake.swift`; on macOS the chat list takes shares as on iOS and shows the share
+  sheet in the desktop dialog (mockups in `build/share_sheet_built/mac-*.png`). Open With from
+  Finder feeds the same channel. The app group is the team-prefixed form, which a signed Mac
+  build can use without a provisioning profile naming it; the `group.` form iOS uses needs one
+  on macOS.
+  Measured: an ad hoc signed app or extension can carry either app group form
+  (`8MRX27GBLK.dev.threeonetwo.seam` or `group.dev.threeonetwo.seam`) and a probe run from a shell
+  writes to it, but launched normally containermanagerd rejects the request for want of a team ID
+  and tccd prompts "Seam would like to access data from other apps"; the main thread waited on
+  that prompt, so the container is read off it. The local entitlements override
+  (`FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS`) applies to every target, the extension included, so the
+  local copy carries the app group too. A new third-party share extension starts switched off:
+  Seam is offered in the Share menu only after it is enabled (`pluginkit -e use -i
+  dev.threeonetwo.seam.share`, or System Settings). A Finder folder is offered too (it is a file
+  URL) and is skipped.
+- 2026-12-01 (night): iPhone holds a background task while files send (`SendingTask`), and the
+  Mac got its share extension and Open With (see Share-to). Device checks now waiting on signing:
+  share suggestions, a large upload after leaving the app, the photo in a push, and the first push
+  through `push.seam.312.dev`.
+- 2026-12-01: Mute and Copy code on iPhone and Mac notifications, in a second category
+  (`seam.code`) since Apple fixes a category's buttons. On the simulator Copy code wrote the
+  pasteboard from the background engine without bringing the app forward, measured with
+  `simctl pbpaste` with the app suspended and with it not running, so the button does not open
+  the app. The Swift port of the code detector agrees with the 27 cases of
+  `test/utils/one_time_code_test.dart` and with the Dart original on 120,000 generated texts.
+- 2026-12-01 (late): a notification button pressed while the app was not running signed the
+  account out. The app registered its isolate for button presses on Android only, so on iOS every
+  press made a second client; a press that launched the app raced the app's own start, which failed
+  on the locked database, and the SDK cleared the session. The app registers on iOS too and the
+  handler waits for it (`mainIsolatePort`). Seen on the simulator with the app terminated: the
+  press goes to the app's isolate, one client start per account, read marker moved. The simulator's
+  first test account (alice) was signed out by the bug and has to be signed in again.
+
 ## Needs Grayson
 
 1. Push gateway decision (asked).
 2. A signing identity on the Mac (Xcode signed in to the 312.dev team, or development certificates
    made through the App Store Connect API): needed for the macOS keychain, any run on a real
-   iPhone, push, and app groups on device.
+   iPhone, push, and app groups on device. On the Mac it also lets the app and the `Seam Share`
+   extension (`dev.threeonetwo.seam.share`, App ID shared with iOS) open their app group without
+   the "access data from other apps" prompt.
 3. An account to sign in with on the simulator and the Mac (the only test account is the store
    reviewer's `@seam-review:matrix.org`, which has no bridges).

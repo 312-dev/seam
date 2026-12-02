@@ -8,6 +8,11 @@ import 'package:matrix/matrix.dart';
 /// The one-time passcode in [event], see [findOneTimeCode], when it is a
 /// text message or notice from someone else. A message sent with invisible
 /// ink keeps its text hidden outside its bubble, so it offers no code.
+///
+/// The iOS notification service extension applies the same conditions to a
+/// push (`NotificationService.oneTimeCode(of:ownUserId:)` in
+/// ios/Notification Service Extension/NotificationService.swift): change
+/// the two together.
 String? oneTimeCodeOf(Event event) {
   if (event.redacted ||
       event.type != EventTypes.Message ||
@@ -47,6 +52,11 @@ const _maxKeywordDistance = 40;
 /// phone number, a date, a price or another longer number are skipped, and
 /// so is a bare year unless the keyword introduces it ("code: 2024"). When
 /// several numbers qualify, the one closest to a keyword wins.
+///
+/// The iOS notification service extension has a port of this, down to the
+/// regular expressions (ios/Notification Service Extension/OneTimeCode.swift),
+/// to pick the buttons of a push: change the two together, and run the cases
+/// of test/utils/one_time_code_test.dart through the port.
 String? findOneTimeCode(String text) {
   final keywords = _keyword.allMatches(text).toList();
   if (keywords.isEmpty) return null;

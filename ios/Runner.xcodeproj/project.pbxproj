@@ -12,11 +12,15 @@
 		4D7E64029D4FD28C49195440 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A10C8CDB1851C88CB4252CE /* Pods_Runner.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		5EA4A9050000000000000001 /* ApnsTokenChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000002 /* ApnsTokenChannel.swift */; };
+		5EA4A905000000000000000D /* SendingTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A905000000000000000E /* SendingTask.swift */; };
 		5EA4A9050000000000000003 /* EffectHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000004 /* EffectHaptics.swift */; };
 		5EA4A9050000000000000005 /* DataDetectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000006 /* DataDetectors.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
+		5EA4A9050000000000000007 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000008 /* AppIcon.icon */; };
+		5EA4A9050000000000000009 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5EA4A905000000000000000A /* PrivacyInfo.xcprivacy */; };
+		5EA4A905000000000000000B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5EA4A905000000000000000C /* PrivacyInfo.xcprivacy */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		C1005C45261071B5002F4F32 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1005C44261071B5002F4F32 /* ShareViewController.swift */; };
 		C1005C48261071B5002F4F32 /* MainInterface.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C1005C46261071B5002F4F32 /* MainInterface.storyboard */; };
@@ -82,6 +86,7 @@
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000002 /* ApnsTokenChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApnsTokenChannel.swift; sourceTree = "<group>"; };
+		5EA4A905000000000000000E /* SendingTask.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendingTask.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000004 /* EffectHaptics.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EffectHaptics.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000006 /* DataDetectors.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DataDetectors.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -92,6 +97,9 @@
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		97C146FB1CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5EA4A9050000000000000008 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		5EA4A905000000000000000A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5EA4A905000000000000000C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C1005C42261071B5002F4F32 /* Seam Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Seam Share.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -197,6 +205,8 @@
 				C149567D25C7276200A16396 /* Runner.entitlements */,
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
+				5EA4A9050000000000000008 /* AppIcon.icon */,
+				5EA4A905000000000000000A /* PrivacyInfo.xcprivacy */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -205,6 +215,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				5EA4A9050000000000000002 /* ApnsTokenChannel.swift */,
+				5EA4A905000000000000000E /* SendingTask.swift */,
 				5EA4A9050000000000000004 /* EffectHaptics.swift */,
 				5EA4A9050000000000000006 /* DataDetectors.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -230,6 +241,7 @@
 				C1005C44261071B5002F4F32 /* ShareViewController.swift */,
 				C1005C46261071B5002F4F32 /* MainInterface.storyboard */,
 				C1005C49261071B5002F4F32 /* Info.plist */,
+				5EA4A905000000000000000C /* PrivacyInfo.xcprivacy */,
 			);
 			path = "Seam Share";
 			sourceTree = "<group>";
@@ -370,6 +382,8 @@
 				C137635E2AD1446100A8F905 /* notification.caf in Resources */,
 				C1A5E0012F3A000100B0D001 /* new_message.wav in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
+				5EA4A9050000000000000007 /* AppIcon.icon in Resources */,
+				5EA4A9050000000000000009 /* PrivacyInfo.xcprivacy in Resources */,
 				C14695672E642E450075F2F7 /* Localizable.xcstrings in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 			);
@@ -381,6 +395,7 @@
 			files = (
 				C14695682E642E450075F2F7 /* Localizable.xcstrings in Resources */,
 				C1005C48261071B5002F4F32 /* MainInterface.storyboard in Resources */,
+				5EA4A905000000000000000B /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -495,6 +510,7 @@
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				5EA4A9050000000000000001 /* ApnsTokenChannel.swift in Sources */,
+				5EA4A905000000000000000D /* SendingTask.swift in Sources */,
 				5EA4A9050000000000000003 /* EffectHaptics.swift in Sources */,
 				5EA4A9050000000000000005 /* DataDetectors.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,

@@ -77,7 +77,11 @@ void main(List<String> args) => runZonedGuarded(() async {
       'Google Sans Flex',
     ], await rootBundle.loadString('assets/fonts/google_sans_flex/OFL.txt'));
   });
-  if (PlatformInfos.isAndroid) {
+  // Where a notification button pressed while the app runs is handed over
+  // (see notificationTapBackground). On iOS the app's own isolate also starts
+  // when a button press launches the process, and it has to be the only one
+  // that opens the account's database.
+  if (PlatformInfos.isAndroid || PlatformInfos.isIOS) {
     final port = mainIsolateReceivePort = ReceivePort();
     IsolateNameServer.removePortNameMapping(AppConfig.mainIsolatePortName);
     IsolateNameServer.registerPortWithName(
