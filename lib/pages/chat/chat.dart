@@ -2815,6 +2815,7 @@ class ChatController extends State<ChatPageWithRoom>
     bool timelineReloaded = false,
     bool openThread = false,
   }) async {
+    if (!mounted) return;
     releaseReadMarker();
     final foundEvent = timeline!.events.firstWhereOrNull(
       (event) => event.eventId == eventId,
