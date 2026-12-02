@@ -23,6 +23,7 @@ import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
 import 'package:fluffychat/pages/chat/failed_send_sheet.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
+import 'package:fluffychat/pages/chat/mention_controller.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
 import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
@@ -34,6 +35,7 @@ import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
+import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
@@ -49,8 +51,10 @@ import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/utils/merged_contacts/same_member.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/native_emoji_picker.dart';
 import 'package:fluffychat/utils/ogg_opus_remuxer.dart';
@@ -453,6 +457,9 @@ class ChatController extends State<ChatPageWithRoom>
 
   String pendingText = '';
 
+  /// The mentions in [pendingText].
+  List<ComposerMention> _pendingMentions = const [];
+
   bool showEmojiPicker = false;
 
   /// Whether the add button's attachment panel is open in place of the
@@ -787,12 +794,42 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
+  /// Who the composer's mention of [userId] stands for in the room the next
+  /// message goes to: the same person's member there, on another network of
+  /// a merged chat, or null when they have no one there (see
+  /// sameMemberIn).
+  String? _memberWhereSent(String userId) {
+    final target = composerRoom;
+    return sameMemberIn(
+      target,
+      isMerged ? mergedContact?.rooms ?? [room] : [room],
+      userId,
+      identifiersOf: MergeSuggestionService.forClient(
+        target.client,
+      ).identifiersOfUser,
+    );
+  }
+
+  /// Where a draft's mentions are kept, next to its text.
+  String get _draftMentionsKey => '$_draftKey.mentions';
+
   void _loadDraft() {
     final prefs = Matrix.of(context).store;
     final draft = prefs.getString(_draftKey);
     if (draft != null && draft.isNotEmpty) {
-      sendController.text = draft;
+      // A draft kept before mentions were bound has none.
+      sendController.setTextWithMentions(
+        draft,
+        ComposerMention.listFromJson(prefs.getString(_draftMentionsKey)),
+      );
     }
+  }
+
+  /// Forgets the chat's draft and its mentions.
+  void _removeDraft() {
+    final store = Matrix.of(context).store;
+    store.remove(_draftKey);
+    store.remove(_draftMentionsKey);
   }
 
   /// Whether the composer holds a share from [ChatPageWithRoom.share] that
@@ -1003,6 +1040,7 @@ class ChatController extends State<ChatPageWithRoom>
 
   @override
   void initState() {
+    sendController.memberWhereSent = _memberWhereSent;
     inputFocus = FocusNode(onKeyEvent: _customEnterKeyHandling);
 
     // A gallery pick the activity received while it was being recreated.
@@ -1530,7 +1568,8 @@ class ChatController extends State<ChatPageWithRoom>
     super.dispose();
   }
 
-  TextEditingController sendController = TextEditingController();
+  /// The composer's text, with the mentions picked into it.
+  MentionController sendController = MentionController();
 
   void setSendingClient(Client c) {
     // first cancel typing with the old sending client
@@ -1623,7 +1662,7 @@ class ChatController extends State<ChatPageWithRoom>
       future: () => composerRoom.scheduleTextMessage(store, text, sendAt),
     );
     if (result.error != null || !mounted) return;
-    store.remove(_draftKey);
+    _removeDraft();
     setState(() {
       sendController.clear();
       inputTextIsEmpty.value = true;
@@ -1735,6 +1774,8 @@ class ChatController extends State<ChatPageWithRoom>
       final caption = editEvent == null && sendController.text.trim().isNotEmpty
           ? sendController.text
           : null;
+      // Taken now: the composer is emptied before the files go.
+      final captionMentions = sendController.mentionsWhereSent;
       // A reply with files sends them as the reply, the caption with the
       // last of them.
       final inReplyTo = editEvent == null ? replyEvent : null;
@@ -1746,7 +1787,7 @@ class ChatController extends State<ChatPageWithRoom>
       });
       if (caption != null) {
         _storeInputTimeoutTimer?.cancel();
-        if (!_holdsShare) Matrix.of(context).store.remove(_draftKey);
+        if (!_holdsShare) _removeDraft();
         _clearComposerAfterSend();
       } else if (inReplyTo != null) {
         setState(() => replyEvent = null);
@@ -1759,6 +1800,7 @@ class ChatController extends State<ChatPageWithRoom>
         room: target,
         files: files,
         caption: caption,
+        captionMentions: captionMentions,
         inReplyTo: inReplyTo,
         effect: effect,
         threadRootEventId: activeThreadId,
@@ -1776,7 +1818,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (!sentAttachments) FeedbackCues.instance.messageSent();
     _storeInputTimeoutTimer?.cancel();
     // The chat's own draft stays for later while the text is a share.
-    if (!_holdsShare) Matrix.of(context).store.remove(_draftKey);
+    if (!_holdsShare) _removeDraft();
     var parseCommands = true;
 
     final commandMatch = RegExp(r'^\/(\w+)').firstMatch(sendController.text);
@@ -1799,13 +1841,16 @@ class ChatController extends State<ChatPageWithRoom>
       textSent = target.sendTextEventWithEffect(
         sendController.text,
         effect,
+        mentions: sendController.mentionsWhereSent,
         inReplyTo: replyEvent,
         threadRootEventId: activeThreadId,
       );
     } else {
-      // A mention reads "@Name" in what goes out, not "@[Name]".
+      // Picked mentions go out bound to their members, and any "@[Name]"
+      // reads "@Name" (see MentionContent).
       textSent = target.sendTextWithMentions(
         sendController.text,
+        mentions: sendController.mentionsWhereSent,
         inReplyTo: replyEvent,
         editEventId: editEvent?.eventId,
         parseCommands: parseCommands,
@@ -1832,11 +1877,12 @@ class ChatController extends State<ChatPageWithRoom>
       selection: const TextSelection.collapsed(offset: 0),
     );
     setState(() {
-      sendController.text = pendingText;
+      sendController.setTextWithMentions(pendingText, _pendingMentions);
       inputTextIsEmpty.value = pendingText.isEmpty;
       replyEvent = null;
       editEvent = null;
       pendingText = '';
+      _pendingMentions = const [];
     });
     _afterNewMessage();
   }
@@ -2768,13 +2814,26 @@ class ChatController extends State<ChatPageWithRoom>
     setSendingClient(client);
     setState(() {
       pendingText = sendController.text;
+      _pendingMentions = sendController.mentions;
       editEvent = event;
-      sendController.text = event
-          .getDisplayEvent(timeline)
-          .calcLocalizedBody(MatrixLocals(L10n.of(context)), hideReply: true);
+      // Its mentions come back bound, as they were picked.
+      final edited = _textToEdit(event, timeline);
+      sendController.setTextWithMentions(edited.text, edited.mentions);
       if (clearSelection) selectedEvents.clear();
     });
     inputFocus.requestFocus();
+  }
+
+  /// The text and mentions of [event] as the composer holds them to edit it.
+  ({String text, List<ComposerMention> mentions}) _textToEdit(
+    Event event,
+    Timeline timeline,
+  ) {
+    final shown = event.getDisplayEvent(timeline);
+    return mentionsToEdit(
+      shown,
+      shown.calcLocalizedBody(MatrixLocals(L10n.of(context)), hideReply: true),
+    );
   }
 
   void editSelectedEventAction() {
@@ -3023,7 +3082,14 @@ class ChatController extends State<ChatPageWithRoom>
     if (!_holdsShare) {
       _storeInputTimeoutTimer = Timer(_storeInputTimeout, () async {
         final prefs = Matrix.of(context).store;
-        await prefs.setString(_draftKey, text);
+        // The composer's text as it is now, which deleting a mention's last
+        // word rewrites after the keyboard's change.
+        await prefs.setString(_draftKey, sendController.text);
+        if (sendController.mentions.isEmpty) {
+          await prefs.remove(_draftMentionsKey);
+        } else {
+          await prefs.setString(_draftMentionsKey, sendController.mentionsJson);
+        }
       });
     }
     if (text.endsWith(' ') && Matrix.of(context).hasComplexBundles) {
@@ -3085,17 +3151,16 @@ class ChatController extends State<ChatPageWithRoom>
 
   void cancelReplyEventAction() => setState(() {
     if (editEvent != null) {
-      sendController.text = pendingText;
+      sendController.setTextWithMentions(pendingText, _pendingMentions);
       pendingText = '';
+      _pendingMentions = const [];
     }
     replyEvent = null;
     editEvent = null;
   });
 
   Future<void> _cancelEditWithConfirmation() async {
-    final originalText = editEvent!
-        .getDisplayEvent(timeline!)
-        .calcLocalizedBody(MatrixLocals(L10n.of(context)), hideReply: true);
+    final originalText = _textToEdit(editEvent!, timeline!).text;
 
     if (sendController.text != originalText) {
       final result = await showOkCancelAlertDialog(

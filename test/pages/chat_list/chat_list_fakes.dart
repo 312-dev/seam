@@ -201,6 +201,41 @@ class FakeChatListRoom extends Room {
     return '\$file${sentFiles.length}';
   }
 
+  /// Whether [sendEvent] records the content of each event in [sentEvents]
+  /// instead of sending it.
+  bool recordEvents = false;
+
+  /// The content [sendEvent] was asked to send while [recordEvents], with
+  /// the event each one edits, if any.
+  final sentEvents = <({Map<String, dynamic> content, String? editEventId})>[];
+
+  @override
+  Future<String?> sendEvent(
+    Map<String, dynamic> content, {
+    String type = EventTypes.Message,
+    String? txid,
+    Event? inReplyTo,
+    String? editEventId,
+    String? threadRootEventId,
+    String? threadLastEventId,
+    bool displayPendingEvent = true,
+  }) async {
+    if (!recordEvents) {
+      return super.sendEvent(
+        content,
+        type: type,
+        txid: txid,
+        inReplyTo: inReplyTo,
+        editEventId: editEventId,
+        threadRootEventId: threadRootEventId,
+        threadLastEventId: threadLastEventId,
+        displayPendingEvent: displayPendingEvent,
+      );
+    }
+    sentEvents.add((content: content, editEventId: editEventId));
+    return '\$event${sentEvents.length}';
+  }
+
   /// Whether [sendTextEvent] records the messages in [sentTexts] instead of
   /// sending them.
   bool recordTexts = false;

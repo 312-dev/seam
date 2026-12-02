@@ -10,6 +10,7 @@
 library;
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
@@ -132,30 +133,53 @@ bool canSendMessageEffects(Room room) {
 
 extension SendWithEffect on Room {
   /// The content of a text message saying [text] with [effect], formatted
-  /// from Markdown as [Room.sendTextEvent] formats it.
+  /// from Markdown as [Room.sendTextEvent] formats it, with [mentions]
+  /// picked into it (see [formattedContent]).
   Map<String, Object?> textContentWithEffect(
     String text,
-    MessageEffect effect,
-  ) => withEffect(formattedContent(text), effect);
+    MessageEffect effect, {
+    List<ComposerMention> mentions = const [],
+    Event? inReplyTo,
+  }) => withEffect(
+    formattedContent(text, mentions: mentions, inReplyTo: inReplyTo),
+    effect,
+  );
 
   /// The content of a text message saying [text], formatted from Markdown
-  /// as [Room.sendTextEvent] formats it, except that a mention of a member
-  /// the composer wrote as "@[Name]" reads "@Name" in the body and in its
-  /// link (see unbracketMentions). Also the caption on a file sent with
-  /// text.
-  Map<String, Object?> formattedContent(String text) {
+  /// as [Room.sendTextEvent] formats it, also the caption on a file sent
+  /// with text. Each of [mentions], picked in the composer and bound to a
+  /// member, says "@Name" in the body and links to its member with its name
+  /// in the formatted body; a mention of a member written "@[Name]" (see
+  /// unbracketMentions) reads the same. The members mentioned, and the
+  /// sender of [inReplyTo], are in `m.mentions`.
+  Map<String, Object?> formattedContent(
+    String text, {
+    List<ComposerMention> mentions = const [],
+    Event? inReplyTo,
+  }) {
+    final bound = validMentions(text, mentions);
+    final names = [for (final m in bound) text.substring(m.start, m.end)];
+    // A bound mention stands in the text as a placeholder that Markdown
+    // leaves alone, and comes back as its name once the text is formatted.
+    final marked = markMentions(text, bound);
     final content = <String, Object?>{
       'msgtype': MessageTypes.Text,
-      'body': unbracketMentions(text, (mention) => getMention(mention) != null),
-    };
-    final html = unbracketMentionLinks(
-      markdown(
-        text,
-        getEmotePacks: () => getImagePacksFlat(ImagePackUsage.emoticon),
-        getMention: getMention,
-        convertLinebreaks: client.convertLinebreaksInFormatting,
-        enableLatex: client.enableLatexMarkdown,
+      'body': unmarkMentions(
+        unbracketMentions(marked, (mention) => getMention(mention) != null),
+        (i) => '@${names[i]}',
       ),
+    };
+    final html = unmarkMentions(
+      unbracketMentionLinks(
+        markdown(
+          marked,
+          getEmotePacks: () => getImagePacksFlat(ImagePackUsage.emoticon),
+          getMention: getMention,
+          convertLinebreaks: client.convertLinebreaksInFormatting,
+          enableLatex: client.enableLatexMarkdown,
+        ),
+      ),
+      (i) => mentionLink(bound[i].userId, names[i]),
     );
     // Markdown that only escaped the text added nothing worth sending.
     final plain = html
@@ -165,10 +189,16 @@ extension SendWithEffect on Room {
         .replaceAll('&quot;', '"')
         .replaceAll('&#39;', "'")
         .replaceAll('&amp;', '&');
-    if (plain != text) {
+    if (bound.isNotEmpty || plain != text) {
       content['format'] = 'org.matrix.custom.html';
       content['formatted_body'] = html;
     }
+    final mentioned = mentionsIn(
+      marked,
+      userIds: [for (final m in bound) m.userId],
+      inReplyTo: inReplyTo,
+    );
+    if (mentioned != null) content['m.mentions'] = mentioned;
     return content;
   }
 
@@ -177,11 +207,19 @@ extension SendWithEffect on Room {
   Future<String?> sendTextEventWithEffect(
     String text,
     MessageEffect effect, {
+    List<ComposerMention> mentions = const [],
     Event? inReplyTo,
     String? threadRootEventId,
     String? threadLastEventId,
   }) => sendEvent(
-    Map<String, dynamic>.of(textContentWithEffect(text, effect)),
+    Map<String, dynamic>.of(
+      textContentWithEffect(
+        text,
+        effect,
+        mentions: mentions,
+        inReplyTo: inReplyTo,
+      ),
+    ),
     inReplyTo: inReplyTo,
     threadRootEventId: threadRootEventId,
     threadLastEventId: threadLastEventId,
