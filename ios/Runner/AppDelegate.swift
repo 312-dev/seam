@@ -28,6 +28,7 @@ import flutter_local_notifications
     ShareTarget.attach(to: engineBridge.applicationRegistrar.messenger())
     SendingTask.shared.attach(to: engineBridge.applicationRegistrar.messenger())
     VoiceTranscriptionChannel.attach(to: engineBridge.applicationRegistrar.messenger())
+    MediaPickerChannel.shared.attach(to: engineBridge.applicationRegistrar.messenger())
 
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
