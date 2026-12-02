@@ -22,6 +22,10 @@ class MainFlutterWindow: NSWindow {
     // (SpellCheckChannel.swift).
     SpellCheckChannel.attach(to: flutterViewController.engine.binaryMessenger)
 
+    // Video posters and the thumbnails of videos being sent, with
+    // AVFoundation (VideoPosterChannel.swift).
+    VideoPosterChannel.attach(to: flutterViewController.engine.binaryMessenger)
+
     super.awakeFromNib()
   }
 }

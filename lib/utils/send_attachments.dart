@@ -26,8 +26,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
 import 'package:mime/mime.dart';
 
-/// A video's first frame on the desktop, where the mobile path's
-/// thumbnail maker is not available.
+/// A video's poster frame on macOS and Windows ([VideoPoster.forFile]),
+/// where the mobile path's thumbnail maker is not available.
 Future<Uint8List?> _desktopVideoPoster(String path) =>
     PlatformInfos.isMobile || !VideoPoster.isSupported
     ? Future.value(null)

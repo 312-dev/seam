@@ -85,7 +85,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 
 ### Present through a fallback, below parity
 
-Video poster frames (macOS gets none), gallery picker and camera (macOS is file picker only),
+Gallery picker and camera (macOS is file picker only),
 plain `HapticFeedback` calls (fine on iOS, nothing on macOS), macOS keychain access group is empty
 in both entitlements files.
 
@@ -288,6 +288,15 @@ typing indicators, read status, app lock, one-time-code detection.
   above Cut and Copy; sample replaced the word, and Ignore on tset dropped its underline
   (`m9-01` to `m9-04` in `~/.cache/seam-apple/shots/`). Add to dictionary was not pressed, so the
   Mac's user dictionary is untouched; it is covered by a test against the channel.
+
+- 2026-12-02: video posters and sent videos' thumbnails on the Mac (`VideoPosterChannel.swift`,
+  `AVAssetImageGenerator`, platform-parity item 9). Seen in the running app as bob: two videos
+  alice sent with no thumbnail got posters, a JPEG 640x360 each in the app's `video_posters`
+  cache; the one that opens on 0.8 s of black shows its test pattern's clock at 0.200 (the frame
+  one second in), and a 0.5 s clip shows 0.400 (its last frame, as a position past the end
+  reads). A video opened with Seam (`open -a`) showed its poster on the staged tile and arrived
+  on the server with `thumbnail_url` and `thumbnail_info` 640x360 `image/jpeg`
+  (`m9-10` to `m9-13` in `~/.cache/seam-apple/shots/`).
 
 ## Needs Grayson
 

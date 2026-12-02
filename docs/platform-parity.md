@@ -56,12 +56,12 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Hardware keyboard Enter sends | yes, with its own switch | yes on `feat/apple`, with its own switch as on Android: a hardware keyboard's Return sends, Shift+Return is a new line, and the on-screen keyboard's Return follows Send on enter. Seen on the iPhone simulator with hardware key events; not yet on an iPad | yes (Enter sends, Shift+Enter is a new line) | yes, as macOS | iOS: see it on an iPad with a hardware keyboard, seam-apple |
 | Image viewer open flight | yes | yes | yes, the desktop viewer's own flight | yes, as macOS | |
 | Reactions keep the list at the bottom | yes | yes | yes | yes | |
-| Photo send flow (picker with instant tiles) | yes | yes on `feat/apple`: `PHPickerViewController` answers the same channel, so tiles show at once and fill in as each copy finishes; a tile's thumbnail waits for its copy, as PHPicker gives nothing to read before. Seen on the simulator; an item that downloads from iCloud needs a device (Device checks, below) | partial: a file dialog, no camera row; videos go without a thumbnail | partial: a file dialog, no camera row | iOS: the iCloud download on a device, seam-apple. macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
+| Photo send flow (picker with instant tiles) | yes | yes on `feat/apple`: `PHPickerViewController` answers the same channel, so tiles show at once and fill in as each copy finishes; a tile's thumbnail waits for its copy, as PHPicker gives nothing to read before. Seen on the simulator; an item that downloads from iCloud needs a device (Device checks, below) | partial: a file dialog, no camera row; videos go with their poster as thumbnail (`feat/apple`) | partial: a file dialog, no camera row | iOS: the iCloud download on a device, seam-apple. macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
 | Media compression to 1080p30 | yes | yes | yes | partial: video only with `ffmpeg` on the `PATH`; otherwise a video over the limit is refused | Windows: transcode with Media Foundation (`Windows.Media.Transcoding.MediaTranscoder`) behind `PlatformMediaCompressor`, Windows |
 | Notification taps open the chat | yes | yes on `feat/apple`: a tap on a push the extension delivered opens the right chat, and Reply and Mark as read work without opening the app; seen on the simulator with real APNs sandbox pushes, 2026-11-28. Not on `feat/integration2` | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: Copy code and Mute buttons built (a `seam.code` category for a message with a one-time code); still to see on the simulator: the extension picking it for a real push, and Mute changing the push rule, seam-apple. Windows: check a tap that starts Seam, Windows |
 | UI sounds | yes | yes | no | no | Phones only by decision (`docs/sounds.md`); the desktops' messaging apps play such sounds, Grayson |
 | Message and effect haptics | yes | yes | n/a | n/a | |
-| Video poster frames | yes | yes | no | yes | macOS: seam-apple |
+| Video poster frames | yes | yes | yes on `feat/apple`: AVFoundation (`VideoPosterChannel.swift`); seen in the running app | yes | |
 | App zoom | n/a | n/a | yes (Cmd) | yes (Ctrl) | |
 | Desktop image viewer full screen | n/a | n/a | no | yes | macOS: seam-apple |
 | Spell check in the composer | yes | yes | yes on `feat/apple`: `NSSpellChecker` through `SpellCheckChannel.swift`; suggestions, Ignore and Add to dictionary lead the right-click menu. Seen in the running app | yes | |
@@ -213,10 +213,13 @@ and the constraints, and where it stands. Dart contracts are on
    (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
    key events; still to see on an iPad.
 9. **macOS gaps that are Dart or AppKit.** Open: chat windows (one
-   `NSWindow` per chat behind `ChatWindows`' backend), video poster frames
-   (`VideoPoster.isSupported` excludes macOS), viewer full screen
-   (`image_viewer.dart` is Windows-only), video thumbnails when sending
-   (`_desktopVideoPoster`). Done on `feat/apple`: spell check. Flutter's
+   `NSWindow` per chat behind `ChatWindows`' backend), viewer full screen
+   (`image_viewer.dart` is Windows-only). Done on `feat/apple`: video
+   poster frames and the thumbnails of videos being sent, both through
+   `VideoPoster`, whose frames `macos/Runner/VideoPosterChannel.swift`
+   cuts with `AVAssetImageGenerator` (`chat.fluffy.fluffychat/video_poster`,
+   `frame` with `path` and `positionMs`); seen in the running app. Spell
+   check. Flutter's
    macOS embedding has no spell check service, so
    `macos/Runner/SpellCheckChannel.swift` answers
    `chat.fluffy.fluffychat/spell_check` with `NSSpellChecker` and

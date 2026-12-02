@@ -6,7 +6,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
+import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -109,5 +111,30 @@ void main() {
     );
     expect(room.sent.single.file, isA<MatrixVideoFile>());
     expect(room.sent.single.thumbnail, isNull);
+  });
+
+  testWidgets('on macOS a movie gets its poster from VideoPoster', (
+    tester,
+  ) async {
+    PlatformInfos.debugOperatingSystem = 'macos';
+    final asked = <String>[];
+    VideoPoster.debugExtract = (path) async {
+      asked.add(path);
+      return _frame;
+    };
+    addTearDown(() {
+      PlatformInfos.debugOperatingSystem = null;
+      VideoPoster.debugExtract = null;
+    });
+    final room = _RecordingRoom(client);
+    await tester.runAsync(
+      () => sendAttachments(
+        room: room,
+        files: [file('mac-movie.mov', 'video/quicktime')],
+      ),
+    );
+    expect(asked, [endsWith('mac-movie.mov')]);
+    expect(room.sent.single.file, isA<MatrixVideoFile>());
+    expect(room.sent.single.thumbnail, isNotNull);
   });
 }
