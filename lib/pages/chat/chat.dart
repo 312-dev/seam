@@ -51,8 +51,10 @@ import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/utils/merged_contacts/same_member.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/native_emoji_picker.dart';
 import 'package:fluffychat/utils/ogg_opus_remuxer.dart';
@@ -792,6 +794,22 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
+  /// Who the composer's mention of [userId] stands for in the room the next
+  /// message goes to: the same person's member there, on another network of
+  /// a merged chat, or null when they have no one there (see
+  /// sameMemberIn).
+  String? _memberWhereSent(String userId) {
+    final target = composerRoom;
+    return sameMemberIn(
+      target,
+      isMerged ? mergedContact?.rooms ?? [room] : [room],
+      userId,
+      identifiersOf: MergeSuggestionService.forClient(
+        target.client,
+      ).identifiersOfUser,
+    );
+  }
+
   /// Where a draft's mentions are kept, next to its text.
   String get _draftMentionsKey => '$_draftKey.mentions';
 
@@ -1022,6 +1040,7 @@ class ChatController extends State<ChatPageWithRoom>
 
   @override
   void initState() {
+    sendController.memberWhereSent = _memberWhereSent;
     inputFocus = FocusNode(onKeyEvent: _customEnterKeyHandling);
 
     // A gallery pick the activity received while it was being recreated.
@@ -1756,7 +1775,7 @@ class ChatController extends State<ChatPageWithRoom>
           ? sendController.text
           : null;
       // Taken now: the composer is emptied before the files go.
-      final captionMentions = sendController.mentions;
+      final captionMentions = sendController.mentionsWhereSent;
       // A reply with files sends them as the reply, the caption with the
       // last of them.
       final inReplyTo = editEvent == null ? replyEvent : null;
@@ -1822,7 +1841,7 @@ class ChatController extends State<ChatPageWithRoom>
       textSent = target.sendTextEventWithEffect(
         sendController.text,
         effect,
-        mentions: sendController.mentions,
+        mentions: sendController.mentionsWhereSent,
         inReplyTo: replyEvent,
         threadRootEventId: activeThreadId,
       );
@@ -1831,7 +1850,7 @@ class ChatController extends State<ChatPageWithRoom>
       // reads "@Name" (see MentionContent).
       textSent = target.sendTextWithMentions(
         sendController.text,
-        mentions: sendController.mentions,
+        mentions: sendController.mentionsWhereSent,
         inReplyTo: replyEvent,
         editEventId: editEvent?.eventId,
         parseCommands: parseCommands,

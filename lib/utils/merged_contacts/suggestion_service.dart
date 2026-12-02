@@ -263,6 +263,20 @@ class MergeSuggestionService {
     };
   }
 
+  /// Every phone number and e-mail address [userId] is known by: from
+  /// their ID, as an iMessage ghost's carries its handle, and from their
+  /// profile when it has been fetched.
+  Set<ContactIdentifier> identifiersOfUser(String userId) {
+    final region = phoneRegion();
+    return {
+      ...identifiersFromUserId(userId, defaultRegion: region),
+      ...identifiersFromProfileList(
+        _cachedProfile(userId),
+        defaultRegion: region,
+      ),
+    };
+  }
+
   Object? _cachedProfile(String userId) {
     if (_profiles.containsKey(userId)) return _profiles[userId];
     final raw = cache?.getString('$_cachePrefix$userId');

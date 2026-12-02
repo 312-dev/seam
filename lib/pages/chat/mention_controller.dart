@@ -32,6 +32,26 @@ class MentionController extends TextEditingController {
   /// Whether the text holds a mention.
   final holdsMentions = ValueNotifier(false);
 
+  /// Who a mention of a user stands for where the next message goes: the
+  /// same person's member there, on another network of a merged chat, or
+  /// null when they have no one there. A mention keeps the user it was
+  /// picked for, so it is one again back on their network. Unset, every
+  /// mention stands for that user.
+  String? Function(String userId)? memberWhereSent;
+
+  /// The mentions as the next message sends them: each for the same
+  /// person's member where it goes (see [memberWhereSent]), and those with
+  /// no one there left out, to go as plain text.
+  List<ComposerMention> get mentionsWhereSent {
+    final memberOf = memberWhereSent;
+    if (memberOf == null) return mentions;
+    return [
+      for (final m in _mentions)
+        if (memberOf(m.userId) case final member?)
+          ComposerMention(m.start, m.end, member),
+    ];
+  }
+
   /// The mentions in the text, in order.
   List<ComposerMention> get mentions => List.unmodifiable(_mentions);
 
@@ -247,6 +267,8 @@ class MentionController extends TextEditingController {
       color: Theme.of(context).colorScheme.primary,
       fontWeight: FontWeight.w600,
     );
+    // Drawn as a mention only where the next message can mention them.
+    final memberOf = memberWhereSent;
     final children = <InlineSpan>[];
     var at = 0;
     for (final m in _mentions) {
@@ -254,8 +276,12 @@ class MentionController extends TextEditingController {
       if (m.start > at) {
         children.add(TextSpan(text: text.substring(at, m.start)));
       }
+      final reachable = memberOf == null || memberOf(m.userId) != null;
       children.add(
-        TextSpan(text: text.substring(m.start, m.end), style: mention),
+        TextSpan(
+          text: text.substring(m.start, m.end),
+          style: reachable ? mention : null,
+        ),
       );
       at = m.end;
     }

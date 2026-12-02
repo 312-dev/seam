@@ -22,6 +22,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../pages/chat_list/chat_list_fakes.dart';
+import '../utils/merged_contacts/fake_rooms.dart' show setMergedContacts;
 
 class _Matrix extends FakeMatrix {
   _Matrix(super.fakeClient, super.prefs);
@@ -84,7 +85,8 @@ void main() {
     }
   }
 
-  Future<ChatController> open(WidgetTester tester) async {
+  /// Opens the chat page, of [contactId]'s merged chat when given.
+  Future<ChatController> open(WidgetTester tester, {String? contactId}) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -97,7 +99,8 @@ void main() {
           routes: [
             GoRoute(
               path: 'chat',
-              builder: (_, _) => ChatPage(roomId: room.id),
+              builder: (_, _) =>
+                  ChatPage(roomId: room.id, contactId: contactId),
             ),
           ],
         ),
@@ -286,5 +289,99 @@ void main() {
     expect(chat.sendController.text, 'Drew see this');
     expect(chat.sendController.mentions, [const ComposerMention(0, 4, _drew)]);
     await leave(tester);
+  });
+
+  group('a merged chat, the next message switched to another network', () {
+    const drewOnGoogle = '@gmessages_drew:x';
+    late FakeChatListRoom google;
+
+    setUp(() {
+      // Squad Goals on iMessage (room) and on Google Messages, where Drew
+      // has a ghost of his own and Mia none.
+      addFakeBridge(room);
+      google = addFakeChat(client, '!squad-gm:x', 'Squad Goals')
+        ..recordEvents = true
+        ..timelineEvents = [];
+      addFakeBridge(google, bot: '@gmessagesbot:x', network: 'Google Messages');
+      for (final (id, name) in [
+        (drewOnGoogle, 'Drew Andersen'),
+        (client.userID!, 'Gray'),
+      ]) {
+        google.setState(
+          StrippedStateEvent(
+            type: EventTypes.RoomMember,
+            content: {'membership': 'join', 'displayname': name},
+            senderId: id,
+            stateKey: id,
+          ),
+        );
+      }
+      setMergedContacts(client, {
+        'c_squad': {
+          'rooms': [room.id, google.id],
+          'send_via': room.id,
+          'updated': 1,
+        },
+      });
+    });
+
+    Future<void> switchTo(
+      WidgetTester tester,
+      ChatController chat,
+      Room network,
+    ) async {
+      await tester.runAsync(() => chat.setMergedSendVia(network.id));
+      chat.pickSendViaRoom(network.id);
+      await settle(tester);
+    }
+
+    testWidgets('a mention picked on iMessage mentions Drew\'s Google '
+        'Messages ghost', (tester) async {
+      final chat = await open(tester, contactId: 'c_squad');
+      await type(tester, '@dr');
+      await pick(tester, 'Drew Andersen');
+      await switchTo(tester, chat, google);
+      await type(tester, 'Drew Andersen see this');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      final content = google.sentEvents.single.content;
+      expect(content['body'], '@Drew Andersen see this');
+      expect(
+        content['formatted_body'],
+        '<a href="https://matrix.to/#/$drewOnGoogle">Drew Andersen</a> '
+        'see this',
+      );
+      expect(content['m.mentions'], {
+        'user_ids': [drewOnGoogle],
+      });
+      expect(room.sentEvents, isEmpty);
+      await leave(tester);
+    });
+
+    testWidgets('a person with no one on that network is sent, and drawn, '
+        'as plain text, and is a mention again back on theirs', (tester) async {
+      final chat = await open(tester, contactId: 'c_squad');
+      await type(tester, '@mi');
+      await pick(tester, 'Mia Chen');
+      await switchTo(tester, chat, google);
+      TextSpan mia() => tester
+          .state<EditableTextState>(field)
+          .buildTextSpan()
+          .children!
+          .whereType<TextSpan>()
+          .firstWhere((span) => span.text == 'Mia Chen');
+      expect(mia().style?.fontWeight, isNot(FontWeight.w600));
+      await switchTo(tester, chat, room);
+      expect(mia().style?.fontWeight, FontWeight.w600);
+      await switchTo(tester, chat, google);
+      await type(tester, 'Mia Chen see this');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      final content = google.sentEvents.single.content;
+      expect(content['body'], 'Mia Chen see this');
+      expect(content.containsKey('formatted_body'), isFalse);
+      expect(content.containsKey('m.mentions'), isFalse);
+      await leave(tester);
+    });
   });
 }
