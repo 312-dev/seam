@@ -8,7 +8,8 @@
 #   check-windows-package.ps1 -Installed
 #     After the test-signed copy is installed: walks through what only a
 #     running packaged Seam can show (data folder, matrix: links reaching the
-#     running app, the startup task) and reports what it can read itself.
+#     running app, the share sheet, the startup task) and reports what it can
+#     read itself.
 param(
   [string] $Msix,
   [switch] $Installed
@@ -69,6 +70,13 @@ if ($Msix) {
   $class = Node '//com:ExeServer/com:Class'
   Check 'COM server for the toast activator' ($class.Id -eq $toastClsid -and $server.Arguments -eq '-ToastActivated') "$($class.Id) $($server.Arguments)"
 
+  # Added by scripts/make_msix.dart, read by windows/runner/share_target.cpp.
+  $target = "//uap:Extension[@Category='windows.shareTarget']/uap:ShareTarget"
+  $formats = @($manifest.SelectNodes("$target/uap:DataFormat", $ns) | ForEach-Object InnerText) -join ','
+  Check 'share target for text, links, pictures, files' ($formats -eq 'Text,WebLink,Bitmap,StorageItems') $formats
+  $anyFile = Node "$target/uap:SupportedFileTypes/uap:SupportsAnyFileType"
+  Check 'share target takes any file type' ($null -ne $anyFile) 'none'
+
   $startup = Node "//desktop:Extension[@Category='windows.startupTask']"
   $task = Node "//desktop:Extension[@Category='windows.startupTask']/desktop:StartupTask"
   Check 'startup task, off until turned on' ($task.TaskId -eq $taskId -and $task.Enabled -eq 'false') "$($task.TaskId) $($task.Enabled)"
@@ -102,6 +110,12 @@ if ($Installed) {
     Check 'a matrix: link leaves one Seam running' ($after -eq $before) "$before then $after"
     Write-Host 'Seam should now show @seam-check:example.org. Press Enter.'
     Read-Host | Out-Null
+
+    Write-Host 'In Edge, open a page and press Share; pick Seam - Matrix Messenger. Then in Explorer, right-click a photo > Share > Seam.'
+    Write-Host 'Each time the share sheet should open as a dialog in Seam with the link or the photo in it; send one to a chat. Press Enter.'
+    Read-Host | Out-Null
+    $after = @(Get-Process fluffychat -ErrorAction SilentlyContinue).Count
+    Check 'a share leaves one Seam running' ($after -eq $before) "$before then $after"
 
     $key = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($package.PackageFamilyName)\$taskId"
     Write-Host "Turn Settings > Chat > Start with Windows on, then press Enter."

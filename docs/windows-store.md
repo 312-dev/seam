@@ -1,7 +1,9 @@
 # Seam on the Microsoft Store
 
 The Store build is an MSIX package that `msix` (a dev dependency) makes from
-the `msix_config` block in `pubspec.yaml`: product "Seam - Matrix Messenger",
+the `msix_config` block in `pubspec.yaml`, through `scripts/make_msix.dart`,
+which adds what msix cannot declare (the share target) to the manifest
+between msix's build and pack steps: product "Seam - Matrix Messenger",
 identity `312.devLLC.Seam-MatrixMessenger`, publisher
 `CN=21612B8F-9232-419D-9360-A6D3A32E6474`, as Partner Center's Product
 identity page gives them. The Store signs the package; the version is
@@ -14,9 +16,9 @@ From the repository on Windows, after `flutter gen-l10n`:
 ```powershell
 flutter build windows --release
 # the unsigned package to upload
-dart run msix:create --store --build-windows false --output-path build\msix\store --output-name seam-store
+dart run scripts/make_msix.dart --store --build-windows false --output-path build\msix\store --output-name seam-store
 # a copy for installing on a test PC
-dart run msix:create --build-windows false --output-path build\msix\test --output-name seam-test `
+dart run scripts/make_msix.dart --build-windows false --output-path build\msix\test --output-name seam-test `
   --certificate-path <test.pfx> --certificate-password <password>
 ```
 
@@ -58,6 +60,7 @@ a private copy, which decides most of these.
 | Toast click with Seam closed | the plugin's own registration | manifest toast activator, CLSID `AppConfig.windowsNotificationGuid`; Seam starts with `-ToastActivated` |
 | Start with Windows | HKCU Run entry `Seam` | startup task `SeamStartup`, off until turned on, starts with `--hidden`; the user may also turn it off in Windows |
 | `matrix:` links | not registered | the manifest's protocol; a link opened while Seam runs is forwarded to it |
+| Share sheet | not listed: a share target needs package identity | listed for text, links, pictures and files; what is shared opens the share sheet as a dialog in the main window (`windows/runner/share_target.cpp`, `WindowsActivation`), forwarded like a link when Seam runs |
 | Updates | daily GitHub check, banner with the installer | the Store only |
 
 The two builds take the same single-instance lock (`windows/runner/main.cpp`),

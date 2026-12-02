@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// What is being shared into Seam, from the Android share sheet or from
+/// What is being shared into Seam, from the system's share sheet or from
 /// inside the app (forwarding messages, the image viewer), on its way to
 /// the composer where it waits for the user to press send.
 library;
@@ -39,8 +39,9 @@ class FileShareItem extends ShareItem {
 class SharedDraft {
   final List<ShareItem> items;
 
-  /// Whether the share came in through an Android share intent. Then
-  /// sending, or leaving without sending, returns to the app that shared.
+  /// Whether the share came from another app through the system's share
+  /// sheet. On Android, sending, or leaving without sending, then returns
+  /// to the app that shared.
   final bool fromShareIntent;
 
   const SharedDraft(this.items, {this.fromShareIntent = false});

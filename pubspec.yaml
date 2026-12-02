@@ -178,12 +178,14 @@ flutter_launcher_icons:
     background_color: "#1A5AD7"
     theme_color: "#1A5AD7"
 
-# The Microsoft Store package (docs/windows-store.md). `dart run msix:create
-# --store` builds the unsigned upload; without --store, and with a test
-# certificate, it builds a copy that can be installed for testing. The
-# identity, publisher and display name are Partner Center's (Apps and games >
-# Seam - Matrix Messenger > Product identity) and must match it exactly. The
-# version is pubspec's x.y.z with a fourth part of 0, as the Store requires.
+# The Microsoft Store package (docs/windows-store.md). `dart run
+# scripts/make_msix.dart --store` builds the unsigned upload; without --store,
+# and with a test certificate, it builds a copy that can be installed for
+# testing. The script runs msix with this configuration and adds what msix
+# cannot declare: the share target. The identity, publisher and display name
+# are Partner Center's (Apps and games > Seam - Matrix Messenger > Product
+# identity) and must match it exactly. The version is pubspec's x.y.z with a
+# fourth part of 0, as the Store requires.
 msix_config:
   display_name: Seam - Matrix Messenger
   identity_name: "312.devLLC.Seam-MatrixMessenger"
@@ -195,7 +197,8 @@ msix_config:
   languages: en-us
   architecture: x64
   # Windows 10 2004, the first to read uap10:Parameters, which passes the
-  # startup task its --hidden.
+  # startup task its --hidden, and the first to start a packaged desktop app
+  # as a share target.
   os_min_version: 10.0.19041.0
   # msix adds runFullTrust. Voice messages, calls and location sharing are
   # not offered on Windows, so microphone, webcam and location are not

@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/shared_media_intake.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
@@ -45,6 +46,26 @@ class ShareSheetPage extends StatefulWidget {
       MediaQuery.paddingOf(context).top -
       hostPeek;
 
+  /// The widest the sheet gets on a desktop, where it is a dialog: Material
+  /// 3's maximum dialog width.
+  static const double dialogMaxWidth = 560;
+
+  /// How far the dialog keeps from the window's edges: Material 3's margin
+  /// for placing a dialog.
+  static const double dialogMargin = 56;
+
+  /// Whether the sheet shows as a dialog in the middle of the window, on
+  /// the desktops, rather than from the bottom of a phone's screen. Read
+  /// from [defaultTargetPlatform] so that a test can pick the platform.
+  static bool get _asDialog =>
+      !kIsWeb &&
+      switch (defaultTargetPlatform) {
+        TargetPlatform.windows ||
+        TargetPlatform.macOS ||
+        TargetPlatform.linux => true,
+        _ => false,
+      };
+
   /// Shows the sheet with New chat for [share] over [context]'s page, with
   /// the conversation [target] in the To field when given, until it is
   /// closed. Returns the chat the share went to, as its route and name, or
@@ -52,13 +73,37 @@ class ShareSheetPage extends StatefulWidget {
   ///
   /// It has one height, so it does not jump as a chat's history comes in,
   /// and no drag handle: there are no other heights to drag it to. A swipe
-  /// down still closes it, as do the close button and the scrim.
+  /// down still closes it, as do the close button and the scrim. On a
+  /// desktop it is a dialog in the middle of the window instead, as wide
+  /// as a dialog gets and as tall as the window less [dialogMargin] above
+  /// and below; the close button, Escape and the scrim close it.
   static Future<({String route, String name})?> present(
     BuildContext context,
     SharedDraft share, {
     NewChatDelivery delivery = const NewChatDelivery(),
     String? target,
   }) {
+    Widget newChat(BuildContext context) => NewPrivateChat(
+      deeplink: null,
+      asSheet: true,
+      share: share,
+      shareTarget: target,
+      delivery: delivery,
+      onSent: (route, name) =>
+          Navigator.of(context).pop((route: route, name: name)),
+    );
+    if (_asDialog) {
+      return showDialog<({String route, String name})>(
+        context: context,
+        useRootNavigator: true,
+        builder: (context) => Dialog(
+          insetPadding: const EdgeInsets.all(dialogMargin),
+          constraints: const BoxConstraints(maxWidth: dialogMaxWidth),
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox.expand(child: newChat(context)),
+        ),
+      );
+    }
     final height = sheetHeight(context);
     return showModalBottomSheet<({String route, String name})>(
       context: context,
@@ -66,25 +111,16 @@ class ShareSheetPage extends StatefulWidget {
       useSafeArea: true,
       useRootNavigator: true,
       clipBehavior: Clip.hardEdge,
-      builder: (context) => SizedBox(
-        height: height,
-        child: NewPrivateChat(
-          deeplink: null,
-          asSheet: true,
-          share: share,
-          shareTarget: target,
-          delivery: delivery,
-          onSent: (route, name) =>
-              Navigator.of(context).pop((route: route, name: name)),
-        ),
-      ),
+      builder: (context) => SizedBox(height: height, child: newChat(context)),
     );
   }
 
   /// Whether the main window shows the sheet for what another app shares:
-  /// on iOS, where the share extension hands the share to the app. On
-  /// Android the sheet has a window of its own, over the app that shared.
-  static bool get opensInApp => PlatformInfos.isIOS;
+  /// on iOS, where the share extension hands the share to the app, and on
+  /// Windows, where the share sheet starts Seam's packaged build with it
+  /// or forwards it to the running one (WindowsActivation). On Android the
+  /// sheet has a window of its own, over the app that shared.
+  static bool get opensInApp => PlatformInfos.isIOS || PlatformInfos.isWindows;
 
   /// Shows the sheet for [share] over [context]'s page, as [present] does,
   /// and once the share is sent a confirmation whose View calls [openChat]

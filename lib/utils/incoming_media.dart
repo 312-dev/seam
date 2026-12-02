@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// Turns what the share plugin reports for an Android intent into share items.
+/// Turns what another app shared into share items: what the share plugin
+/// reports on Android and iOS, and on Windows what `sharedMediaFromArguments`
+/// reads from the runner's arguments.
 library;
 
 import 'package:cross_file/cross_file.dart';

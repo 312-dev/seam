@@ -8,6 +8,7 @@ import 'dart:collection';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/message_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:matrix/matrix.dart';
 
@@ -46,14 +47,17 @@ abstract final class MessagePreviewCache {
       // An effect that hides the message hides it here too.
       final hidden = effectPreviewOf(event, l10n);
       if (hidden != null) return MessagePreview(hidden);
-      final body = withoutLinkMarkers(
+      final body = withPlainMentions(
         event,
-        event.calcLocalizedBody(
-          previewLocals,
-          hideReply: true,
-          hideEdit: true,
-          plaintextBody: true,
-          removeMarkdown: true,
+        withoutLinkMarkers(
+          event,
+          event.calcLocalizedBody(
+            previewLocals,
+            hideReply: true,
+            hideEdit: true,
+            plaintextBody: true,
+            removeMarkdown: true,
+          ),
         ),
       );
       return mediaPreviewOf(event, l10n, body) ?? MessagePreview(body);
