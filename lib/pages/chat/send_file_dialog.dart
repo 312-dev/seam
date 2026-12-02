@@ -16,6 +16,7 @@ import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
@@ -237,7 +238,7 @@ class SendFileDialogState extends State<SendFileDialog> {
             }
           }
           if (sendLabelSeparately) {
-            await widget.room.sendTextEvent(
+            await widget.room.sendTextWithMentions(
               label,
               parseCommands: false,
               threadRootEventId: widget.threadRootEventId,

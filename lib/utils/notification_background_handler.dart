@@ -12,6 +12,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/logcat_mirror.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
@@ -376,7 +377,7 @@ Future<void> notificationTap(
           final target = SendRouter.single(
             roomId,
           ).route(SendAction.reply, eventRoomId: roomId);
-          await (client.getRoomById(target) ?? room).sendTextEvent(
+          await (client.getRoomById(target) ?? room).sendTextWithMentions(
             input,
             parseCommands: false,
             displayPendingEvent: false,

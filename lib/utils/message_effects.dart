@@ -14,10 +14,11 @@ import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/utils/message_markdown.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
+
 // ignore: implementation_imports
-import 'package:matrix/src/utils/markdown.dart';
 
 /// The key of a message's content that holds the effect id, the one
 /// Beeper's iMessage bridge uses. The value is Apple's id, verbatim. The
@@ -132,9 +133,8 @@ bool canSendMessageEffects(Room room) {
 }
 
 extension SendWithEffect on Room {
-  /// The content of a text message saying [text] with [effect], formatted
-  /// from Markdown as [Room.sendTextEvent] formats it, with [mentions]
-  /// picked into it (see [formattedContent]).
+  /// The content of a text message saying [text] with [effect], with
+  /// [mentions] picked into it (see [formattedContent]).
   Map<String, Object?> textContentWithEffect(
     String text,
     MessageEffect effect, {
@@ -145,17 +145,19 @@ extension SendWithEffect on Room {
     effect,
   );
 
-  /// The content of a text message saying [text], formatted from Markdown
-  /// as [Room.sendTextEvent] formats it, also the caption on a file sent
-  /// with text. Each of [mentions], picked in the composer and bound to a
-  /// member, says "@Name" in the body and links to its member with its name
-  /// in the formatted body; a mention of a member written "@[Name]" (see
+  /// The content of a text message saying [text], of [msgtype], formatted
+  /// from Markdown with [messageMarkdown]: every text message the app
+  /// sends is built here, also the caption on a file sent with text. Each
+  /// of [mentions], picked in the composer and bound to a member, says
+  /// "@Name" in the body and links to its member with its name in the
+  /// formatted body; a mention of a member written "@[Name]" (see
   /// unbracketMentions) reads the same. The members mentioned, and the
   /// sender of [inReplyTo], are in `m.mentions`.
   Map<String, Object?> formattedContent(
     String text, {
     List<ComposerMention> mentions = const [],
     Event? inReplyTo,
+    String msgtype = MessageTypes.Text,
   }) {
     final bound = validMentions(text, mentions);
     final names = [for (final m in bound) text.substring(m.start, m.end)];
@@ -163,7 +165,7 @@ extension SendWithEffect on Room {
     // leaves alone, and comes back as its name once the text is formatted.
     final marked = markMentions(text, bound);
     final content = <String, Object?>{
-      'msgtype': MessageTypes.Text,
+      'msgtype': msgtype,
       'body': unmarkMentions(
         unbracketMentions(marked, (mention) => getMention(mention) != null),
         (i) => '@${names[i]}',
@@ -171,7 +173,7 @@ extension SendWithEffect on Room {
     };
     final html = unmarkMentions(
       unbracketMentionLinks(
-        markdown(
+        messageMarkdown(
           marked,
           getEmotePacks: () => getImagePacksFlat(ImagePackUsage.emoticon),
           getMention: getMention,
@@ -181,9 +183,12 @@ extension SendWithEffect on Room {
       ),
       (i) => mentionLink(bound[i].userId, names[i]),
     );
-    // Markdown that only escaped the text added nothing worth sending.
+    // Markdown that only escaped the text, or wrote its indentation as
+    // non-breaking spaces (see messageMarkdown), added nothing worth
+    // sending.
     final plain = html
         .replaceAll(RegExp(r'<br />\n?'), '\n')
+        .replaceAll('&nbsp;', ' ')
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')

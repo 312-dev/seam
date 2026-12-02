@@ -8,6 +8,7 @@
 
 import 'dart:collection';
 
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/online_status.dart';
 import 'package:matrix/matrix.dart';
 
@@ -40,6 +41,7 @@ class SeamClient extends Client {
     super.sendTimelineEventTimeout,
   }) {
     OnlineStatus.changes.addListener(_sendPresence);
+    useAppTextCommands(this);
   }
 
   /// What the app's lifecycle asks for, or offline while online status is
