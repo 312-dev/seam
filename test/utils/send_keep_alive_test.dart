@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
 import 'package:fluffychat/utils/pending_pick.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
 import 'package:fluffychat/utils/send_keep_alive.dart';
@@ -232,6 +233,59 @@ void main() {
       await keepAlive.settled;
       expect(host.calls.last, 'hide');
     });
+  });
+
+  group('the host per platform', () {
+    const channel = MethodChannel('chat.fluffy.fluffychat/sending');
+    late List<String> calls;
+
+    setUp(() {
+      calls = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            final args = call.arguments;
+            calls.add(
+              args is Map
+                  ? '${call.method} ${args['done']}/${args['files']} '
+                        '${args['route']} ${args['title']}'
+                  : call.method,
+            );
+            return true;
+          });
+    });
+
+    tearDown(() {
+      PlatformInfos.debugOperatingSystem = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    Future<void> sendOne(SendKeepAlive keepAlive, Room room) async {
+      await keepAlive.hold(room: room, files: 1, send: (done) async => done());
+      await keepAlive.settled;
+    }
+
+    for (final os in ['android', 'ios']) {
+      test('$os keeps the app running through the native host', () async {
+        PlatformInfos.debugOperatingSystem = os;
+        final room = _Room(client, '!native:example.com');
+        await sendOne(SendKeepAlive.forPlatform(), room);
+        expect(calls, [
+          'show 0/1 ${route(room)} Sending 1 file',
+          'show 1/1 ${route(room)} Sending 1 file',
+          'hide',
+        ]);
+      });
+    }
+
+    for (final os in ['macos', 'windows']) {
+      test('$os needs nothing: the process outlives its window', () async {
+        PlatformInfos.debugOperatingSystem = os;
+        final room = _Room(client, '!desktop:example.com');
+        await sendOne(SendKeepAlive.forPlatform(), room);
+        expect(calls, isEmpty);
+      });
+    }
   });
 
   group('sendAttachments', () {

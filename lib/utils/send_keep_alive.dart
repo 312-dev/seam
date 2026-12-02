@@ -82,7 +82,13 @@ class SendKeepAlive {
   SendKeepAlive(this._host);
 
   /// The one every send goes through. Tests replace it.
-  static SendKeepAlive instance = SendKeepAlive(_platformHost());
+  static SendKeepAlive instance = SendKeepAlive.forPlatform();
+
+  /// One with this platform's host: the native one on Android and iOS
+  /// (`SendingService`, `SendingTask`), the web's guard against closing the
+  /// tab, and none on macOS and Windows, where the process stays alive with
+  /// its window closed.
+  factory SendKeepAlive.forPlatform() => SendKeepAlive(_platformHost());
 
   final SendKeepAliveHost? _host;
   final _sends = <_Send>[];
