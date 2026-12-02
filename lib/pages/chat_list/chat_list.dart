@@ -973,7 +973,12 @@ class ChatListController extends State<ChatList>
   }
 
   void _initReceiveSharingIntent() {
-    if (!PlatformInfos.isMobile) return;
+    // Shares come through the plugin on Android, and from the share
+    // extension on iOS and macOS; Windows hands them over through
+    // WindowsActivation.
+    if (!PlatformInfos.isAndroid && !ShareSheetPage.receivesFromExtension) {
+      return;
+    }
 
     // On Android shares go to the share sheet over the app that shared.
     _intentFileStreamSubscription = listenForSharedMedia(
