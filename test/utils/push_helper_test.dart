@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/android_conversation_notifications.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -305,6 +306,9 @@ void main() {
   late Directory files;
 
   setUp(() async {
+    // One notification per conversation, as on Windows, whatever the host:
+    // Apple platforms show one per message and clear them another way.
+    PlatformInfos.debugOperatingSystem = 'windows';
     SharedPreferences.setMockInitialValues({});
     sqfliteFfiInit();
     files = await Directory.systemTemp.createTemp('push_helper_test');
@@ -324,6 +328,7 @@ void main() {
   });
 
   tearDown(() async {
+    PlatformInfos.debugOperatingSystem = null;
     pushTimeout = const Duration(seconds: 30);
     shownMessagingStyle = androidMessagingStyle;
     pushRetries.reset();

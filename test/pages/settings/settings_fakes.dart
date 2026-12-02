@@ -18,6 +18,7 @@ import 'package:fluffychat/pages/settings_notifications/settings_notifications.d
 import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
+import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/theme_builder.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,6 +287,10 @@ GoRouter fakeSettingsRouter(
 );
 
 /// Shows [router] over [client]. [builder] wraps the pages, for a theme.
+///
+/// The pages sit under an [AppLockWidget] with no PIN set, as the app puts
+/// one above every page; the security page reads it wherever the app offers
+/// an app lock.
 Future<void> pumpFakeSettings(
   WidgetTester tester,
   Client client,
@@ -304,7 +309,12 @@ Future<void> pumpFakeSettings(
           theme: theme,
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          builder: builder,
+          builder: (context, child) => AppLockWidget(
+            pincode: null,
+            useBiometrics: false,
+            isLoggedIn: true,
+            child: builder?.call(context, child) ?? child!,
+          ),
           routerConfig: router,
         ),
       ),

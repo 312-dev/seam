@@ -56,9 +56,8 @@ void main() {
     required TypingIndicatorRow typing,
   }) async {
     // A sender missing from the room's state makes Message.build start a
-    // database lookup of the member. That query finishes outside the test's
-    // fake clock, so its 10 s lock-warning timer is still pending when the
-    // test ends.
+    // database lookup of the member, which finishes outside the test's fake
+    // clock.
     if (room.getState(EventTypes.RoomMember, sender) == null) {
       room.setState(
         StrippedStateEvent(
@@ -308,7 +307,7 @@ void main() {
     List<String> typers,
   ) async {
     // Typers missing from the room's state are looked up in the database,
-    // whose lock warning timer outlives the test's fake clock.
+    // outside the test's fake clock.
     for (final typer in typers) {
       if (room.getState(EventTypes.RoomMember, typer) != null) continue;
       room.setState(

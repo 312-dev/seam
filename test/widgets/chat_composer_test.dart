@@ -11,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/utils/native_emoji_picker.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,10 @@ void main() {
   late FakeChatListRoom room;
 
   setUp(() async {
+    // A platform that cannot record, as Windows, whatever the host: an
+    // empty composer there shows the send button, where one that records
+    // shows the mic.
+    PlatformInfos.debugOperatingSystem = 'windows';
     client = await setUpFakeChatList('chat composer');
     room = addFakeChat(client, '!grp:x', 'Squad Goals');
     room.recordFiles = true;
@@ -48,7 +53,10 @@ void main() {
         );
   });
 
-  tearDown(() => tearDownFakeChatList(client));
+  tearDown(() {
+    PlatformInfos.debugOperatingSystem = null;
+    tearDownFakeChatList(client);
+  });
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 5; i++) {

@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/services.dart';
@@ -40,6 +41,10 @@ void main() {
   const picked = Color(0xFF2196F3);
 
   setUp(() async {
+    // A platform that cannot record, as Windows, whatever the host: an
+    // empty composer there shows the send button, where one that records
+    // shows the mic.
+    PlatformInfos.debugOperatingSystem = 'windows';
     client = await setUpFakeChatList('chat network color');
     await NetworkColors.pick('imessage', picked);
     // The chat page keeps the screen on while it is open.
@@ -52,6 +57,7 @@ void main() {
   });
 
   tearDown(() async {
+    PlatformInfos.debugOperatingSystem = null;
     await NetworkColors.pick('imessage', null);
     tearDownFakeChatList(client);
   });

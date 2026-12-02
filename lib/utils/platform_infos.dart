@@ -13,12 +13,22 @@ import 'package:material_ui/material_ui.dart' as material show showDialog;
 import 'package:package_info_plus/package_info_plus.dart';
 
 abstract class PlatformInfos {
+  /// The operating system the getters below answer for, named as
+  /// [Platform.operatingSystem] names it. Null answers for the one the app
+  /// runs on; a test sets it to run code as another platform runs it,
+  /// whatever the test's host.
+  @visibleForTesting
+  static String? debugOperatingSystem;
+
+  static String get _operatingSystem =>
+      debugOperatingSystem ?? Platform.operatingSystem;
+
   static bool get isWeb => kIsWeb;
-  static bool get isLinux => !kIsWeb && Platform.isLinux;
-  static bool get isWindows => !kIsWeb && Platform.isWindows;
-  static bool get isMacOS => !kIsWeb && Platform.isMacOS;
-  static bool get isIOS => !kIsWeb && Platform.isIOS;
-  static bool get isAndroid => !kIsWeb && Platform.isAndroid;
+  static bool get isLinux => !kIsWeb && _operatingSystem == 'linux';
+  static bool get isWindows => !kIsWeb && _operatingSystem == 'windows';
+  static bool get isMacOS => !kIsWeb && _operatingSystem == 'macos';
+  static bool get isIOS => !kIsWeb && _operatingSystem == 'ios';
+  static bool get isAndroid => !kIsWeb && _operatingSystem == 'android';
 
   static bool get isCupertinoStyle => isIOS || isMacOS;
 

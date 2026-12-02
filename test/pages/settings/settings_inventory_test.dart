@@ -456,7 +456,12 @@ void main() {
       l10n.deleteAccount,
     ]);
     expect(find.byType(DropdownButton<ShareKeysWith>), findsOneWidget);
-    expectSwitches(4);
+    // The app lock is offered on the platforms that have one, the test's
+    // host among them when it is a Mac.
+    if (PlatformInfos.supportsAppLock) {
+      expectTexts([l10n.appLock, l10n.useAppLock]);
+    }
+    expectSwitches(PlatformInfos.supportsAppLock ? 5 : 4);
     await expectToggles(tester, {
       l10n.sendTypingNotifications: AppSettings.sendTypingNotifications,
       l10n.sendReadReceipts: AppSettings.sendPublicReadReceipts,
