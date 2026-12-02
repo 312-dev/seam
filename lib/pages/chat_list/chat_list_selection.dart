@@ -403,13 +403,17 @@ Future<void> showChatContextMenu(
   await choice?.call();
 }
 
-/// The spaces the user may add a chat to that do not hold all of [rooms].
-List<Room> _spacesToAddTo(Client client, List<Room> rooms) => [
+/// The spaces the user may add a chat to that do not hold all of [rooms],
+/// A space among [rooms] is not offered for itself.
+@visibleForTesting
+List<Room> spacesToAddTo(Client client, List<Room> rooms) => [
   for (final space in client.rooms)
     if (space.isSpace &&
         space.canChangeStateEvent(EventTypes.SpaceChild) &&
         rooms.any(
-          (room) => !space.spaceChildren.any((c) => c.roomId == room.id),
+          (room) =>
+              room.id != space.id &&
+              !space.spaceChildren.any((c) => c.roomId == room.id),
         ))
       space,
 ];
@@ -424,7 +428,7 @@ List<(_MoreAction, String)> _moreActions(
   final client = chats.first.room.client;
   final joined = chats.every((chat) => chat.isJoined);
   final rooms = [for (final chat in chats) ...chat.rooms];
-  final addToSpace = joined && _spacesToAddTo(client, rooms).isNotEmpty;
+  final addToSpace = joined && spacesToAddTo(client, rooms).isNotEmpty;
   final lowPriority = joined && !chats.any((chat) => chat.isPinned);
   final lowPriorityLabel = chats.every((chat) => chat.isLowPriority)
       ? l10n.unsetLowPriority
@@ -650,7 +654,7 @@ Future<void> _onMore(
       controller.clearSelection();
       if (space != null) await controller.setActiveSpace(space.id);
     case _MoreAction.addToSpace:
-      final spaces = _spacesToAddTo(client, rooms);
+      final spaces = spacesToAddTo(client, rooms);
       final space = await showModalActionPopup(
         context: context,
         title: l10n.space,
@@ -667,7 +671,10 @@ Future<void> _onMore(
         context: context,
         future: () async {
           for (final room in rooms) {
-            if (space.spaceChildren.any((c) => c.roomId == room.id)) continue;
+            if (room.id == space.id ||
+                space.spaceChildren.any((c) => c.roomId == room.id)) {
+              continue;
+            }
             await space.setSpaceChild(room.id);
           }
         },
