@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import UniformTypeIdentifiers
 
 /// Hands Dart what the Share menu's Seam extension saved (Seam Share/
 /// ShareViewController.swift), on the channels of the receive_sharing_intent
@@ -13,6 +14,10 @@ import FlutterMacOS
 /// `Share.json` is removed; the files stay for the composer to send) and
 /// handed over: at once when Dart listens, else kept for its
 /// `getInitialMedia` until `reset`.
+///
+/// Files opened with Seam from Finder's Open With (`CFBundleDocumentTypes`
+/// in Info.plist) are handed over the same way, from where they are: the
+/// system lets the app read a file it was asked to open.
 final class ShareIntake: NSObject, FlutterAppLifecycleDelegate, FlutterStreamHandler {
   private let window: NSWindow
   private let groupId: String?
@@ -39,8 +44,9 @@ final class ShareIntake: NSObject, FlutterAppLifecycleDelegate, FlutterStreamHan
   private var scheme: String { "ShareMedia-\(Bundle.main.bundleIdentifier ?? "")" }
 
   func handleOpen(_ urls: [URL]) -> Bool {
-    guard urls.contains(where: { $0.scheme?.caseInsensitiveCompare(scheme) == .orderedSame })
-    else { return false }
+    let shared = urls.contains { $0.scheme?.caseInsensitiveCompare(scheme) == .orderedSame }
+    let opened = urls.filter { $0.isFileURL }
+    guard shared || !opened.isEmpty else { return false }
     // The window may have been closed while the app kept running.
     window.makeKeyAndOrderFront(nil)
     // Off the main thread: opening the group container can wait on the
@@ -48,7 +54,8 @@ final class ShareIntake: NSObject, FlutterAppLifecycleDelegate, FlutterStreamHan
     // macOS shows when the app's signature has no team ID (a local ad hoc
     // build), and the window would hang until it is answered.
     DispatchQueue.global(qos: .userInitiated).async {
-      let files = self.takeShares()
+      let files: [Any] =
+        (shared ? self.takeShares() : []) + opened.compactMap(Self.describe).map { $0 as Any }
       guard !files.isEmpty,
         let data = try? JSONSerialization.data(withJSONObject: files),
         let json = String(data: data, encoding: .utf8)
@@ -56,6 +63,25 @@ final class ShareIntake: NSObject, FlutterAppLifecycleDelegate, FlutterStreamHan
       DispatchQueue.main.async { self.deliver(json) }
     }
     return true
+  }
+
+  /// A file opened with Seam as the plugin describes a shared one, or nil
+  /// for a folder.
+  private static func describe(_ url: URL) -> [String: String]? {
+    let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentTypeKey])
+    if values?.isDirectory == true { return nil }
+    let type = values?.contentType
+    let kind: String
+    if type?.conforms(to: .image) == true {
+      kind = "image"
+    } else if type?.conforms(to: .movie) == true {
+      kind = "video"
+    } else {
+      kind = "file"
+    }
+    var file = ["path": url.path, "type": kind]
+    file["mimeType"] = type?.preferredMIMEType
+    return file
   }
 
   private func deliver(_ json: String) {
