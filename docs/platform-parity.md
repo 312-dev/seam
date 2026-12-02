@@ -40,7 +40,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Chat bubbles | yes | n/a | no chat windows | yes, as chat windows | macOS: one `NSWindow` per chat, seam-apple |
 | Firm press peek with pressure and haptics | yes | partial: peeks after a long hold with a heavy haptic at the peek. The pressure ramp is built on `feat/apple` (`peekRamp` in `EffectHaptics.swift`, a Core Haptics pattern), but a press arms on pressure only where the finger's force varies, which current iPhones do not report (item 5), so it plays only on a 3D Touch iPhone; unfelt on a device | partial: no peek with a mouse or trackpad; right-click opens the menu without the preview | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: whether the long hold should ramp too is a design choice, Grayson; the feel needs a device. macOS: Force Touch, seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
 | Sending in the background (`SendingService`) | yes | yes: `SendKeepAlive` uses the native host on iOS too (`feat/integration2`), and `SendingTask.swift` on `feat/apple` holds a UIKit background task, plus a `BGContinuedProcessingTask` from iOS 26. The UIKit task was seen on the simulator; the continued task cannot run there. Tapping the system's progress UI opens nothing | yes, nothing needed | yes, nothing needed | iOS: a large upload surviving backgrounding needs a device (Device checks, below), seam-apple |
-| Splash with the stitch animation | yes | partial: a static mark on cobalt, then the Dart loader if loading takes over 300 ms | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: launch screen matching the loader's first pose, seam-apple |
+| Splash with the stitch animation | yes | partial: the launch screen is the loader's first pose (the mark at the same size and place, measured on the simulator in light and dark), then the Dart loader if loading takes over 300 ms; on the simulator the launch screen's cobalt is more saturated than the loader's | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: see on a physical iPhone whether the cobalt shifts too (item 6), seam-apple |
 | Network switcher dropdown in the chat app bar | yes | yes | yes | yes | |
 | Menus with icons, 48 dp rows on phones and 44 dp on desktops | yes | yes | yes | yes | The Windows composer's right-click menu is a native Win32 menu by design |
 | Link preview icons | yes | yes | yes | yes | |
@@ -158,11 +158,24 @@ and the constraints, and where it stands. Dart contracts are on
    a physical iPhone. macOS: a peek
    from a Force Touch trackpad (pressure events), or a long press; today mouse
    and trackpad pointers never peek (`lib/utils/firm_press.dart`, `_touchInput`).
-6. **iOS launch.** Make the launch screen match the first pose of the Dart
-   stitch loader so the hand-off does not jump; optionally answer
-   `chat.fluffy.fluffychat/splash` (`takeOver` with the animation's start in
-   milliseconds since the epoch, then `released`) as `SplashHandoff.kt` does,
-   if the launch screen animates.
+6. **iOS launch.** The launch screen (`LaunchScreen.storyboard`, the 192 pt
+   `LaunchImage` centred on cobalt) already shows the loader's first pose:
+   `SeamStartup` puts `SeamStitchLoader` at 192 centred on cobalt in both
+   appearances, starting on the logo pose. Measured on the iPhone simulator,
+   light and dark: the mark's box is the same pixels in the last launch frame
+   and the first loader frame (417,1142 to 802,1456 at 3x), and the shapes
+   differ only in edge smoothing (36 white and 190 pale pixels). The colour
+   does jump there: the launch frames show cobalt as (0, 92, 223) and the
+   loader as (26, 90, 215), #1A5AD7. The cached launch snapshots
+   (`Library/SplashBoard/Snapshots`) hold #1A5AD7's numbers tagged Display
+   P3, so the system shows them as the more saturated P3 colour. Tagging the
+   launch PNGs sRGB or Display P3, and giving the storyboard a Display P3
+   colour, changed nothing, as the asset and storyboard compilers hand the
+   launch screen sRGB either way. Whether a device does the same needs a
+   physical iPhone (a screen recording of a cold start); no correction is
+   made until then. The animated hand-off
+   (`chat.fluffy.fluffychat/splash`, as `SplashHandoff.kt`) is not needed
+   while the launch screen is still.
 7. **iOS notifications.** Mostly done on `feat/apple`, seen on the simulator
    with real APNs sandbox pushes on 2026-11-28: tapping a push the extension
    delivered opens the right chat, Reply and Mark as read work without
