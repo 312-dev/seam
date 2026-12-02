@@ -84,8 +84,9 @@ enum AppSettings<T> {
   convertEmoticons<bool>('chat.fluffy.convert_emoticons', true),
   emojiSuggestions<bool>('chat.fluffy.emoji_suggestions', false),
   networkBubbleColors<bool>('chat.fluffy.network_bubble_colors', true),
-  // The network and linked-chat badges on avatars in the main chat list
-  // only; other lists keep theirs.
+  // The network and linked-chat badges on avatars in the main chat list,
+  // and in the share sheet's recent chats, drawn as the chat list draws
+  // them; other lists keep theirs.
   chatListNetworkBadges<bool>('chat.fluffy.chat_list_network_badges', true),
   // Swiping a row in the main chat list. Each direction holds a
   // ChatSwipeAction name: markRead, lowPriority, pin, mute, leave or none.

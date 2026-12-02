@@ -82,7 +82,7 @@ abstract class OnlineStatus {
 
   /// Where the online status of the person in [viewed] can come from, best
   /// first for a tie (see [pick]); empty when none is shown. [viewed] is the
-  /// room selected in the network buttons, and [contact] the merged contact
+  /// room selected in the network button, and [contact] the merged contact
   /// it belongs to, if any.
   static List<OnlineStatusSource> sourcesFor(
     Room viewed,

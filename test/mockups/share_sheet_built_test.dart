@@ -8,14 +8,16 @@
 // shared) at phone size, to compare with the mockup, to
 // build/share_sheet_built/<frame>.png and sheet.png:
 //
-//   A  dark, a link sent with Direct Share to Mia Chen
+//   A  dark, a link sent with Direct Share to Mia Chen: her chat as the
+//      chat page shows it, a long history
 //   B  dark, a link, nobody in the To field
 //   C  dark, after sending: the confirmation over the app that shared
 //   D  light, as A
 //   E  dark, a photo
 //   F  dark, "ja" typed: New chat's suggestions
-//   G  dark, two people: a new group
-//   H  dark, an existing group picked from the recent chats
+//   G  dark, Jordan added from the suggestions after Mia: a new group
+//   H  dark, Squad Goals (an iMessage group) sent with Direct Share
+//   I  dark, as A with the keyboard down
 //
 //   flutter test test/mockups/share_sheet_built_test.dart
 //
@@ -30,7 +32,6 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
-import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
@@ -46,7 +47,6 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix/src/models/timeline_chunk.dart';
 import 'package:provider/provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,6 +58,37 @@ const _height = 915.0;
 const _dpr = 2.625;
 const _keyboard = 300.0;
 const _link = 'https://chicago.eater.com/ramen';
+
+/// A long chat, newest first.
+const _longChat = [
+  'Ok booking for 7:30',
+  'Wait does Kizuki take reservations?',
+  'Kizuki on Clark is the one',
+  'Ramen? It is freezing out',
+  'What are we doing for dinner',
+  'Lol same',
+  'I left my umbrella at your place',
+  'Tell her I said hi',
+  'Mom called again',
+  'No rush',
+  'Can you send me the photos from Saturday',
+  'Ha it was great',
+  'Thanks for coming last night',
+  'On my way',
+  'Running 10 late',
+  'Yes!',
+  'Still on for Saturday?',
+  'Sounds good',
+  'Lmk when you land',
+  'Boarding now',
+  'Safe flight',
+  'Leaving for the airport',
+  'Did you pack the charger',
+  'Morning!',
+];
+
+/// A short chat, newest first.
+const _shortChat = ['Love that', 'Pics from the hike', 'Who is in for Sunday?'];
 
 const _imessage = BridgeInfo(
   name: 'imessage',
@@ -203,26 +234,6 @@ class _Delivery extends NewChatDelivery {
         );
 
   @override
-  Future<Timeline> openTimeline(
-    ExistingChat chat, {
-    void Function()? onUpdate,
-  }) async => Timeline(
-    room: chat.room,
-    chunk: TimelineChunk(events: []),
-  );
-
-  @override
-  Future<LinkPreviewData?> linkPreview(Client client, Uri url) async =>
-      LinkPreviewData(
-        url: url,
-        title: 'The 14 best bowls of ramen in Chicago',
-        siteName: 'chicago.eater.com',
-        image: Uri.parse('mxc://x/ramen'),
-        imageWidth: 1200,
-        imageHeight: 630,
-      );
-
-  @override
   Future<void> sendShare(
     BuildContext context,
     Room room,
@@ -230,6 +241,13 @@ class _Delivery extends NewChatDelivery {
     MessageEffect? effect,
     void Function()? onSending,
   }) async => onSending?.call();
+}
+
+class _Matrix extends FakeMatrix {
+  _Matrix(super.fakeClient, super.prefs);
+
+  @override
+  bool get isMultiAccount => false;
 }
 
 /// The system keyboard below the sheet, as plain keys.
@@ -349,6 +367,7 @@ void main() {
     final now = DateTime.now();
     for (final (i, (id, name, network, partner)) in [
       ('!mia:x', 'Mia Chen', 'imessage', '@imessage_mia:x'),
+      ('!squad:x', 'Squad Goals', 'imessage', null),
       ('!jordan:x', 'Jordan Lee', 'imessage', '@imessage_jordan:x'),
       ('!sam:x', 'Sam Rivera', 'gmessages', '@gmessages_sam:x'),
       ('!family:x', 'Family', 'imessage', null),
@@ -362,6 +381,14 @@ void main() {
         partner: partner,
         lastMessageTime: now.subtract(Duration(hours: i)),
       );
+      // Its history, as the chat page loads it; nothing is really sent.
+      room
+        ..setMessages(
+          (id == '!mia:x' ? _longChat : _shortChat).reversed.toList(),
+          partner: partner ?? '@imessage_jordan:x',
+          end: now.subtract(Duration(hours: i)),
+        )
+        ..recordTexts = true;
       addFakeBridge(
         room,
         bot: network == 'imessage' ? '@imessagebot:x' : '@gmessagesbot:x',
@@ -399,6 +426,13 @@ void main() {
         .setMockMethodCallHandler(
           const MethodChannel('chat.fluffy.fluffychat/share_sheet'),
           (_) async => null,
+        );
+    // The chat page keeps the screen on while it is open.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler(
+          'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+          (_) async =>
+              const StandardMessageCodec().encodeMessage(<Object?>[null]),
         );
   });
 
@@ -449,7 +483,7 @@ void main() {
       RepaintBoundary(
         key: const ValueKey('shot'),
         child: Provider<MatrixState>.value(
-          value: FakeMatrix(client, prefs),
+          value: _Matrix(client, prefs),
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             localizationsDelegates: L10n.localizationsDelegates,
@@ -521,7 +555,7 @@ void main() {
       'C',
       keyboard: false,
       then: () async {
-        await tester.tap(find.byKey(const ValueKey('compose-send')));
+        await tester.tap(find.byKey(const Key('send_button')));
         await settle(tester);
       },
     ),
@@ -562,16 +596,27 @@ void main() {
       tester,
       'G',
       then: () async {
-        await tester.tap(find.text('Jordan'));
+        await tester.enterText(find.byKey(const ValueKey('compose-to')), 'jor');
+        await tester.pump(const Duration(milliseconds: 700));
+        await settle(tester);
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('share-sheet-suggestions')),
+                matching: find.text('Jordan Lee', findRichText: true),
+              )
+              .first,
+        );
         await settle(tester);
       },
     ),
   );
-  testWidgets('H', (tester) => render(tester, 'H', target: '!family:x'));
+  testWidgets('H', (tester) => render(tester, 'H', target: '!squad:x'));
+  testWidgets('I', (tester) => render(tester, 'I', keyboard: false));
 
   test('side by side', () {
     final frames = [
-      for (final name in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
+      for (final name in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'])
         img.decodePng(File('${out.path}/$name.png').readAsBytesSync())!,
     ];
     const gap = 40;

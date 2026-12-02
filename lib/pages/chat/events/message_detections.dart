@@ -8,6 +8,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/data_detectors/data_detections.dart';
 import 'package:fluffychat/utils/data_detectors/detection.dart';
 import 'package:fluffychat/utils/data_detectors/detection_actions.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -213,16 +214,10 @@ class _MessageDetectionsState extends State<MessageDetections> {
     );
   }
 
-  PopupMenuItem<DetectionAction> _item(DetectionAction action) => PopupMenuItem(
+  PopupMenuItem<DetectionAction> _item(DetectionAction action) => menuRow(
     value: action,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        DetectionActionIcon(action, size: 24),
-        const SizedBox(width: 12),
-        Text(action.title),
-      ],
-    ),
+    leading: DetectionActionIcon(action, size: MenuRows.iconSize),
+    label: action.title,
   );
 
   @override
@@ -348,11 +343,12 @@ class DetectionActionIcon extends StatelessWidget {
   }
 }
 
-/// The height [showMenu] gives a detection's menu: 8dp above and below,
-/// 48dp an item, 16dp for the divider between the platform's actions and
-/// Seam's.
-double detectionMenuHeight(int system, int seam) =>
-    16 + 48.0 * (system + seam) + (system > 0 && seam > 0 ? 16 : 0);
+/// The height [showMenu] gives a detection's menu: its rows (see
+/// [MenuRows]) and the divider between the platform's actions and Seam's.
+double detectionMenuHeight(int system, int seam) => MenuRows.menuHeight(
+  system + seam,
+  dividers: system > 0 && seam > 0 ? 1 : 0,
+);
 
 /// Where a detection's menu goes in [space]: 4dp under the bubble and lined
 /// up with the [span], or 4dp over the bubble when there is no room

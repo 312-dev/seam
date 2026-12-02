@@ -9,10 +9,12 @@ import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/pages/chat/composer_attachments.dart';
 import 'package:fluffychat/pages/chat/network_switcher_chips.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/read_only_conversation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,7 +58,7 @@ class RecipientField extends StatelessWidget {
             spacing: 8,
             children: [
               label,
-              Avatar(mxContent: chat.avatar, name: chat.name, size: 28),
+              NewChatPersonAvatar(chat, size: 28),
               Flexible(
                 child: Text(
                   chat.name,
@@ -193,10 +195,35 @@ class RecipientField extends StatelessWidget {
   }
 }
 
+/// [person]'s picture as the chat list draws their chat: a group chat
+/// without a picture of its own shows its members, from a merged contact's
+/// send room, else from the chat's own; anyone else their avatar.
+class NewChatPersonAvatar extends StatelessWidget {
+  final NewChatPerson person;
+  final double size;
+
+  const NewChatPersonAvatar(
+    this.person, {
+    this.size = Avatar.defaultSize,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final chat = person.chat;
+    final room = chat is ExistingChat
+        ? chat.contact?.sendViaRoom ?? chat.room
+        : null;
+    return room != null && GroupAvatar.shows(room)
+        ? GroupAvatar(room: room, name: person.name, size: size)
+        : Avatar(mxContent: person.avatar, name: person.name, size: size);
+  }
+}
+
 /// The header's network switcher, for a first person in the To field on
-/// two or more networks: the chat page's [NetworkSwitcherChips], the
-/// selected network the one the conversation is on. In a group, the
-/// networks that cannot take everyone are faded, and a tap on one says why.
+/// two or more networks: a [NetworkSwitcherChips], the selected network
+/// the one the conversation is on. In a group, the networks that cannot
+/// take everyone are faded, and a tap on one says why.
 class ComposeNetworkSwitcher extends StatelessWidget {
   final NewPrivateChatController controller;
 

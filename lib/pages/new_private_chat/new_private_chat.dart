@@ -20,7 +20,6 @@ import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/fluffy_share.dart';
-import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
@@ -103,17 +102,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   /// The first message.
   late final TextEditingController messageController = TextEditingController(
-    text: _linkBesideField == null ? widget.share?.text : null,
+    text: widget.share?.text,
   );
-
-  /// In the share sheet a shared link on its own shows as its preview, not
-  /// in the message field, and goes out after what is typed there.
-  late final String? _linkBesideField = switch (widget.share?.text.trim()) {
-    final text?
-        when widget.asSheet && RegExp(r'^https?://\S+$').hasMatch(text) =>
-      text,
-    _ => null,
-  };
 
   /// Shared files staged in the composer, sent ahead of the text.
   late final List<XFile> stagedFiles = [...?widget.share?.files];
@@ -125,15 +115,6 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   /// Whether the screen holds a share that was not sent yet.
   bool get sharing => widget.share != null;
-
-  /// The link in the shared text, previewed in the share sheet.
-  late final Uri? sharedLink = sharedLinkIn(widget.share);
-
-  /// The preview of [sharedLink], asked for once.
-  late final Future<LinkPreviewData?>? sharedLinkPreview = switch (sharedLink) {
-    final link? => widget.delivery.linkPreview(Matrix.of(context).client, link),
-    null => null,
-  };
 
   /// The composer's focus. Enter sends when the user's settings say so, as
   /// in a chat (see ComposerEnter).
@@ -1134,10 +1115,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   SharePayload get _payload => SharePayload(
     files: stagedFiles,
     contents: stagedContents,
-    text: [
-      messageController.text.trim(),
-      ?_linkBesideField,
-    ].where((text) => text.isNotEmpty).join('\n'),
+    text: messageController.text.trim(),
   );
 
   /// The network a new direct chat with the one person in the To field
@@ -1244,6 +1222,40 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// Whether the message went out, so leaving the screen does not count as
   /// abandoning the share.
   bool _sent = false;
+
+  /// What New chat's composer holds, for the share sheet's chat page
+  /// ([conversation]) to stage in its own.
+  SharedDraft get sheetDraft => SharedDraft([
+    for (final file in stagedFiles) FileShareItem(file),
+    if (messageController.text.isNotEmpty)
+      TextShareItem(messageController.text),
+  ], fromShareIntent: widget.share?.fromShareIntent ?? false);
+
+  /// The share sheet's chat page left with nothing sent, its composer
+  /// holding [text] and [files], which come back to New chat's.
+  void keepChatDraft(String text, List<XFile> files) {
+    // The chat page goes while the sheet is rebuilt; take them after.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        messageController.text = text;
+        stagedFiles
+          ..clear()
+          ..addAll(files);
+      });
+    });
+  }
+
+  /// The share sheet's chat ([conversation], shown as the chat page) sent
+  /// the share to [target], the chat named [name].
+  void sentFromChat(Room target, String name) {
+    _sent = true;
+    final chat = conversation;
+    widget.onSent?.call(
+      chat == null ? '/rooms/${target.id}' : _routeOf(chat),
+      name,
+    );
+  }
 
   /// Sends [payload] to the new room [roomId]: a share waits until all of it
   /// went out; plain text is sent as the chat shows it, without waiting.
@@ -1414,11 +1426,4 @@ class NewPrivateChatController extends State<NewPrivateChat> {
       child: view,
     );
   }
-}
-
-/// The first web link in the text of [share], or null when it has none.
-Uri? sharedLinkIn(SharedDraft? share) {
-  if (share == null) return null;
-  final match = RegExp(r'https?://\S+').firstMatch(share.text);
-  return match == null ? null : Uri.tryParse(match.group(0)!);
 }

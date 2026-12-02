@@ -20,6 +20,7 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -237,87 +238,41 @@ class _SpaceViewState extends State<SpaceView> {
       position: position,
       items: [
         if (room != null && room.membership == Membership.join) ...[
-          PopupMenuItem(
+          menuRow(
             value: room.pushRuleState == PushRuleState.notify
                 ? SpaceChildAction.mute
                 : SpaceChildAction.unmute,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  room.pushRuleState == PushRuleState.notify
-                      ? Icons.notifications_off_outlined
-                      : Icons.notifications_on_outlined,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  room.pushRuleState == PushRuleState.notify
-                      ? L10n.of(context).muteChat
-                      : L10n.of(context).unmuteChat,
-                ),
-              ],
-            ),
+            icon: room.pushRuleState == PushRuleState.notify
+                ? Icons.notifications_off_outlined
+                : Icons.notifications_on_outlined,
+            label: room.pushRuleState == PushRuleState.notify
+                ? L10n.of(context).muteChat
+                : L10n.of(context).unmuteChat,
           ),
-          PopupMenuItem(
+          menuRow(
             value: room.markedUnread
                 ? SpaceChildAction.markAsRead
                 : SpaceChildAction.markAsUnread,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  room.markedUnread
-                      ? Icons.mark_as_unread
-                      : Icons.mark_as_unread_outlined,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  room.isUnread
-                      ? L10n.of(context).markAsRead
-                      : L10n.of(context).markAsUnread,
-                ),
-              ],
-            ),
+            icon: room.markedUnread
+                ? Icons.mark_as_unread
+                : Icons.mark_as_unread_outlined,
+            label: room.isUnread
+                ? L10n.of(context).markAsRead
+                : L10n.of(context).markAsUnread,
           ),
-          PopupMenuItem(
+          menuRow(
             value: SpaceChildAction.leave,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  Icons.delete_outlined,
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  L10n.of(context).leave,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-              ],
-            ),
+            icon: Icons.delete_outlined,
+            label: L10n.of(context).leave,
+            destructive: true,
           ),
         ],
         if (space.canChangeStateEvent(EventTypes.SpaceChild) == true)
-          PopupMenuItem(
+          menuRow(
             value: SpaceChildAction.removeFromSpace,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  Icons.remove,
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  L10n.of(context).removeFromSpace,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-              ],
-            ),
+            icon: Icons.remove,
+            label: L10n.of(context).removeFromSpace,
+            destructive: true,
           ),
       ],
     );
@@ -450,28 +405,21 @@ class _SpaceViewState extends State<SpaceView> {
                             onSelected: _onSpaceAction,
                             itemBuilder: (context) => [
                               if (isAdmin)
-                                PopupMenuItem(
+                                menuRow(
                                   value: SpaceActions.addChild,
-                                  child: ListTile(
-                                    leading: Icon(Icons.edit_square),
-                                    title: Text(
-                                      L10n.of(context).addChatOrSubSpace,
-                                    ),
-                                  ),
+                                  icon: Icons.edit_square,
+                                  label: L10n.of(context).addChatOrSubSpace,
                                 ),
-                              PopupMenuItem(
+                              menuRow(
                                 value: SpaceActions.settings,
-                                child: ListTile(
-                                  leading: Icon(Icons.settings_outlined),
-                                  title: Text(L10n.of(context).settings),
-                                ),
+                                icon: Icons.settings_outlined,
+                                label: L10n.of(context).settings,
                               ),
-                              PopupMenuItem(
+                              menuRow(
                                 value: SpaceActions.leave,
-                                child: ListTile(
-                                  leading: Icon(Icons.delete_outlined),
-                                  title: Text(L10n.of(context).leave),
-                                ),
+                                icon: Icons.delete_outlined,
+                                label: L10n.of(context).leave,
+                                destructive: true,
                               ),
                             ],
                           ),

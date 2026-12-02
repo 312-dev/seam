@@ -4,6 +4,8 @@
 
 // ignore_for_file: depend_on_referenced_packages, deprecated_member_use
 
+import 'dart:async';
+
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -139,6 +141,10 @@ class FakeChatListRoom extends Room {
   final sentFiles =
       <({String name, String? inReplyTo, Map<String, dynamic>? extra})>[];
 
+  /// While set, [sendFileEvent] holds each file back until it completes, as
+  /// a long upload does.
+  Completer<void>? fileGate;
+
   @override
   Future<String?> sendFileEvent(
     MatrixFile file, {
@@ -166,6 +172,7 @@ class FakeChatListRoom extends Room {
         displayPendingEvent: displayPendingEvent,
       );
     }
+    await fileGate?.future;
     sentFiles.add((
       name: file.name,
       inReplyTo: inReplyTo?.eventId,

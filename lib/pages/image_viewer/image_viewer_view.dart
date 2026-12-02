@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/download_progress_builder.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -363,19 +364,15 @@ class _BottomBar extends StatelessWidget {
                     icon: const Icon(Icons.more_horiz),
                     itemBuilder: (context) => [
                       if (controller.widget.onShowInChat != null)
-                        PopupMenuItem(
+                        menuRow(
                           onTap: controller.showInChatAction,
-                          child: ListTile(
-                            leading: const Icon(Icons.chat_outlined),
-                            title: Text(l10n.showInChat),
-                          ),
+                          icon: Icons.chat_outlined,
+                          label: l10n.showInChat,
                         ),
-                      PopupMenuItem(
+                      menuRow(
                         onTap: () => controller.saveFileAction(context),
-                        child: ListTile(
-                          leading: const Icon(Icons.download_outlined),
-                          title: Text(l10n.downloadFile),
-                        ),
+                        icon: Icons.download_outlined,
+                        label: l10n.downloadFile,
                       ),
                     ],
                   ),
