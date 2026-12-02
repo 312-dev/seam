@@ -222,7 +222,16 @@ and the constraints, and where it stands. Dart contracts are on
    (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
    key events; still to see on an iPad.
 9. **macOS gaps that are Dart or AppKit.** Open: chat windows (one
-   `NSWindow` per chat behind `ChatWindows`' backend). Done on
+   `NSWindow` per chat behind `ChatWindows`' backend). Flutter 3.47.9 has
+   the macOS twin of the API the Windows backend uses
+   (`RegularWindowControllerMacOS`, `WindowingOwnerMacOS`), but its engine
+   side turns on multi-view (`enableMultiView` in `FlutterEngine.mm`), which
+   asserts that no view controller exists yet, and Seam's main window is a
+   `FlutterViewController` made in `MainFlutterWindow.awakeFromNib`. So the
+   main window would also have to come from the windowing API, with every
+   plugin that reads `registrar.view` (ShareIntake, window_manager) and the
+   runner's channels moved to the engine; a second engine cannot share the
+   Matrix clients or open the encrypted database twice. Not started. Done on
    `feat/apple`: viewer full screen, the window's native full screen
    through `macos/Runner/FullScreenChannel.swift` (`MacFullScreen` in Dart),
    which follows the window however it changes; Escape leaves full screen
