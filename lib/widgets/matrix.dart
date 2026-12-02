@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_search/message_search_indexer.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_permission.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
 import 'package:fluffychat/utils/send_keep_alive.dart';
@@ -346,6 +347,11 @@ class MatrixState extends State<Matrix> {
         if (kIsWeb) {
           WebFlutterLocalNotificationsPlugin().requestNotificationsPermission();
         }
+        // The account is signed in once it syncs, so macOS asks here, as
+        // iOS does when push is set up.
+        if (PlatformInfos.isMacOS) {
+          requestAppleNotificationPermission([c]);
+        }
         onNotification[name] ??= c.onNotification.stream.listen(
           showLocalNotification,
         );
@@ -430,12 +436,12 @@ class MatrixState extends State<Matrix> {
             defaultActionName: FluffyChatNotificationActions.open.name,
           ),
           windows: ClientManager.windowsNotificationSettings(),
-          macOS: DarwinInitializationSettings(
+          macOS: darwinInitializationSettings(
             notificationCategories: darwinNotificationCategories(
               await L10n.delegate.load(PlatformDispatcher.instance.locale),
             ),
           ),
-          iOS: const DarwinInitializationSettings(),
+          iOS: darwinInitializationSettings(),
           android: const AndroidInitializationSettings('notifications_icon'),
         ),
         onTap: (response) => notificationTap(

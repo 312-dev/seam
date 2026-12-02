@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/network_error_log.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_permission.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/seam_client.dart';
@@ -251,12 +252,12 @@ abstract class ClientManager {
   static InitializationSettings Function() initNotificationSettings = () =>
       InitializationSettings(
         android: const AndroidInitializationSettings('notifications_icon'),
-        iOS: const DarwinInitializationSettings(),
+        iOS: darwinInitializationSettings(),
         linux: LinuxInitializationSettings(
           defaultActionName: FluffyChatNotificationActions.open.name,
         ),
         windows: windowsNotificationSettings(),
-        macOS: const DarwinInitializationSettings(),
+        macOS: darwinInitializationSettings(),
       );
 
   static Future<void> sendInitNotification(String title, String body) async {
