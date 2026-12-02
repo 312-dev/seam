@@ -11,6 +11,7 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
 import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
 import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
+import 'package:fluffychat/utils/mac_full_screen.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
@@ -153,6 +154,10 @@ class ImageViewerController extends State<ImageViewer>
       // Plus, minus and 0 zoom the photo here, so they do not zoom the app.
       AppZoomController.instance.suppress();
       _suppressesAppZoom = true;
+      if (PlatformInfos.isMacOS) {
+        MacFullScreen.isOn.addListener(_followMacFullScreen);
+        MacFullScreen.read();
+      }
       if (PlatformInfos.isWindows) {
         // After this frame: the title bar rebuilds when told.
         SchedulerBinding.instance.addPostFrameCallback(
@@ -196,8 +201,24 @@ class ImageViewerController extends State<ImageViewer>
   /// How far the picture shown is zoomed, against it fitted to the window.
   double zoomScale = 1;
 
-  /// Whether the window is in full screen mode, which the viewer turned on.
+  /// Whether the window is in full screen mode. On Windows only the viewer
+  /// turns it on; on macOS it follows the window, which may have been in
+  /// full screen before the viewer opened.
   bool fullScreen = false;
+
+  /// Whether the viewer can put the window in full screen: Windows, and the
+  /// native full screen of macOS (desktop layout only).
+  bool get canFullScreen => PlatformInfos.isWindows || PlatformInfos.isMacOS;
+
+  /// macOS: whether this viewer put the window in full screen, which closing
+  /// it undoes. A window that was already in full screen stays so.
+  bool _enteredMacFullScreen = false;
+
+  void _followMacFullScreen() {
+    final on = MacFullScreen.isOn.value;
+    if (!on) _enteredMacFullScreen = false;
+    if (mounted && on != fullScreen) setState(() => fullScreen = on);
+  }
 
   bool _coversTitleBar = false;
 
@@ -250,7 +271,13 @@ class ImageViewerController extends State<ImageViewer>
         if (canGoNext) nextImage();
         break;
       case LogicalKeyboardKey.escape:
-        close();
+        // macOS: Escape leaves full screen first, as in Preview and
+        // QuickTime Player.
+        if (PlatformInfos.isMacOS && desktopLayout && fullScreen) {
+          toggleFullScreen();
+        } else {
+          close();
+        }
         break;
     }
     if (!desktopLayout) return;
@@ -340,8 +367,14 @@ class ImageViewerController extends State<ImageViewer>
       setState(() => filmstripVisible = !filmstripVisible);
 
   Future<void> toggleFullScreen() async {
-    if (!PlatformInfos.isWindows) return;
+    if (!canFullScreen) return;
     final on = !fullScreen;
+    if (PlatformInfos.isMacOS) {
+      // [fullScreen] follows once the window has changed.
+      _enteredMacFullScreen = on;
+      await MacFullScreen.set(on);
+      return;
+    }
     await WindowFullScreen.set(on);
     if (mounted) setState(() => fullScreen = on);
   }
@@ -498,7 +531,12 @@ class ImageViewerController extends State<ImageViewer>
   @override
   void dispose() {
     _idleTimer?.cancel();
-    if (fullScreen) WindowFullScreen.set(false);
+    if (PlatformInfos.isMacOS && desktopLayout) {
+      MacFullScreen.isOn.removeListener(_followMacFullScreen);
+      if (_enteredMacFullScreen && fullScreen) MacFullScreen.set(false);
+    } else if (fullScreen) {
+      WindowFullScreen.set(false);
+    }
     if (_suppressesAppZoom) AppZoomController.instance.releaseSuppression();
     if (_coversTitleBar) {
       // After this frame: the tree is locked while it disposes.

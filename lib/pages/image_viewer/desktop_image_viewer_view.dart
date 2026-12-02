@@ -113,7 +113,7 @@ class DesktopImageViewerView extends StatelessWidget {
                               ViewerVideoControls(
                                 video,
                                 fullScreen: controller.fullScreen,
-                                onFullScreen: PlatformInfos.isWindows
+                                onFullScreen: controller.canFullScreen
                                     ? controller.toggleFullScreen
                                     : null,
                               ),
@@ -377,7 +377,13 @@ class _TopBar extends StatelessWidget {
               style: subtle,
             ),
           ],
-          const Expanded(child: WindowMoveArea(child: SizedBox.expand())),
+          // Windows: the bar stands in for the covered title bar. On macOS the
+          // title bar stays above the viewer and moves the window itself.
+          Expanded(
+            child: PlatformInfos.isWindows
+                ? const WindowMoveArea(child: SizedBox.expand())
+                : const SizedBox.expand(),
+          ),
           if (event.messageType != MessageTypes.Video) ...[
             _ZoomControl(controller),
             const SizedBox(width: 8),
@@ -428,7 +434,7 @@ class _TopBar extends StatelessWidget {
               tooltip: l10n.showInChat,
               onPressed: controller.showInChatAction,
             ),
-          if (PlatformInfos.isWindows)
+          if (controller.canFullScreen)
             PopupMenuButton<void>(
               tooltip: l10n.more,
               icon: const Icon(Icons.more_vert, size: 22),
@@ -445,8 +451,10 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           const SizedBox(width: 8),
-          // The window's own buttons, which the viewer covers.
-          const WindowButtons(),
+          // Windows: the window's own buttons, which the viewer covers. On
+          // macOS AppKit keeps the traffic lights, and window_manager, which
+          // these buttons use, is never set up there.
+          if (PlatformInfos.isWindows) const WindowButtons(),
         ],
       ),
     );

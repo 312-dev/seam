@@ -66,10 +66,10 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Conversation shortcuts, direct share | Android | **half built**: the share extension declares `INSendMessageIntent` and hands the suggested conversation's room ID to the app (`ShareTarget` in the app group's defaults, taken once over the `chat.fluffy.fluffychat/share` channel), and the share sheet opens on that chat. Seen on the simulator with the room ID planted in the app group. Not seen: the system's share sheet offering a Seam conversation (the simulator shows no suggestions row), which needs a physical iPhone; Seam donates incoming messages only, and outgoing ones may be needed before iOS suggests anything | none | iOS: confirm suggestions on a device, donate sent messages if needed |
 | Unread badge | Windows taskbar | extension sets it | **seen**: against the local test server the Dock badge read `1` with one unread chat and cleared when the chat was read from another session (`_updateTaskbarBadge` in `lib/widgets/matrix.dart`) | `NSApp.dockTile.badgeLabel` from sync |
 | Effect haptics | `effect_haptics.dart` (Android channel) | **built**: `ios/Runner/EffectHaptics.swift` answers the same channel; not yet felt on a device | n/a | Core Haptics patterns behind the same channel |
-| Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. A 3D Touch iPhone (XS, XS Max) arms on pressure and gets it as Android does; other iPhones peek after a long hold and get it over the hold (`from` 0, 600 ms, stopped when the hold is given up). The calls were seen on the simulator through the channel; the simulator has no haptics, so nothing plays there | n/a (Force Touch trackpad not done) | device check of the feel |
+| Firm press ramp | `PeekRamp.kt`: a vibration that builds while a firm press rises to its peek | **built, not felt**: `EffectHaptics.swift` answers `peekRamp` and `peekRampStop` with one continuous Core Haptics event under a rising intensity curve. A 3D Touch iPhone (XS, XS Max) arms on pressure and gets it as Android does; other iPhones peek after a long hold and get it over the hold (`from` 0, 600 ms, stopped when the hold is given up). The calls were seen on the simulator through the channel; the simulator has no haptics, so nothing plays there | **seen**: a click held on peeks after the long hold, with no haptic (none on a Mac); Force Touch pressure does not reach Flutter, see platform-parity item 5 | device check of the feel |
 | Voice transcripts | whisper (`isAndroid \|\| isWindows`) | **built, half seen**: `SFSpeechRecognizer` with `requiresOnDeviceRecognition` (`ios/Runner/VoiceTranscription.swift`, channel `chat.fluffy.fluffychat/transcription`, Dart `apple_speech.dart`). Ogg Opus is decoded to 16 kHz WAV by the same libopus path whisper uses, and the file goes to the recognizer by URL. The language is the first of the user's preferred languages the device recognizes without a network; with none, or when the on-device model cannot load, the button says the language cannot be transcribed on the device, never a server fallback. No model download dialog. Permission is asked at the first transcript; after a refusal the button says where to allow it. Seen on the simulator: the button, the prompt, the refusal message, the language message (only French preferred, and the simulator's missing English model, `kLSRErrorDomain` 300). A real transcript needs a physical iPhone | **built, half seen**: the same Swift file (the macOS project lists `../../ios/Runner/VoiceTranscription.swift`), `NSSpeechRecognitionUsageDescription` in `macos/Runner/Info.plist`, no entitlement (the sandboxed debug build reached the system prompt with none). Seen: the button, and the system prompt asked for (tccd `AUTHREQ_PROMPTING` for `dev.threeonetwo.seam`); nobody answered it in 30 minutes and quitting the app ended it, so a Mac transcript waits for a person at the Mac | none: `SpeechAnalyzer`/`SpeechTranscriber` (iOS and macOS 26) is a later option |
 | Contacts import | Android | **seen on the simulator**: New chat offers the address book as on Android (`PhoneContacts.isSupported`), with `NSContactsUsageDescription`. Limited access (iOS 18 and later) counts as allowed and reads only the shared contacts; the system prompt is shown once, and once it was refused, or access is off in Settings, there is no offer row (the plugin reports `permanentlyDenied` or `restricted`, and a request would show nothing). Entries are matched on the device; a picked person's number or email goes to the user's bridges (`resolve_identifier`, `create_dm`), as on Android | hidden | macOS: `flutter_contacts` gate, not assessed |
-| Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | none | `NSSpellChecker` |
+| Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | **built, seen**: Flutter's macOS embedding has no spell check service (only iOS answers `flutter/spellcheck`), so `macos/Runner/SpellCheckChannel.swift` answers `chat.fluffy.fluffychat/spell_check` with `NSSpellChecker` (misspellings only, the languages set in System Settings) and `MacSpellCheckService` (`lib/utils/mac_spell_check.dart`) feeds the composer. Misspelled words get the red dotted underline; a right-click on one leads the menu with up to five suggestions, Ignore (this run of Seam) and Add to dictionary (`learnWord`, the user's dictionary every app shares) | none needed |
 | Hardware keyboard Enter | Android: its own switch, Send on enter with a physical keyboard | **built, seen on the iPhone simulator**: the same switch (`ComposerEnter.physicalKeyboardHasOwnSwitch`); a hardware Return sends, Shift+Return starts a line, the on-screen keyboard's Return follows Send on enter. With Send on enter on and the hardware switch off, the composer types the line break itself, since UIKit would turn the Return into the send action (`ComposerEnter.typesLineBreak`). Not seen on an iPad | Enter sends, Shift+Enter a new line | none needed |
 | Context menus | Windows native menu | Flutter menu | Flutter menu | `SystemContextMenu` on iOS, `NSMenu` on macOS |
 | Chat windows | Windows | n/a | hidden | one `NSWindow` per chat |
@@ -85,7 +85,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 
 ### Present through a fallback, below parity
 
-Video poster frames (macOS gets none), gallery picker and camera (macOS is file picker only),
+Gallery picker and camera (macOS is file picker only),
 plain `HapticFeedback` calls (fine on iOS, nothing on macOS), macOS keychain access group is empty
 in both entitlements files.
 
@@ -280,6 +280,61 @@ typing indicators, read status, app lock, one-time-code detection.
   HEVC video copied in 0.7 s with the app's footprint 406 MB before, 431 MB at most during and
   414 MB after; a 1.8 GB one removed while copying stopped within 20 ms and left nothing in
   `picked`. The picker's Cancel answers an empty pick (`pk-*` in `~/.cache/seam-apple/shots/`).
+
+- 2026-12-02: spell check in the Mac composer (`NSSpellChecker`, platform-parity item 9). Seen in
+  the running app as bob: "Ths is a smple tset of speling" underlined Ths, smple and tset in red
+  dots (`speling` too after the next edit); a right-click on smple listed simple, smile, sample,
+  ample (the same four `NSSpellChecker` gives a standalone probe), Ignore and Add to dictionary
+  above Cut and Copy; sample replaced the word, and Ignore on tset dropped its underline
+  (`m9-01` to `m9-04` in `~/.cache/seam-apple/shots/`). Add to dictionary was not pressed, so the
+  Mac's user dictionary is untouched; it is covered by a test against the channel.
+
+- 2026-12-02: video posters and sent videos' thumbnails on the Mac (`VideoPosterChannel.swift`,
+  `AVAssetImageGenerator`, platform-parity item 9). Seen in the running app as bob: two videos
+  alice sent with no thumbnail got posters, a JPEG 640x360 each in the app's `video_posters`
+  cache; the one that opens on 0.8 s of black shows its test pattern's clock at 0.200 (the frame
+  one second in), and a 0.5 s clip shows 0.400 (its last frame, as a position past the end
+  reads). A video opened with Seam (`open -a`) showed its poster on the staged tile and arrived
+  on the server with `thumbnail_url` and `thumbnail_info` 640x360 `image/jpeg`
+  (`m9-10` to `m9-13` in `~/.cache/seam-apple/shots/`).
+
+- 2026-12-02: opening a photo or video in the Mac viewer ended the app: the viewer drew
+  Windows' own window buttons (`WindowButtons`), whose first `windowManager.isMaximized` call
+  hit window_manager's macOS plugin before anything had set it up (`WindowManager.swift:60:
+  Fatal error: Unexpectedly found nil`, in the app's log twice, on tapping a photo). Its move
+  area (`WindowMoveArea`) would do the same on a drag. Both are Windows only now; on macOS
+  the title bar and traffic lights stay AppKit's.
+
+- 2026-12-02: the media viewer's full screen on the Mac is the window's native full screen
+  (`FullScreenChannel.swift`, `toggleFullScreen`; Dart `MacFullScreen`), platform-parity item 9.
+  It follows the window however it changes (the green button, View > Enter Full Screen,
+  Control-Command-F), Escape leaves full screen before it closes the viewer, as in Preview and
+  QuickTime Player, and closing the viewer leaves only a full screen the viewer entered. Measured
+  in the running app with `CGWindowListCopyWindowInfo`: F11 in the viewer took Seam's window
+  from 864x752 at (324, 128) to 1512x949 at (0, 33) with the system's title bar strip above it;
+  Escape brought it back to 864x752 with the viewer still open, and a second Escape closed the
+  viewer; entering again and pressing Close left full screen as the viewer closed
+  (`m9-21` to `m9-24`). The More menu's Full screen item is covered by widget tests only: a
+  dev-control tap on the menu button did not open the menu. Control-Command-F and the green
+  button were not pressed (no way to send them without a person at the Mac).
+
+- 2026-12-02: a peek from a long press with a mouse or trackpad on the Mac (platform-parity
+  item 5). Flutter's macOS embedding sends mouse and trackpad events with no pressure (engine
+  3.47.9 source, `FlutterViewController.mm`), so Force Touch cannot arm a firm press; a click
+  held on after the long press peeks, as on an iPhone without 3D Touch. Seen as bob: a 3 s
+  click-hold on Dinner club opened its peek and menu (`m9-30`), still open after the release
+  (`m9-31`); a click on the scrim closed it with the chat unselected (`m9-32`).
+
+- 2026-12-02: tests pinned to macOS and iOS (`PlatformInfos.debugOperatingSystem`): the
+  Cupertino push path shows one notification per message under the room's name, clears every
+  shown message of a room read elsewhere through `getActiveNotifications` and leaves other
+  rooms', and sets and removes the badge (`push_helper_test.dart`); `SendKeepAlive` drives the
+  native host on Android and iOS and none on macOS and Windows (`send_keep_alive_test.dart`);
+  `ShareSheetPage.receivesFromExtension` and `opensInApp` per platform
+  (`share_sheet_platform_test.dart`). Each was broken once on purpose and went red. Found: the
+  push path gives its Darwin details as `iOS:` only, so on macOS the plugin would show it with
+  no category or thread; the Mac shows notifications from the running app's sync
+  (`local_notifications_extension.dart`, which gives `macOS:`), and runs this path only to clear.
 
 ## Needs Grayson
 

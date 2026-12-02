@@ -29,14 +29,7 @@ List<NativeMenuEntry> composerMenuEntries(
   List<ContextMenuButtonItem> extraItems = const [],
 }) {
   final l10n = L10n.of(context);
-  final checkedText = editableTextState.spellCheckResults?.spellCheckedText;
-  final word =
-      span != null &&
-          checkedText != null &&
-          span.range.isValid &&
-          span.range.end <= checkedText.length
-      ? span.range.textInside(checkedText)
-      : null;
+  final word = flaggedWord(editableTextState, span);
 
   List<NativeMenuEntry> section(List<ContextMenuButtonItem> items) => [
     for (final item in items)
@@ -76,14 +69,14 @@ List<NativeMenuEntry> composerMenuEntries(
             label: l10n.addToDictionary,
             onSelected: () {
               dictionary.add(word);
-              _stopFlagging(editableTextState, word);
+              stopFlagging(editableTextState, word);
             },
           ),
           NativeMenuItem(
             label: l10n.ignoreSpelling,
             onSelected: () {
               dictionary.ignore(word);
-              _stopFlagging(editableTextState, word);
+              stopFlagging(editableTextState, word);
             },
           ),
         ],
@@ -120,10 +113,23 @@ List<ContextMenuButtonItem> _editingItems(List<ContextMenuButtonItem> items) {
   ];
 }
 
+/// The word [span] underlines in [state]'s spell-checked text, or null
+/// without one.
+String? flaggedWord(EditableTextState state, SuggestionSpan? span) {
+  final checkedText = state.spellCheckResults?.spellCheckedText;
+  if (span == null ||
+      checkedText == null ||
+      !span.range.isValid ||
+      span.range.end > checkedText.length) {
+    return null;
+  }
+  return span.range.textInside(checkedText);
+}
+
 /// Drops the underline from every occurrence of [word] at once. The spell
 /// checker would only stop flagging it at the next edit, when Flutter checks
 /// the text again.
-void _stopFlagging(EditableTextState state, String word) {
+void stopFlagging(EditableTextState state, String word) {
   final results = state.spellCheckResults;
   if (results == null) return;
   final text = results.spellCheckedText;

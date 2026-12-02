@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:fluffychat/utils/android_spell_check.dart';
 import 'package:fluffychat/utils/composer_native_menu.dart';
+import 'package:fluffychat/utils/mac_spell_check.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,8 +19,11 @@ import 'package:matrix/matrix.dart';
 /// own service; Flutter has none on Windows, so there it asks the Windows
 /// Spell Checking API, which follows the languages set up in Windows. Its
 /// suggestions appear in the native right-click menu (composer_native_menu.dart).
-/// On both Android and Windows only misspelled words are underlined, not
-/// grammar suggestions or repeated words.
+/// Flutter has none on macOS either, so there it asks `NSSpellChecker`
+/// ([MacSpellCheckService]), and the suggestions lead the right-click menu
+/// (`spellingButtonItems` in markdown_context_builder.dart). On Android,
+/// Windows and macOS only misspelled words are underlined, not grammar
+/// suggestions or repeated words.
 ///
 /// Android has no native correction popup for a Flutter text field (the
 /// embedding only reads the spell checker's results), so the keyboard's
@@ -34,6 +38,12 @@ SpellCheckConfiguration? messageSpellCheckConfiguration() {
     return SpellCheckConfiguration(
       spellCheckService: WindowsSpellCheckService.instance,
       misspelledTextStyle: TextField.materialMisspelledTextStyle,
+    );
+  }
+  if (PlatformInfos.isMacOS) {
+    // TextField gives Apple platforms the red dotted underline.
+    return SpellCheckConfiguration(
+      spellCheckService: MacSpellCheckService.instance,
     );
   }
   return null;
@@ -53,8 +63,11 @@ SpellCheckConfiguration androidSpellCheckConfiguration({
 );
 
 /// Where the message input's "Add to dictionary" and "Ignore" go.
-SpellCheckDictionary? messageSpellCheckDictionary() =>
-    PlatformInfos.isWindows ? WindowsSpellCheckService.instance : null;
+SpellCheckDictionary? messageSpellCheckDictionary() {
+  if (PlatformInfos.isWindows) return WindowsSpellCheckService.instance;
+  if (PlatformInfos.isMacOS) return MacSpellCheckService.instance;
+  return null;
+}
 
 class WindowsSpellCheckService
     implements SpellCheckService, SpellCheckDictionary {

@@ -4,6 +4,7 @@
 
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -222,6 +223,9 @@ void main() {
     });
 
     testWidgets('a mouse is never a firm press', (tester) async {
+      // On macOS too, where a mouse held on after a long press peeks.
+      PlatformInfos.debugOperatingSystem = 'macos';
+      addTearDown(() => PlatformInfos.debugOperatingSystem = null);
       final g = gate()
         ..pointerDown(
           down(const Offset(100, 200), kind: PointerDeviceKind.mouse),
@@ -921,12 +925,65 @@ void main() {
         g.dispose();
       });
 
-      testWidgets('a mouse holds on for nothing', (tester) async {
+      testWidgets('a mouse holds on for nothing off macOS', (tester) async {
+        PlatformInfos.debugOperatingSystem = 'windows';
+        addTearDown(() => PlatformInfos.debugOperatingSystem = null);
         final g = gate(on: plain)
           ..pointerDown(
             down(const Offset(100, 200), kind: PointerDeviceKind.mouse),
           );
         expect(g.claimLongPress(), isTrue);
+        await tester.pump(const Duration(seconds: 2));
+        expect(peeks, isEmpty);
+        expect(g.touchInput, isFalse);
+        g.dispose();
+      });
+
+      testWidgets('on macOS a mouse or trackpad click held on for another '
+          '600 ms peeks, and keeps its own ink', (tester) async {
+        PlatformInfos.debugOperatingSystem = 'macos';
+        addTearDown(() => PlatformInfos.debugOperatingSystem = null);
+        final g = gate(on: plain)
+          ..pointerDown(
+            down(const Offset(100, 200), kind: PointerDeviceKind.mouse),
+          );
+        expect(g.touchInput, isFalse);
+        expect(g.touches, 0);
+        expect(g.claimLongPress(), isTrue);
+        await tester.pump(
+          FirmPressGate.extendedHold - const Duration(milliseconds: 1),
+        );
+        expect(peeks, isEmpty);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(peeks, [(1, const Offset(100, 200), true)]);
+        g.dispose();
+      });
+
+      testWidgets('on macOS a click released or moved first peeks nothing', (
+        tester,
+      ) async {
+        PlatformInfos.debugOperatingSystem = 'macos';
+        addTearDown(() => PlatformInfos.debugOperatingSystem = null);
+        final g = gate(on: plain)
+          ..pointerDown(
+            down(const Offset(100, 200), kind: PointerDeviceKind.mouse),
+          );
+        g.claimLongPress();
+        g.pointerUp(
+          const PointerUpEvent(pointer: 1, position: Offset(100, 200)),
+        );
+        await tester.pump(const Duration(seconds: 2));
+        g.pointerDown(
+          down(
+            const Offset(100, 200),
+            pointer: 2,
+            kind: PointerDeviceKind.mouse,
+          ),
+        );
+        g.claimLongPress();
+        g.pointerMove(
+          const PointerMoveEvent(pointer: 2, position: Offset(100, 260)),
+        );
         await tester.pump(const Duration(seconds: 2));
         expect(peeks, isEmpty);
         g.dispose();

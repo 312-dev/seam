@@ -883,4 +883,117 @@ void main() {
       expect(plugin.shown, [l10n.openAppToReadMessages]);
     });
   });
+
+  for (final os in ['macos', 'ios']) {
+    group('on $os', () {
+      const badger = MethodChannel('flutter_new_badger');
+      late List<String> badges;
+      late Room room;
+
+      setUp(() {
+        PlatformInfos.debugOperatingSystem = os;
+        badges = [];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(badger, (call) async {
+              badges.add('${call.method} ${call.arguments ?? ''}'.trim());
+              return null;
+            });
+        room = _knownRoom(client);
+        final server = {
+          r'$lunch': _message(room, 'Lunch at noon?', id: r'$lunch'),
+          r'$later': _message(
+            room,
+            'See you there',
+            id: r'$later',
+            time: DateTime(2026, 12, 1, 11, 25),
+          ),
+        };
+        client.loadEvent = () async => server[client.fetching!.eventId];
+      });
+
+      tearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(badger, null),
+      );
+
+      PushNotification pushOf(String eventId, {int unread = 1}) =>
+          PushNotification(
+            devices: _devices,
+            roomId: _roomId,
+            eventId: eventId,
+            counts: PushNotificationCounts(unread: unread),
+          );
+
+      int idOf(String eventId) => '${_clientName}_${_roomId}_$eventId'.hashCode;
+
+      test(
+        'shows one notification per message, titled with the room',
+        () async {
+          await push(pushOf(r'$lunch'));
+          await push(pushOf(r'$later', unread: 2));
+
+          expect(plugin.active.keys, [idOf(r'$lunch'), idOf(r'$later')]);
+          expect(plugin.notifications.map((n) => n.title), [
+            'Climbing',
+            'Climbing',
+          ]);
+          expect(plugin.shown, [
+            contains('Lunch at noon?'),
+            contains('See you there'),
+          ]);
+          expect(plugin.notifications.map((n) => n.payload), [
+            startsWith('$_clientName|$_roomId|\$lunch'),
+            startsWith('$_clientName|$_roomId|\$later'),
+          ]);
+          // The Darwin details are given as iOS's: on macOS this path runs
+          // only for clearing, as the running app's sync shows notifications
+          // there (local_notifications_extension.dart).
+          expect(plugin.notifications.first.details?.iOS, isNotNull);
+        },
+      );
+
+      test(
+        'sets the badge to the unread count, and removes it at none',
+        () async {
+          await push(pushOf(r'$lunch', unread: 3));
+          client.oneShot = () async => client.onSync.add(_roomReadSync());
+          await push(clearing.copyWithCounts(0));
+
+          expect(badges, ['setBadge {count: 3}', 'removeBadge']);
+        },
+      );
+
+      test('a read on another device clears every message of the room it '
+          'finds among the shown notifications, and no other', () async {
+        await push(pushOf(r'$lunch'));
+        await push(pushOf(r'$later', unread: 2));
+        // Another room's notification, which must stay.
+        plugin.active[42] = (
+          id: 42,
+          title: 'Other',
+          body: 'Hi',
+          details: null,
+          payload: '$_clientName|!other:example.org|\$x',
+        );
+
+        client.oneShot = () async => client.onSync.add(_roomReadSync());
+        await push(clearing);
+
+        expect(
+          plugin.cancelled,
+          unorderedEquals([idOf(r'$lunch'), idOf(r'$later')]),
+        );
+        expect(plugin.active.keys, [42]);
+      });
+    });
+  }
+}
+
+extension on PushNotification {
+  PushNotification copyWithCounts(int unread) => PushNotification(
+    devices: devices,
+    roomId: roomId,
+    eventId: eventId,
+    counts: PushNotificationCounts(unread: unread),
+  );
 }

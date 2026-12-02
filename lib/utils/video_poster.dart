@@ -11,6 +11,7 @@ import 'package:crypto/crypto.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:light_compressor_v2/light_compressor_v2.dart';
 import 'package:matrix/matrix.dart';
 import 'package:media_kit/media_kit.dart';
@@ -63,9 +64,19 @@ Future<Uint8List?> pickPosterFrame({
 /// the video's address and in the media cache by event, so this happens
 /// once per video; a staged video's still is read from its file and kept in
 /// memory.
+///
+/// The frame is cut by LightCompressor on Android and iOS, by AVFoundation
+/// on macOS (macos/Runner/VideoPosterChannel.swift answers `_channel`) and by
+/// mpv through media_kit on Windows.
 abstract class VideoPoster {
   static bool get isSupported =>
-      PlatformInfos.isMobile || PlatformInfos.isWindows;
+      PlatformInfos.isMobile ||
+      PlatformInfos.isWindows ||
+      PlatformInfos.isMacOS;
+
+  /// macOS: `frame` takes `path` and `positionMs` and answers a JPEG of the
+  /// frame there, or fails when the file has none.
+  static const _channel = MethodChannel('chat.fluffy.fluffychat/video_poster');
 
   /// Replaces the frame grab in tests: the poster for the file at the path.
   @visibleForTesting
@@ -158,6 +169,8 @@ abstract class VideoPoster {
       final bytes = await pickPosterFrame(
         grab: (position) => PlatformInfos.isMobile
             ? _mobileFrame(path, position)
+            : PlatformInfos.isMacOS
+            ? _macFrame(path, position)
             : _desktopFrame(path, position),
         isBlack: _isBlack,
       );
@@ -200,6 +213,18 @@ abstract class VideoPoster {
       } on FileSystemException {
         // Left for the system to clear.
       }
+    }
+  }
+
+  static Future<Uint8List?> _macFrame(String path, int positionMs) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('frame', {
+        'path': path,
+        'positionMs': positionMs,
+      });
+    } on PlatformException catch (e) {
+      Logs().d('No video frame at $positionMs ms: ${e.code} ${e.message}');
+      return null;
     }
   }
 

@@ -38,7 +38,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Share sheet v2: sharing into Seam opens New chat as a sheet (To field, recent chats, the picked chat's real page, composer) | yes, over the app that shared | yes, by hand-off: the extension saves the share to the app group and opens Seam, which shows the same sheet (`ShareSheetPage.presentInApp`); the sharing app is not visible above it. The extension is on `feat/apple`, the Dart side on `feat/integration2` | yes, by hand-off into a dialog in the main window, as on iOS: the AppKit extension is on `feat/apple`, the Dart side on `feat/integration2`. Open With is seen working; a share from another app is unverified (needs a signed build) | yes in the packaged build: a dialog in the main window; no in the direct download build | macOS: a share from another app, checked on a signed build, owner seam-apple. Windows direct download build: cannot be a share target (needs package identity); a package with external location would give it one, not planned |
 | Suggested conversations in the system share UI | yes (Direct Share) | iOS conversation suggestions in the system share sheet: plumbing built, unverified on device, owner seam-apple | no | no | iOS: plumbing done on `feat/apple` 545ae8cc5: the share extension declares `INSendMessageIntent` and leaves the suggested conversation's room id in the app group, and Runner answers `takeShareTarget` once, which fills the sheet's To field; seen on the simulator with a planted room id. The device check is pending (Device checks, below); iOS may want sent messages donated, not just incoming (seam-apple). macOS: not assessed (seam-apple). Windows: the contacts row needs contacts registered with the package, Windows |
 | Chat bubbles | yes | n/a | no chat windows | yes, as chat windows | macOS: one `NSWindow` per chat, seam-apple |
-| Firm press peek with pressure and haptics | yes; a screen whose pressure does not vary peeks after the long hold, with the ramp during the hold | partial: peeks after a long hold, the ramp (`peekRamp` in `EffectHaptics.swift`, a Core Haptics pattern) rising over the hold's 600 ms and the heavy haptic at the peek; on a 3D Touch iPhone the press arms on pressure as on Android (item 5). The calls were seen on the simulator; unfelt on a device | partial: no peek with a mouse or trackpad; right-click opens the menu without the preview | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: the feel needs a device. macOS: Force Touch, seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
+| Firm press peek with pressure and haptics | yes; a screen whose pressure does not vary peeks after the long hold, with the ramp during the hold | partial: peeks after a long hold, the ramp (`peekRamp` in `EffectHaptics.swift`, a Core Haptics pattern) rising over the hold's 600 ms and the heavy haptic at the peek; on a 3D Touch iPhone the press arms on pressure as on Android (item 5). The calls were seen on the simulator; unfelt on a device | partial on `feat/apple`: a click held on peeks after the long hold (`FirmPressGate.holdsPointerPresses`), as on an iPhone without 3D Touch; no Force Touch, as Flutter's macOS embedding reports no pressure; right-click opens the menu without the preview. Seen in the running app | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: the feel needs a device. macOS: Force Touch pressure needs a native bridge (item 5), seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
 | Sending in the background (`SendingService`) | yes | yes: `SendKeepAlive` uses the native host on iOS too (`feat/integration2`), and `SendingTask.swift` on `feat/apple` holds a UIKit background task, plus a `BGContinuedProcessingTask` from iOS 26. The UIKit task was seen on the simulator; the continued task cannot run there. Tapping the system's progress UI opens nothing | yes, nothing needed | yes, nothing needed | iOS: a large upload surviving backgrounding needs a device (Device checks, below), seam-apple |
 | Splash with the stitch animation | yes | partial: the launch screen is the loader's first pose (the mark at the same size and place, measured on the simulator in light and dark), then the Dart loader if loading takes over 300 ms; on the simulator the launch screen's cobalt is more saturated than the loader's | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: see on a physical iPhone whether the cobalt shifts too (item 6), seam-apple |
 | Emoji picker from the composer's emoji button | the panel in the keyboard's place, where the chat offers stickers (the keyboard has the emoji) | as Android; a tablet showing two columns opens the popover | Seam's picker as a popover anchored to the button (`EmojiPopover`) | as macOS | Ctrl+Cmd+Space (macOS) and Win+. (Windows) still open the system pickers at the cursor; the systems provide those themselves |
@@ -56,15 +56,15 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Hardware keyboard Enter sends | yes, with its own switch | yes on `feat/apple`, with its own switch as on Android: a hardware keyboard's Return sends, Shift+Return is a new line, and the on-screen keyboard's Return follows Send on enter. Seen on the iPhone simulator with hardware key events; not yet on an iPad | yes (Enter sends, Shift+Enter is a new line) | yes, as macOS | iOS: see it on an iPad with a hardware keyboard, seam-apple |
 | Image viewer open flight | yes | yes | yes, the desktop viewer's own flight | yes, as macOS | |
 | Reactions keep the list at the bottom | yes | yes | yes | yes | |
-| Photo send flow (picker with instant tiles) | yes | yes on `feat/apple`: `PHPickerViewController` answers the same channel, so tiles show at once and fill in as each copy finishes; a tile's thumbnail waits for its copy, as PHPicker gives nothing to read before. Seen on the simulator; an item that downloads from iCloud needs a device (Device checks, below) | partial: a file dialog, no camera row; videos go without a thumbnail | partial: a file dialog, no camera row | iOS: the iCloud download on a device, seam-apple. macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
+| Photo send flow (picker with instant tiles) | yes | yes on `feat/apple`: `PHPickerViewController` answers the same channel, so tiles show at once and fill in as each copy finishes; a tile's thumbnail waits for its copy, as PHPicker gives nothing to read before. Seen on the simulator; an item that downloads from iCloud needs a device (Device checks, below) | partial: a file dialog, no camera row; videos go with their poster as thumbnail (`feat/apple`) | partial: a file dialog, no camera row | iOS: the iCloud download on a device, seam-apple. macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
 | Media compression to 1080p30 | yes | yes | yes | partial: video only with `ffmpeg` on the `PATH`; otherwise a video over the limit is refused | Windows: transcode with Media Foundation (`Windows.Media.Transcoding.MediaTranscoder`) behind `PlatformMediaCompressor`, Windows |
 | Notification taps open the chat | yes | yes on `feat/apple`: a tap on a push the extension delivered opens the right chat, and Reply and Mark as read work without opening the app; seen on the simulator with real APNs sandbox pushes, 2026-11-28. Not on `feat/integration2` | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: Copy code and Mute buttons built (a `seam.code` category for a message with a one-time code); still to see on the simulator: the extension picking it for a real push, and Mute changing the push rule, seam-apple. Windows: check a tap that starts Seam, Windows |
 | UI sounds | yes | yes | no | no | Phones only by decision (`docs/sounds.md`); the desktops' messaging apps play such sounds, Grayson |
 | Message and effect haptics | yes | yes | n/a | n/a | |
-| Video poster frames | yes | yes | no | yes | macOS: seam-apple |
+| Video poster frames | yes | yes | yes on `feat/apple`: AVFoundation (`VideoPosterChannel.swift`); seen in the running app | yes | |
 | App zoom | n/a | n/a | yes (Cmd) | yes (Ctrl) | |
-| Desktop image viewer full screen | n/a | n/a | no | yes | macOS: seam-apple |
-| Spell check in the composer | yes | yes | no | yes | macOS: `NSSpellChecker`, seam-apple |
+| Desktop image viewer full screen | n/a | n/a | yes on `feat/apple`: the window's native full screen; Escape leaves it first. Seen in the running app | yes | |
+| Spell check in the composer | yes | yes | yes on `feat/apple`: `NSSpellChecker` through `SpellCheckChannel.swift`; suggestions, Ignore and Add to dictionary lead the right-click menu. Seen in the running app | yes | |
 | Photos in notifications | yes | yes on `feat/apple`: message photos are attached, decrypted for end-to-end encrypted rooms; seen on the simulator, where the thumbnail itself cannot be drawn | no | yes | iOS: the thumbnail needs a device (Device checks, below); macOS: seam-apple |
 | Conversation notifications and shortcuts | yes | yes on `feat/apple`: pushes are communication notifications with the sender's avatar and the group's name (simulator), and the intent donated for them holds no message text; conversation suggestions as in the share UI row | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | macOS: `INSendMessageIntent` communication notifications, seam-apple |
 | Data detectors, add to calendar | yes | yes (unverified in a chat) | yes | yes | |
@@ -168,9 +168,18 @@ and the constraints, and where it stands. Dart contracts are on
    through the channel: a 1.2 s hold on a chat row sent the ramp 0.53 s
    after touch-down and the stop 0.6 s later as the peek opened; a 0.8 s
    hold sent the stop at the lift. Not felt: haptics need a physical
-   iPhone. macOS: a peek
-   from a Force Touch trackpad (pressure events), or a long press; today mouse
-   and trackpad pointers never peek (`lib/utils/firm_press.dart`, `_touchInput`).
+   iPhone. macOS, on `feat/apple`: a mouse or trackpad click held on peeks
+   after the long hold, as an iPhone without 3D Touch does
+   (`FirmPressGate.holdsPointerPresses`, macOS only; Windows and phones
+   unchanged). A Force Touch click cannot arm it: Flutter's macOS embedding
+   fills no pressure in its pointer events (`FlutterViewController.mm`,
+   `dispatchMouseEvent`, and nothing handles `NSEventTypePressure`), so
+   mouse and trackpad presses reach Dart with a pressure range of 0. Pressure
+   would need the runner to forward `pressureChange` events (stage and
+   pressure) over a channel; not built. Seen in the running app: a 3 s
+   click-hold on a chat row opened its peek with the menu, which stayed open
+   after the release; a click on the scrim closed it with the chat
+   unselected. Escape does not close a peek.
 6. **iOS launch.** The launch screen (`LaunchScreen.storyboard`, the 192 pt
    `LaunchImage` centred on cobalt) already shows the loader's first pose:
    `SeamStartup` puts `SeamStitchLoader` at 192 centred on cobalt in both
@@ -212,12 +221,33 @@ and the constraints, and where it stands. Dart contracts are on
    enter on, so the composer types that line break itself
    (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
    key events; still to see on an iPad.
-9. **macOS gaps that are Dart or AppKit.** Chat windows (one `NSWindow` per
-   chat behind `ChatWindows`' backend), video poster frames
-   (`VideoPoster.isSupported` excludes macOS), viewer full screen
-   (`image_viewer.dart` is Windows-only), spell check (`NSSpellChecker`;
-   `messageSpellCheckConfiguration` returns null for macOS), video thumbnails
-   when sending (`_desktopVideoPoster`).
+9. **macOS gaps that are Dart or AppKit.** Open: chat windows (one
+   `NSWindow` per chat behind `ChatWindows`' backend). Flutter 3.47.9 has
+   the macOS twin of the API the Windows backend uses
+   (`RegularWindowControllerMacOS`, `WindowingOwnerMacOS`), but its engine
+   side turns on multi-view (`enableMultiView` in `FlutterEngine.mm`), which
+   asserts that no view controller exists yet, and Seam's main window is a
+   `FlutterViewController` made in `MainFlutterWindow.awakeFromNib`. So the
+   main window would also have to come from the windowing API, with every
+   plugin that reads `registrar.view` (ShareIntake, window_manager) and the
+   runner's channels moved to the engine; a second engine cannot share the
+   Matrix clients or open the encrypted database twice. Not started. Done on
+   `feat/apple`: viewer full screen, the window's native full screen
+   through `macos/Runner/FullScreenChannel.swift` (`MacFullScreen` in Dart),
+   which follows the window however it changes; Escape leaves full screen
+   before it closes the viewer, and closing the viewer leaves only a full
+   screen it entered. Seen in the running app. Video
+   poster frames and the thumbnails of videos being sent, both through
+   `VideoPoster`, whose frames `macos/Runner/VideoPosterChannel.swift`
+   cuts with `AVAssetImageGenerator` (`chat.fluffy.fluffychat/video_poster`,
+   `frame` with `path` and `positionMs`); seen in the running app. Spell
+   check. Flutter's
+   macOS embedding has no spell check service, so
+   `macos/Runner/SpellCheckChannel.swift` answers
+   `chat.fluffy.fluffychat/spell_check` with `NSSpellChecker` and
+   `messageSpellCheckConfiguration` gives macOS `MacSpellCheckService`;
+   the right-click menu leads with the suggestions, Ignore and Add to
+   dictionary (`spellingButtonItems`). Seen in the running app.
 10. **Photo picker on iOS.** Done on `feat/apple`:
     `ios/Runner/MediaPickerChannel.swift` answers
     `chat.fluffy.fluffychat/media_picker` as `MediaPickerBridge.kt` does,

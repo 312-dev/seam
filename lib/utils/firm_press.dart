@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -437,6 +438,11 @@ class FirmPressGate {
   /// calls.
   Listenable get changes => _changes;
 
+  /// Whether a mouse or trackpad press can peek after a long hold: on macOS,
+  /// where the platform's own peek comes from a press (Force Touch). Elsewhere
+  /// they never peek, and right-click opens the row's menu.
+  static bool get holdsPointerPresses => PlatformInfos.isMacOS;
+
   /// How many touches (not mouse or trackpad presses) have gone down on this
   /// gate, so a listener can tell a new touch from the last one.
   int get touches => _touches;
@@ -501,15 +507,22 @@ class FirmPressGate {
     _touchInput =
         event.kind != PointerDeviceKind.mouse &&
         event.kind != PointerDeviceKind.trackpad;
-    if (!_touchInput) return;
-    _touches++;
+    // A mouse or trackpad press is followed only on macOS, where holding it
+    // on after the long press peeks ([claimLongPress]) as a touch does on a
+    // screen without varying pressure. Flutter's macOS embedding reports no
+    // pressure for them, so a Force Touch click never arms.
+    if (!_touchInput && !holdsPointerPresses) return;
+    if (_touchInput) _touches++;
     _barred = second || _service._touched.isNotEmpty;
     _service._touched.add(this);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_anyPointer);
     _pointer = event.pointer;
     _downPosition = _position = event.position;
     _downTime = _lastTime = event.timeStamp;
-    if (_service.supported && _enabled()) _service._gates.add(this);
+    // Android's deep press classifies touches only.
+    if (_touchInput && _service.supported && _enabled()) {
+      _service._gates.add(this);
+    }
     _notify();
     _checkPressure(event);
   }

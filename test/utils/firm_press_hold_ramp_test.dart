@@ -4,6 +4,7 @@
 
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -233,6 +234,9 @@ void main() {
   }, variant: phones);
 
   testWidgets('a mouse holds on for nothing and feels nothing', (tester) async {
+    // Phones and Windows; macOS lets a click held on peek (firm_press_test).
+    PlatformInfos.debugOperatingSystem = 'android';
+    addTearDown(() => PlatformInfos.debugOperatingSystem = null);
     final g = await gate();
     g.pointerDown(
       const PointerDownEvent(

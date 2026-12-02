@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
 
@@ -55,13 +56,16 @@ void main() {
       expect(frame, lit2);
     });
 
-    test('settles for the first frame it could read when all are black', () async {
-      final frame = await pickPosterFrame(
-        grab: (position) async => position == 1000 ? null : black,
-        isBlack: isBlack,
-      );
-      expect(frame, black);
-    });
+    test(
+      'settles for the first frame it could read when all are black',
+      () async {
+        final frame = await pickPosterFrame(
+          grab: (position) async => position == 1000 ? null : black,
+          isBlack: isBlack,
+        );
+        expect(frame, black);
+      },
+    );
 
     test('is null when no frame can be read', () async {
       expect(
@@ -130,6 +134,41 @@ void main() {
       VideoPoster.debugExtract = (_) async => null;
       expect(await VideoPoster.fromFile(event, '/video.mp4'), isNull);
       expect(await VideoPoster.stored(event), isNull);
+    });
+  });
+
+  group('on macOS', () {
+    const channel = MethodChannel('chat.fluffy.fluffychat/video_poster');
+    final calls = <Object?>[];
+
+    setUp(() {
+      PlatformInfos.debugOperatingSystem = 'macos';
+      calls.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add('${call.method} ${call.arguments}');
+            final args = call.arguments as Map<Object?, Object?>;
+            // A clip with no frame at one second (too short), one at three.
+            return args['positionMs'] == 1000
+                ? throw PlatformException(code: 'no_frame')
+                : Uint8List.fromList([7, 7, 7]);
+          });
+    });
+
+    tearDown(() {
+      PlatformInfos.debugOperatingSystem = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('posters are made, by AVFoundation through the runner', () async {
+      expect(VideoPoster.isSupported, isTrue);
+      expect(await VideoPoster.forFile('/clips/mac.mov'), [7, 7, 7]);
+      expect(calls, [
+        'frame {path: /clips/mac.mov, positionMs: 1000}',
+        'frame {path: /clips/mac.mov, positionMs: 3000}',
+      ]);
+      expect(VideoPoster.peek('/clips/mac.mov'), [7, 7, 7]);
     });
   });
 }

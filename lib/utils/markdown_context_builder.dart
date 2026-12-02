@@ -4,21 +4,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/composer_native_menu.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The Flutter-drawn selection menu of the message input: the platform's
-/// editing buttons followed by [markdownButtonItems]. Windows shows a native
-/// menu instead (composer_native_menu.dart).
+/// The Flutter-drawn selection menu of the message input: with a
+/// [dictionary] (macOS), the [spellingButtonItems] for a misspelled word,
+/// then the platform's editing buttons, then [markdownButtonItems]. Windows
+/// shows a native menu instead (composer_native_menu.dart).
 class MarkdownContextBuilder extends StatelessWidget {
   final EditableTextState editableTextState;
   final TextEditingController controller;
   final VoidCallback? onPasteImage;
+  final SpellCheckDictionary? dictionary;
 
   const MarkdownContextBuilder({
     required this.editableTextState,
     required this.controller,
     this.onPasteImage,
+    this.dictionary,
     super.key,
   });
 
@@ -27,6 +31,12 @@ class MarkdownContextBuilder extends StatelessWidget {
       AdaptiveTextSelectionToolbar.buttonItems(
         anchors: editableTextState.contextMenuAnchors,
         buttonItems: [
+          if (dictionary case final dictionary?)
+            ...spellingButtonItems(
+              context,
+              editableTextState: editableTextState,
+              dictionary: dictionary,
+            ),
           ...editableTextState.contextMenuButtonItems,
           ...markdownButtonItems(
             context,
@@ -166,5 +176,56 @@ List<ContextMenuButtonItem> markdownButtonItems(
         },
       ),
     ],
+  ];
+}
+
+/// The spelling part of the macOS right-click menu, as Mac apps lead theirs:
+/// the suggestions for the misspelled word under the pointer (or "No
+/// spelling suggestions", greyed out), then Ignore and Add to dictionary.
+/// Empty away from a misspelling. Choosing a suggestion replaces the word.
+List<ContextMenuButtonItem> spellingButtonItems(
+  BuildContext context, {
+  required EditableTextState editableTextState,
+  required SpellCheckDictionary dictionary,
+}) {
+  final state = editableTextState;
+  final click = state.renderEditable.lastSecondaryTapDownPosition;
+  final index = click != null
+      ? state.renderEditable.getPositionForPoint(click).offset
+      : state.textEditingValue.selection.start;
+  final span = state.findSuggestionSpanAtCursorIndex(index);
+  final word = flaggedWord(state, span);
+  if (span == null || word == null || word.isEmpty) return const [];
+  final l10n = L10n.of(context);
+  return [
+    for (final suggestion in span.suggestions)
+      ContextMenuButtonItem(
+        label: suggestion,
+        onPressed: () {
+          state.userUpdateTextEditingValue(
+            state.textEditingValue.replaced(span.range, suggestion),
+            SelectionChangedCause.toolbar,
+          );
+          state.hideToolbar();
+        },
+      ),
+    if (span.suggestions.isEmpty)
+      ContextMenuButtonItem(label: l10n.noSpellingSuggestions, onPressed: null),
+    ContextMenuButtonItem(
+      label: l10n.ignoreSpelling,
+      onPressed: () {
+        dictionary.ignore(word);
+        stopFlagging(state, word);
+        state.hideToolbar();
+      },
+    ),
+    ContextMenuButtonItem(
+      label: l10n.addToDictionary,
+      onPressed: () {
+        dictionary.add(word);
+        stopFlagging(state, word);
+        state.hideToolbar();
+      },
+    ),
   ];
 }
