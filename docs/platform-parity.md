@@ -54,7 +54,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Reactions keep the list at the bottom | yes | yes | yes | yes | |
 | Photo send flow (picker with instant tiles) | yes | partial: system multi-pick, no instant tiles | partial: a file dialog, no camera row; videos go without a thumbnail | partial: a file dialog, no camera row | iOS and macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
 | Media compression to 1080p30 | yes | yes | yes | partial: video only with `ffmpeg` on the `PATH`; otherwise a video over the limit is refused | Windows: transcode with Media Foundation (`Windows.Media.Transcoding.MediaTranscoder`) behind `PlatformMediaCompressor`, Windows |
-| Notification taps open the chat | yes | yes on `feat/apple`: a tap on a push the extension delivered opens the right chat, and Reply and Mark as read work without opening the app; seen on the simulator with real APNs sandbox pushes, 2026-11-28. Not on `feat/integration2` | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: Copy code and Mute actions still to do, seam-apple. Windows: check a tap that starts Seam, Windows |
+| Notification taps open the chat | yes | yes on `feat/apple`: a tap on a push the extension delivered opens the right chat, and Reply and Mark as read work without opening the app; seen on the simulator with real APNs sandbox pushes, 2026-11-28. Not on `feat/integration2` | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: Copy code and Mute buttons built (a `seam.code` category for a message with a one-time code); still to see on the simulator: the extension picking it for a real push, and Mute changing the push rule, seam-apple. Windows: check a tap that starts Seam, Windows |
 | UI sounds | yes | yes | no | no | Phones only by decision (`docs/sounds.md`); the desktops' messaging apps play such sounds, Grayson |
 | Message and effect haptics | yes | yes | n/a | n/a | |
 | Video poster frames | yes | yes | no | yes | macOS: seam-apple |
@@ -154,7 +154,9 @@ and the constraints, and where it stands. Dart contracts are on
    and pushes are communication notifications with the sender's avatar and
    the group's name. Still open: whether the extension's placeholder is
    replaced after the next sync (check what happens today before calling it
-   a gap), and the Copy code and Mute actions. The photo thumbnail and the
+   a gap), and seeing the extension give a real push with a one-time code its
+   Copy code button (built, and seen with `simctl push`), and Mute change the
+   room's push rule. The photo thumbnail and the
    first end-to-end push through the push gateway need a device (Device
    checks, below).
 8. **iPad hardware keyboard Enter.** `ComposerEnter.sends`
