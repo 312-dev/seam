@@ -27,11 +27,16 @@ class LinkPreviewServer extends http.BaseClient {
   /// Every media request in order, as `thumbnail <id>` or `download <id>`.
   final mediaRequests = <String>[];
 
+  /// A status every request for a media ID gets instead, as a server that
+  /// is busy (500) or rate limiting (429) answers.
+  final failures = <String, int>{};
+
   void reset() {
     previews.clear();
     files.clear();
     thumbnails.clear();
     mediaRequests.clear();
+    failures.clear();
   }
 
   static final _mediaPath = RegExp(
@@ -45,6 +50,13 @@ class LinkPreviewServer extends http.BaseClient {
       final kind = media.group(1)!;
       final id = media.group(2)!;
       mediaRequests.add('$kind $id');
+      final failure = failures[id];
+      if (failure != null) {
+        return _json(request, failure, {
+          'errcode': failure == 429 ? 'M_LIMIT_EXCEEDED' : 'M_UNKNOWN',
+          'error': 'Try again later',
+        });
+      }
       final bytes = (kind == 'thumbnail' ? thumbnails : files)[id];
       if (bytes != null) return _response(request, 200, bytes);
       return kind == 'thumbnail'
