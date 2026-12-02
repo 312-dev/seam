@@ -26,15 +26,23 @@ abstract final class PageHandoff {
 }
 
 /// A [MaterialPage] that can enter without a transition. It leaves with
-/// the usual one, as going back from it is an ordinary pop.
+/// the usual one, as going back from it is an ordinary pop. Beside the chat
+/// list ([beside]) it has no transition either way.
 class HandoffPage<T> extends MaterialPage<T> {
   /// Whether the route made from this page enters at once. Read when the
   /// route is created; later pages for the same route do not change it.
   final bool enterInstantly;
 
+  /// Whether the page shows beside the chat list, in two columns, where
+  /// pages come and go without a transition. Read from the route's newest
+  /// page, so a route that stays when the window crosses the two-column
+  /// width follows it.
+  final bool beside;
+
   const HandoffPage({
     required super.child,
     this.enterInstantly = false,
+    this.beside = false,
     super.key,
     super.restorationId,
   });
@@ -69,8 +77,19 @@ class _HandoffPageRoute<T> extends PageRoute<T>
 
   @override
   Duration get transitionDuration =>
-      enterInstantly ? Duration.zero : super.transitionDuration;
+      enterInstantly || _page.beside ? Duration.zero : super.transitionDuration;
 
   @override
-  Duration get reverseTransitionDuration => super.transitionDuration;
+  Duration get reverseTransitionDuration =>
+      _page.beside ? Duration.zero : super.transitionDuration;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _page.beside
+      ? child
+      : super.buildTransitions(context, animation, secondaryAnimation, child);
 }
