@@ -64,7 +64,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos and videos to send in a chat.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Match your contacts to the people you chat with. Your contacts stay on this device.</string>
+	<string>Seam matches your contacts on this device. When you start a chat with a contact, their number or email is sent to your server to find them on your networks.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock Seam with Face ID when the app lock is on.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

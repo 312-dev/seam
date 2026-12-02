@@ -855,7 +855,7 @@ class PhoneContactsOfferTile extends StatelessWidget {
         child: const Icon(Icons.contacts_outlined),
       ),
       title: Text(l10n.showPhoneContacts),
-      subtitle: Text(l10n.showPhoneContactsHint),
+      subtitle: Text(l10n.showPhoneContactsMatchHint),
       trailing: IconButton(
         icon: const Icon(Icons.close_outlined),
         tooltip: l10n.notNow,
