@@ -335,10 +335,12 @@ const double reactionChipOverlap = 8;
 /// in the tree either way, so it is never rebuilt from scratch when
 /// reactions come or go.
 ///
-/// [assist] is the row of data detector assist chips, which hangs
-/// [assistGap] under the bubble on the bubble's own side, the corner the
-/// reaction chips leave free. When the bubble is too narrow for both side
-/// by side, it drops to its own line [assistGap] under the reaction chips.
+/// [assist] is the row of data detector assist chips (two rows in a chat
+/// too narrow for both chips side by side, see DetectionChips), which
+/// hangs [assistGap] under the bubble on the bubble's own side, the corner
+/// the reaction chips leave free. When the bubble is too narrow for both
+/// side by side, it drops to its own line [assistGap] under the reaction
+/// chips.
 /// It opens and closes the way the reaction row does.
 ///
 /// [extents] is told, on every layout, how far everything under the bubble
