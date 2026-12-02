@@ -736,9 +736,6 @@ abstract class AppRoutes {
     child: child,
   );
 
-  /// The page for [child]: without a transition beside the chat list, else
-  /// a Material page. A chat's page ([handoff]) enters at once when a peek
-  /// card grew into it, see [PageHandoff].
   /// The sign-in and setup steps move with the shared axis X transition;
   /// beside the chat list on a wide window they switch without one, as
   /// [defaultPageBuilder]'s pages do.
@@ -754,6 +751,12 @@ abstract class AppRoutes {
           child: child,
         );
 
+  /// The page for [child]: without a transition beside the chat list, else
+  /// a Material page. A chat's page ([handoff]) enters at once when a peek
+  /// card grew into it, see [PageHandoff]. The page is a [HandoffPage] in
+  /// both layouts, so its route and what it holds (a chat's composer, with
+  /// a gallery pick on its way) stay when the window crosses the two-column
+  /// width, as a phone turned under the picker does.
   static Page defaultPageBuilder(
     BuildContext context,
     GoRouterState state,
@@ -766,20 +769,14 @@ abstract class AppRoutes {
       final client = matrix.getClientByName(clientName);
       if (client != null) matrix.setActiveClient(client);
     }
-    if (FluffyThemes.isColumnMode(context)) {
-      return noTransitionPageBuilder(context, state, child);
-    }
-    if (handoff) {
-      return HandoffPage(
-        key: state.pageKey,
-        restorationId: state.pageKey.value,
-        enterInstantly: PageHandoff.take(),
-        child: child,
-      );
-    }
-    return MaterialPage(
+    final beside = FluffyThemes.isColumnMode(context);
+    return HandoffPage(
       key: state.pageKey,
       restorationId: state.pageKey.value,
+      // Beside the list a page enters at once anyway, and the handoff is
+      // left for the next page.
+      enterInstantly: handoff && !beside && PageHandoff.take(),
+      beside: beside,
       child: child,
     );
   }

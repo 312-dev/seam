@@ -10,6 +10,10 @@ class FakeEarlyMediaPicker extends EarlyMediaPicker {
   List<PickedMedia> picks;
   List<PickedMedia> lost = [];
 
+  /// When set, `pick` answers once the test completes it, as the platform
+  /// does once the user taps Done; otherwise it answers [picks] at once.
+  Completer<List<PickedMedia>>? answer;
+
   /// The chat the lost pick was opened for.
   String? lostOwner;
 
@@ -27,7 +31,7 @@ class FakeEarlyMediaPicker extends EarlyMediaPicker {
   @override
   Future<List<PickedMedia>?> pick({required String owner}) async {
     pickOwners.add(owner);
-    return picks;
+    return answer?.future ?? picks;
   }
 
   /// As the platform does: only the chat that opened the picker gets the
