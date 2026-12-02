@@ -395,8 +395,9 @@ class EffectBubbleState extends State<EffectBubble>
     final reduced = MediaQuery.disableAnimationsOf(context);
     var bubble = widget.child;
     if (widget.effect == MessageEffect.invisibleInk) {
-      // A photo or video sent without a bubble is covered in the theme's
-      // own grey, so the ink keeps the picture's shape.
+      // A message with no bubble, such as a photo, a video or one big
+      // emoji, is covered in the theme's own grey, so the ink keeps its
+      // shape.
       final bare = widget.bubbleColor.a == 0;
       final colorScheme = Theme.of(context).colorScheme;
       bubble = InvisibleInk(

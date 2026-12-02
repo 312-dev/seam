@@ -60,6 +60,25 @@ class MessageContent extends StatelessWidget {
     required this.bigEmojis,
   });
 
+  /// Whether [event] shows as one big emoji: a message of plain text whose
+  /// whole body is one of [bigEmojis], drawn at five times the message font
+  /// size. [Message] puts no bubble around it, as around a photo, unless it
+  /// quotes a reply.
+  static bool isBigEmoji(Event event, Set<String> bigEmojis) =>
+      {EventTypes.Message, EventTypes.Encrypted}.contains(event.type) &&
+      !{
+        MessageTypes.Image,
+        MessageTypes.Sticker,
+        MessageTypes.Audio,
+        MessageTypes.Video,
+        MessageTypes.File,
+        MessageTypes.Location,
+        CuteEventContent.eventType,
+      }.contains(event.messageType) &&
+      !event.redacted &&
+      !event.isRichMessage &&
+      bigEmojis.contains(event.body);
+
   @override
   Widget build(BuildContext context) {
     final pending = PendingMedia.of(event);
@@ -236,8 +255,7 @@ class MessageContent extends StatelessWidget {
               html = '* $html';
             }
 
-            final bigEmotes =
-                !event.isRichMessage && bigEmojis.contains(event.body);
+            final bigEmotes = isBigEmoji(event, bigEmojis);
 
             final text = Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
