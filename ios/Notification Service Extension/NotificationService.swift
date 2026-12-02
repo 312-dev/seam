@@ -239,8 +239,7 @@ class NotificationService: UNNotificationServiceExtension {
                         groupAvatar: roomAvatarFile,
                         senderId: event.senderId,
                         senderName: sender,
-                        senderAvatar: senderAvatarFile ?? (groupFlag ? nil : roomAvatarFile),
-                        text: text)
+                        senderAvatar: senderAvatarFile ?? (groupFlag ? nil : roomAvatarFile))
                     {
                         contentHandler(communication)
                         return
@@ -281,8 +280,7 @@ class NotificationService: UNNotificationServiceExtension {
         groupAvatar: URL?,
         senderId: String,
         senderName: String,
-        senderAvatar: URL?,
-        text: String
+        senderAvatar: URL?
     ) -> UNNotificationContent? {
         let senderImage =
             senderAvatar.flatMap { try? Data(contentsOf: $0) }.map { INImage(imageData: $0) }
@@ -306,10 +304,13 @@ class NotificationService: UNNotificationServiceExtension {
             customIdentifier: nil,
             isMe: true
         )
+        // The intent carries no message text: the donated interaction can be
+        // kept in the system's suggestions store, and the banner's body is
+        // the notification content's own (`updating(from:)` keeps it).
         let intent = INSendMessageIntent(
             recipients: isGroup ? [me, person] : nil,
             outgoingMessageType: .outgoingMessageText,
-            content: text,
+            content: nil,
             speakableGroupName: isGroup ? INSpeakableString(spokenPhrase: roomName) : nil,
             conversationIdentifier: roomId,
             serviceName: nil,

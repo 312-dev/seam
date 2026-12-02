@@ -63,7 +63,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Desktop image viewer full screen | n/a | n/a | no | yes | macOS: seam-apple |
 | Spell check in the composer | yes | yes | no | yes | macOS: `NSSpellChecker`, seam-apple |
 | Photos in notifications | yes | yes on `feat/apple`: message photos are attached, decrypted for end-to-end encrypted rooms; seen on the simulator, where the thumbnail itself cannot be drawn | no | yes | iOS: the thumbnail needs a device (Device checks, below); macOS: seam-apple |
-| Conversation notifications and shortcuts | yes | yes on `feat/apple`: pushes are communication notifications with the sender's avatar and the group's name (simulator); conversation suggestions as in the share UI row | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | macOS: `INSendMessageIntent` communication notifications, seam-apple |
+| Conversation notifications and shortcuts | yes | yes on `feat/apple`: pushes are communication notifications with the sender's avatar and the group's name (simulator), and the intent donated for them holds no message text; conversation suggestions as in the share UI row | no | partial: toasts with avatar or collage; Windows has no conversation shortcuts | macOS: `INSendMessageIntent` communication notifications, seam-apple |
 | Data detectors, add to calendar | yes | yes (unverified in a chat) | yes | yes | |
 | Android Auto | yes | no | n/a | n/a | CarPlay needs Apple's CarPlay messaging entitlement, Grayson, then seam-apple |
 
