@@ -199,10 +199,38 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
   @override
   Future<void> cancelAll() async => cancelledAll = true;
 
+  /// The Android side, when a test runs as Android.
+  _FakeAndroidPlugin? android;
+
   @override
   T? resolvePlatformSpecificImplementation<
     T extends FlutterLocalNotificationsPlatform
-  >() => null;
+  >() {
+    final android = this.android;
+    return android is T ? android as T : null;
+  }
+}
+
+/// Android's notification channels, as the plugin makes them: none until
+/// made, as on a fresh install.
+class _FakeAndroidPlugin extends Fake
+    implements AndroidFlutterLocalNotificationsPlugin {
+  /// The channels made, by id, in order.
+  final channels = <String>[];
+
+  @override
+  Future<void> createNotificationChannel(
+    AndroidNotificationChannel notificationChannel,
+  ) async {
+    if (!channels.contains(notificationChannel.id)) {
+      channels.add(notificationChannel.id);
+    }
+  }
+
+  @override
+  Future<void> createNotificationChannelGroup(
+    AndroidNotificationChannelGroup notificationChannelGroup,
+  ) async {}
 }
 
 /// [_roomId] as this device knows it: a group named "Climbing" with Drew.
@@ -863,6 +891,70 @@ void main() {
         expect(plugin.linesOf(conversation), ['Lunch at noon?']);
       },
     );
+  });
+
+  group('on android, on a fresh install with no channels', () {
+    const conversations = MethodChannel('chat.fluffy.fluffychat/conversations');
+    // An unmanaged phone: no settings from a device administrator.
+    const managed = MethodChannel('managed_configurations_method');
+    const badger = MethodChannel('flutter_new_badger');
+    late _FakeAndroidPlugin android;
+
+    setUp(() {
+      PlatformInfos.debugOperatingSystem = 'android';
+      android = plugin.android = _FakeAndroidPlugin();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        ..setMockMethodCallHandler(managed, (_) async => null)
+        ..setMockMethodCallHandler(badger, (_) async => null);
+      // As Android: a conversation's channel needs its parent to exist.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(conversations, (call) async {
+            if (call.method != 'createConversationChannel') return null;
+            final args = call.arguments as Map<Object?, Object?>;
+            final parent = args['parentChannelId'] as String;
+            if (!android.channels.contains(parent)) {
+              throw PlatformException(
+                code: 'CHANNEL_ERROR',
+                message:
+                    'Tried to create a conversation channel without a '
+                    'preexisting parent',
+              );
+            }
+            android.channels.add(args['id'] as String);
+            return null;
+          });
+      final room = _knownRoom(client);
+      client.loadEvent = () async => _message(room, 'Lunch at noon?');
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        ..setMockMethodCallHandler(conversations, null)
+        ..setMockMethodCallHandler(managed, null)
+        ..setMockMethodCallHandler(badger, null);
+    });
+
+    test('makes the app\'s message channel before the conversation\'s and '
+        'shows the message', () async {
+      await push(
+        const PushNotification(
+          devices: _devices,
+          roomId: _roomId,
+          eventId: r'$event',
+        ),
+      );
+      expect(fallbackWarnings(), isEmpty);
+      expect(plugin.shown, isNot(contains(l10n.openAppToReadMessages)));
+      expect(
+        android.channels.first,
+        AppConfig.pushNotificationsChannelId,
+        reason: 'the parent first',
+      );
+      expect(
+        android.channels,
+        contains(AndroidConversationNotifications.channelIdOf(_roomId)),
+      );
+    });
   });
 
   group('push with an event', () {
