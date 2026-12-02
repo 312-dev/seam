@@ -240,6 +240,11 @@ class FakeChatListRoom extends Room {
     bool displayPendingEvent = true,
   }) async {
     if (!recordEvents) {
+      final body = content['body'];
+      if (recordTexts && type == EventTypes.Message && body is String) {
+        sentTexts.add((text: body, editEventId: editEventId));
+        return '\$text${sentTexts.length}';
+      }
       return super.sendEvent(
         content,
         type: type,
@@ -255,12 +260,13 @@ class FakeChatListRoom extends Room {
     return '\$event${sentEvents.length}';
   }
 
-  /// Whether [sendTextEvent] records the messages in [sentTexts] instead of
-  /// sending them.
+  /// Whether text messages are recorded in [sentTexts] instead of sent:
+  /// those [sendTextEvent] is asked to send, and the bodies of the messages
+  /// [sendEvent] is, as the app sends text through it.
   bool recordTexts = false;
 
-  /// The messages [sendTextEvent] was asked to send while [recordTexts],
-  /// with the event each one edits, if any.
+  /// The text messages sent while [recordTexts], with the event each one
+  /// edits, if any.
   final sentTexts = <({String text, String? editEventId})>[];
 
   @override

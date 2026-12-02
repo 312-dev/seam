@@ -416,7 +416,7 @@ class CarAppBridge {
             : room.lastEvent?.originServerTs,
     }, sendVia: contact?.sendViaIn(rooms.map((r) => r.id).toList()));
     final target = client.getRoomById(targetId) ?? rooms.first;
-    await target.sendTextEvent(
+    await target.sendTextWithMentions(
       text,
       parseCommands: false,
       displayPendingEvent: false,

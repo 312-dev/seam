@@ -66,8 +66,8 @@ String withPlainMentions(Event event, String text) {
 }
 
 extension MentionContent on Room {
-  /// The content of a text message saying [text], as [Room.sendTextEvent]
-  /// builds it, with [mentions] picked into it: see [formattedContent].
+  /// The content of a text message saying [text], with [mentions] picked
+  /// into it: see [formattedContent].
   Map<String, Object?> textContentWithMentions(
     String text, {
     List<ComposerMention> mentions = const [],
@@ -76,38 +76,48 @@ extension MentionContent on Room {
     formattedContent(text, mentions: mentions, inReplyTo: inReplyTo),
   );
 
-  /// Sends [text] as [Room.sendTextEvent] does, but builds a message with
-  /// [mentions] picked into it, or that mentions someone as "@[Name]", with
-  /// [textContentWithMentions]. Commands and text with no mention go to
-  /// [Room.sendTextEvent].
+  /// Sends [text] as a message of [msgtype], or as an edit of the message
+  /// [editEventId], built with [formattedContent]: with [mentions]
+  /// picked into it, and any "@[Name]" of a member written "@Name". Every
+  /// text message the app sends goes out here. With [parseCommands], a
+  /// command goes to [Room.sendTextEvent], which runs it; its "send" and
+  /// "me" come back here (see [useAppTextCommands]).
   Future<String?> sendTextWithMentions(
     String text, {
     List<ComposerMention> mentions = const [],
     Event? inReplyTo,
     String? editEventId,
     bool parseCommands = true,
+    String msgtype = MessageTypes.Text,
+    String? txid,
     String? threadRootEventId,
     String? threadLastEventId,
+    bool displayPendingEvent = true,
   }) {
-    final command = parseCommands && text.startsWith('/');
-    if (command ||
-        mentions.isEmpty &&
-            unbracketMentions(text, (m) => getMention(m) != null) == text) {
+    if (parseCommands && text.startsWith('/')) {
       return sendTextEvent(
         text,
+        txid: txid,
         inReplyTo: inReplyTo,
         editEventId: editEventId,
-        parseCommands: parseCommands,
         threadRootEventId: threadRootEventId,
         threadLastEventId: threadLastEventId,
+        displayPendingEvent: displayPendingEvent,
       );
     }
     return sendEvent(
-      textContentWithMentions(text, mentions: mentions, inReplyTo: inReplyTo),
+      formattedContent(
+        text,
+        mentions: mentions,
+        inReplyTo: inReplyTo,
+        msgtype: msgtype,
+      ),
+      txid: txid,
       inReplyTo: inReplyTo,
       editEventId: editEventId,
       threadRootEventId: threadRootEventId,
       threadLastEventId: threadLastEventId,
+      displayPendingEvent: displayPendingEvent,
     );
   }
 
@@ -148,5 +158,32 @@ extension MentionContent on Room {
       if (everyone) 'room': true,
       if (mentioned.isNotEmpty) 'user_ids': mentioned,
     };
+  }
+}
+
+/// Makes [client]'s "send" and "me" commands, which [Room.sendTextEvent]
+/// runs for any text that is not another command, send their text with
+/// [MentionContent.sendTextWithMentions]. The SDK's own would format it
+/// from Markdown themselves, where an indented line becomes code (see
+/// messageMarkdown).
+void useAppTextCommands(Client client) {
+  for (final (command, msgtype) in [
+    ('send', MessageTypes.Text),
+    ('me', MessageTypes.Emote),
+  ]) {
+    client.addCommand(command, (args, stdout) async {
+      final room = args.room;
+      if (room == null) throw RoomCommandException();
+      return room.sendTextWithMentions(
+        args.msg,
+        parseCommands: false,
+        msgtype: msgtype,
+        txid: args.txid,
+        inReplyTo: args.inReplyTo,
+        editEventId: args.editEventId,
+        threadRootEventId: args.threadRootEventId,
+        threadLastEventId: args.threadLastEventId,
+      );
+    });
   }
 }
