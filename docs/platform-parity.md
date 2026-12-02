@@ -57,6 +57,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Image viewer open flight | yes | yes | yes, the desktop viewer's own flight | yes, as macOS | |
 | Reactions keep the list at the bottom | yes | yes | yes | yes | |
 | Photo send flow (picker with instant tiles) | yes | yes on `feat/apple`: `PHPickerViewController` answers the same channel, so tiles show at once and fill in as each copy finishes; a tile's thumbnail waits for its copy, as PHPicker gives nothing to read before. Seen on the simulator; an item that downloads from iCloud needs a device (Device checks, below) | partial: a file dialog, no camera row; videos go with their poster as thumbnail (`feat/apple`) | partial: a file dialog, no camera row | iOS: the iCloud download on a device, seam-apple. macOS: seam-apple. Windows camera: `CameraCaptureUI`, Windows |
+| Location in picked photos and videos | always removed: the Photo Picker redacts location for an app without `ACCESS_MEDIA_LOCATION`, which Seam does not hold, and the picker has no option for it; this is Android's closest native equivalent | follows the picker's own Location option (Options, Include, Location; on by default): on, the file keeps its location; off, PHPicker hands over the file without it. Seam itself removes nothing. Seen on the simulator | n/a: a file dialog sends the file as it is | n/a: as macOS | |
 | Media compression to 1080p30 | yes | yes | yes | partial: video only with `ffmpeg` on the `PATH`; otherwise a video over the limit is refused | Windows: transcode with Media Foundation (`Windows.Media.Transcoding.MediaTranscoder`) behind `PlatformMediaCompressor`, Windows |
 | Notification taps open the chat | yes | yes on `feat/apple`: a tap on a push the extension delivered opens the right chat, and Reply and Mark as read work without opening the app; seen on the simulator with real APNs sandbox pushes, 2026-11-28. Not on `feat/integration2` | yes while Seam runs | yes while Seam runs; from a closed Seam (toast activator) unverified | iOS: Copy code and Mute buttons built (a `seam.code` category for a message with a one-time code); still to see on the simulator: the extension picking it for a real push, and Mute changing the push rule, seam-apple. Windows: check a tap that starts Seam, Windows |
 | UI sounds | yes | yes | no | no | Phones only by decision (`docs/sounds.md`); the desktops' messaging apps play such sounds, Grayson |
@@ -254,12 +255,15 @@ and the constraints, and where it stands. Dart contracts are on
     with `PHPickerViewController` (no photo library permission). Picks come
     back in the order chosen; each copy goes to `Library/Caches/picked/<id>/`
     and is deleted when its message is sent, its tile is removed, or the app
-    next starts. Photos and videos lose their location, as Android's Photo
-    Picker hands them to Seam; HEIC, HEIF and RAW photos come as the JPEG
-    PHPicker renders, and videos as recorded (HEVC stays HEVC). Seen on the
-    simulator against the local test server: five picks sent as five
-    messages in order, a 444 MB video copied with the app's footprint up
-    25 MB at most, and a copy cancelled midway leaving nothing behind. Still
+    next starts. Location follows the picker's own Location option (on by
+    default): Seam copies what PHPicker hands over, which has no location
+    when the option is off. HEIC, HEIF and RAW photos come as the JPEG
+    PHPicker renders, and videos in their current format (HEVC stays HEVC).
+    Seen on the simulator against the local test server: picks sent as
+    messages in the order chosen, a 444 MB video copied without raising
+    the app's footprint above what the open picker took, a photo and a
+    video with GPS arriving with it with the option on and without it with
+    the option off, and a finished copy deleted when its tile is removed. Still
     to see on a device: an item that downloads from iCloud, a Live Photo and
     a slow-motion video.
 
