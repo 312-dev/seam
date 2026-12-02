@@ -16,6 +16,7 @@ import 'package:fluffychat/pages/chat/chat_event_list.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/pages/chat/composer_attachments.dart';
 import 'package:fluffychat/pages/chat/events/link_preview_card.dart';
+import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/new_private_chat/compose_widgets.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
@@ -947,9 +948,7 @@ void main() {
       variant: desktop,
     );
 
-    testWidgets('closing it sends nothing and returns no chat', (
-      tester,
-    ) async {
+    testWidgets('closing it sends nothing and returns no chat', (tester) async {
       final sent = await present(tester, draft, target: '!mia:x');
       await tester.tap(find.byKey(const ValueKey('share-sheet-close')));
       await settle(tester);
@@ -958,5 +957,89 @@ void main() {
       expect(sent, [null]);
       await done(tester);
     }, variant: desktop);
+  });
+
+  group('shared from another app on a Mac', () {
+    final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+    tearDown(() => ShareSheetPage.debugReceivesFromExtension = null);
+
+    /// The chat list in a Mac's window, given [shared] the way the app's
+    /// share intake (macos/Runner/ShareIntake.swift) hands it over.
+    Future<void> pumpChatList(
+      WidgetTester tester,
+      List<SharedMediaFile> shared,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ShareSheetPage.debugReceivesFromExtension = true;
+      ReceiveSharingIntent.setMockValues(
+        initialMedia: shared,
+        mediaStream: const Stream.empty(),
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        Provider<MatrixState>.value(
+          value: _Matrix(client, prefs),
+          child: MaterialApp.router(
+            // The chat list applies the app bar's overlay style on start.
+            theme: ThemeData(
+              appBarTheme: const AppBarTheme(
+                systemOverlayStyle: SystemUiOverlayStyle.dark,
+              ),
+            ),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            routerConfig: GoRouter(
+              initialLocation: '/rooms',
+              routes: [
+                GoRoute(
+                  path: '/rooms',
+                  builder: (_, _) =>
+                      const Scaffold(body: ChatList(activeChat: null)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await settle(tester);
+    }
+
+    testWidgets(
+      'a link and a photo open New chat in the dialog over the chat list, '
+      'the link in the message field and the photo staged',
+      (tester) async {
+        const photo = '/shared/ramen.png';
+        await pumpChatList(tester, [
+          SharedMediaFile(path: _link, type: SharedMediaType.url),
+          SharedMediaFile(
+            path: photo,
+            type: SharedMediaType.image,
+            mimeType: 'image/png',
+          ),
+        ]);
+        final dialog = find.byType(Dialog);
+        expect(
+          find.descendant(of: dialog, matching: find.byType(NewPrivateChat)),
+          findsOneWidget,
+        );
+        expect(sheet, findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(ComposeBar),
+            matching: find.text(_link),
+          ),
+          findsOneWidget,
+        );
+        final strip = tester.widget<ComposerAttachmentStrip>(
+          find.byType(ComposerAttachmentStrip),
+        );
+        expect([for (final XFile file in strip.files) file.path], [photo]);
+        await finishFakeChatList(tester, client);
+      },
+      variant: mac,
+    );
   });
 }

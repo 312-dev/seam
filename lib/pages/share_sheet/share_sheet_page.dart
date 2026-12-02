@@ -116,11 +116,25 @@ class ShareSheetPage extends StatefulWidget {
   }
 
   /// Whether the main window shows the sheet for what another app shares:
-  /// on iOS, where the share extension hands the share to the app, and on
-  /// Windows, where the share sheet starts Seam's packaged build with it
-  /// or forwards it to the running one (WindowsActivation). On Android the
-  /// sheet has a window of its own, over the app that shared.
-  static bool get opensInApp => PlatformInfos.isIOS || PlatformInfos.isWindows;
+  /// on iOS and macOS, where the share extension hands the share to the app
+  /// ([receivesFromExtension]), and on Windows, where the share sheet starts
+  /// Seam's packaged build with it or forwards it to the running one
+  /// (WindowsActivation). On Android the sheet has a window of its own, over
+  /// the app that shared.
+  static bool get opensInApp =>
+      receivesFromExtension || PlatformInfos.isWindows;
+
+  /// Whether shares reach the app from its share extension, through the
+  /// receive_sharing_intent plugin's channels: on iOS, and on macOS, where
+  /// the app answers those channels itself (macos/Runner/ShareIntake.swift).
+  static bool get receivesFromExtension =>
+      debugReceivesFromExtension ??
+      (PlatformInfos.isIOS || PlatformInfos.isMacOS);
+
+  /// Set by tests to choose [receivesFromExtension] on any host; null asks
+  /// the platform.
+  @visibleForTesting
+  static bool? debugReceivesFromExtension;
 
   /// Shows the sheet for [share] over [context]'s page, as [present] does,
   /// and once the share is sent a confirmation whose View calls [openChat]
