@@ -482,6 +482,9 @@ struct NotificationEvent {
     let mediaFile: EncryptedFile?
     let mimetype: String?
     let relation: Relation?
+    /// The iMessage effect the message was sent with (`messageEffectKey` in
+    /// lib/utils/message_effects.dart), Apple's id.
+    let effect: String?
 
     var isEdit: Bool { relation?.relType == "m.replace" }
     var isReaction: Bool { type == "m.reaction" || relation?.relType == "m.annotation" }
@@ -511,6 +514,7 @@ struct NotificationEvent {
             mediaFile = nil
         }
         mimetype = (content["info"] as? [String: Any])?["mimetype"] as? String
+        effect = content["com.beeper.imessage.effect"] as? String
 
         if let relatesTo = content["m.relates_to"] as? [String: Any] {
             relation = Relation(

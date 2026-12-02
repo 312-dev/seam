@@ -131,7 +131,8 @@ class NotificationService: UNNotificationServiceExtension {
         // notifications that carry its own keys. `payload` is the app's
         // FluffyChatPushPayload; the `present` keys are false, so a push that
         // arrives while the app is open shows no banner. The category names
-        // the buttons (`darwinMessageCategory` in lib/utils/push_helper.dart).
+        // the buttons (`darwinMessageCategory` in lib/utils/push_helper.dart);
+        // a message with a one-time code gets another once it is decrypted.
         bestAttemptContent.categoryIdentifier = "seam.message"
         bestAttemptContent.userInfo["NotificationId"] = NSNumber(
             value: Int32(truncatingIfNeeded: eventId.hashValue))
@@ -213,6 +214,16 @@ class NotificationService: UNNotificationServiceExtension {
                     // Read after the event was loaded, as loading it may
                     // have refreshed the access token.
                     let account = try? decryptor.readAccount()
+                    // A message with a one-time code offers Copy code in
+                    // place of Mute (`darwinCodeCategory`), and the button
+                    // takes the code from the payload's last field
+                    // (`FluffyChatPushPayload.code`).
+                    if let account,
+                        let code = Self.oneTimeCode(of: event, ownUserId: account.userId)
+                    {
+                        bestAttemptContent.categoryIdentifier = "seam.code"
+                        bestAttemptContent.userInfo["payload"] = "\(clientName)|\(roomId)|\(eventId)|\(code)"
+                    }
                     let senderAvatarFile = await self.avatarFile(
                         mxc: senderProfile?.avatar_url, account: account, containerPath: containerPath)
                     let roomAvatarFile = await self.avatarFile(
@@ -240,6 +251,23 @@ class NotificationService: UNNotificationServiceExtension {
             }
             contentHandler(bestAttemptContent)
         }
+    }
+
+    /// The one-time code in `event` (`OneTimeCode.find`) when it is a text
+    /// message or notice from someone other than `ownUserId` that was not
+    /// sent with invisible ink, which keeps its text hidden. These are the
+    /// conditions of `oneTimeCodeOf` in lib/utils/one_time_code.dart, which
+    /// the app applies to the notifications it shows itself: change the two
+    /// together. A redacted message has no body, so it has no code.
+    static func oneTimeCode(of event: NotificationEvent, ownUserId: String) -> String? {
+        // The Matrix SDK reads a message without `msgtype` as text.
+        let msgtype = event.msgtype ?? "m.text"
+        guard event.type == "m.room.message", event.senderId != ownUserId,
+            msgtype == "m.text" || msgtype == "m.notice",
+            event.effect != "com.apple.MobileSMS.expressivesend.invisibleink",
+            let body = event.body
+        else { return nil }
+        return OneTimeCode.find(in: body)
     }
 
     /// `content` restyled as a message from `senderName`, or nil when the
