@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,6 +91,22 @@ class _ChatWindowsHostState extends State<ChatWindowsHost> {
       child: widget.child,
     );
   }
+}
+
+/// What a chat window's app shows its pages in: the theme of the main
+/// window's chat pane ([FluffyThemes.cardPaneTheme]), so the chat's header
+/// and background are the pane's colour, with the native title bar in that
+/// colour too.
+class ChatWindowPane extends StatelessWidget {
+  final Widget child;
+
+  const ChatWindowPane({required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: FluffyThemes.cardPaneTheme(Theme.of(context)),
+    child: ChatWindowTitleBarSync(child: child),
+  );
 }
 
 /// Keeps a chat window's native title bar in step with the theme of
