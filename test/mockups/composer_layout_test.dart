@@ -5,10 +5,10 @@
 // ignore_for_file: depend_on_referenced_packages
 
 // Screenshots the real composer of an open chat, attach button leading and
-// emoji button trailing, at a Windows width (1000, with the system emoji
-// picker) and a phone width (412, without one), dark and light, empty,
-// typing and with three lines, to build/composer_layout/<theme>_<width>_
-// <state>.png:
+// emoji button trailing, at a Windows width (1000, with the emoji button)
+// and a phone width (412, whose emoji are in the keyboard), dark and
+// light, empty, typing and with three lines, to
+// build/composer_layout/<theme>_<width>_<state>.png:
 //
 //   flutter test test/mockups/composer_layout_test.dart
 
@@ -19,7 +19,8 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_input_row.dart';
-import 'package:fluffychat/utils/native_emoji_picker.dart';
+import 'package:fluffychat/utils/android_spell_check.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -83,15 +84,25 @@ void main() {
       ),
     );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler(
-          'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
-          (_) async =>
-              const StandardMessageCodec().encodeMessage(<Object?>[null]),
-        );
+      ..setMockMessageHandler(
+        'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+        (_) async =>
+            const StandardMessageCodec().encodeMessage(<Object?>[null]),
+      )
+      // Android's spell checker, which finds no typos here.
+      ..setMockMethodCallHandler(
+        const MethodChannel(AndroidSpellCheckService.channelName),
+        (_) async => const <Object?>[],
+      );
   });
 
   tearDown(() {
-    NativeEmojiPicker.debugSupported = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AndroidSpellCheckService.channelName),
+          null,
+        );
+    PlatformInfos.debugOperatingSystem = null;
     tearDownFakeChatList(client);
   });
 
@@ -112,7 +123,7 @@ void main() {
         final out = Directory('build/composer_layout')
           ..createSync(recursive: true);
         final phone = width < 600;
-        NativeEmojiPicker.debugSupported = !phone;
+        PlatformInfos.debugOperatingSystem = phone ? 'android' : 'windows';
         tester.view.physicalSize = Size(width * 2, (phone ? 915 : 700) * 2);
         tester.view.devicePixelRatio = 2;
         addTearDown(tester.view.reset);
