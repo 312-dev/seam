@@ -525,7 +525,7 @@ Future<int?> _showMessageNotification({
   final iOSAttachmentPath = PlatformInfos.isIOS && !localOnly
       ? await client.getIosNotificationAvatar(room.chatAvatar)
       : null;
-  final iOSPlatformChannelSpecifics = DarwinNotificationDetails(
+  final darwinDetails = DarwinNotificationDetails(
     threadIdentifier: '${notification.clientName}_$conversation',
     categoryIdentifier: darwinMessageCategoryOf(event),
     attachments: iOSAttachmentPath == null
@@ -537,9 +537,12 @@ Future<int?> _showMessageNotification({
             ),
           ],
   );
+  // iOS and macOS read separate fields; the attachment is only ever set on
+  // iOS.
   final platformChannelSpecifics = NotificationDetails(
     android: androidPlatformChannelSpecifics,
-    iOS: iOSPlatformChannelSpecifics,
+    iOS: darwinDetails,
+    macOS: darwinDetails,
   );
 
   final title = roomName;
@@ -647,6 +650,9 @@ Future<void> _showWithoutMessage(
       body: l10n.openAppToReadMessages,
       notificationDetails: NotificationDetails(
         iOS: DarwinNotificationDetails(
+          threadIdentifier: '${notification.clientName}_${notification.roomId}',
+        ),
+        macOS: DarwinNotificationDetails(
           threadIdentifier: '${notification.clientName}_${notification.roomId}',
         ),
         android: AndroidNotificationDetails(

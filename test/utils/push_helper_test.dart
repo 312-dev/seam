@@ -945,10 +945,6 @@ void main() {
             startsWith('$_clientName|$_roomId|\$lunch'),
             startsWith('$_clientName|$_roomId|\$later'),
           ]);
-          // The Darwin details are given as iOS's: on macOS this path runs
-          // only for clearing, as the running app's sync shows notifications
-          // there (local_notifications_extension.dart).
-          expect(plugin.notifications.first.details?.iOS, isNotNull);
         },
       );
 
@@ -984,6 +980,38 @@ void main() {
           unorderedEquals([idOf(r'$lunch'), idOf(r'$later')]),
         );
         expect(plugin.active.keys, [42]);
+      });
+
+      test('gives the Darwin details for $os, with the message category and '
+          'the conversation as thread', () async {
+        await push(pushOf(r'$lunch'));
+
+        final details = plugin.notifications.single.details!;
+        final darwin = os == 'macos' ? details.macOS : details.iOS;
+        expect(darwin?.categoryIdentifier, 'seam.message');
+        expect(darwin?.threadIdentifier, '${_clientName}_$_roomId');
+      });
+
+      test('gives the generic text the Darwin thread for $os too', () async {
+        // A room this device does not know gets the generic text.
+        const unknown = '!unknown:example.org';
+        client.loadEvent = () => Future.error(StateError('boom'));
+
+        await expectLater(
+          push(
+            const PushNotification(
+              devices: _devices,
+              roomId: unknown,
+              eventId: r'$lunch',
+            ),
+          ),
+          throwsStateError,
+        );
+
+        final details = plugin.notifications.single.details!;
+        expect(plugin.notifications.single.body, l10n.openAppToReadMessages);
+        final darwin = os == 'macos' ? details.macOS : details.iOS;
+        expect(darwin?.threadIdentifier, '${_clientName}_$unknown');
       });
     });
   }

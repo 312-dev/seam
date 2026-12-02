@@ -336,6 +336,20 @@ typing indicators, read status, app lock, one-time-code detection.
   no category or thread; the Mac shows notifications from the running app's sync
   (`local_notifications_extension.dart`, which gives `macOS:`), and runs this path only to clear.
 
+- 2026-12-02: the push path gives macOS its own Darwin details, the same category and thread as
+  iOS, for a message and for the generic text (`push_helper.dart`); the plugin reads `macOS:` on
+  a Mac and had found nothing there. Tests pinned to macOS went red first. The error
+  notification in `client_manager.dart` sets only `iOS:` (a sound), with no category or thread;
+  it is not a message notification and is left as it is.
+
+- 2026-12-02: Escape closes a chat peek on macOS, Windows and iOS (an iPad with a keyboard).
+  The peek's Escape binding sat on a node set to `autofocus`, which takes the focus only where
+  nothing in the scope has it, and the chat list's scope always did, so Escape went to the list;
+  the peek now takes the focus when it opens (not on Android, where Back closes it and the
+  search field's keyboard stays), and the list gets it back after. Tests pinned to those three
+  platforms went red first. Seen as bob: a held click opened Dinner club's peek (`m9-40`), and
+  Escape through dev control closed it (`m9-41`).
+
 ## Needs Grayson
 
 1. Push gateway decision (asked).
