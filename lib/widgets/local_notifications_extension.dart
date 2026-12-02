@@ -169,6 +169,9 @@ extension LocalNotificationsExtension on MatrixState {
       client.clientName,
       event.room.id,
       event.eventId,
+      // The Copy code button of a Mac notification (darwinCodeCategory)
+      // takes its code from here.
+      code: PlatformInfos.isMacOS ? oneTimeCodeOf(event) : null,
     ).toString();
     // The picture the chat list shows for the chat: a merged contact's
     // picture is its send-via room's, a group without one shows its members.
@@ -195,6 +198,7 @@ extension LocalNotificationsExtension on MatrixState {
       EventTypes.Encrypted,
       EventTypes.Sticker,
     }.contains(event.type);
+    final darwinCategory = isMessage ? darwinMessageCategoryOf(event) : null;
 
     // A switch between light and dark mode shows in this toast's icon (the
     // packaged app's comes from its manifest; see refreshToastIcon).
@@ -263,7 +267,7 @@ extension LocalNotificationsExtension on MatrixState {
               actions: windowsNotificationActions(event, l10n, payload),
             ),
             macOS: DarwinNotificationDetails(
-              categoryIdentifier: isMessage ? darwinMessageCategory : null,
+              categoryIdentifier: darwinCategory,
               badgeNumber: unreadRooms,
               threadIdentifier: '${client.clientName}_$conversation',
             ),

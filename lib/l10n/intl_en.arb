@@ -3415,6 +3415,10 @@
       }
     }
   },
+  "copyCode": "Copy code",
+  "@copyCode": {
+    "description": "Button on an iPhone or Mac notification for a message that holds a one-time passcode: copies the code and marks the message read. These platforms fix a button's title in advance, so it cannot show the code."
+  },
   "showPhoneContacts": "Show your phone contacts",
   "@showPhoneContacts": {
     "description": "Row in New Chat on Android that asks for the contacts permission so people from the phone's address book are listed."

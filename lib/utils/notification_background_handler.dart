@@ -312,8 +312,10 @@ Future<void> notificationTap(
         case FluffyChatNotificationActions.copyCode:
           // On Android the plugin copied the code before the action got here
           // (see AndroidNotificationAction.clipboardText); a Windows toast
-          // hands it over in the data.
-          final code = notificationResponse.data[windowsCopyCodeKey];
+          // hands it over in the data, and an iOS or macOS notification in
+          // its payload.
+          final code =
+              notificationResponse.data[windowsCopyCodeKey] ?? payload.code;
           if (code is String) {
             await Clipboard.setData(ClipboardData(text: code));
           }

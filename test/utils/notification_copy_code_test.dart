@@ -170,4 +170,132 @@ void main() {
       // Windows unpacks toast arguments only on Windows.
     }, testOn: 'windows');
   });
+
+  group('iOS and macOS', () {
+    /// Each button's identifier, title and type: `text` takes typed input.
+    List<(String, String, String)> buttons(
+      DarwinNotificationCategory category,
+    ) => [
+      for (final action in category.actions)
+        (action.identifier, action.title, action.type.name),
+    ];
+
+    test('a message offers reply, mark as read and mute; a code message '
+        'offers to copy it first and no mute', () {
+      final categories = darwinNotificationCategories(l10n);
+      expect(categories.map((c) => c.identifier), [
+        darwinMessageCategory,
+        darwinCodeCategory,
+      ]);
+      expect(buttons(categories.first), [
+        (FluffyChatNotificationActions.reply.name, l10n.reply, 'text'),
+        (
+          FluffyChatNotificationActions.markAsRead.name,
+          l10n.markAsRead,
+          'plain',
+        ),
+        (FluffyChatNotificationActions.mute.name, l10n.mute, 'plain'),
+      ]);
+      expect(buttons(categories.last), [
+        (FluffyChatNotificationActions.copyCode.name, 'Copy code', 'plain'),
+        (FluffyChatNotificationActions.reply.name, l10n.reply, 'text'),
+        (
+          FluffyChatNotificationActions.markAsRead.name,
+          l10n.markAsRead,
+          'plain',
+        ),
+      ]);
+      // Mute, reply and mark as read act without opening the app.
+      for (final action in [
+        ...categories.first.actions,
+        ...categories.last.actions.skip(1),
+      ]) {
+        expect(action.options, isEmpty, reason: action.identifier);
+      }
+    });
+
+    test('the category follows the code in the message', () {
+      expect(darwinMessageCategoryOf(message(otp)), darwinCodeCategory);
+      expect(
+        darwinMessageCategoryOf(message('See you at 1830')),
+        darwinMessageCategory,
+      );
+      expect(
+        darwinMessageCategoryOf(
+          message(
+            otp,
+            extra: {messageEffectKey: MessageEffect.invisibleInk.id},
+          ),
+        ),
+        darwinMessageCategory,
+      );
+      // The user's own message is never offered for copying.
+      expect(
+        darwinMessageCategoryOf(message(otp, sender: client.userID!)),
+        darwinMessageCategory,
+      );
+    });
+
+    test('the payload carries the code after the event, and a payload '
+        'without one still reads', () {
+      final withCode = FluffyChatPushPayload(
+        'notification copy code',
+        '!bank:x',
+        r'$code',
+        code: '837669',
+      ).toString();
+      expect(withCode, r'notification copy code|!bank:x|$code|837669');
+      final read = FluffyChatPushPayload.fromString(withCode);
+      expect(
+        (read.clientName, read.roomId, read.eventId, read.code),
+        ('notification copy code', '!bank:x', r'$code', '837669'),
+      );
+      final plain = FluffyChatPushPayload.fromString(
+        r'notification copy code|!bank:x|$code',
+      );
+      expect(
+        (plain.clientName, plain.roomId, plain.eventId, plain.code),
+        ('notification copy code', '!bank:x', r'$code', null),
+      );
+      expect(plain.toString(), r'notification copy code|!bank:x|$code');
+    });
+
+    NotificationResponse press(
+      FluffyChatNotificationActions action, {
+      String? code,
+    }) => NotificationResponse(
+      notificationResponseType:
+          NotificationResponseType.selectedNotificationAction,
+      actionId: action.name,
+      payload: FluffyChatPushPayload(
+        client.clientName,
+        '!bank:x',
+        r'$code',
+        code: code,
+      ).toString(),
+    );
+
+    test('copy code copies the code the payload carries and marks the '
+        'message read', () async {
+      await notificationTap(
+        press(FluffyChatNotificationActions.copyCode, code: '837669'),
+        clients: [client],
+        l10n: l10n,
+      );
+      expect(clipboard, '837669');
+      expect(room.readMarkers, [r'$code']);
+      // Toast arguments are unpacked on Windows, which carries no plain
+      // action ids.
+    }, testOn: '!windows');
+
+    test('mute turns the chat to mentions only', () async {
+      await notificationTap(
+        press(FluffyChatNotificationActions.mute),
+        clients: [client],
+        l10n: l10n,
+      );
+      expect(room.calls, contains('push:${PushRuleState.mentionsOnly.name}'));
+      expect(clipboard, isNull);
+    }, testOn: '!windows');
+  });
 }

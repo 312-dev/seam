@@ -527,7 +527,7 @@ Future<int?> _showMessageNotification({
       : null;
   final iOSPlatformChannelSpecifics = DarwinNotificationDetails(
     threadIdentifier: '${notification.clientName}_$conversation',
-    categoryIdentifier: darwinMessageCategory,
+    categoryIdentifier: darwinMessageCategoryOf(event),
     attachments: iOSAttachmentPath == null
         ? null
         : [
@@ -574,6 +574,8 @@ Future<int?> _showMessageNotification({
       client.clientName,
       room.id,
       event.eventId,
+      // Android's Copy code button carries the code itself.
+      code: PlatformInfos.isIOS ? oneTimeCodeOf(event) : null,
     ).toString(),
   );
 
@@ -858,26 +860,59 @@ Future<Event?> _fetchPushEvent(
 /// fills in (ios/Notification Service Extension/NotificationService.swift).
 const darwinMessageCategory = 'seam.message';
 
-/// The buttons of an iOS or macOS message notification, registered with the
-/// system once. Their identifiers are the names of [FluffyChatNotificationActions],
-/// which is how `notificationTap` finds what to do. Neither opens the app.
-List<DarwinNotificationCategory> darwinNotificationCategories(L10n l10n) => [
-  DarwinNotificationCategory(
-    darwinMessageCategory,
-    actions: [
-      DarwinNotificationAction.text(
-        FluffyChatNotificationActions.reply.name,
-        l10n.reply,
-        buttonTitle: l10n.send,
-        placeholder: l10n.writeAMessage,
-      ),
-      DarwinNotificationAction.plain(
-        FluffyChatNotificationActions.markAsRead.name,
-        l10n.markAsRead,
-      ),
-    ],
-  ),
-];
+/// The category of an iOS or macOS notification for a message that holds a
+/// one-time code (see [oneTimeCodeOf]), set the same way as
+/// [darwinMessageCategory].
+const darwinCodeCategory = 'seam.code';
+
+/// The category of an iOS or macOS notification for the message [event].
+String darwinMessageCategoryOf(Event event) =>
+    oneTimeCodeOf(event) == null ? darwinMessageCategory : darwinCodeCategory;
+
+/// The buttons of iOS and macOS message notifications, registered with the
+/// system once. Their identifiers are the names of
+/// [FluffyChatNotificationActions], which is how `notificationTap` finds what
+/// to do. A category's buttons are fixed when it is registered, so a message
+/// with a one-time code gets a category of its own, whose Copy code button
+/// takes the code from the notification's payload
+/// ([FluffyChatPushPayload.code]). Its buttons match Android's (see
+/// [androidNotificationActions]); none opens the app.
+List<DarwinNotificationCategory> darwinNotificationCategories(L10n l10n) {
+  final reply = DarwinNotificationAction.text(
+    FluffyChatNotificationActions.reply.name,
+    l10n.reply,
+    buttonTitle: l10n.send,
+    placeholder: l10n.writeAMessage,
+  );
+  final markAsRead = DarwinNotificationAction.plain(
+    FluffyChatNotificationActions.markAsRead.name,
+    l10n.markAsRead,
+  );
+  return [
+    DarwinNotificationCategory(
+      darwinMessageCategory,
+      actions: [
+        reply,
+        markAsRead,
+        DarwinNotificationAction.plain(
+          FluffyChatNotificationActions.mute.name,
+          l10n.mute,
+        ),
+      ],
+    ),
+    DarwinNotificationCategory(
+      darwinCodeCategory,
+      actions: [
+        DarwinNotificationAction.plain(
+          FluffyChatNotificationActions.copyCode.name,
+          l10n.copyCode,
+        ),
+        reply,
+        markAsRead,
+      ],
+    ),
+  ];
+}
 
 /// The buttons of an Android notification for [event]. Android shows three
 /// at most. A message with a one-time code (see [oneTimeCodeOf]) offers to
@@ -988,21 +1023,41 @@ Future<FluffyChatPushPayload?> summarizedConversation({
   return payload.roomId == null ? null : payload;
 }
 
+/// What a notification hands back when it is tapped or a button on it is
+/// pressed: `<client>|<room>|<event>`, then `|<code>` on an iOS or macOS
+/// notification with a Copy code button. The iOS notification service
+/// extension writes the same string (NotificationService.swift).
 class FluffyChatPushPayload {
   final String? clientName, roomId, eventId;
 
-  FluffyChatPushPayload(this.clientName, this.roomId, this.eventId);
+  /// The one-time code the Copy code button of an iOS or macOS notification
+  /// copies (see [darwinCodeCategory]); null elsewhere, where the button
+  /// carries the code itself.
+  final String? code;
+
+  FluffyChatPushPayload(
+    this.clientName,
+    this.roomId,
+    this.eventId, {
+    this.code,
+  });
 
   factory FluffyChatPushPayload.fromString(String payload) {
     final parts = payload.split('|');
-    if (parts.length != 3) {
+    if (parts.length != 3 && parts.length != 4) {
       return FluffyChatPushPayload(null, null, null);
     }
-    return FluffyChatPushPayload(parts.first, parts[1], parts[2]);
+    return FluffyChatPushPayload(
+      parts.first,
+      parts[1],
+      parts[2],
+      code: parts.length == 4 ? parts[3] : null,
+    );
   }
 
   @override
-  String toString() => '$clientName|$roomId|$eventId';
+  String toString() =>
+      '$clientName|$roomId|$eventId${code == null ? '' : '|$code'}';
 }
 
 extension on PushNotification {
