@@ -179,7 +179,7 @@ and the constraints, and where it stands. Dart contracts are on
    pressure) over a channel; not built. Seen in the running app: a 3 s
    click-hold on a chat row opened its peek with the menu, which stayed open
    after the release; a click on the scrim closed it with the chat
-   unselected. Escape does not close a peek.
+   unselected, and so does Escape (below).
 6. **iOS launch.** The launch screen (`LaunchScreen.storyboard`, the 192 pt
    `LaunchImage` centred on cobalt) already shows the loader's first pose:
    `SeamStartup` puts `SeamStitchLoader` at 192 centred on cobalt in both

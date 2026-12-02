@@ -10,6 +10,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -699,6 +700,44 @@ void main() {
     expect(card, findsNothing);
     expect(router.state.uri.path, '/rooms');
     await finish(tester);
+  });
+
+  group('Escape closes the peek', () {
+    tearDown(() => PlatformInfos.debugOperatingSystem = null);
+
+    // Where a peek can open with a keyboard at hand: a held click on macOS,
+    // a touchscreen on Windows, an iPad with a keyboard.
+    for (final os in ['macos', 'windows', 'ios']) {
+      testWidgets('on $os, with nothing else focused', (tester) async {
+        PlatformInfos.debugOperatingSystem = os;
+        await pump(tester);
+        await peek(tester, 'Harrison Young');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(card, findsNothing);
+        expect(router.state.uri.path, '/rooms');
+        await finish(tester);
+      });
+
+      testWidgets('on $os, while a row of the list held the focus, which '
+          'gets it back', (tester) async {
+        PlatformInfos.debugOperatingSystem = os;
+        await pump(tester);
+        // As a click or Tab leaves it on another row of the list.
+        final row = Focus.of(tester.element(find.text('Squad Goals')));
+        row.requestFocus();
+        await tester.pump();
+        expect(row.hasPrimaryFocus, isTrue);
+        await peek(tester, 'Harrison Young');
+        expect(row.hasFocus, isFalse);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(card, findsNothing);
+        expect(router.state.uri.path, '/rooms');
+        expect(row.hasPrimaryFocus, isTrue);
+        await finish(tester);
+      });
+    }
   });
 
   testWidgets('a tap on the card opens the chat', (tester) async {

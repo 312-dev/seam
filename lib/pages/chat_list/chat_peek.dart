@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/handoff_page.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
@@ -206,6 +207,7 @@ class _ChatPeekViewState extends State<_ChatPeekView>
 
   bool _closing = false;
 
+  /// Holds the keyboard focus while the peek is up, for Escape.
   final FocusNode _focus = FocusNode(debugLabel: 'chat peek');
 
   @override
@@ -214,6 +216,13 @@ class _ChatPeekViewState extends State<_ChatPeekView>
     _pointer = widget.peek.pointer;
     _start = widget.peek.pointerPosition;
     ChatPeekGesture._open = this;
+    // The focus is taken outright: `autofocus` takes it only where nothing
+    // in the app's focus scope has it, and the chat list's scope does, so
+    // Escape went to the list. Android leaves it, where Back closes the peek
+    // and taking the focus from the search field would hide the keyboard.
+    // Once the peek's node is gone, the scope gives the focus back to what
+    // had it before.
+    if (!PlatformInfos.isAndroid) _focus.requestFocus();
   }
 
   @override
