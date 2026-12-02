@@ -118,7 +118,7 @@ void main() {
 
   setUpAll(() async {
     final loader = FontLoader('GoogleSansFlex');
-    for (final weight in ['Regular', 'Medium']) {
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
       final file = File(
         'assets/fonts/google_sans_flex/GoogleSansFlex-$weight.ttf',
       );
@@ -324,6 +324,10 @@ void main() {
     ('7_typed_after', '7. Typing after it: plain text, the mention stays'),
     ('8_selected', '8. A tap on it selects the whole mention'),
     ('9_sent', '9. Sent: a chip reading "Drew", mentioning Drew'),
+    (
+      '10_typing_and_sent_bold',
+      '10. Proposal A typing; sent as a bold name, no chip (option 2)',
+    ),
   ];
 
   for (final brightness in Brightness.values) {
@@ -411,6 +415,39 @@ void main() {
       ];
       await open(tester, brightness);
       await capture(tester, '${theme}_${frames[8].$1}', frames[8].$2);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
+    });
+  }
+
+  for (final brightness in Brightness.values) {
+    final theme = brightness.name;
+    testWidgets('typing and sent bold, $theme', (tester) async {
+      // A sent mention drawn as a bold name in the bubble's text colour,
+      // under the composer's accent mention.
+      room.timelineEvents = [
+        ...room.timelineEvents!,
+        Event(
+          content: {
+            'msgtype': MessageTypes.Text,
+            'body': '@Drew see this',
+            'format': 'org.matrix.custom.html',
+            'formatted_body': '<strong>Drew</strong> see this',
+          },
+          type: EventTypes.Message,
+          eventId: r'$bold',
+          senderId: client.userID!,
+          originServerTs: DateTime(2026),
+          status: EventStatus.synced,
+          room: room,
+        ),
+      ];
+      await open(tester, brightness);
+      await compose(
+        tester,
+        _MentionController('Drew Andersen', mentions: [(0, 13)]),
+      );
+      await capture(tester, '${theme}_${frames[9].$1}', frames[9].$2);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 11));
     });
