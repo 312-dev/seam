@@ -467,13 +467,24 @@ Future<int?> _showMessageNotification({
     groupName,
   );
 
-  await flutterLocalNotificationsPlugin
+  final android = flutterLocalNotificationsPlugin
       .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin
-      >()
-      ?.createNotificationChannelGroup(messageRooms);
+      >();
+  await android?.createNotificationChannelGroup(messageRooms);
 
   if (PlatformInfos.isAndroid) {
+    // A conversation's channel is made under the app's message channel,
+    // which Android requires to exist first: on a fresh install, after the
+    // app's data was cleared or the user deleted the channel, nothing has
+    // made it yet. Made again, it only takes its name.
+    await android?.createNotificationChannel(
+      AndroidNotificationChannel(
+        AppConfig.pushNotificationsChannelId,
+        l10n.incomingMessages,
+        importance: Importance.high,
+      ),
+    );
     await AndroidConversationNotifications.createConversationChannel(
       id: AndroidConversationNotifications.channelIdOf(conversation),
       name: roomName,

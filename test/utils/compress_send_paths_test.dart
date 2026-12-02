@@ -2,16 +2,23 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/forward_content.dart';
+import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/media_compression.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
+import 'package:fluffychat/utils/size_string.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import 'fake_media_compressor.dart';
@@ -53,6 +60,10 @@ class _RecordingRoom extends Room {
   final files = <({MatrixFile file, String? txid})>[];
   final events = <Map<String, dynamic>>[];
 
+  /// The most the homeserver takes in one upload, whatever it advertises:
+  /// a bigger upload is refused with M_TOO_LARGE. No limit when null.
+  int? refuseAbove;
+
   @override
   Future<String?> sendFileEvent(
     MatrixFile file, {
@@ -67,6 +78,13 @@ class _RecordingRoom extends Room {
     bool displayPendingEvent = true,
   }) async {
     files.add((file: file, txid: txid));
+    final refuseAbove = this.refuseAbove;
+    if (refuseAbove != null && file.bytes.length > refuseAbove) {
+      throw MatrixException.fromJson({
+        'errcode': 'M_TOO_LARGE',
+        'error': 'Upload request body is too large',
+      });
+    }
     return null;
   }
 
@@ -88,14 +106,76 @@ class _RecordingRoom extends Room {
 
 String _source(String path) => File(path).readAsStringSync();
 
+/// matrix.org as a free account meets it: it advertises 1 GB and refuses an
+/// upload over [takes] bytes with M_TOO_LARGE. The rest goes to the SDK's
+/// fake homeserver.
+class _RefusingServer extends http.BaseClient {
+  _RefusingServer(this.takes);
+
+  final int takes;
+  final _inner = FakeMatrixApi();
+
+  /// The size of every upload, in order.
+  final uploads = <int>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final path = request.url.path;
+    final Map<String, Object?> body;
+    var status = 200;
+    if (path.endsWith('/media/config')) {
+      body = {'m.upload.size': 1073741824};
+    } else if (request.method == 'POST' && path.endsWith('/media/v3/upload')) {
+      final size = (await request.finalize().toBytes()).length;
+      uploads.add(size);
+      if (size > takes) {
+        status = 413;
+        body = {
+          'errcode': 'M_TOO_LARGE',
+          'error': 'Upload request body is too large',
+        };
+      } else {
+        body = {
+          'content_uri': 'mxc://fakeServer.notExisting/${uploads.length}',
+        };
+      }
+    } else {
+      return _inner.send(request);
+    }
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(jsonEncode(body))),
+      status,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+}
+
+/// A compressor that runs [watch] as each video encode starts.
+class _WatchingCompressor extends FakeMediaCompressor {
+  _WatchingCompressor(this.watch) : super(videoSizes: [900000]);
+
+  final Future<void> Function() watch;
+
+  @override
+  Future<MatrixVideoFile?> compressVideo(
+    VideoCompressionRequest request,
+  ) async {
+    await watch();
+    return super.compressVideo(request);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final realStatus = showSendStatus;
+  final realInstant = showInstantPlaceholder;
   late Client client;
   late Directory folder;
   late FakeMediaCompressor compressor;
   late List<String> placeholders;
   late List<String> removed;
   late List<String> instants;
+  late List<EventStatus> statuses;
 
   setUpAll(() async {
     client = await createSearchTestClient();
@@ -117,6 +197,8 @@ void main() {
       placeholders.add(txid);
     };
     removeSendingPlaceholder = (room, txid) async => removed.add(txid);
+    statuses = [];
+    showSendStatus = (room, txid, status) async => statuses.add(status);
   });
 
   tearDown(() {
@@ -349,6 +431,177 @@ void main() {
       );
       expect(compressor.videoRequests, isEmpty);
       expect(room.files.single.file.bytes.length, 1500000);
+    });
+  });
+
+  // matrix.org advertises 1 GB (m.upload.size) but takes 10 MB per file
+  // from a free account, which it says only by refusing a bigger upload.
+  group('a server that refuses an upload under the limit it advertises', () {
+    const advertised = 1073741824;
+    const takes = 10 * 1000 * 1000;
+
+    /// Sends [name] of [size] bytes into a room with no limits of its own on
+    /// a server that takes [refuseAbove] bytes, and returns the room with
+    /// the error the user is shown, if any.
+    Future<(_RecordingRoom, String?)> send(
+      WidgetTester tester, {
+      required String name,
+      required String mime,
+      required int size,
+      int refuseAbove = takes,
+    }) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: SizedBox(),
+        ),
+      );
+      serverUploadLimit = (client) async => advertised;
+      final room = _RecordingRoom(client, restricted: false)
+        ..refuseAbove = refuseAbove;
+      final file = File('${folder.path}/$name')
+        ..writeAsBytesSync(Uint8List(size));
+      Object? error;
+      await tester.runAsync(
+        () => sendAttachments(
+          room: room,
+          files: [XFile(file.path, name: name, mimeType: mime)],
+          videoPoster: (_) async => null,
+          onError: (e, _) => error = e,
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      return (
+        room,
+        error?.toLocalizedString(tester.element(find.byType(SizedBox))),
+      );
+    }
+
+    List<int> sizes(_RecordingRoom room) => [
+      for (final sent in room.files) sent.file.bytes.length,
+    ];
+
+    testWidgets('a phone video it refuses is compressed and sent once more, '
+        'under the same message', (tester) async {
+      // The clip of the bench log: 35738753 bytes, "sending as is".
+      final (room, error) = await send(
+        tester,
+        name: 'clip.mp4',
+        mime: 'video/mp4',
+        size: 35738753,
+      );
+      expect(error, isNull);
+      expect(sizes(room), [35738753, 900000]);
+      expect(room.files.last.txid, room.files.first.txid);
+      expect(compressor.videoRequests, hasLength(1));
+      // Shown sending again while it is compressed, not "Not sent".
+      expect(statuses, [EventStatus.sending]);
+    });
+
+    testWidgets('so is a photo, to what such a server takes', (tester) async {
+      final (room, error) = await send(
+        tester,
+        name: 'photo.jpg',
+        mime: 'image/jpeg',
+        size: 15000000,
+      );
+      expect(error, isNull);
+      expect(sizes(room), [15000000, 10]);
+      expect(
+        compressor.imageRequests.single.maxBytes,
+        lessThanOrEqualTo(takes),
+      );
+    });
+
+    testWidgets('a file that cannot be made smaller is not uploaded again, '
+        'and the message names the server', (tester) async {
+      final (room, error) = await send(
+        tester,
+        name: 'report.pdf',
+        mime: 'application/pdf',
+        size: 12000000,
+      );
+      expect(sizes(room), [12000000]);
+      expect(compressor.videoRequests, isEmpty);
+      expect(compressor.imageRequests, isEmpty);
+      expect(error, contains('fakeServer.notExisting'));
+      expect(error, contains(formatSize(12000000)));
+      expect(statuses, isEmpty, reason: 'it stays failed');
+    });
+
+    testWidgets('a video refused again once smaller is not tried a third '
+        'time', (tester) async {
+      final (room, error) = await send(
+        tester,
+        name: 'twice.mp4',
+        mime: 'video/mp4',
+        size: 35738753,
+        refuseAbove: 100,
+      );
+      expect(sizes(room), [35738753, 900000]);
+      expect(error, contains('fakeServer.notExisting'));
+      expect(error, contains(formatSize(900000)));
+    });
+
+    testWidgets('through the SDK: the failed message is shown sending again, '
+        'caption and all, and then sent', (tester) async {
+      showSendStatus = realStatus;
+      showInstantPlaceholder = realInstant;
+      serverUploadLimit = (client) async => advertised;
+      final server = _RefusingServer(takes);
+      final client = await tester.runAsync(
+        () => createSearchTestClient(httpClient: server),
+      );
+      addTearDown(() => tester.runAsync(client!.dispose));
+      const roomId = '!1234:fakeServer.notExisting';
+      final room =
+          client!.getRoomById(roomId) ?? Room(id: roomId, client: client);
+      if (!client.rooms.contains(room)) client.rooms.add(room);
+      Future<List<Event>> messages() => client.database.getEventList(room);
+      final seen = <(EventStatus, String)>[];
+      mediaCompressorOverride = _WatchingCompressor(() async {
+        for (final event in await messages()) {
+          seen.add((event.status, event.body));
+        }
+      });
+      final clip = File('${folder.path}/sdk.mp4')
+        ..writeAsBytesSync(Uint8List(35738753));
+      Object? error;
+      await tester.runAsync(
+        () => sendAttachments(
+          room: room,
+          files: [XFile(clip.path, name: 'sdk.mp4', mimeType: 'video/mp4')],
+          caption: 'Look at this',
+          videoPoster: (_) async => null,
+          onError: (e, _) => error = e,
+        ),
+      );
+
+      expect(error, isNull);
+      expect(server.uploads, [35738753, 900000]);
+      expect(seen, [(EventStatus.sending, 'Look at this')]);
+      final sent = (await tester.runAsync(messages))!.single;
+      expect(sent.status.isSent, isTrue, reason: '${sent.status}');
+      expect(sent.body, 'Look at this');
+      // The second upload's: Uri keeps the host in lower case.
+      expect(sent.content['url'], 'mxc://fakeserver.notexisting/2');
+    });
+
+    testWidgets('a video the compressor cannot shrink fails with the same '
+        'message', (tester) async {
+      mediaCompressorOverride = FakeMediaCompressor(fails: true);
+      final (room, error) = await send(
+        tester,
+        name: 'stuck.mp4',
+        mime: 'video/mp4',
+        size: 35738753,
+      );
+      expect(sizes(room), [35738753]);
+      expect(error, contains('fakeServer.notExisting'));
+      expect(error, contains(formatSize(35738753)));
+      expect(statuses, [EventStatus.sending, EventStatus.error]);
     });
   });
 

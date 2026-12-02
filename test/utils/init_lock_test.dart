@@ -72,6 +72,17 @@ void main() {
     ),
   );
 
+  /// Ends a client's sync loop and closes its connection. The loop writes in
+  /// transactions of its own, and sqflite_common_ffi answers every database
+  /// of this isolate from one helper isolate: a statement of another
+  /// connection that waits there for the loop's transaction keeps the loop's
+  /// next statement from ever running, and the wait lasts the whole busy
+  /// timeout. Production has one connection per isolate.
+  Future<void> stop(Client client) async {
+    await client.abortSync();
+    await client.database.close();
+  }
+
   Future<void> signIn() async {
     final first = await client(await connect());
     await first.init(
@@ -82,7 +93,7 @@ void main() {
       newUserID: '@test:fakeServer.notExisting',
     );
     expect(first.isLogged(), isTrue);
-    await first.database.close();
+    await stop(first);
     open.removeAt(0);
   }
 
@@ -109,6 +120,8 @@ void main() {
       failed = true;
     }
     await Future<void>.delayed(Duration(milliseconds: holdMs + 100));
+    await stop(second);
+    open.removeWhere((db) => !db.isOpen);
     final next = await client(await connect());
     await next.init();
     return (
@@ -145,6 +158,7 @@ void main() {
     );
     await expectLater(second.init(), throwsA(isA<ClientInitException>()));
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    await stop(second);
     final next = await client(await connect());
     await next.init();
     expect(next.isLogged(), isFalse, reason: 'the account was cleared');

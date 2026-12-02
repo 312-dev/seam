@@ -158,8 +158,7 @@ class ChatListViewBody extends StatelessWidget {
     // Inside a space too: its name is the title (see chatFilterLabel).
     final header = controller.header;
     final scrollView = CustomScrollView(
-      // A different account starts from fresh tile state.
-      key: ValueKey(client.userID.toString()),
+      key: controller.scrollViewKey(client),
       controller: controller.scrollController,
       slivers: [
         // Keyed so the back to top button can follow the bar's height on

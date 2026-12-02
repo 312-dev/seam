@@ -35,6 +35,12 @@ extension LocalizedExceptionExtension on Object {
         context,
       ).fileIsTooBigForChat(formatSize(exception.maxSize));
     }
+    if (this is UploadRefusedAsTooLargeException) {
+      final exception = this as UploadRefusedAsTooLargeException;
+      return L10n.of(
+        context,
+      ).uploadRefusedAsTooLarge(exception.server, formatSize(exception.size));
+    }
     if (this is MediaTypeNotAcceptedException) {
       final exception = this as MediaTypeNotAcceptedException;
       final accepted = exception.acceptedMimeTypes;

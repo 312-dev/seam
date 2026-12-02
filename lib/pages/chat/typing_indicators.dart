@@ -154,9 +154,6 @@ class _TypingIndicatorRowState extends State<TypingIndicatorRow> {
           width: double.infinity,
           alignment: Alignment.center,
           child: AnimatedContainer(
-            constraints: const BoxConstraints(
-              maxWidth: FluffyThemes.maxTimelineWidth,
-            ),
             height: typing
                 ? (widget.oneToOne ? oneToOneHeight : avatarSize) +
                       padding.vertical

@@ -985,6 +985,10 @@
     }
   },
   "noChatDescriptionYet": "No chat description created yet.",
+  "noLongerAvailable": "No longer available",
+  "@noLongerAvailable": {
+    "description": "Where a picture or video was, when the server no longer has its file."
+  },
   "tryAgain": "Try again",
   "invalidServerName": "Invalid server name",
   "invited": "Invited",
@@ -5434,5 +5438,10 @@
   "@leftChatNotAdded": {
     "description": "Why someone was not added to a group: the user left their bridged chat with them, and looking them up would start a new one",
     "placeholders": {"network": {"type": "String"}}
+  },
+  "uploadRefusedAsTooLarge": "Unable to send! {server} refused the file as too large; its limit for your account is below {size}.",
+  "@uploadRefusedAsTooLarge": {
+    "description": "The user's homeserver refused an attachment as too large although it advertises a higher limit, and the attachment could not be made smaller. server is the homeserver's name (matrix.org), size the smallest size it refused, such as 9.5 MB",
+    "placeholders": {"server": {"type": "String"}, "size": {"type": "String"}}
   }
 }
