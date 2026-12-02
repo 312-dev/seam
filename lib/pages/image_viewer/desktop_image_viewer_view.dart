@@ -377,7 +377,13 @@ class _TopBar extends StatelessWidget {
               style: subtle,
             ),
           ],
-          const Expanded(child: WindowMoveArea(child: SizedBox.expand())),
+          // Windows: the bar stands in for the covered title bar. On macOS the
+          // title bar stays above the viewer and moves the window itself.
+          Expanded(
+            child: PlatformInfos.isWindows
+                ? const WindowMoveArea(child: SizedBox.expand())
+                : const SizedBox.expand(),
+          ),
           if (event.messageType != MessageTypes.Video) ...[
             _ZoomControl(controller),
             const SizedBox(width: 8),
@@ -445,8 +451,10 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           const SizedBox(width: 8),
-          // The window's own buttons, which the viewer covers.
-          const WindowButtons(),
+          // Windows: the window's own buttons, which the viewer covers. On
+          // macOS AppKit keeps the traffic lights, and window_manager, which
+          // these buttons use, is never set up there.
+          if (PlatformInfos.isWindows) const WindowButtons(),
         ],
       ),
     );

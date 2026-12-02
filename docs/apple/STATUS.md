@@ -298,6 +298,13 @@ typing indicators, read status, app lock, one-time-code detection.
   on the server with `thumbnail_url` and `thumbnail_info` 640x360 `image/jpeg`
   (`m9-10` to `m9-13` in `~/.cache/seam-apple/shots/`).
 
+- 2026-12-02: opening a photo or video in the Mac viewer ended the app: the viewer drew
+  Windows' own window buttons (`WindowButtons`), whose first `windowManager.isMaximized` call
+  hit window_manager's macOS plugin before anything had set it up (`WindowManager.swift:60:
+  Fatal error: Unexpectedly found nil`, in the app's log twice, on tapping a photo). Its move
+  area (`WindowMoveArea`) would do the same on a drag. Both are Windows only now; on macOS
+  the title bar and traffic lights stay AppKit's.
+
 ## Needs Grayson
 
 1. Push gateway decision (asked).
