@@ -68,8 +68,16 @@ abstract class SendKeepAliveHost {
 /// a dataSync foreground service with a silent "Sending 2 files"
 /// notification that opens the chat when tapped. It starts with the first
 /// send and stops when the last one ends, whether it sent, failed or was
-/// given up. iOS and the web keep what [ForegroundServices] does there; the
-/// desktop needs nothing, its process keeps running in the background.
+/// given up.
+///
+/// iOS suspends an app seconds after it leaves the screen. While any send is
+/// in flight the app holds a background task (`SendingTask` in
+/// ios/Runner/SendingTask.swift): a continued processing task where the
+/// system has them, shown by the system with the same "Sending 2 files" and
+/// its progress, and UIKit's short background task everywhere.
+///
+/// The web keeps what [ForegroundServices] does there; the desktop needs
+/// nothing, its process keeps running in the background.
 class SendKeepAlive {
   SendKeepAlive(this._host);
 
@@ -137,7 +145,7 @@ class SendKeepAlive {
   /// Opens the chat whose sending notification was tapped (Android).
   static void listenForTaps(GoRouter router) {
     if (!PlatformInfos.isAndroid) return;
-    _AndroidSendingService._channel.setMethodCallHandler((call) async {
+    _NativeSendingHost._channel.setMethodCallHandler((call) async {
       if (call.method != 'openRoute') return;
       final route = call.arguments;
       if (route is String && route.isNotEmpty) router.go(route);
@@ -154,13 +162,16 @@ class _Send {
 }
 
 SendKeepAliveHost? _platformHost() {
-  if (PlatformInfos.isAndroid) return _AndroidSendingService();
+  if (PlatformInfos.isAndroid || PlatformInfos.isIOS) {
+    return _NativeSendingHost();
+  }
   if (ForegroundServices.platformSupported) return _ForegroundServicesHost();
   return null;
 }
 
-/// Android: `SendingService`, through its method channel.
-class _AndroidSendingService implements SendKeepAliveHost {
+/// Android's `SendingService` and iOS's `SendingTask`, through the method
+/// channel both answer.
+class _NativeSendingHost implements SendKeepAliveHost {
   static const _channel = MethodChannel('chat.fluffy.fluffychat/sending');
 
   /// The strings in the device's language, English where Seam has none.
@@ -183,7 +194,7 @@ class _AndroidSendingService implements SendKeepAliveHost {
       'route': state.route,
     });
     if (started == false) {
-      Logs().w('Android refused to keep the app running for the send');
+      Logs().w('The system refused to keep the app running for the send');
     }
   }
 
@@ -191,8 +202,8 @@ class _AndroidSendingService implements SendKeepAliveHost {
   Future<void> hide() => _channel.invokeMethod<void>('hide');
 }
 
-/// iOS and the web: the foreground service the app already starts for a
-/// push, under its own name (on the web, a guard against closing the tab).
+/// The web: a guard against closing the tab, under its own name among the
+/// app's foreground services.
 class _ForegroundServicesHost implements SendKeepAliveHost {
   static const _name = 'send_files';
   var _holding = false;
