@@ -11,7 +11,7 @@ Android and Windows, then kept there as features land.
 | Xcode | 27.0 (27A266a), iOS 27.0 simulator runtime |
 | Flutter | 3.47.9 through `fvm` (`.fvmrc`); run as `fvm flutter ...` |
 | rsync | put `/usr/bin` first on `PATH`: Flutter's SwiftPM plugin copy fails with Homebrew rsync 3.4.4 (`mkdir ... SourcePackages ... No such file or directory`) |
-| Signing | no identities on the Mac yet. iOS: simulator only. macOS: `FLUTTER_XCODE_CODE_SIGN_IDENTITY=- FLUTTER_XCODE_DEVELOPMENT_TEAM= FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS=<copy of DebugProfile.entitlements without keychain-access-groups>` in front of `fvm flutter build macos --debug` (that entitlement needs a development certificate) |
+| Signing | no identities on the Mac yet. iOS: simulator only. macOS: `FLUTTER_XCODE_CODE_SIGN_IDENTITY=- FLUTTER_XCODE_DEVELOPMENT_TEAM= FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS=<copy of DebugProfile.entitlements without keychain-access-groups>` in front of `fvm flutter build macos --debug` (that entitlement needs a development certificate). The override applies to every target, the `Seam Share` extension included, so the copy keeps `com.apple.security.application-groups` |
 | Native tools | `brew install cmake ninja` (webcrypto's build hook); `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` (vodozemac) |
 | One build at a time | iOS and macOS builds share `.dart_tool` and the Swift package state; running both at once fails with unrelated errors |
 | Test account | a throwaway Synapse in a container on the Mac, `seam-test-synapse`, listening on `127.0.0.1:8008` only, data and the two test users' fixture passwords in `~/.cache/seam-apple/synapse` (`alice`, `bob`; `seed.py` has bob open a chat with alice and send messages). Sign in on the simulator with server `http://localhost:8008`. No bridges, so merged contacts and network colours are not covered |
@@ -75,7 +75,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Menu bar | n/a | n/a | **built**: `lib/widgets/mac_menu_bar.dart` (Settings, New chat, New group, Edit commands, Chats, Window); signed in, Settings, New chat, New group and Chats each went to their route when clicked through accessibility; File/Edit/View/Window/Undo/Redo titles are English only | `PlatformMenuBar` |
 | Title bar with search | `WindowsChrome` | n/a | standard | unified `NSToolbar` title bar |
 | Data detectors | Android `TextClassifier`, Windows Seam's own (`lib/utils/data_detectors`, branch `feat/data-detectors-v3`) | **built**: `ios/Runner/DataDetectors.swift` answers `chat.fluffy.fluffychat/data_detectors` with `NSDataDetector` (Maps, Call, FaceTime, Create Event, Show in Calendar); seen in a chat on the simulator: address, date, phone and flight are underlined, the tap menu lists Create Event and Show in Calendar before Seam's Copy, and Create Event opens the system sheet on the right day and hour. Call, FaceTime and Maps not exercised (the simulator has no phone). Relative dates resolve from today, titles are English, no icons | Seam's own Dart detector | `NSDataDetector` behind that channel (contract in `data_detector_platform.dart`) |
-| Share-to | Android intents (`SEND`, `SEND_MULTIPLE`, any type) | **built**: Seam's own `ShareViewController` copies every attachment as a file into the app group's `SharedItems` folder and a `SUBQUERY` activation rule takes any number of data, link or text items. Seen on the simulator against the local test server: 12 photos from Photos list Seam, are staged on the New chat screen, and arrive on the server as 12 `m.image` messages. What is shared opens in the share sheet Android shows (`ShareSheetPage.presentInApp`): To field, recent chats, the picked chat's own page and composer, then a Sent to / View confirmation; seen with one photo sent to a chat. It opens in Seam, over the page Seam is on, so the app that shared is not visible above it as on Android. Not yet seen: a contact card or pass, slow-motion video, a physical device | none: no share extension, no `CFBundleDocumentTypes`, so Seam is absent from the Share menu and Open With | macOS: share extension plus document types |
+| Share-to | Android intents (`SEND`, `SEND_MULTIPLE`, any type) | **built**: Seam's own `ShareViewController` copies every attachment as a file into the app group's `SharedItems` folder and a `SUBQUERY` activation rule takes any number of data, link or text items. Seen on the simulator against the local test server: 12 photos from Photos list Seam, are staged on the New chat screen, and arrive on the server as 12 `m.image` messages. What is shared opens in the share sheet Android shows (`ShareSheetPage.presentInApp`): To field, recent chats, the picked chat's own page and composer, then a Sent to / View confirmation; seen with one photo sent to a chat. It opens in Seam, over the page Seam is on, so the app that shared is not visible above it as on Android. Not yet seen: a contact card or pass, slow-motion video, a physical device | **built, app side seen in part**: the `Seam Share` extension (`macos/Seam Share/`, AppKit, no Flutter) takes the same data, link and text items, copies each into a folder of its own under the app group `8MRX27GBLK.dev.threeonetwo.seam` (`SharedItems/<time>-<uuid>/`, list in `Share.json`) and opens the app that embeds it with `ShareMedia-dev.threeonetwo.seam:share`. `Runner/ShareIntake.swift` answers the receive_sharing_intent channels, so Dart takes the share exactly as on iOS (`ShareSheetPage.receivesFromExtension`) and shows the sheet as the desktop dialog `ShareSheetPage.present` draws. Files opened with Seam from Finder's Open With (`CFBundleDocumentTypes`, rank Alternate: images, movies, audio, PDF, any data) go the same way, from where they are. Seen: the extension builds into `Seam.app/Contents/PlugIns`, the system registers it, and once enabled in System Settings (Login Items & Extensions, Sharing) AppKit offers Seam for a link, text and a file. Ad hoc builds: macOS refuses the group container to an app with no team ID ("Group containers identifiers should be prefixed by requestor's team ID") and asks the user "would like to access data from other apps" instead, so an unattended share was not run. Not yet seen: a share from Finder, Safari, Photos or Preview reaching the sheet; a signed build | macOS: see a share and an Open With end to end in a signed build |
 | Push settings row | UnifiedPush distributors | hidden | hidden | APNs status row |
 
 ### Present through a fallback, below parity
@@ -166,12 +166,31 @@ typing indicators, read status, app lock, one-time-code detection.
   `feat/share-sheet-ios-shared`, four tests in `test/pages/share_sheet/share_sheet_page_test.dart`),
   with the suggested conversation passed from the extension to the To field. The push gateway is
   live at `push.seam.312.dev`; the route through it is not tested yet.
+- 2026-12-01: macOS share-to. A `Seam Share` share extension target in `macos/Runner.xcodeproj`
+  (bundle id `dev.threeonetwo.seam.share`, display name Seam) and an app side in
+  `Runner/ShareIntake.swift`; on macOS the chat list takes shares as on iOS and shows the share
+  sheet in the desktop dialog (mockups in `build/share_sheet_built/mac-*.png`). Open With from
+  Finder feeds the same channel. The app group is the team-prefixed form, which a signed Mac
+  build can use without a provisioning profile naming it; the `group.` form iOS uses needs one
+  on macOS.
+  Measured: an ad hoc signed app or extension can carry either app group form
+  (`8MRX27GBLK.dev.threeonetwo.seam` or `group.dev.threeonetwo.seam`) and a probe run from a shell
+  writes to it, but launched normally containermanagerd rejects the request for want of a team ID
+  and tccd prompts "Seam would like to access data from other apps"; the main thread waited on
+  that prompt, so the container is read off it. The local entitlements override
+  (`FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS`) applies to every target, the extension included, so the
+  local copy carries the app group too. A new third-party share extension starts switched off:
+  Seam is offered in the Share menu only after it is enabled (`pluginkit -e use -i
+  dev.threeonetwo.seam.share`, or System Settings). A Finder folder is offered too (it is a file
+  URL) and is skipped.
 
 ## Needs Grayson
 
 1. Push gateway decision (asked).
 2. A signing identity on the Mac (Xcode signed in to the 312.dev team, or development certificates
    made through the App Store Connect API): needed for the macOS keychain, any run on a real
-   iPhone, push, and app groups on device.
+   iPhone, push, and app groups on device. On the Mac it also lets the app and the `Seam Share`
+   extension (`dev.threeonetwo.seam.share`, App ID shared with iOS) open their app group without
+   the "access data from other apps" prompt.
 3. An account to sign in with on the simulator and the Mac (the only test account is the store
    reviewer's `@seam-review:matrix.org`, which has no bridges).
