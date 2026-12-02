@@ -260,7 +260,9 @@ Future<void> _sendAll({
 }
 
 /// Builds the [MatrixFile] for one picked file and sends it, retrying once
-/// after the server's requested delay when rate limited, with [caption]
+/// after the server's requested delay when rate limited, and once made
+/// smaller when the server refuses it as too large under the limit it
+/// advertises (see [shrinkRefusedUpload]), with [caption]
 /// (the content of a text message) in the caption form where the room
 /// takes it. Returns whether the caption went on the file.
 Future<({bool caption})> _sendOne({
@@ -416,18 +418,18 @@ Future<({bool caption})> _sendOneBody({
     },
     if (effect != null) messageEffectKey: effect.id,
   });
-  Future<void> send() {
+  Future<void> send(AdaptedMedia media) {
     final txid = prepared.txid;
     primeLocalMediaPreview(
       room: room,
       txid: txid,
-      file: adapted.file,
-      thumbnail: adapted.thumbnail,
+      file: media.file,
+      thumbnail: media.thumbnail,
     );
     return room.sendFileEvent(
-      adapted.file,
+      media.file,
       txid: txid,
-      thumbnail: adapted.thumbnail,
+      thumbnail: media.thumbnail,
       inReplyTo: inReplyTo,
       extraContent: content == null || content.isEmpty ? null : content,
       threadRootEventId: threadRootEventId,
@@ -435,16 +437,52 @@ Future<({bool caption})> _sendOneBody({
     );
   }
 
+  // Once more after the delay the server asks for when it is rate limited.
+  Future<void> sendPaced(AdaptedMedia media) async {
+    try {
+      await send(media);
+    } on MatrixException catch (e) {
+      final retryAfterMs = e.retryAfterMs;
+      if (e.error != MatrixError.M_LIMIT_EXCEEDED || retryAfterMs == null) {
+        rethrow;
+      }
+      await Future.delayed(Duration(milliseconds: retryAfterMs + 1000));
+      await send(media);
+    }
+  }
+
   if (captioned) onCaptionOnEvent();
   try {
-    await send();
-  } on MatrixException catch (e) {
-    final retryAfterMs = e.retryAfterMs;
-    if (e.error != MatrixError.M_LIMIT_EXCEEDED || retryAfterMs == null) {
-      rethrow;
+    try {
+      await sendPaced(adapted);
+    } on MatrixException catch (e) {
+      if (e.error != MatrixError.M_TOO_LARGE) rethrow;
+      Logs().w(
+        '[media] send: the server refused ${adapted.file.bytes.length} bytes '
+        'as too large, under the $maxUploadSize it advertises',
+      );
+      final smaller = await shrinkRefusedUpload(
+        room: room,
+        features: features,
+        adapted: adapted,
+        txid: prepared.txid,
+        sourcePath: identical(adapted.file, file) && !PlatformInfos.isWeb
+            ? xfile.path
+            : null,
+      );
+      try {
+        await sendPaced(smaller);
+      } on MatrixException catch (e) {
+        if (e.error != MatrixError.M_TOO_LARGE) rethrow;
+        Logs().w(
+          '[media] send: refused again at ${smaller.file.bytes.length} bytes',
+        );
+        throw UploadRefusedAsTooLargeException.by(
+          room.client,
+          smaller.file.bytes.length,
+        );
+      }
     }
-    await Future.delayed(Duration(milliseconds: retryAfterMs + 1000));
-    await send();
   } finally {
     // The SDK's own send ended, sent or failed.
     releaseSendingPlaceholder(room, prepared.txid);
