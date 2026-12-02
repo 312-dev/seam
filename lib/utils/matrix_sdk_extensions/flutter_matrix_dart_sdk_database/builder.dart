@@ -24,6 +24,9 @@ Future<DatabaseApi> flutterMatrixSdkDatabaseBuilder(String clientName) async {
   try {
     return await _constructDatabase(clientName);
   } catch (e, s) {
+    // A file another isolate has locked holds the account; deleting it
+    // would sign the user out.
+    if (isDatabaseBusy(e)) rethrow;
     Logs().wtf('Unable to construct database!', e, s);
 
     try {
@@ -47,6 +50,68 @@ Future<DatabaseApi> flutterMatrixSdkDatabaseBuilder(String clientName) async {
 
     // Try again
     return await _constructDatabase(clientName);
+  }
+}
+
+/// How long a statement waits for another connection's lock before SQLite
+/// answers "database is locked" (code 5). Another isolate of the app (a
+/// notification action while the app starts, say) holds the file for the
+/// length of its statement, and without a timeout the one that arrives
+/// second fails at once.
+const databaseBusyTimeout = Duration(seconds: 10);
+
+/// Whether [e] says the database file is in use by another connection
+/// (SQLite's "database is locked" or "database table is locked"), which
+/// passes and does not mean the file is broken.
+bool isDatabaseBusy(Object e) {
+  if (e is DatabaseException) {
+    final code = e.getResultCode();
+    if (code == 5 || code == 6) return true;
+  }
+  final text = e.toString();
+  return text.contains('database is locked') ||
+      text.contains('database table is locked');
+}
+
+/// The options Seam opens its database with. Applies the encryption key
+/// first when there is a [helper]. [singleInstance] false gives each open its
+/// own connection, as another isolate has, for tests.
+OpenDatabaseOptions seamDatabaseOptions({
+  SQfLiteEncryptionHelper? helper,
+  bool singleInstance = true,
+  Duration busyTimeout = databaseBusyTimeout,
+}) => OpenDatabaseOptions(
+  version: 1,
+  singleInstance: singleInstance,
+  onConfigure: (db) async {
+    // First, so that the statements below wait for a busy file too. It is a
+    // setting of the connection and does not read the database.
+    await db.rawQuery('PRAGMA busy_timeout = ${busyTimeout.inMilliseconds}');
+    // most important : apply encryption when opening the DB
+    await helper?.applyPragmaKey(db, ensureIncrementalAutoVacuum: true);
+  },
+);
+
+/// Opens the database file at [path]. A file that cannot be opened is
+/// deleted and created again; [deleteFile] does that, and tests replace it.
+/// A file that is only busy (see [isDatabaseBusy]) is left alone and the
+/// error goes to the caller: it holds the account.
+Future<Database> openSeamDatabase(
+  DatabaseFactory factory,
+  String path,
+  OpenDatabaseOptions options, {
+  Future<void> Function(String path)? deleteFile,
+}) async {
+  try {
+    return await factory.openDatabase(path, options: options);
+  } catch (e, s) {
+    if (isDatabaseBusy(e)) {
+      Logs().w('The database is in use by another connection', e, s);
+      rethrow;
+    }
+    Logs().wtf('Unable to open database! Delete file and try again...', e, s);
+    await (deleteFile ?? (path) => File(path).delete())(path);
+    return await factory.openDatabase(path, options: options);
   }
 }
 
@@ -115,21 +180,11 @@ Future<MatrixSdkDatabase> _constructDatabase(String clientName) async {
   // check whether the DB is already encrypted and otherwise do so
   await helper?.ensureDatabaseFileEncrypted();
 
-  final openDatabaseOptions = OpenDatabaseOptions(
-    version: 1,
-    // most important : apply encryption when opening the DB
-    onConfigure: (db) =>
-        helper?.applyPragmaKey(db, ensureIncrementalAutoVacuum: true),
+  final database = await openSeamDatabase(
+    factory,
+    path,
+    seamDatabaseOptions(helper: helper),
   );
-
-  late final Database database;
-  try {
-    database = await factory.openDatabase(path, options: openDatabaseOptions);
-  } catch (e, s) {
-    Logs().wtf('Unable to open database! Delete file and try again...', e, s);
-    await File(path).delete();
-    database = await openDatabase(path, options: openDatabaseOptions);
-  }
 
   final secureStorage = cipher == null
       ? null
