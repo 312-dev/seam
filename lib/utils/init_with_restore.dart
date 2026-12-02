@@ -100,6 +100,36 @@ DateTime? _expiryOf(Map<String, dynamic>? stored) {
   return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
 }
 
+/// Where session backups are kept: the platform's secure storage on mobile
+/// and Linux, nowhere on the other platforms. Tests keep them in memory.
+abstract interface class SessionBackupStorage {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+
+  /// The storage of this platform, or null where there is none.
+  static SessionBackupStorage? get platform =>
+      PlatformInfos.isMobile || PlatformInfos.isLinux
+      ? const _SecureSessionBackupStorage()
+      : null;
+}
+
+class _SecureSessionBackupStorage implements SessionBackupStorage {
+  const _SecureSessionBackupStorage();
+
+  static const _storage = FlutterSecureStorage();
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
+
 /// The secure-storage key of a client's session backup. It is fixed rather than
 /// derived from the app's display name, so renaming the app (FluffyChat to
 /// Seam) does not orphan the backups already stored.
@@ -117,14 +147,16 @@ Future<void> writeSessionBackup(
   String clientName,
   Map<String, dynamic>? stored, {
   String? olmAccount,
+  SessionBackupStorage? storage,
 }) async {
-  if (!(PlatformInfos.isMobile || PlatformInfos.isLinux)) return;
+  storage ??= SessionBackupStorage.platform;
+  if (storage == null) return;
   final backup = sessionBackupFromStored(stored);
   if (backup == null) return;
   try {
-    await const FlutterSecureStorage().write(
-      key: _sessionBackupKey(clientName),
-      value: SessionBackup(
+    await storage.write(
+      _sessionBackupKey(clientName),
+      SessionBackup(
         olmAccount: olmAccount ?? backup.olmAccount,
         accessToken: backup.accessToken,
         userId: backup.userId,
@@ -143,10 +175,7 @@ Future<void> writeSessionBackup(
 
 extension InitWithRestoreExtension on Client {
   static Future<void> deleteSessionBackup(String clientName) async {
-    final storage = PlatformInfos.isMobile || PlatformInfos.isLinux
-        ? const FlutterSecureStorage()
-        : null;
-    await storage?.delete(key: _sessionBackupKey(clientName));
+    await SessionBackupStorage.platform?.delete(_sessionBackupKey(clientName));
   }
 
   /// Starts the client again from [backup], as after its database lost the
@@ -173,11 +202,17 @@ extension InitWithRestoreExtension on Client {
     },
   );
 
-  Future<void> initWithRestore({void Function()? onMigration}) async {
+  /// Starts the client, and when that fails restores the session from its
+  /// backup in [storage] (the platform's by default). [notify] tells the user
+  /// the session was restored or lost; it posts a notification by default.
+  Future<void> initWithRestore({
+    void Function()? onMigration,
+    SessionBackupStorage? storage,
+    Future<void> Function(String title, String body)? notify,
+  }) async {
     final storageKey = _sessionBackupKey(clientName);
-    final storage = PlatformInfos.isMobile || PlatformInfos.isLinux
-        ? const FlutterSecureStorage()
-        : null;
+    storage ??= SessionBackupStorage.platform;
+    notify ??= ClientManager.sendInitNotification;
 
     try {
       await init(
@@ -193,14 +228,15 @@ extension InitWithRestoreExtension on Client {
           clientName,
           await database.getClient(clientName),
           olmAccount: encryption?.pickledOlmAccount,
+          storage: storage,
         );
       }
     } catch (e, s) {
       Logs().wtf('Client init failed!', e, s);
       final l10n = await lookupL10n(PlatformDispatcher.instance.locale);
-      final sessionBackupString = await storage?.read(key: storageKey);
+      final sessionBackupString = await storage?.read(storageKey);
       if (sessionBackupString == null) {
-        ClientManager.sendInitNotification(
+        notify(
           l10n.initAppError,
           l10n.sessionLostBody(AppConfig.newIssueUrl.toString(), e.toString()),
         );
@@ -212,7 +248,7 @@ extension InitWithRestoreExtension on Client {
           SessionBackup.fromJsonString(sessionBackupString),
           onMigration: onMigration,
         );
-        ClientManager.sendInitNotification(
+        notify(
           l10n.initAppError,
           l10n.restoreSessionBody(
             AppConfig.newIssueUrl.toString(),
@@ -221,7 +257,7 @@ extension InitWithRestoreExtension on Client {
         );
       } catch (e, s) {
         Logs().wtf('Restore client failed!', e, s);
-        ClientManager.sendInitNotification(
+        notify(
           l10n.initAppError,
           l10n.sessionLostBody(AppConfig.newIssueUrl.toString(), e.toString()),
         );
