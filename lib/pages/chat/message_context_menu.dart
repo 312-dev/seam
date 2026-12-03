@@ -39,9 +39,10 @@ class _React {
 
 /// Shows the actions for [event] at [position], as opened by a right click.
 ///
-/// The message is selected while the menu is open, so each action is the
-/// same one the selection app bar runs on it. Dismissing the menu without
-/// picking anything clears the selection again.
+/// Each action is the one the selection app bar runs, pointed at this
+/// message alone ([ChatController.openMenuFor]): nothing is selected, and a
+/// selection made before stays as it is. Replying and editing end it, as
+/// they need the composer that selection mode hides.
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
@@ -53,7 +54,7 @@ Future<void> showMessageContextMenu(
   // Reacting to and replying to this message happen in its own room, which
   // in a merged contact's chat need not be the room the composer sends to.
   final room = controller.roomForEvent(event, SendAction.reaction);
-  controller.selectOnly(event);
+  controller.openMenuFor(event);
 
   final timeline = controller.timeline;
   final sentReactions = timeline == null
@@ -180,45 +181,44 @@ Future<void> showMessageContextMenu(
 
   if (!controller.mounted) return;
   controller.setMessageMenuOpen(false);
-  switch (picked) {
-    case _React(:final emoji):
-      controller.clearSelectedEvents();
-      FeedbackCues.instance.reactionChosen(emoji);
-      await room.sendReaction(event.eventId, emoji);
-    case _MessageAction.reply:
-      controller.replyAction(replyTo: event);
-    case _MessageAction.thread:
-      controller.clearSelectedEvents();
-      controller.enterThread(event.eventId);
-    case _MessageAction.edit:
-      controller.editSelectedEventAction();
-    case _MessageAction.copy:
-      controller.copyEventsAction();
-    case _MessageAction.forward:
-      await controller.forwardEventsAction();
-    case _MessageAction.pin:
-      controller.pinEvent();
-    case _MessageAction.download:
-      controller.clearSelectedEvents();
-      event.saveFileFromMenu(controller.context);
-    case _MessageAction.delete:
-      await controller.redactEventsAction();
-    case _MessageAction.info:
-      controller.clearSelectedEvents();
-      controller.showEventInfo(event);
-    case _MessageAction.report:
-      await controller.reportEventAction();
-    case _MessageAction.block:
-      await controller.blockSenderAction();
-    case _MessageAction.resendViaFallback:
-      await controller.resendViaFallback(event);
-    case _MessageAction.editHistory:
-      controller.clearSelectedEvents();
-      controller.showEditHistory(event);
-    case _MessageAction.replayEffect:
-      controller.clearSelectedEvents();
-      replayMessageEffect(event);
-    default:
-      controller.clearSelectedEvents();
+  try {
+    switch (picked) {
+      case _React(:final emoji):
+        FeedbackCues.instance.reactionChosen(emoji);
+        await room.sendReaction(event.eventId, emoji);
+      case _MessageAction.reply:
+        controller.replyAction(replyTo: event);
+      case _MessageAction.thread:
+        // The thread's view has none of the selected messages in it.
+        controller.clearSelectedEvents();
+        controller.enterThread(event.eventId);
+      case _MessageAction.edit:
+        controller.editSelectedEventAction();
+      case _MessageAction.copy:
+        controller.copyEventsAction();
+      case _MessageAction.forward:
+        await controller.forwardEventsAction();
+      case _MessageAction.pin:
+        controller.pinEvent();
+      case _MessageAction.download:
+        event.saveFileFromMenu(controller.context);
+      case _MessageAction.delete:
+        await controller.redactEventsAction();
+      case _MessageAction.info:
+        controller.showEventInfo(event);
+      case _MessageAction.report:
+        await controller.reportEventAction();
+      case _MessageAction.block:
+        await controller.blockSenderAction();
+      case _MessageAction.resendViaFallback:
+        await controller.resendViaFallback(event);
+      case _MessageAction.editHistory:
+        controller.showEditHistory(event);
+      case _MessageAction.replayEffect:
+        replayMessageEffect(event);
+    }
+  } finally {
+    // Also when an action was turned down halfway, as in its dialog.
+    if (controller.mounted) controller.closeMenu();
   }
 }

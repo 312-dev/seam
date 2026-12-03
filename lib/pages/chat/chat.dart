@@ -422,14 +422,14 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   bool get canSaveSelectedEvent =>
-      selectedEvents.length == 1 &&
+      actionEvents.length == 1 &&
       {
         MessageTypes.Video,
         MessageTypes.Image,
         MessageTypes.Sticker,
         MessageTypes.Audio,
         MessageTypes.File,
-      }.contains(selectedEvents.single.messageType);
+      }.contains(actionEvents.single.messageType);
 
   void saveSelectedEvent(BuildContext context) =>
       selectedEvents.single.saveFile(context);
@@ -2235,10 +2235,11 @@ class ChatController extends State<ChatPageWithRoom>
 
   String _getSelectedEventString() {
     var copyString = '';
-    if (selectedEvents.length == 1) {
-      return selectedEvents.first.getDisplayEvent(timeline!).body;
+    final events = actionEvents;
+    if (events.length == 1) {
+      return events.first.getDisplayEvent(timeline!).body;
     }
-    for (final event in selectedEvents) {
+    for (final event in events) {
       if (copyString.isNotEmpty) copyString += '\n\n';
       copyString += event.getDisplayEvent(timeline!).body;
     }
@@ -2252,7 +2253,7 @@ class ChatController extends State<ChatPageWithRoom>
   void copyEventsAction() {
     Clipboard.setData(ClipboardData(text: _getSelectedEventString()));
     final newestPerRoom = <String, Event>{};
-    for (final event in selectedEvents) {
+    for (final event in actionEvents) {
       final newest = newestPerRoom[event.room.id];
       if (newest == null ||
           event.originServerTs.isAfter(newest.originServerTs)) {
@@ -2267,12 +2268,12 @@ class ChatController extends State<ChatPageWithRoom>
     }
     setState(() {
       showEmojiPicker = false;
-      selectedEvents.clear();
+      _endAction();
     });
   }
 
   Future<void> reportEventAction() async {
-    final event = selectedEvents.single;
+    final event = actionEvents.single;
     final l10n = L10n.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     if (!mounted) return;
@@ -2295,7 +2296,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (!mounted) return;
     setState(() {
       showEmojiPicker = false;
-      selectedEvents.clear();
+      _endAction();
     });
     scaffoldMessenger.showSnackBar(
       SnackBar(content: Text(l10n.contentHasBeenReported)),
@@ -2305,8 +2306,8 @@ class ChatController extends State<ChatPageWithRoom>
   /// Whether the single selected message came from someone this account
   /// can still block.
   bool get canBlockSelectedSender {
-    if (selectedEvents.length != 1) return false;
-    final senderId = selectedEvents.single.senderId;
+    if (actionEvents.length != 1) return false;
+    final senderId = actionEvents.single.senderId;
     final client = room.client;
     return senderId != client.userID &&
         senderId.sigil == '@' &&
@@ -2316,7 +2317,7 @@ class ChatController extends State<ChatPageWithRoom>
   /// Blocks the selected message's sender after a confirmation: the same
   /// ignore list as Settings > Security > Blocked users.
   Future<void> blockSenderAction() async {
-    final event = selectedEvents.single;
+    final event = actionEvents.single;
     final l10n = L10n.of(context);
     final sender = event.senderFromMemoryOrFallback;
     final consent = await showOkCancelAlertDialog(
@@ -2333,7 +2334,10 @@ class ChatController extends State<ChatPageWithRoom>
       future: () => room.client.ignoreUser(event.senderId),
     );
     if (result.error != null || !mounted) return;
-    clearSelectedEvents();
+    setState(() {
+      showEmojiPicker = false;
+      _endAction();
+    });
   }
 
   Future<void> deleteErrorEventsAction() async {
@@ -2357,7 +2361,8 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   Future<void> redactEventsAction() async {
-    final reasonInput = selectedEvents.any((event) => event.status.isSent)
+    final events = List<Event>.of(actionEvents);
+    final reasonInput = events.any((event) => event.status.isSent)
         ? await showTextInputDialog(
             context: context,
             title: L10n.of(context).redactMessage,
@@ -2377,15 +2382,15 @@ class ChatController extends State<ChatPageWithRoom>
     await showFutureLoadingDialog(
       context: context,
       futureWithProgress: (onProgress) async {
-        final count = selectedEvents.length;
-        for (final (i, event) in selectedEvents.indexed) {
+        final count = events.length;
+        for (final (i, event) in events.indexed) {
           onProgress(i / count);
           if (event.status.isSent) {
             if (event.canRedact) {
               await event.redactEvent(reason: reason);
             } else {
               final client = currentRoomBundle.firstWhere(
-                (cl) => selectedEvents.first.senderId == cl!.userID,
+                (cl) => events.first.senderId == cl!.userID,
                 orElse: () => null,
               );
               if (client == null) {
@@ -2410,7 +2415,7 @@ class ChatController extends State<ChatPageWithRoom>
     );
     setState(() {
       showEmojiPicker = false;
-      selectedEvents.clear();
+      _endAction();
     });
   }
 
@@ -2423,7 +2428,7 @@ class ChatController extends State<ChatPageWithRoom>
   bool get canRedactSelectedEvents {
     if (isArchived) return false;
     final clients = Matrix.of(context).currentBundle;
-    for (final event in selectedEvents) {
+    for (final event in actionEvents) {
       if (!event.status.isSent) return false;
       if (event.canRedact == false &&
           !(clients!.any((cl) => event.senderId == cl!.userID))) {
@@ -2434,14 +2439,14 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   bool get canPinSelectedEvents {
+    final events = actionEvents;
     if (isArchived ||
-        selectedEvents.length != 1 ||
+        events.length != 1 ||
         !roomForEvent(
-          selectedEvents.single,
+          events.single,
           SendAction.pin,
         ).canChangeStateEvent(EventTypes.RoomPinnedEvents) ||
-        selectedEvents.length != 1 ||
-        !selectedEvents.single.status.isSent ||
+        !events.single.status.isSent ||
         activeThreadId != null) {
       return false;
     }
@@ -2449,26 +2454,23 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   bool get canEditSelectedEvents {
-    if (isArchived ||
-        selectedEvents.length != 1 ||
-        !selectedEvents.first.status.isSent) {
+    final events = actionEvents;
+    if (isArchived || events.length != 1 || !events.first.status.isSent) {
       return false;
     }
-    return currentRoomBundle.any(
-      (cl) => selectedEvents.first.senderId == cl!.userID,
-    );
+    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID);
   }
 
   Future<void> forwardEventsAction() async {
-    if (selectedEvents.isEmpty) return;
+    if (actionEvents.isEmpty) return;
     final timeline = this.timeline;
     if (timeline == null) return;
 
     final forwardEvents = List<Event>.from(
-      selectedEvents,
+      actionEvents,
     ).map((event) => event.getDisplayEvent(timeline)).toList();
 
-    setState(() => selectedEvents.clear());
+    setState(_endAction);
     // The compose screen asks who to forward to, with the messages staged
     // in its composer.
     context.push(
@@ -2800,12 +2802,34 @@ class ChatController extends State<ChatPageWithRoom>
     return true;
   }
 
-  /// Makes [event] the only selected message.
-  void selectOnly(Event event) => setState(() {
-    selectedEvents
-      ..clear()
-      ..add(event);
-  });
+  /// The message whose right-click menu is open (see
+  /// showMessageContextMenu). While there is one, the selection's actions,
+  /// and whether each is offered, are about it alone, and the selection, if
+  /// any, stays as it is.
+  Event? _menuEvent;
+
+  /// The messages the selection's actions run on: the message whose
+  /// right-click menu is open, or else the selected ones.
+  List<Event> get actionEvents {
+    final menuEvent = _menuEvent;
+    return menuEvent == null ? selectedEvents : [menuEvent];
+  }
+
+  /// Points the selection's actions at [event] for its right-click menu,
+  /// until [closeMenu].
+  void openMenuFor(Event event) => _menuEvent = event;
+
+  void closeMenu() => _menuEvent = null;
+
+  /// Ends an action on [actionEvents]: one from a right-click menu leaves
+  /// the selection as it is; one from the selection clears it.
+  void _endAction() {
+    if (_menuEvent != null) {
+      _menuEvent = null;
+    } else {
+      selectedEvents.clear();
+    }
+  }
 
   /// Whether a message's right-click menu is open. Its own reaction row
   /// stands in for the picker under the selected message meanwhile.
@@ -2860,7 +2884,9 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   void editSelectedEventAction() {
-    _startEditingEvent(selectedEvents.first, clearSelection: true);
+    // The edit goes to the composer, which selection mode hides, so it
+    // ends a selection even from a message's right-click menu.
+    _startEditingEvent(actionEvents.first, clearSelection: true);
   }
 
   void _editLastSentMessage() {
@@ -3023,9 +3049,9 @@ class ChatController extends State<ChatPageWithRoom>
 
   void pinEvent() {
     // A pin is state of the room the message is in.
-    final room = roomForEvent(selectedEvents.first, SendAction.pin);
+    final room = roomForEvent(actionEvents.first, SendAction.pin);
     final pinnedEventIds = room.pinnedEventIds;
-    final selectedEventIds = selectedEvents.map((e) => e.eventId).toSet();
+    final selectedEventIds = actionEvents.map((e) => e.eventId).toSet();
     final unpin =
         selectedEventIds.length == 1 &&
         pinnedEventIds.contains(selectedEventIds.single);
