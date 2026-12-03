@@ -719,12 +719,18 @@ same `id`) is one entry, the record with more fields
 (`BridgeUser.fullerWith`), since the contact list may leave out an
 avatar the search has.
 
-Rows are only joined where the user linked them: a merged contact is
-one row, and a bridge contact joins the chat with its own ghost (the
-same Matrix ID). Other chats and address book entries with the same
-number, email or name stay rows of their own; linking them is offered
-in the chat list. Each row ends with the logos of the networks that
-reach the person. A typed phone number nobody has gets a row of its own
+A merged contact is one row. Chats are never joined to each other:
+chats with the same number on different networks are linked only by the
+user, in the chat list, so each stays a row of its own. A bridge contact
+joins the chat that is the same account on its network: the chat with
+its own ghost (the same Matrix ID), else a chat on that bridge's network
+with the same number or email, since a network may know one person by
+more than one ID (Google Messages can give a person's contact list
+entry and the chat with them different participants). An
+address book entry joins the one row with its number or email, and is a
+row of its own when several rows have it. Every person row shows the
+person's number, else their email, under the name, a chat's included.
+Each row ends with the logos of the networks that reach the person. A typed phone number nobody has gets a row of its own
 (Add people also gives a typed email one).
 
 While nobody is in the To field, the first three rows with a phone number

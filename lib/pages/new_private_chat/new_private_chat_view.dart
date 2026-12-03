@@ -757,8 +757,9 @@ class _HiddenPeopleLine extends StatelessWidget {
 }
 
 /// One person in New Chat's or Add people's results: their chat, or
-/// someone the user's networks or phone contacts know, with the networks
-/// that reach them at the end. A group chat without a picture shows its
+/// someone the user's networks or phone contacts know, with their number
+/// (else their email) under the name, chat or not, and the networks that
+/// reach them at the end. A group chat without a picture shows its
 /// members, as in the chat list.
 ///
 /// With [networks], the end of the row is a [NewChatNetworkPill] for a
@@ -806,7 +807,7 @@ class NewChatPersonTile extends StatelessWidget {
         ? typedEmail
               ? l10n().emailAddress
               : l10n().phoneNumber
-        : person.chat != null
+        : person.group
         ? null
         : phone != null
         ? formatPhoneForDisplay(phone)
