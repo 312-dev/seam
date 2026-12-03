@@ -110,9 +110,12 @@ dependencies:
   video_player: ^2.14.1
   video_player_media_kit: ^2.0.0
   wakelock_plus: ^1.8.0
-  # Not imported directly. webpush_encryption needs it, and 0.6.1 builds its
-  # Android library 16 KB page aligned; 0.6.0 does not.
-  webcrypto: ^0.6.1
+  # Not imported directly; it arrives through unifiedpush_linux ->
+  # webpush_encryption. 0.6.2 is the first release whose macOS build links for
+  # Intel (google/webcrypto.dart#446), which the universal macOS build needs.
+  # Android release libraries must keep 16 KB page alignment; check
+  # libwebcrypto.so after any bump.
+  webcrypto: ^0.6.2
   whisper_ggml: ^2.9.0
   window_manager: ^0.5.2
   flutter_contacts: 2.6.0
