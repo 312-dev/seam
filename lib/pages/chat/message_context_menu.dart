@@ -5,6 +5,7 @@
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
@@ -386,9 +387,6 @@ class _MessageMenuView extends StatelessWidget {
 
   const _MessageMenuView({required this.route, required this.animation});
 
-  /// The scrim's blur: light enough to leave the chat behind it legible.
-  static const double _blur = 3;
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -421,20 +419,22 @@ class _MessageMenuView extends StatelessWidget {
     return Stack(
       key: const ValueKey('message-menu'),
       children: [
-        // The scrim colour of the chat list's peek (showChatPeek), lightly
-        // blurred. Taps go through it to the route's barrier, which closes
-        // the menu.
+        // The scrim of the chat list's peek (showChatPeek), blur and all.
+        // Taps go through it to the route's barrier, which closes the
+        // menu.
         Positioned.fill(
           child: IgnorePointer(
             child: AnimatedBuilder(
               animation: animation,
               builder: (context, _) => BackdropFilter(
                 filter: ui.ImageFilter.blur(
-                  sigmaX: _blur * animation.value,
-                  sigmaY: _blur * animation.value,
+                  sigmaX: FluffyThemes.liftScrimBlur * animation.value,
+                  sigmaY: FluffyThemes.liftScrimBlur * animation.value,
                 ),
                 child: ColoredBox(
-                  color: colors.scrim.withValues(alpha: 0.32 * animation.value),
+                  color: colors.scrim.withValues(
+                    alpha: FluffyThemes.liftScrimOpacity * animation.value,
+                  ),
                 ),
               ),
             ),

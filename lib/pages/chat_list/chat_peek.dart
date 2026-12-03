@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
@@ -380,12 +381,13 @@ class _ChatPeekViewState extends State<_ChatPeekView>
                       animation: animation,
                       builder: (context, _) => BackdropFilter(
                         filter: ui.ImageFilter.blur(
-                          sigmaX: 16 * animation.value,
-                          sigmaY: 16 * animation.value,
+                          sigmaX: FluffyThemes.liftScrimBlur * animation.value,
+                          sigmaY: FluffyThemes.liftScrimBlur * animation.value,
                         ),
                         child: ColoredBox(
                           color: theme.colorScheme.scrim.withValues(
-                            alpha: 0.32 * animation.value,
+                            alpha:
+                                FluffyThemes.liftScrimOpacity * animation.value,
                           ),
                         ),
                       ),
