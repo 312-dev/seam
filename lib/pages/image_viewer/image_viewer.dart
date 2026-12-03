@@ -13,6 +13,7 @@ import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
 import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
 import 'package:fluffychat/utils/mac_full_screen.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:flutter/scheduler.dart';
@@ -490,10 +491,16 @@ class ImageViewerController extends State<ImageViewer>
     );
   }
 
+  /// Whether Reply is offered for the message shown: the viewer was opened
+  /// from a chat the user may write in, and the bridge of the message's
+  /// room, if it has one, takes replies.
+  bool get canReply =>
+      widget.onReply != null && RoomFeatures.of(currentEvent.room).allowsReply;
+
   /// Answers the message shown, in its chat.
   void replyAction() {
     final onReply = widget.onReply;
-    if (onReply == null) return;
+    if (onReply == null || !canReply) return;
     final event = currentEvent;
     Navigator.of(context).pop();
     onReply(event);

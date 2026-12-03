@@ -422,7 +422,7 @@ class _TopBar extends StatelessWidget {
             tooltip: l10n.forward,
             onPressed: controller.forwardAction,
           ),
-          if (controller.widget.onReply != null)
+          if (controller.canReply)
             _BarButton(
               icon: Icons.reply_outlined,
               tooltip: l10n.reply,

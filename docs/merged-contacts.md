@@ -855,7 +855,7 @@ formatting keys follow the composer's room.
 
 | Action | Where | Member |
 |---|---|---|
-| Reply | message menu, selection bar, swipe | `reply` |
+| Reply | message menu, selection bar, swipe, media viewer | `reply` |
 | Reply in thread | message menu, selection app bar | `thread` |
 | Edit | message menu, selection app bar, Up in an empty composer | `edit`, `edit_max_age`, `edit_max_count` |
 | Delete | message menu, selection app bar | `delete`, `delete_max_age` |

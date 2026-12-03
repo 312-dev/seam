@@ -7,6 +7,7 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../pages/chat_list/chat_list_fakes.dart';
+import '../utils/room_features_fixtures.dart';
 
 void main() {
   late FakeChatListClient client;
@@ -226,5 +228,24 @@ void main() {
     await settle(tester);
     expect(replied, ['\$picture2']);
     expect(find.byType(ImageViewer), findsNothing);
+  });
+
+  testWidgets('Reply is left out where the bridge takes no replies', (
+    tester,
+  ) async {
+    room.setState(
+      Event(
+        type: RoomFeatures.eventType,
+        content: googleMessagesSmsFeatures,
+        eventId: r'$features',
+        senderId: '@bridgebot:x',
+        originServerTs: DateTime(2026, 12, 3),
+        stateKey: 'fi.mau.gmessages://sms',
+        room: room,
+      ),
+    );
+    await open(tester);
+    expect(find.byTooltip('Reply'), findsNothing);
+    expect(find.byTooltip('Forward'), findsWidgets);
   });
 }
