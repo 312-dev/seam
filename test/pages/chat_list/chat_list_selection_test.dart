@@ -367,4 +367,49 @@ void main() {
     expect(rooms['!sms:x']!.calls, ['favourite:true']);
     await finish(tester);
   });
+
+  testWidgets('unmerging a contact asks by its name and its chats\' names', (
+    tester,
+  ) async {
+    setMergedContacts(client, {
+      'c_1': {
+        'rooms': ['!imsg:x', '!sms:x'],
+        'send_via': '!imsg:x',
+        'updated': 1,
+      },
+    });
+    const question = 'Unmerge Harrison Young?';
+    const what =
+        'Harrison Young and (404) 555-1234 will show as separate chats '
+        'again. No messages are lost.';
+    await pumpChatList(tester);
+    await select(tester, ['Harrison Young']);
+    await openMore(tester);
+    await tester.tap(find.text('Unmerge'));
+    await tester.pumpAndSettle();
+    expect(find.text(question), findsOneWidget);
+    expect(find.text(what), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // The contact's own sheet asks the same.
+    if (find.byTooltip('More').evaluate().isEmpty) {
+      await select(tester, ['Harrison Young']);
+    }
+    await openMore(tester);
+    await tester.tap(find.text('Manage linked chats'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Unmerge'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Unmerge').last);
+    await tester.pumpAndSettle();
+    expect(find.text(question), findsOneWidget);
+    expect(find.text(what), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await finish(tester);
+  });
 }

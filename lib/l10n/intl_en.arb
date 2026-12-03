@@ -3106,6 +3106,22 @@
   "unmerge": "Unmerge",
   "unmergeContactQuestion": "Unmerge this contact?",
   "unmergeContactDescription": "Its chats show separately again. No messages are lost.",
+  "unmergeContactNamed": "Unmerge {name}?",
+  "@unmergeContactNamed": {
+    "description": "Title of the question before a merged contact is unmerged. name is the contact's name as the chat list shows it",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "unmergeContactChats": "{size, select, two{{first} and {second} will show as separate chats again.} three{{first}, {second} and {third} will show as separate chats again.} other{{first}, {second} and {more} more will show as separate chats again.}} No messages are lost.",
+  "@unmergeContactChats": {
+    "description": "Body of the question before a merged contact is unmerged, naming its chats. size is two, three or other (four or more chats); first, second and third are their names; with four or more, more is how many are not named",
+    "placeholders": {
+      "size": {"type": "String"},
+      "first": {"type": "String"},
+      "second": {"type": "String"},
+      "third": {"type": "String"},
+      "more": {"type": "int"}
+    }
+  },
   "chooseChatsToMerge": "Same person on other networks",
   "merge": "Merge",
   "contactWasUnmerged": "This contact was unmerged.",

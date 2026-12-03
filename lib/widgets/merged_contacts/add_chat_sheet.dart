@@ -16,7 +16,9 @@ import 'package:fluffychat/utils/merged_contacts/suggester.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/merged_contacts/join_chat_dialog.dart';
+import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -24,6 +26,11 @@ import 'package:matrix/matrix.dart';
 /// a suggested one, or any other found by search. Asks first where the pair
 /// calls for it (see [JoinPlan.needsConfirmation]). Returns what to join,
 /// or null when cancelled.
+///
+/// A merged contact whose chats cannot all join is greyed with the reason,
+/// and tapping it offers to unmerge it: once unmerged, the search lists its
+/// chats one by one, each joining or greyed by the usual rules. A single
+/// chat that cannot join is greyed and does nothing.
 Future<JoinPlan?> showAddChatSheet(BuildContext context, Room room) =>
     showAdaptiveBottomSheet<JoinPlan>(
       context: context,
@@ -154,6 +161,23 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     Navigator.of(context).pop(plan);
   }
 
+  /// Unmerges [contact], once the user agrees, so that its chats can be
+  /// picked one by one. The store's change lists them again (see
+  /// [_reload]).
+  Future<void> _unmergeToPick(MergedContact contact) async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      if (!await askUnmerge(context, contact) || !mounted) return;
+      await showFutureLoadingDialog(
+        context: context,
+        future: () => _store.unmerge(contact.id),
+      );
+    } finally {
+      _picking = false;
+    }
+  }
+
   static String _networks(
     JoinPlan plan,
     Map<String, Room> spaces,
@@ -210,9 +234,11 @@ class _AddChatSheetState extends State<_AddChatSheet> {
           contact?.displayName(locals) ?? room.chatDisplayname(locals);
       final networks = _networks(plan, _rules.spaces, locals);
       final blocked = plan.obstacle != null;
+      final unmergeable = blocked ? contact : null;
       final tile = ListTile(
         key: ValueKey('join-${room.id}'),
-        enabled: !blocked,
+        enabled: !blocked || unmergeable != null,
+        onTap: unmergeable == null ? null : () => _unmergeToPick(unmergeable),
         minTileHeight: 72,
         horizontalTitleGap: 16,
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),

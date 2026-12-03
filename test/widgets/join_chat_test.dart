@@ -289,6 +289,165 @@ void main() {
     });
   });
 
+  group('a greyed merged contact', () {
+    setUp(() async {
+      final drew = fix.add(
+        '!drewxb:x',
+        'Drewster2461',
+        'Xbox',
+        partner: '@xbox_drew:x',
+      );
+      final jackets = fix.add(
+        '!jackets:x',
+        'yelowjackets',
+        'Xbox',
+        partner: '@xbox_jackets:x',
+      );
+      await store.merge([drew.id, jackets.id]);
+      await store.loaded;
+    });
+
+    Future<void> showJackets(WidgetTester tester) async {
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'yelowjacke');
+      expect(find.text('Has two Xbox chats'), findsOneWidget);
+      expect(find.text('Add'), findsNothing);
+    }
+
+    testWidgets('asks to unmerge it when tapped', (tester) async {
+      await showJackets(tester);
+      await tester.tap(find.text('Has two Xbox chats'));
+      await fix.settle(tester);
+      expect(dialog, findsOneWidget);
+      expect(find.text('Unmerge Drewster2461?'), findsOneWidget);
+    });
+
+    testWidgets('unmerged, lists its chats that match one by one', (
+      tester,
+    ) async {
+      await showJackets(tester);
+      await tester.tap(find.text('Has two Xbox chats'));
+      await fix.settle(tester);
+      await fix.tapText(tester, 'Unmerge');
+      expect(store.contactForRoom('!jackets:x'), isNull);
+      expect(store.contactForRoom('!drewxb:x'), isNull);
+      // Only the chat the search matches, and Nick has no Xbox chat yet.
+      expect(row('!jackets:x'), findsOneWidget);
+      expect(row('!drewxb:x'), findsNothing);
+      expect(tester.widget<ListTile>(row('!jackets:x')).enabled, isTrue);
+      expect(find.text('Add'), findsOneWidget);
+      await fix.tapText(tester, 'Add');
+      // Nothing in common with Nick, so the join is asked about as usual.
+      await fix.tapText(tester, 'Same person');
+      expect(roomsOfNick(), {'!nick:x', '!jackets:x'});
+    });
+
+    testWidgets('cancelled, stays merged and greyed', (tester) async {
+      await showJackets(tester);
+      await tester.tap(find.text('Has two Xbox chats'));
+      await fix.settle(tester);
+      await fix.tapText(tester, 'Cancel');
+      expect(dialog, findsNothing);
+      expect(store.contactForRoom('!jackets:x')?.rooms, [
+        '!drewxb:x',
+        '!jackets:x',
+      ]);
+      expect(find.text('Has two Xbox chats'), findsOneWidget);
+      expect(find.text('Add'), findsNothing);
+    });
+
+    testWidgets('on a network the chat has, splits so the rest can join', (
+      tester,
+    ) async {
+      final sms = fix.add(
+        '!wolfsms:x',
+        'Jordan Reyes',
+        'Google Messages',
+        partner: '@gmessages_tel=3a+14045550199:x',
+      );
+      await store.merge(['!wolf:x', sms.id], name: 'Jordan');
+      await store.merge(['!nick:x', fix.addNicksSms().id]);
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'wolf');
+      await tester.tap(find.text('Nick already has a Google Messages chat'));
+      await fix.settle(tester);
+      await fix.tapText(tester, 'Unmerge');
+      expect(store.contactForRoom('!wolf:x'), isNull);
+      expect(tester.widget<ListTile>(row('!wolf:x')).enabled, isTrue);
+      expect(find.text('Add'), findsOneWidget);
+    });
+  });
+
+  group('the unmerge question names the contact and its chats', () {
+    const tail = ' will show as separate chats again. No messages are lost.';
+
+    /// [names] as Xbox chats merged into one contact, found by "zz" from
+    /// Nick's chat; returns after tapping the greyed contact.
+    Future<void> ask(
+      WidgetTester tester,
+      List<String> names, {
+      String? name,
+    }) async {
+      await store.merge([
+        for (final (i, chat) in names.indexed)
+          fix.add('!xb$i:x', '${chat}zz', 'Xbox', partner: '@xbox_$i:x').id,
+      ], name: name);
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'zz');
+      await tester.tap(find.text('Has two Xbox chats'));
+      await fix.settle(tester);
+    }
+
+    testWidgets('two chats', (tester) async {
+      await ask(tester, ['Drewster', 'yelowjackets']);
+      expect(find.text('Unmerge Drewsterzz?'), findsOneWidget);
+      expect(find.text('Drewsterzz and yelowjacketszz$tail'), findsOneWidget);
+    });
+
+    testWidgets('three chats', (tester) async {
+      await ask(tester, ['Drewster', 'runnerkid', 'yelowjackets']);
+      expect(find.text('Unmerge Drewsterzz?'), findsOneWidget);
+      expect(
+        find.text('Drewsterzz, runnerkidzz and yelowjacketszz$tail'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('five chats, under the name the user gave', (tester) async {
+      await ask(tester, [
+        'Drewster',
+        'runnerkid',
+        'yelowjackets',
+        'pixelpanda',
+        'zerocool',
+      ], name: 'Drew');
+      expect(find.text('Unmerge Drew?'), findsOneWidget);
+      expect(
+        find.text('Drewsterzz, runnerkidzz and 3 more$tail'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('chats with one name say their networks', (tester) async {
+      await store.merge(['!nick:x', fix.addNicksSms().id]);
+      await fix.open(tester, room: '!mia:x');
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'andrist');
+      await tester.tap(find.text('Mia already has an iMessage chat'));
+      await fix.settle(tester);
+      expect(find.text('Unmerge Nick Andrist?'), findsOneWidget);
+      expect(
+        find.text(
+          'Nick Andrist (iMessage) and Nick Andrist (Google Messages)$tail',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
   testWidgets('groups are asked about by name', (tester) async {
     fix.add('!g1:x', 'Weekend crew', 'iMessage');
     fix.add('!g2:x', 'Lake house', 'Xbox');
