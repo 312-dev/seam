@@ -15,10 +15,13 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 /// The frame of the sign-in and setup pages that follow the welcome page.
 ///
-/// On a phone it is a plain [Scaffold]. On a wide window the page sits in a
-/// card [cardWidth] dp wide, centred on Seam Cobalt (a deep navy in dark
-/// mode) with a large, faint Seam mark in the corner, and the Terms of use,
-/// Privacy policy, Help and About links underneath.
+/// On a phone it is a plain [Scaffold], clear of the status bar and the
+/// Windows title bar. On a wide window the page sits in a card [cardWidth]
+/// dp wide, centred on Seam Cobalt (a deep navy in dark mode) below the
+/// window's top inset, with a large, faint Seam mark in the corner, and the
+/// Terms of use, Privacy policy, Help and About links underneath. The card
+/// is clear of the inset already, so the page inside it starts with its own
+/// toolbar.
 class LoginScaffold extends StatelessWidget {
   final Widget body;
   final AppBar? appBar;
@@ -83,7 +86,7 @@ class LoginScaffold extends StatelessWidget {
               ),
               Column(
                 children: [
-                  const SizedBox(height: 16),
+                  SizedBox(height: MediaQuery.paddingOf(context).top + 16),
                   Expanded(
                     child: Center(
                       child: Padding(
@@ -99,11 +102,18 @@ class LoginScaffold extends StatelessWidget {
                               maxWidth: cardWidth,
                               maxHeight: cardMaxHeight,
                             ),
-                            child: Scaffold(
-                              key: const Key('LoginScaffold'),
-                              appBar: appBar,
-                              body: SafeArea(child: body),
-                              bottomNavigationBar: bottomNavigationBar,
+                            child: MediaQuery.removePadding(
+                              context: context,
+                              removeTop: true,
+                              removeBottom: true,
+                              removeLeft: true,
+                              removeRight: true,
+                              child: Scaffold(
+                                key: const Key('LoginScaffold'),
+                                appBar: appBar,
+                                body: SafeArea(child: body),
+                                bottomNavigationBar: bottomNavigationBar,
+                              ),
                             ),
                           ),
                         ),
