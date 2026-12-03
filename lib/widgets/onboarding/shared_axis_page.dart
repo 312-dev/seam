@@ -2,28 +2,97 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A page that enters and leaves with Material's shared axis X pattern,
-/// the motion between the steps of the sign-in flow.
+/// the motion between the steps of the sign-in flow, or, while [instant],
+/// without a transition, as pages do beside the chat list in a wide
+/// window.
 ///
 /// Going forward, the page underneath slides [SharedAxisTransition.shift]
 /// dp to the left as it fades out in the first 35% of the transition, and
 /// this page slides in the same distance from the right and fades in over
 /// the rest. Going back plays it in reverse.
-class SharedAxisPage<T> extends CustomTransitionPage<T> {
-  SharedAxisPage({required super.child, super.key, super.restorationId})
-    : super(
-        transitionDuration: SharedAxisTransition.duration,
-        reverseTransitionDuration: SharedAxisTransition.duration,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-            SharedAxisTransition(
-              animation: animation,
-              secondaryAnimation: secondaryAnimation,
-              child: child,
-            ),
-      );
+///
+/// One page type in both layouts, so a step and what it holds stay when
+/// the window crosses the two-column width.
+class SharedAxisPage<T> extends Page<T> {
+  final Widget child;
+
+  /// Whether the page comes and goes without a transition. Read from the
+  /// route's newest page, so a route that stays through a change of layout
+  /// follows it.
+  final bool instant;
+
+  const SharedAxisPage({
+    required this.child,
+    this.instant = false,
+    super.key,
+    super.restorationId,
+  });
+
+  @override
+  Route<T> createRoute(BuildContext context) =>
+      _SharedAxisPageRoute<T>(page: this);
+}
+
+class _SharedAxisPageRoute<T> extends PageRoute<T> {
+  _SharedAxisPageRoute({required SharedAxisPage<T> page})
+    : super(settings: page);
+
+  SharedAxisPage<T> get _page => settings as SharedAxisPage<T>;
+
+  @override
+  Duration get transitionDuration =>
+      _page.instant ? Duration.zero : SharedAxisTransition.duration;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: _page.child,
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _page.instant
+      ? child
+      : SharedAxisTransition(
+          animation: animation,
+          secondaryAnimation: secondaryAnimation,
+          child: child,
+        );
+
+  // The animation reads its durations when it is made; a page that moved
+  // between layouts since then comes and goes as the one it is in now.
+  @override
+  TickerFuture didPush() {
+    controller?.duration = transitionDuration;
+    return super.didPush();
+  }
+
+  @override
+  bool didPop(T? result) {
+    controller?.reverseDuration = reverseTransitionDuration;
+    return super.didPop(result);
+  }
 }
 
 class SharedAxisTransition extends StatelessWidget {

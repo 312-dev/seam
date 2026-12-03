@@ -49,6 +49,7 @@ import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
+import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
 import 'package:fluffychat/widgets/layouts/empty_page.dart';
@@ -738,18 +739,22 @@ abstract class AppRoutes {
 
   /// The sign-in and setup steps move with the shared axis X transition;
   /// beside the chat list on a wide window they switch without one, as
-  /// [defaultPageBuilder]'s pages do.
+  /// [defaultPageBuilder]'s pages do. The page is a [SharedAxisPage] in
+  /// both layouts, so a step and what it holds (the agreement to the terms
+  /// on the welcome page) stay when the window crosses the two-column
+  /// width. On Windows the title bar over it is clear (see
+  /// [WindowsTitleBarSeeThrough]).
   static Page onboardingPageBuilder(
     BuildContext context,
     GoRouterState state,
     Widget child,
-  ) => FluffyThemes.isColumnMode(context)
-      ? noTransitionPageBuilder(context, state, child)
-      : SharedAxisPage(
-          key: state.pageKey,
-          restorationId: state.pageKey.value,
-          child: child,
-        );
+  ) => SharedAxisPage(
+    key: state.pageKey,
+    restorationId: state.pageKey.value,
+    instant: FluffyThemes.isColumnMode(context),
+    // Its background runs up under the Windows title bar.
+    child: WindowsTitleBarSeeThrough(child: child),
+  );
 
   /// The page for [child]: without a transition beside the chat list, else
   /// a Material page. A chat's page ([handoff]) enters at once when a peek

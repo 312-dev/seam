@@ -108,6 +108,11 @@ class _IntroPageState extends State<IntroPage>
 
   void _signUp() => context.go('${GoRouterState.of(context).uri.path}/sign_up');
 
+  /// The terms card and the buttons, which keep their state (the ticked
+  /// box) when the window switches between the stacked and the two pane
+  /// layouts, each of which places them elsewhere.
+  final _actionsKey = GlobalKey(debugLabel: 'welcome actions');
+
   @override
   Widget build(BuildContext context) {
     final twoPane = IntroPage.isTwoPane(MediaQuery.sizeOf(context));
@@ -118,9 +123,14 @@ class _IntroPageState extends State<IntroPage>
       child: Scaffold(
         // While loading, both layouts are the loader centred on cobalt.
         body: twoPane && !widget.isLoading
-            ? _TwoPaneWelcome(page: widget, onSignUp: _signUp)
+            ? _TwoPaneWelcome(
+                page: widget,
+                onSignUp: _signUp,
+                actionsKey: _actionsKey,
+              )
             : _StackedWelcome(
                 page: widget,
+                actionsKey: _actionsKey,
                 progress: CurvedAnimation(
                   parent: _morph,
                   curve: Curves.easeInOutCubicEmphasized,
@@ -158,12 +168,14 @@ class _StackedWelcome extends StatelessWidget {
   /// rather than the start screen's flat cobalt.
   final bool gradientAtStart;
   final VoidCallback onSignUp;
+  final GlobalKey actionsKey;
 
   const _StackedWelcome({
     required this.page,
     required this.progress,
     required this.gradientAtStart,
     required this.onSignUp,
+    required this.actionsKey,
   });
 
   @override
@@ -183,7 +195,11 @@ class _StackedWelcome extends StatelessWidget {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: Padding(
             padding: EdgeInsets.fromLTRB(16, 24, 16, 16 + padding.bottom),
-            child: _WelcomeActions(page: page, onSignUp: onSignUp),
+            child: _WelcomeActions(
+              key: actionsKey,
+              page: page,
+              onSignUp: onSignUp,
+            ),
           ),
         ),
       ),
@@ -269,7 +285,13 @@ class _TwoPaneWelcome extends StatelessWidget {
   final IntroPage page;
   final VoidCallback onSignUp;
 
-  const _TwoPaneWelcome({required this.page, required this.onSignUp});
+  final GlobalKey actionsKey;
+
+  const _TwoPaneWelcome({
+    required this.page,
+    required this.onSignUp,
+    required this.actionsKey,
+  });
 
   static const double maxWidth = 1040;
   static const double cardWidth = LoginScaffold.cardWidth;
@@ -324,6 +346,7 @@ class _TwoPaneWelcome extends StatelessWidget {
                                 child: Padding(
                                   padding: const EdgeInsets.all(24),
                                   child: _WelcomeActions(
+                                    key: actionsKey,
                                     page: page,
                                     onSignUp: onSignUp,
                                   ),
@@ -476,7 +499,11 @@ class _WelcomeActions extends StatelessWidget {
   final IntroPage page;
   final VoidCallback onSignUp;
 
-  const _WelcomeActions({required this.page, required this.onSignUp});
+  const _WelcomeActions({
+    required this.page,
+    required this.onSignUp,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {

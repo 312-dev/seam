@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
@@ -733,6 +734,12 @@ class WindowsChrome extends StatefulWidget {
   /// pointer through to them, and they draw the window buttons themselves.
   static final covers = ValueNotifier<int>(0);
 
+  /// How many pages that draw their background up through the bar are the
+  /// current page (see [WindowsTitleBarSeeThrough]): the sign-in steps.
+  /// While any is, the bar's band is clear and the bar holds only the
+  /// window buttons, drawn for the page's dark background.
+  static final seeThrough = ValueNotifier<int>(0);
+
   /// Width of each window button. The three of them run the bar's height.
   static const double captionButtonWidth = 46;
 
@@ -922,12 +929,58 @@ class _WindowsChromeState extends State<WindowsChrome> with WindowListener {
   }
 }
 
+/// Marks [child], a page that draws its background up through the title
+/// bar, such as the sign-in steps: while it is the current page, the bar
+/// leaves its band clear and holds only the window buttons (see
+/// [WindowsChrome.seeThrough]).
+class WindowsTitleBarSeeThrough extends StatefulWidget {
+  final Widget child;
+
+  const WindowsTitleBarSeeThrough({required this.child, super.key});
+
+  @override
+  State<WindowsTitleBarSeeThrough> createState() =>
+      _WindowsTitleBarSeeThroughState();
+}
+
+class _WindowsTitleBarSeeThroughState extends State<WindowsTitleBarSeeThrough> {
+  bool _counted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _count(ModalRoute.of(context)?.isCurrent ?? true);
+  }
+
+  @override
+  void dispose() {
+    _count(false);
+    super.dispose();
+  }
+
+  void _count(bool current) {
+    if (current == _counted) return;
+    _counted = current;
+    // After the frame: the bar, which listens, is built in it already.
+    final change = current ? 1 : -1;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => WindowsChrome.seeThrough.value += change)
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The bar's parts, with the search field where [WindowsChrome.searchWidth]
 /// and [WindowsChrome.searchLeft] put it. A field too narrow for its hint
 /// is a button that opens into the field while the chat list is searched:
 /// from the start of the bar to its own end, in [SearchOpenMotion], the
 /// title beside it fading and drifting, and its search icon turning into
 /// its close button (see [TitleBarSearchField]). The account button stays.
+/// Before sign in the bar holds only the window buttons, on a clear band;
+/// over a sign-in step too, whatever the account (see
+/// [WindowsTitleBarSeeThrough]).
 class _TitleBar extends StatefulWidget {
   final TitleBarSearch search;
 
@@ -940,6 +993,21 @@ class _TitleBar extends StatefulWidget {
 class _TitleBarState extends State<_TitleBar>
     with SingleTickerProviderStateMixin {
   TitleBarSearch get _search => widget.search;
+
+  /// The client whose account the bar shows, and its sign-in changes: the
+  /// app does not rebuild the bar when the account signs out, which leaves
+  /// it on a page with no chat list to tell it.
+  Client? _watched;
+  StreamSubscription<LoginState>? _loginChanges;
+
+  void _watch(Client? client) {
+    if (client == _watched) return;
+    _loginChanges?.cancel();
+    _watched = client;
+    _loginChanges = client?.onLoginStateChanged.stream.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   late final AnimationController _open;
   late final CurvedAnimation _grow;
@@ -985,6 +1053,7 @@ class _TitleBarState extends State<_TitleBar>
   @override
   void dispose() {
     _searchState.removeListener(_onSearchChanged);
+    _loginChanges?.cancel();
     _grow.dispose();
     _open.dispose();
     super.dispose();
@@ -996,11 +1065,17 @@ class _TitleBarState extends State<_TitleBar>
     final textDirection = Directionality.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final client = Result(() => Matrix.of(context).client).asValue?.value;
-    return ValueListenableBuilder(
-      valueListenable: _search.list,
-      builder: (context, list, _) {
+    _watch(client);
+    return ListenableBuilder(
+      listenable: Listenable.merge([_search.list, WindowsChrome.seeThrough]),
+      builder: (context, _) {
+        final list = _search.list.value;
+        // Over a sign-in step the page runs up under a clear band and the
+        // bar holds only the window buttons.
+        final seeThrough = WindowsChrome.seeThrough.value > 0;
         // Nothing to search or switch before sign in.
-        final signedIn = list != null || (client?.isLogged() ?? false);
+        final signedIn =
+            !seeThrough && (list != null || (client?.isLogged() ?? false));
         // In column mode the chat list's rail runs up through the band, so
         // the bar, and the part of it that moves the window, start after it.
         final left = list != null && FluffyThemes.isColumnModeByWidth(width)
@@ -1025,20 +1100,24 @@ class _TitleBarState extends State<_TitleBar>
                     : searchLeft;
                 return Stack(
                   children: [
+                    // Clear while the bar holds nothing but the window
+                    // buttons, so the page shows under it.
                     Positioned(
                       left: left,
                       top: 0,
                       right: 0,
                       bottom: 0,
                       child: ColoredBox(
-                        color: theme.colorScheme.surface,
+                        color: signedIn
+                            ? theme.colorScheme.surface
+                            : Colors.transparent,
                         child: const DragToMoveArea(child: SizedBox.expand()),
                       ),
                     ),
                     // The chat filter as the list column's title, its text
                     // level with the list's avatars 16 in from the column's
                     // edge.
-                    if (list != null)
+                    if (list != null && !seeThrough)
                       Positioned(
                         key: const ValueKey('title'),
                         left: left + 16,
@@ -1098,11 +1177,11 @@ class _TitleBarState extends State<_TitleBar>
                           size: WindowsChrome.avatarSize,
                         ),
                       ),
-                    const Positioned(
-                      key: ValueKey('window buttons'),
+                    Positioned(
+                      key: const ValueKey('window buttons'),
                       top: 0,
                       right: 0,
-                      child: WindowButtons(),
+                      child: WindowButtons(onDark: seeThrough),
                     ),
                   ],
                 );
@@ -1119,7 +1198,11 @@ class _TitleBarState extends State<_TitleBar>
 /// title bar draws them at its right end. A page that covers the title bar,
 /// such as the media viewer, shows them itself.
 class WindowButtons extends StatefulWidget {
-  const WindowButtons({super.key});
+  /// Whether they sit on a dark page rather than on the app's surface, as
+  /// over a sign-in step: light glyphs and fills in either theme.
+  final bool onDark;
+
+  const WindowButtons({this.onDark = false, super.key});
 
   @override
   State<WindowButtons> createState() => _WindowButtonsState();
@@ -1164,19 +1247,23 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
         _CaptionButton(
           glyph: _CaptionGlyph.minimize,
           onPressed: windowManager.minimize,
+          onDark: widget.onDark,
         ),
         _maximized
             ? _CaptionButton(
                 glyph: _CaptionGlyph.restore,
                 onPressed: windowManager.unmaximize,
+                onDark: widget.onDark,
               )
             : _CaptionButton(
                 glyph: _CaptionGlyph.maximize,
                 onPressed: windowManager.maximize,
+                onDark: widget.onDark,
               ),
         _CaptionButton(
           glyph: _CaptionGlyph.close,
           onPressed: windowManager.close,
+          onDark: widget.onDark,
         ),
       ],
     );
@@ -1223,7 +1310,14 @@ class _CaptionButton extends StatefulWidget {
   final _CaptionGlyph glyph;
   final VoidCallback onPressed;
 
-  const _CaptionButton({required this.glyph, required this.onPressed});
+  /// See [WindowButtons.onDark].
+  final bool onDark;
+
+  const _CaptionButton({
+    required this.glyph,
+    required this.onPressed,
+    this.onDark = false,
+  });
 
   static const closeRed = Color(0xFFC42B1C);
 
@@ -1238,10 +1332,14 @@ class _CaptionButtonState extends State<_CaptionButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final dark = widget.onDark || theme.brightness == Brightness.dark;
     final close = widget.glyph == _CaptionGlyph.close;
     final Color background;
-    var glyphColor = theme.colorScheme.onSurface;
+    // On a dark page in the light theme the glyphs turn white, as they are
+    // in a dark window.
+    var glyphColor = theme.brightness == Brightness.light && widget.onDark
+        ? Colors.white
+        : theme.colorScheme.onSurface;
     if (close && (_hovered || _pressed)) {
       background = _pressed
           ? _CaptionButton.closeRed.withValues(alpha: 0.9)
