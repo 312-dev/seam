@@ -637,6 +637,41 @@ in the chat list. Each row ends with the logos of the networks that
 reach the person. A typed phone number nobody has gets a row of its own
 (Add people also gives a typed email one).
 
+While nobody is in the To field, the first three rows with a phone number
+(`NewPrivateChatController.lookupRows`) are asked about on every network
+that takes numbers once the results are made, that is once the text is
+three or more characters and typing pauses for 500 ms; a number changed
+before then is never asked about. A row only the address book knows is
+left for the pick, so its number goes to the bridges only for a person
+picked. A bridge that lists the person answers without being asked, and
+one whose one-to-one chat with them the user left is not asked
+(`LeftPortals`), since on some networks the question alone makes the
+bridge drop that chat; it counts as one that failed to answer until Try
+again. The answers are kept for ten minutes (`BridgeDirectory.resolve`, failures
+excepted), so going back a character, reopening New Chat or picking the
+person asks nothing again; a request already sent is not aborted, as the
+bridge looks the number up whether or not its answer is read. The end of
+the row then shows (`RowNetworks` in `lib/utils/new_chat/compose.dart`)
+a network pill for anyone one or more networks reach, a chat or merged
+contact as well as a contact or a typed number, in the same place on
+every row so the logos line up: the logo of the network a tap starts on
+and a chevron, with no name (`NewChatNetworkPill`, drawn like the chat's
+network button). With nothing else to offer, one network reaching them
+and none that failed to answer, the chevron is drawn disabled and the
+pill does not open. While networks are still being asked, a spinner
+takes the logo's place and the pill does not open yet. When none reaches the
+person there is no pill, and the second line says "Not on your
+networks", or "Couldn't check" with a Try again button when a network
+failed to answer. Group chats keep the logos of their networks. The
+pill's menu lists the networks that reach the person, most recent
+activity with them first, then the others in the switcher's order, each
+as its logo and name with the one a tap starts on checked; then, faded,
+"Not on <network>" for each network that does not reach them, and
+"Couldn't check" for each that failed to answer, which a tap asks again.
+A tap on the row starts the conversation on the pill's network; a
+network picked in the menu starts it on that network, and for a merged
+contact makes it the contact's default, as the header's switcher does.
+
 While a name is typed, the suggestions cover the conversation. A tap on
 a row, or Enter (the top row for the typed text, a typed number or email
 included, else a typed Matrix ID), puts the person in the To field as a
@@ -681,8 +716,12 @@ chat with them (every room of a merged contact, or the direct chat a
 bridge names for them) or a bridge that reaches them, iMessage first, then
 Google Messages, then the rest. With two or more, the header's top right
 shows them as a row of network buttons (`NetworkSwitcherChips` in
-`lib/pages/chat/network_switcher_chips.dart`). The selected network starts as the one whose chat had
-the last message, else the first; picking another moves the conversation,
+`lib/pages/chat/network_switcher_chips.dart`). The selected network
+starts as the one the user last talked with them on
+(`defaultComposeNetwork`): the network of the chat tapped when it is a
+chat on one network, else the one whose chat with them had the latest
+activity in either direction (for a merged contact too, whatever its
+default), else the first; picking another moves the conversation,
 the composer's hint and the send button's network colour to it, and for a
 merged contact makes it the contact's default as in the chat. With one
 network there is no switcher and no line under the To field; the

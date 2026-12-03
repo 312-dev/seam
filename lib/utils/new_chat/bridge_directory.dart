@@ -9,8 +9,8 @@ import 'package:matrix/matrix.dart';
 
 /// The user's bridges, their contact lists and searches, the groups they
 /// create and what they look people up by, for New Chat, one per client.
-/// Bridges and contacts are kept for [lifetime] so reopening New Chat does
-/// not ask every bridge again.
+/// Bridges, contacts and whether a bridge reaches someone are kept for
+/// [lifetime] so reopening New Chat does not ask every bridge again.
 class BridgeDirectory {
   final BridgeProvisioning api;
 
@@ -135,6 +135,33 @@ class BridgeDirectory {
           return const <BridgeContactInput>[];
         }
       }();
+
+  /// What `resolve_identifier` answered, by bridge name and identifier, with
+  /// when it was asked. An answer, "not found" included, is reused for
+  /// [lifetime]; a failure is not kept, so the next ask goes to the bridge.
+  final Map<String, ({DateTime asked, Future<BridgeUser?> answer})> _resolved =
+      {};
+
+  /// Whether [bridge] reaches [identifier] (see
+  /// [BridgeProvisioning.resolveIdentifier]), asked once per [lifetime]:
+  /// New Chat asks about the people it lists as the user types, and again
+  /// once one is picked, and the iMessage bridge asks Apple each time. Two
+  /// asks at once share one request.
+  Future<BridgeUser?> resolve(BridgeInfo bridge, String identifier) {
+    final key = '${bridge.name} $identifier';
+    final known = _resolved[key];
+    if (known != null && DateTime.now().difference(known.asked) <= lifetime) {
+      return known.answer;
+    }
+    final answer = api.resolveIdentifier(bridge, identifier);
+    final entry = (asked: DateTime.now(), answer: answer);
+    _resolved[key] = entry;
+    answer.catchError((Object _) {
+      if (_resolved[key] == entry) _resolved.remove(key);
+      return null;
+    });
+    return answer;
+  }
 
   /// The bridges that answered `search_users` with `M_UNRECOGNIZED`, which
   /// are not asked again until [bridges] reads them anew, so a bridge

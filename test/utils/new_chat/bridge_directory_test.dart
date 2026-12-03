@@ -171,4 +171,52 @@ void main() {
     // Long before the search's own timeout.
     expect(await found.timeout(const Duration(seconds: 1)), isEmpty);
   });
+
+  group('resolve', () {
+    const imessage = BridgeInfo(
+      name: 'imessage',
+      networkId: 'imessage',
+      displayName: 'iMessage',
+      icon: null,
+      loginId: 'login-imessage',
+    );
+
+    test('asks a bridge about a number once, two asks at once sharing the '
+        'request, "not found" included', () async {
+      final bridges = directory((request) async {
+        await Future<void>.delayed(Duration.zero);
+        return request.url.path.endsWith('%2B14045550168')
+            ? _json(200, {'id': 'tel:+14045550168'})
+            : _json(404, {'errcode': 'M_NOT_FOUND'});
+      });
+      final both = await Future.wait([
+        bridges.resolve(imessage, '+14045550168'),
+        bridges.resolve(imessage, '+14045550168'),
+      ]);
+      expect(
+        [for (final user in both) user?.id],
+        ['tel:+14045550168', 'tel:+14045550168'],
+      );
+      expect(await bridges.resolve(imessage, '+14045550168'), isNotNull);
+      expect(await bridges.resolve(imessage, '+14045550100'), isNull);
+      expect(await bridges.resolve(imessage, '+14045550100'), isNull);
+      expect(requests, hasLength(2));
+    });
+
+    test('a failure is not kept: the next ask goes to the bridge', () async {
+      var fail = true;
+      final bridges = directory(
+        (_) async => fail
+            ? _json(500, {'errcode': 'M_UNKNOWN', 'error': 'boom'})
+            : _json(200, {'id': 'tel:+14045550168'}),
+      );
+      await expectLater(
+        bridges.resolve(imessage, '+14045550168'),
+        throwsA(isA<BridgeProvisioningException>()),
+      );
+      fail = false;
+      expect(await bridges.resolve(imessage, '+14045550168'), isNotNull);
+      expect(requests, hasLength(2));
+    });
+  });
 }

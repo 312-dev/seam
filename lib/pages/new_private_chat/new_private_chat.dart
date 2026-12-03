@@ -48,10 +48,13 @@ import 'package:matrix/matrix.dart';
 /// those people (or an empty history), and a composer for the first
 /// message. Every network is asked whether it reaches each person, and
 /// when the first person is on two or more, the header's network switcher
-/// picks the one the conversation is on: at first the network of the most
-/// recent chat with them. One person makes a direct chat there; two or
-/// more make a group there, and the networks someone else is not on are
-/// faded. Sending the first message starts the chat or creates the group
+/// picks the one the conversation is on: at first the network the user
+/// last talked with them on ([defaultComposeNetwork]). Before anyone is
+/// picked, the first results with a number are asked about as the user
+/// types, and a person a network reaches gets a network pill at the end
+/// of their row, whose menu starts the conversation on another one.
+/// One person makes a direct chat there; two or more make a group there,
+/// and the networks someone else is not on are faded. Sending the first message starts the chat or creates the group
 /// when there is none, then opens it.
 ///
 /// Something shared into Seam or forwarded opens here too, as [share]: its
@@ -356,31 +359,169 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   }
 
   /// Asks each network that has not answered yet whether it reaches
-  /// [person]: a bridge that lists them answers without being asked, and
-  /// one with nothing it can look them up by does not reach them. A bridge
-  /// whose lookups are not known yet is asked once they are.
+  /// [person], who is in the To field. What the networks answered while
+  /// the user typed (see [_lookUpRows]) is kept, so only the rest are
+  /// asked.
+  void _check(NewChatPerson<ExistingChat> person) {
+    if (person.group) return;
+    final key = groupMemberKey(person);
+    _askAbout(person, _reach.putIfAbsent(key, () => _rowReachOf(person)));
+  }
+
+  /// What the networks answered about each person in the results as the
+  /// user typed, by [groupMemberKey], each with the bridges that list them
+  /// already in. A person picked takes theirs into the To field.
+  final Map<String, PersonReach> _rowReach = {};
+
+  /// The people in the results whose networks were asked about as the user
+  /// typed, by [groupMemberKey].
+  final Set<String> _lookedUp = {};
+
+  /// How many of the results with a phone number [_lookUpRows] asks about.
+  static const int lookupRows = 3;
+
+  /// The user's direct chats, for finding each result's chat; read once
+  /// per search.
+  List<ExistingChat>? _directChats;
+
+  PersonReach _rowReachOf(NewChatPerson<ExistingChat> person) {
+    final reach = _rowReach.putIfAbsent(
+      groupMemberKey(person),
+      PersonReach.new,
+    );
+    for (final bridge in bridges) {
+      final known = person.bridgeUsers[bridge.name];
+      if (known != null && !reach.handled(bridge.name)) {
+        reach.users[bridge.name] = known;
+      }
+    }
+    return reach;
+  }
+
+  /// Asks every network that takes phone numbers whether it reaches each
+  /// of the first [lookupRows] people in the results with a number, once
+  /// the search has at least [NewChatSources.searchMinLength] characters,
+  /// so a row shows the networks that reach the person before it is
+  /// tapped. Only while the To field is empty: a second person goes on the
+  /// network the first is on. Someone only the phone's address book knows
+  /// is left for the pick, as a number from it goes to the bridges only
+  /// for a person picked (see `PhoneContacts`).
+  ///
+  /// The results are made once typing pauses (see [searchUsers]), so a
+  /// number is never asked about while it is being typed; and the bridges'
+  /// answers are reused (`BridgeDirectory.resolve`), so going back a
+  /// character asks nothing again.
+  void _lookUpRows() {
+    if (recipients.isNotEmpty) return;
+    if (_peopleQuery.trim().length < NewChatSources.searchMinLength) return;
+    final rows = people
+        .where(
+          (person) =>
+              !person.group && !person.inPhoneBook && person.phone != null,
+        )
+        .take(lookupRows);
+    for (final person in rows) {
+      _lookedUp.add(groupMemberKey(person));
+      _askAbout(person, _rowReachOf(person), phoneOnly: true);
+    }
+  }
+
+  /// The networks of [person], a row of the results, for the network pill
+  /// at the end of the row: what their chats, the bridges that list them
+  /// and, for a row asked about as the user typed, the other networks
+  /// answered. Null while someone is in the To field already, and for a
+  /// group chat, whose rows show the logos of [NewChatPerson.networks].
+  RowNetworks? rowNetworksOf(NewChatPerson<ExistingChat> person) {
+    if (recipients.isNotEmpty || person.group) return null;
+    final lookedUp = _lookedUp.contains(groupMemberKey(person));
+    final client = Matrix.of(context).client;
+    final reach = _rowReachOf(person);
+    final chat = existingDirectChatOf(
+      client,
+      person,
+      chats: _directChats ??= directChatsOf(client),
+    );
+    final picked = person.chat;
+    return networksOfRow(
+      client,
+      bridges,
+      chat,
+      reach,
+      MatrixLocals(L10n.of(context)),
+      picked: picked is ExistingChat ? picked : null,
+      checking:
+          lookedUp &&
+          (reach.asking ||
+              bridges.any((bridge) => !_lookups.containsKey(bridge.name))),
+    );
+  }
+
+  /// A network was picked in the network menu of [person]'s row: [person]
+  /// goes into the To field with the conversation on that network, as if
+  /// picked in the header's switcher next.
+  Future<void> pickPersonOn(
+    NewChatPerson<ExistingChat> person,
+    String networkId,
+  ) async {
+    await pickPerson(person);
+    if (!mounted || !isRecipient(person)) return;
+    selectNetwork(networkId);
+  }
+
+  /// Asks [bridge] again about [person], a row of the results, after it
+  /// failed to answer or was not asked because the user left their chat
+  /// with them there: Try again is the user's go-ahead.
+  void retryRowNetwork(NewChatPerson<ExistingChat> person, BridgeInfo bridge) {
+    _askDespiteLeftChat.add('${groupMemberKey(person)} ${bridge.name}');
+    final reach = _rowReachOf(person);
+    setState(() {
+      reach.errors.remove(bridge.name);
+      _askAbout(person, reach, phoneOnly: true);
+    });
+  }
+
+  /// Asks each network that has not answered yet in [reach] whether it
+  /// reaches [person]: a bridge that lists them answers without being
+  /// asked, and one with nothing it can look them up by does not reach
+  /// them. With [phoneOnly], for a row of the results, only their number is
+  /// asked about, and a bridge that cannot take it is left for the pick. A
+  /// bridge whose lookups are not known yet is asked once they are.
   ///
   /// A bridge is not asked about someone whose one-to-one chat on it the
   /// user left (see [LeftPortals]): on some networks the question alone
   /// makes the bridge drop that chat and start a new one. The network shows
   /// as one that could not be checked until the user taps Try again.
-  void _check(NewChatPerson<ExistingChat> person) {
-    if (person.group) return;
+  void _askAbout(
+    NewChatPerson<ExistingChat> person,
+    PersonReach reach, {
+    bool phoneOnly = false,
+  }) {
     final client = Matrix.of(context).client;
-    final reach = _reach.putIfAbsent(groupMemberKey(person), PersonReach.new);
-    final chat = existingDirectChatOf(client, person);
+    final chat = phoneOnly ? null : existingDirectChatOf(client, person);
     for (final bridge in bridges) {
       final lookups = _lookups[bridge.name];
-      if (lookups == null || reach.handled(bridge.name)) continue;
-      final identifier =
-          identifierForBridge(person, bridge, lookups: lookups) ??
-          ghostOnBridge(bridges, chat, bridge);
-      if (identifier != null) reach.identifiers[bridge.name] = identifier;
+      if (lookups == null) continue;
       final known = person.bridgeUsers[bridge.name];
-      if (known != null || identifier == null) {
+      if (known != null) {
         reach.users[bridge.name] = known;
+        final identifier =
+            identifierForBridge(person, bridge, lookups: lookups) ??
+            ghostOnBridge(bridges, chat, bridge);
+        if (identifier != null) reach.identifiers[bridge.name] = identifier;
         continue;
       }
+      if (reach.handled(bridge.name)) continue;
+      final identifier = phoneOnly
+          ? (lookups.phone ? person.phone : null)
+          : identifierForBridge(person, bridge, lookups: lookups) ??
+                ghostOnBridge(bridges, chat, bridge);
+      if (identifier == null) {
+        // A row is asked about by its number only; the rest wait for the
+        // pick.
+        if (!phoneOnly) reach.users[bridge.name] = null;
+        continue;
+      }
+      reach.identifiers[bridge.name] = identifier;
       final left =
           !_askDespiteLeftChat.contains(
             '${groupMemberKey(person)} ${bridge.name}',
@@ -462,6 +603,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     if (!mounted) return;
     setState(() {
       recipients.forEach(_check);
+      _lookUpRows();
       _findConversation();
     });
   }
@@ -691,7 +833,11 @@ class NewPrivateChatController extends State<NewPrivateChat> {
       setState(() {});
       return;
     }
-    setState(() => people = _mergePeople());
+    setState(() {
+      people = _mergePeople();
+      _directChats = null;
+      _lookUpRows();
+    });
   }
 
   Future<void> searchUsers([String? input]) async {
@@ -743,6 +889,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
       for (final chat in existingChats) chatPersonInput(chat, locals),
     ];
     people = _mergePeople();
+    _directChats = null;
+    _lookUpRows();
     for (final person in people) {
       _knownUserIds.addAll(person.userIds);
     }

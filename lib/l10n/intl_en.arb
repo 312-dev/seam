@@ -3610,6 +3610,36 @@
   "@networkCheckFailedTitle": {
     "description": "Title of the dialog shown when a group's network failed to answer whether it reaches a person being added."
   },
+  "couldNotCheck": "Couldn't check",
+  "@couldNotCheck": {
+    "description": "Second line in New Chat's results, of a network in a person's network menu or of the person's row, when a network failed to answer whether it reaches them; a Try again button follows."
+  },
+  "notOnYourNetworks": "Not on your networks",
+  "@notOnYourNetworks": {
+    "description": "Second line of a person in New Chat's results when every network asked answered that it does not reach them."
+  },
+  "checkingNetworks": "Checking networks",
+  "@checkingNetworks": {
+    "description": "What a screen reader says for the spinner at the end of a person's row in New Chat while their networks are asked whether they reach them."
+  },
+  "networkPickerLabel": "Network: {network}, change",
+  "@networkPickerLabel": {
+    "description": "What a screen reader says for the button at the end of a person's row in New Chat that shows the network the chat starts on, by its logo only, and opens the other networks that reach them.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "networkLabel": "Network: {network}",
+  "@networkLabel": {
+    "description": "What a screen reader says for the logo at the end of a person's row in New Chat when only that network reaches them, so there is nothing else to pick.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
   "personNetworkCheckFailed": "{network} couldn't check {name}: {error}",
   "@personNetworkCheckFailed": {
     "description": "Body of the dialog shown when a group's network failed to answer whether it reaches a person being added, with the bridge's reason; its buttons are Try again and Cancel. Also the tooltip of a faded network in the compose screen's network switcher when it failed to answer about someone in the group.",
