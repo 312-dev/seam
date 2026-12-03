@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/room_kind.dart';
@@ -390,6 +391,7 @@ class ChatHeaderAvatar extends StatelessWidget {
         ? GroupAvatar(room: shown, name: name, size: 32)
         : Avatar(
             mxContent: contact?.avatar ?? room.chatAvatar,
+            photo: addressBookPhotoOfRoom(room),
             name: name,
             size: 32,
           );

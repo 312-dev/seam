@@ -100,12 +100,44 @@ Derived, never stored:
 
 - last event: newest `lastEvent` across rooms
 - unread and highlight counts: sums; `isUnread` if any room is
-- avatar: from the `send_via` room
+- avatar: the picture of the network last talked on that has one: the
+  rooms newest activity first, either direction, the first with a picture
+  (`networkPictureOf` in `lib/utils/merged_contacts/person_photo.dart`)
 - name: `name` when the user set it, else the `send_via` room's name, or
   for group chats the live name (`liveGroupName`)
 - networks: the bridge each room belongs to, for badges (from the room's
   parent space, the same source as the chat list's corner badge)
 - muted: only if every room is muted
+
+### Whose picture shows for a person (`lib/utils/merged_contacts/person_photo.dart`)
+
+One rule wherever a person's picture shows: New Chat's rows, the chat
+list, a chat's header and details, Android notifications (the
+MessagingStyle people, the conversation shortcut, so the bubble and
+Android Auto too), the iOS notifications the app shows itself, and Windows
+toasts.
+
+1. Their photo in the phone's address book. `PhoneContacts.load` reads
+   each entry's thumbnail with the same permission as its numbers, at the
+   app's start and each time New Chat opens, and `AddressBookPhotos` keeps
+   them in the app's own support directory under each of the entry's
+   numbers (E.164) and emails (lower case), with those read into memory
+   for the screens. A notification in a background isolate reads the file,
+   never the address book. They are dropped when the permission is gone or
+   the user declines it, and never leave the device. A person is matched
+   by every number and email Seam knows them by (`personIdentifiersOf`:
+   the bridges' profile identifiers, as the merge suggestions use, and a
+   merged contact's stored identifier).
+2. Else the picture of the network last talked on that has one, then the
+   older networks: `networkPictureOf` over a merged contact's rooms, or the
+   one chat. In New Chat, a row with no chat picture takes a bridge's
+   picture of the person in the switcher's network order.
+3. Else their initials.
+
+Group chats have no address book photo; a merged group's picture follows
+rule 2. On Windows there is no address book, so rule 2 decides. The iOS
+notification service extension, which shows pushes while the app is not
+running, does not read the address book or the app's photos yet.
 
 ### MergedTimeline (`lib/utils/merged_contacts/merged_timeline.dart`)
 

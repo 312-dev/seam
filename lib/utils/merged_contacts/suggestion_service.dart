@@ -55,6 +55,19 @@ class MergeSuggestionService {
 
   static final Expando<MergeSuggestionService> _services = Expando();
 
+  static final Expando<MergeSuggestionService> _readers = Expando();
+
+  /// The running service of [client] when there is one, else one that only
+  /// reads the profiles a running one cached on the device, without
+  /// fetching or listening: for a notification shown from a background
+  /// isolate, which must not start asking the server for profiles.
+  static MergeSuggestionService reader(Client client) =>
+      _services[client] ??
+      (_readers[client] ??= MergeSuggestionService(
+        client,
+        cache: AppSettings.store,
+      ));
+
   /// The service of [client], created and started on first use.
   static MergeSuggestionService forClient(Client client) =>
       _services[client] ??= MergeSuggestionService(

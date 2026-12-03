@@ -222,6 +222,51 @@ void main() {
     ]);
   });
 
+  test('a row without a chat picture takes a bridge\'s, in the network '
+      'order, not the first bridge to answer', () {
+    const imBridge = BridgeInfo(
+      name: 'imessage',
+      networkId: 'imessage',
+      displayName: 'iMessage',
+      icon: null,
+      loginId: 'login-imessage',
+      spaceRoomId: '!imsg-space:x',
+    );
+    final people = mergeNewChatPeople(
+      query: 'quinn',
+      chats: const [
+        ChatPersonInput(
+          chat: 'quinn-linked',
+          name: 'Quinn',
+          userIds: ['@imessage_q:x', '@gmessages_q:x'],
+          networks: [_imessage, _gmessages],
+        ),
+      ],
+      bridgeContacts: [
+        // Google Messages answers first.
+        BridgeContactInput(
+          _gmBridge,
+          BridgeUser(
+            id: 'q',
+            name: 'Quinn',
+            mxid: '@gmessages_q:x',
+            avatarUrl: Uri.parse('mxc://x/gmessages-quinn'),
+          ),
+        ),
+        BridgeContactInput(
+          imBridge,
+          BridgeUser(
+            id: 'q',
+            name: 'Quinn',
+            mxid: '@imessage_q:x',
+            avatarUrl: Uri.parse('mxc://x/imessage-quinn'),
+          ),
+        ),
+      ],
+    );
+    expect(people.single.avatar, Uri.parse('mxc://x/imessage-quinn'));
+  });
+
   test('people come before the group chats they are in', () {
     final people = mergeNewChatPeople(
       query: 'harr',

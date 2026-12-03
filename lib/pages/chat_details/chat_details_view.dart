@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/network_identity.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_features.dart';
@@ -432,7 +433,8 @@ class _Hero extends StatelessWidget {
               child: GroupAvatar.shows(room)
                   ? GroupAvatar(room: room, name: displayname, size: avatarSize)
                   : Avatar(
-                      mxContent: room.chatAvatar,
+                      mxContent: networkPictureOfRoom(room),
+                      photo: addressBookPhotoOfRoom(room),
                       name: displayname,
                       size: avatarSize,
                       animated: true,

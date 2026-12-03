@@ -384,14 +384,11 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
             .firstOrNull;
     final bridgeRank = rank(contact.bridge.name);
     if (person == null) {
-      person = NewChatPerson<C>(name)
-        ..avatar = user.avatarUrl
-        .._sourceRank = bridgeRank;
+      person = NewChatPerson<C>(name).._sourceRank = bridgeRank;
       others.add(person);
     } else if (bridgeRank < person._sourceRank) {
       person._sourceRank = bridgeRank;
     }
-    person.avatar ??= user.avatarUrl;
     phones.forEach(person._addPhone);
     emails.forEach(person._addEmail);
     if (user.mxid case final mxid?) person.userIds.add(mxid);
@@ -441,6 +438,20 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     index(person);
   }
 
+  // A row without a chat picture takes a bridge's picture of the person, in
+  // the switcher's order of networks: none of them has a chat to say which
+  // the user last talked on (see person_photo.dart).
+  for (final person in [...withChat, ...others]) {
+    if (person.avatar != null) continue;
+    for (final bridge in _switcherOrder(person.bridgeUsers.keys)) {
+      final picture = person.bridgeUsers[bridge]!.avatarUrl;
+      if (picture != null) {
+        person.avatar = picture;
+        break;
+      }
+    }
+  }
+
   others.sort((a, b) {
     final bySource = a._sourceRank.compareTo(b._sourceRank);
     if (bySource != 0) return bySource;
@@ -470,17 +481,24 @@ const String phoneBookSource = 'phone book';
 /// [bridges] in the order the compose screen's network switcher lists
 /// them: iMessage, then Google Messages, then the rest as given.
 List<BridgeInfo> orderBridgesForSwitcher(List<BridgeInfo> bridges) {
-  int rank(BridgeInfo bridge) => switch (bridge.name) {
+  final order = _switcherOrder([for (final bridge in bridges) bridge.name]);
+  return [for (final name in order) bridges.firstWhere((b) => b.name == name)];
+}
+
+/// Bridge [names] in the switcher's order: iMessage, then Google
+/// Messages, then the rest as given.
+List<String> _switcherOrder(Iterable<String> names) {
+  int rank(String name) => switch (name) {
     'imessage' => 0,
     'gmessages' => 1,
     _ => 2,
   };
-  final indexed = bridges.indexed.toList()
+  final indexed = names.indexed.toList()
     ..sort((a, b) {
       final byRank = rank(a.$2).compareTo(rank(b.$2));
       return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
     });
-  return [for (final (_, bridge) in indexed) bridge];
+  return [for (final (_, name) in indexed) name];
 }
 
 /// What to pass [bridge]'s `resolve_identifier` and `create_dm` for

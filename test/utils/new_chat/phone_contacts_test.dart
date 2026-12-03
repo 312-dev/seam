@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/phone_contacts.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -37,7 +40,12 @@ class _FakeContacts {
         status = afterRequest;
         return status;
       case 'crud.getAll':
-        return [for (final contact in contacts) contact.toJson()];
+        // Photos come only when asked for, as on the device.
+        final photos = '${call.arguments}'.contains('photoThumbnail');
+        return [
+          for (final contact in contacts)
+            {...contact.toJson(), if (!photos) 'photo': null},
+        ];
     }
     return null;
   }
@@ -137,6 +145,54 @@ void main() {
         'again', () async {
       install(_FakeContacts(status: 'denied'));
       expect(await PhoneContacts.shouldOffer(), isTrue);
+    });
+
+    group('photos', () {
+      late Directory dir;
+      final thumbnail = Uint8List.fromList(List.generate(32, (i) => 255 - i));
+
+      setUp(() {
+        dir = Directory.systemTemp.createTempSync('address_book_photos');
+        AddressBookPhotos.debugDirectory = dir;
+        AddressBookPhotos.debugReset();
+      });
+
+      tearDown(() {
+        AddressBookPhotos.debugDirectory = null;
+        AddressBookPhotos.debugReset();
+        dir.deleteSync(recursive: true);
+      });
+
+      test('are kept as thumbnails by each number and email, and dropped '
+          'once access is gone', () async {
+        install(
+          _FakeContacts(
+            status: 'granted',
+            contacts: [
+              Contact(
+                displayName: 'Sal',
+                phones: [Phone(number: '(224) 558-6820')],
+                emails: [Email(address: 'Sal@Example.com')],
+                photo: Photo(thumbnail: thumbnail),
+              ),
+              Contact(
+                displayName: 'Kate Bell',
+                phones: [Phone(number: '(555) 564-8583')],
+              ),
+            ],
+          ),
+        );
+        await PhoneContacts.load();
+        expect(fake.calls, contains('crud.getAll'));
+        expect(AddressBookPhotos.photoFor(['+12245586820']), thumbnail);
+        expect(AddressBookPhotos.photoFor(['sal@example.com']), thumbnail);
+        expect(AddressBookPhotos.photoFor(['+15555648583']), isNull);
+
+        fake.status = 'denied';
+        await PhoneContacts.load();
+        AddressBookPhotos.debugReset();
+        expect(await AddressBookPhotos.load(['+12245586820']), isNull);
+      });
     });
 
     test('without the permission the address book is not read', () async {

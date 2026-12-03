@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:typed_data';
+
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -13,6 +15,11 @@ import 'package:matrix/matrix.dart';
 
 class Avatar extends StatelessWidget {
   final Uri? mxContent;
+
+  /// A picture on the device, such as the person's photo in the phone's
+  /// address book (see `person_photo.dart`), shown in place of
+  /// [mxContent].
+  final Uint8List? photo;
   final String? name;
   final double size;
   final void Function()? onTap;
@@ -29,6 +36,7 @@ class Avatar extends StatelessWidget {
 
   const Avatar({
     this.mxContent,
+    this.photo,
     this.name,
     this.size = defaultSize,
     this.onTap,
@@ -78,10 +86,12 @@ class Avatar extends StatelessWidget {
     final fallbackLetters = calcFallbackLetters(name);
     final numberIcon = icon == null ? Avatar.numberIcon(name) : null;
 
+    final photo = this.photo;
     final noPic =
-        mxContent == null ||
-        mxContent.toString().isEmpty ||
-        mxContent.toString() == 'null';
+        photo == null &&
+        (mxContent == null ||
+            mxContent.toString().isEmpty ||
+            mxContent.toString() == 'null');
     final borderRadius = this.borderRadius ?? BorderRadius.circular(size / 2);
     // These dots are for Matrix users. A bridged contact's online status
     // is drawn around the avatar, with PresenceDot, where it shows (see
@@ -165,25 +175,41 @@ class Avatar extends StatelessWidget {
                       color: theme.brightness == Brightness.light
                           ? Colors.white
                           : Colors.black,
-                      child: MxcImage(
-                        client: client,
-                        key: ValueKey(mxContent.toString()),
-                        cacheKey:
-                            '${mxContent}_${size}_${animated ? 'animated' : 'static'}',
-                        uri: mxContent,
-                        isThumbnail: !animated,
-                        animated: animated,
-                        fit: BoxFit.cover,
-                        width: size,
-                        height: size,
-                        placeholder: (_) => Center(
-                          child: Icon(
-                            Icons.person_2,
-                            color: theme.colorScheme.tertiary,
-                            size: size / 1.5,
-                          ),
-                        ),
-                      ),
+                      child: photo != null
+                          ? Image.memory(
+                              photo,
+                              key: const ValueKey('avatar-photo'),
+                              fit: BoxFit.cover,
+                              width: size,
+                              height: size,
+                              gaplessPlayback: true,
+                              cacheWidth:
+                                  (size *
+                                          (MediaQuery.maybeDevicePixelRatioOf(
+                                                context,
+                                              ) ??
+                                              1))
+                                      .round(),
+                            )
+                          : MxcImage(
+                              client: client,
+                              key: ValueKey(mxContent.toString()),
+                              cacheKey:
+                                  '${mxContent}_${size}_${animated ? 'animated' : 'static'}',
+                              uri: mxContent,
+                              isThumbnail: !animated,
+                              animated: animated,
+                              fit: BoxFit.cover,
+                              width: size,
+                              height: size,
+                              placeholder: (_) => Center(
+                                child: Icon(
+                                  Icons.person_2,
+                                  color: theme.colorScheme.tertiary,
+                                  size: size / 1.5,
+                                ),
+                              ),
+                            ),
                     ),
             ),
           ),

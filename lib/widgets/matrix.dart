@@ -20,6 +20,7 @@ import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_search/message_search_indexer.dart';
+import 'package:fluffychat/utils/new_chat/phone_contacts.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/notification_permission.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -456,6 +457,9 @@ class MatrixState extends State<Matrix> {
     for (final c in widget.clients) {
       _registerSubs(c.clientName);
     }
+    // People's photos from the address book, for the chat list and the
+    // notifications, before New Chat ever opens.
+    unawaited(PhoneContacts.refreshPhotos());
   }
 
   void didChangeAppLifecycleState(AppLifecycleState state) {

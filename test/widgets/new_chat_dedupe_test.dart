@@ -5,16 +5,20 @@
 // ignore_for_file: implementation_imports
 
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat_view.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/phone_number.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
+import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -251,5 +255,46 @@ void main() {
     expect(controller.conversation?.room.id, '!sal-gm:x');
     expect(controller.selectedNetwork?.room?.id, '!sal-gm:x');
     handle.dispose();
+  });
+
+  group('Sal\'s picture', () {
+    late Directory photos;
+    final photo = Uint8List.fromList(List.generate(40, (i) => i * 3));
+
+    setUp(() {
+      photos = Directory.systemTemp.createTempSync('address_book_photos');
+      AddressBookPhotos.debugDirectory = photos;
+      AddressBookPhotos.debugReset();
+    });
+
+    tearDown(() {
+      AddressBookPhotos.debugDirectory = null;
+      AddressBookPhotos.debugReset();
+      photos.deleteSync(recursive: true);
+    });
+
+    Avatar salAvatar(WidgetTester tester) => tester.widget<Avatar>(
+      find
+          .descendant(
+            of: find.byType(NewChatPersonTile),
+            matching: find.byType(Avatar),
+          )
+          .first,
+    );
+
+    testWidgets('is his address book photo when he has one', (tester) async {
+      await tester.runAsync(() => AddressBookPhotos.keep({_number: photo}));
+      await pump(tester);
+      await type(tester, 'sal');
+      expect(salAvatar(tester).photo, photo);
+    });
+
+    testWidgets('else none from the device: the network\'s, or initials', (
+      tester,
+    ) async {
+      await pump(tester);
+      await type(tester, 'sal');
+      expect(salAvatar(tester).photo, isNull);
+    });
   });
 }
