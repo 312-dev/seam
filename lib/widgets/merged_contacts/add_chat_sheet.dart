@@ -15,10 +15,10 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggester.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/merged_contacts/join_chat_dialog.dart';
+import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -168,16 +168,7 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     if (_picking) return;
     _picking = true;
     try {
-      final l10n = L10n.of(context);
-      final ok = await showOkCancelAlertDialog(
-        context: context,
-        title: l10n.unmergeContactQuestion,
-        message: l10n.unmergeContactDescription,
-        okLabel: l10n.unmerge,
-        cancelLabel: l10n.cancel,
-        isDestructive: true,
-      );
-      if (ok != OkCancelResult.ok || !mounted) return;
+      if (!await askUnmerge(context, contact) || !mounted) return;
       await showFutureLoadingDialog(
         context: context,
         future: () => _store.unmerge(contact.id),

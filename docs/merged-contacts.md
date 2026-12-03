@@ -471,13 +471,22 @@ pass.
   and brings all of that contact's rooms; it is greyed when any of them is
   on a network the conversation has, or when the contact has two rooms on
   one network (same-people groups), "Has two Xbox chats". Such a greyed
-  contact can still be tapped: it asks "Unmerge this contact?" (the manage
-  sheet's own unmerge, wording and `unmerge(contactId)` alike) and, once
+  contact can still be tapped: it asks to unmerge it (the same question and
+  `unmerge(contactId)` as everywhere, see below) and, once
   unmerged, the search lists its chats one by one, those the query matches,
   each joining or greyed by the rule above. Cancel leaves it merged. A single
   chat that is greyed does nothing when tapped. `joinChat` checks the plan
   again just before the store writes and merges nothing ("These chats have
   changed") when its rooms differ or a network was taken meanwhile.
+- Every unmerge (the chat list's menu, the contact's sheet, a greyed contact
+  in "Add a chat") asks the same question, `unmergeQuestion`
+  (`lib/widgets/merged_contacts/unmerge_question.dart`): "Unmerge Jordan?",
+  under the name the list shows (the name the user gave it, else its chat's),
+  and which chats will show separately again, by their names: "A and B",
+  "A, B and C", or with more "A, B and 3 more", then "will show as separate
+  chats again. No messages are lost." Chats that share a name say their
+  network too, "Nick Andrist (iMessage) and Nick Andrist (Google Messages)".
+  Removing the second-last chat asks under the same title.
 - A pair is unlikely when no phone number or email is shared (across every
   room of both sides, and the contact's stored identifier) and no name
   matches by the suggester's `normalizeName`. A name made only of a number,

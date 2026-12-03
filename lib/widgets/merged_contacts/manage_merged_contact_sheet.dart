@@ -20,6 +20,7 @@ import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
 import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
+import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -107,7 +108,7 @@ class _ManageContact extends StatelessWidget {
     if (contact.rooms.length <= 2) {
       final ok = await showOkCancelAlertDialog(
         context: context,
-        title: l10n.unmergeContactQuestion,
+        title: unmergeQuestion(contact, l10n).title,
         message: l10n.removingLastChatUnmerges,
         okLabel: l10n.remove,
         cancelLabel: l10n.cancel,
@@ -122,16 +123,7 @@ class _ManageContact extends StatelessWidget {
   }
 
   Future<void> _unmerge(BuildContext context) async {
-    final l10n = L10n.of(context);
-    final ok = await showOkCancelAlertDialog(
-      context: context,
-      title: l10n.unmergeContactQuestion,
-      message: l10n.unmergeContactDescription,
-      okLabel: l10n.unmerge,
-      cancelLabel: l10n.cancel,
-      isDestructive: true,
-    );
-    if (ok != OkCancelResult.ok || !context.mounted) return;
+    if (!await askUnmerge(context, contact) || !context.mounted) return;
     final result = await showFutureLoadingDialog(
       context: context,
       future: () => store.unmerge(contact.id),
