@@ -215,7 +215,8 @@ message after the media. A room without the event behaves as before.
 Before a message goes out, `confirmSendTarget` (`send_warnings.dart`) asks
 when it would leave somewhere the other person did not last reach the
 user: a Material dialog (`lib/widgets/send_warning_dialog.dart`) with the
-way to send there, "Send anyway", and "Don't show this again". Both
+way to send there, "Send anyway", and "Don't show this again". Its text
+names networks and addresses in words, with no logos. Both
 warnings are one switch, "Warn before sending somewhere else" (Settings >
 Chat > Sending, `AppSettings.warnBeforeSendingElsewhere`, on by default),
 which either dialog's checkbox turns off whichever button is pressed. A
@@ -228,9 +229,10 @@ composer keeps the message.
   `inbound.dart`: their messages, stickers and polls, not the user's own
   from any device nor the bridge bot's; a chat whose last event is the
   user's own is looked up in the timeline loaded, then in the events
-  stored on the device). "Send on [their logo]" switches to their network
-  as the network button does, as the contact's default too, and sends
-  there. A reply, thread reply or edit is not asked about, as it goes out
+  stored on the device). The dialog reads "Send on Google Messages?",
+  "Sal last messaged you on iMessage. This message would go out on Google
+  Messages." "Send on iMessage" switches to their network as the network
+  button does, as the contact's default too, and sends there. A reply, thread reply or edit is not asked about, as it goes out
   on its message's network; nor is a group, a chat that is not merged, or
   a room shown on its own (`?single=1`), each of which has one network.
 - On purpose: a network picked in the chat's network button (a tap in
@@ -255,7 +257,8 @@ composer keeps the message.
   the chat since the person last wrote there ("Send anyway" notes it). The
   title names the kind of address the reply would come from ("Send from
   your email?"), or the address when both are of one kind; phone numbers
-  show with their middle digits hidden (`maskPhone`, "+1 404 •••• 12").
+  show in full, as the app formats them elsewhere (`formatPhoneForDisplay`,
+  "+1 404 555 0112").
   "Send from phone number" sends `PUT .../net.graysons.bridge/imessage/
   net.graysons.imessage/v1/send_handle?room_id=...` with the address
   (the provisioning proxy and token) and sends once it answers 200: the

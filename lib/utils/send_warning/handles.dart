@@ -137,27 +137,22 @@ String _comparable(String handle) => switch (handleKindOf(handle)) {
 bool sameHandle(String a, String b) => _comparable(a) == _comparable(b);
 
 /// [handle] as the address warning shows it: an email address as written,
-/// a phone number with its middle digits hidden, "+1 404 •••• 12".
-String displayHandle(String handle) => switch (handleKindOf(handle)) {
-  HandleKind.email => handle.substring('mailto:'.length),
-  HandleKind.phone => maskPhone(handle.substring('tel:'.length)),
-  null => handle,
-};
-
-/// [number] with its middle digits hidden: a +1 number keeps its area code
-/// and last two digits ("+1 404 •••• 12"); another keeps its first three
-/// and last two digits ("+447 •••• 23"), as its country code's length is
-/// not known. The groups are joined by no-break spaces, so a line never
-/// breaks inside the number.
-String maskPhone(String number) {
-  final e164 = normalizePhone(number);
-  if (e164 == null) return number;
-  final digits = e164.substring(1);
-  final last = digits.substring(digits.length - 2);
-  final groups = digits.length == 11 && digits.startsWith('1')
-      ? ['+1', digits.substring(1, 4), '••••', last]
-      : ['+${digits.substring(0, 3)}', '••••', last];
-  return groups.join('\u00A0');
+/// a phone number as the app shows numbers elsewhere ([formatPhoneForDisplay],
+/// "+1 404 555 0112"), its groups joined by no-break spaces so a line never
+/// breaks inside it.
+String displayHandle(String handle) {
+  switch (handleKindOf(handle)) {
+    case HandleKind.email:
+      return handle.substring('mailto:'.length);
+    case HandleKind.phone:
+      final number = handle.substring('tel:'.length);
+      final e164 = normalizePhone(number);
+      return e164 == null
+          ? number
+          : formatPhoneForDisplay(e164).replaceAll(' ', '\u00A0');
+    case null:
+      return handle;
+  }
 }
 
 /// The address warning's question: the other person wrote to [addressed],

@@ -51,17 +51,11 @@ final _t0 = DateTime(2026, 12, 3, 10);
 InboundMessage _inbound(String roomId, String eventId, DateTime at) =>
     InboundMessage(roomId: roomId, eventId: eventId, sentAt: at);
 
-const _imessage = SendNetwork(
-  id: '!im:x',
-  room: null,
-  name: 'iMessage',
-  avatar: null,
-);
+const _imessage = SendNetwork(id: '!im:x', room: null, name: 'iMessage');
 const _gmessages = SendNetwork(
   id: '!gm:x',
   room: null,
   name: 'Google Messages',
-  avatar: null,
 );
 const _networks = [_imessage, _gmessages];
 
@@ -232,11 +226,14 @@ void main() {
   });
 
   group('addresses', () {
-    test('a phone number shows with its middle digits hidden', () {
-      // Joined by no-break spaces.
-      expect(displayHandle(_phone), '+1\u00A0404\u00A0••••\u00A012');
-      expect(maskPhone('(404) 555-0112'), '+1\u00A0404\u00A0••••\u00A012');
-      expect(maskPhone('+447700900123'), '+447\u00A0••••\u00A023');
+    test('a phone number shows in full, as the app formats numbers', () {
+      // Joined by no-break spaces, so it stays on one line.
+      expect(displayHandle(_phone), '+1\u00A0404\u00A0555\u00A00112');
+      expect(
+        displayHandle('tel:(404) 555-0112'),
+        '+1\u00A0404\u00A0555\u00A00112',
+      );
+      expect(displayHandle('tel:+447700900123'), '+447700900123');
       expect(displayHandle(_email), 'gray@example.com');
     });
 

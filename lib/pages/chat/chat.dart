@@ -477,7 +477,6 @@ class ChatController extends State<ChatPageWithRoom>
                     id: network.room.id,
                     room: network.room,
                     name: network.name,
-                    avatar: network.space?.avatar,
                   ),
               ],
             ),

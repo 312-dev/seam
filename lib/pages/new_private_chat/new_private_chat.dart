@@ -363,7 +363,6 @@ class NewPrivateChatController extends State<NewPrivateChat> {
                     id: network.id,
                     room: network.room,
                     name: network.name,
-                    avatar: network.avatar,
                   ),
               ],
             ),

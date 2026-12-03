@@ -10,6 +10,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/send_warning/imessage_handles_contract.dart';
+import 'package:fluffychat/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -25,8 +26,9 @@ const _salOnGm = '@gmessages_sal:x';
 const _phone = 'tel:+14045550112';
 const _email = 'mailto:gray@example.com';
 
-/// The user's phone number as the warning shows it.
-const _masked = '+1\u00A0404\u00A0••••\u00A012';
+/// The user's phone number as the warning shows it: in full, as the app
+/// formats numbers, kept on one line.
+const _shown = '+1\u00A0404\u00A0555\u00A00112';
 
 /// The warnings before a message leaves on another network, or from another
 /// address, than the one the other person last reached the user on.
@@ -128,15 +130,22 @@ void main() {
       final semantics = tester.ensureSemantics();
       await send(tester, 'How about Revival Food Hall');
       expect(networkWarning, findsOneWidget);
-      expect(find.bySemanticsLabel('Send on Google Messages?'), findsWidgets);
-      expect(
-        find.bySemanticsLabel(
+      // Plain text naming the networks in words, read out as shown.
+      const body =
           'Sal last messaged you on iMessage. This message would go out on '
-          'Google Messages.',
-        ),
-        findsOneWidget,
+          'Google Messages.';
+      for (final text in [
+        'Send on Google Messages?',
+        body,
+        'Send on iMessage',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+        expect(find.bySemanticsLabel(text), findsWidgets);
+      }
+      expect(
+        find.descendant(of: dialog, matching: find.byType(Avatar)),
+        findsNothing,
       );
-      expect(find.bySemanticsLabel('Send on iMessage'), findsOneWidget);
       expect(find.text('Send anyway'), findsOneWidget);
       expect(find.text("Don't show this again"), findsOneWidget);
       expect(sentOn(gmessages), isEmpty);
@@ -383,7 +392,7 @@ void main() {
       expect(find.text('Send from your email?'), findsOneWidget);
       expect(
         find.text(
-          'Sal wrote to your phone number ($_masked). This reply would '
+          'Sal wrote to your phone number ($_shown). This reply would '
           'come from gray@example.com, so it may land in a separate '
           'conversation for them.',
         ),
@@ -391,6 +400,10 @@ void main() {
       );
       expect(find.text('Send from phone number'), findsOneWidget);
       expect(find.bySemanticsLabel('Send from phone number'), findsOneWidget);
+      expect(
+        find.descendant(of: dialog, matching: find.byType(Avatar)),
+        findsNothing,
+      );
       expect(sentOn(imessage), isEmpty);
       semantics.dispose();
     });
@@ -430,7 +443,7 @@ void main() {
         await tap(tester, sendThere);
         expect(requests, hasLength(1));
         expect(
-          find.text("Couldn't send from $_masked: $reason. Nothing was sent."),
+          find.text("Couldn't send from $_shown: $reason. Nothing was sent."),
           findsOneWidget,
         );
         expect(sentOn(imessage), isEmpty);

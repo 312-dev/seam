@@ -8,7 +8,7 @@ import 'inbound.dart';
 import 'send_choices.dart';
 
 /// One network of a one-to-one conversation, as the network warning names
-/// and draws it.
+/// it.
 class SendNetwork {
   /// The conversation's chat on this network, or for a network it has no
   /// chat on yet, `bridge:<name>` (as New chat's networks are keyed).
@@ -18,15 +18,7 @@ class SendNetwork {
   final Room? room;
   final String name;
 
-  /// The network's logo, the avatar of its bridge space.
-  final Uri? avatar;
-
-  const SendNetwork({
-    required this.id,
-    required this.room,
-    required this.name,
-    required this.avatar,
-  });
+  const SendNetwork({required this.id, required this.room, required this.name});
 }
 
 /// The network warning's question: the other person last wrote on [theirs],
