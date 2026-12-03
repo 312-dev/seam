@@ -71,35 +71,30 @@ extension RoomKind on Room {
     return max(0, joined - 1 - service);
   }
 
-  /// What the room's bridge says it is: `dm`, `group`, or null when the
-  /// bridge state does not say (or the room is not bridged).
-  String? get bridgeRoomType => _bridge?.roomType;
+  /// Whether the room's bridge says it is one-to-one
+  /// ([RoomBridge.oneToOne]), or null when the bridge state does not say
+  /// (or the room is not bridged).
+  bool? get bridgeSaysOneToOne => _bridge?.oneToOne;
 
   /// Whether this is a one-to-one chat. A bridge that says what the room is
-  /// (`com.beeper.room_type` in its bridge state, `dm` or `group`) decides;
-  /// otherwise `m.direct` does. Members are not counted: a bridge keeps its
+  /// decides: `com.beeper.room_type.v2` in its bridge state when there, where
+  /// only `dm` is one-to-one and a `group_dm` is a group, else
+  /// `com.beeper.room_type`, `dm` or `group` (see [RoomBridge.oneToOne]).
+  /// Otherwise `m.direct` does. Members are not counted: a bridge keeps its
   /// bot joined in every chat, and a lazily loaded member list is often
   /// incomplete.
   bool get isOneToOne {
     if (isSpace) return false;
-    return switch (bridgeRoomType) {
-      'dm' => true,
-      'group' => false,
-      _ => isDirectChat,
-    };
+    return bridgeSaysOneToOne ?? isDirectChat;
   }
 
   /// Whether this chat is certainly one-to-one, as merge suggestions need:
-  /// the bridge says `dm`, or, when it says nothing, `m.direct` lists it and
-  /// exactly one other person is in it besides the [serviceMembers]. A group
-  /// that `m.direct` lists by mistake is not.
+  /// the bridge says so (see [isOneToOne]), or, when it says nothing,
+  /// `m.direct` lists it and exactly one other person is in it besides the
+  /// [serviceMembers]. A group that `m.direct` lists by mistake is not.
   bool get isMergeableOneToOne {
     if (isSpace) return false;
-    return switch (bridgeRoomType) {
-      'dm' => true,
-      'group' => false,
-      _ => isDirectChat && otherPeopleCount == 1,
-    };
+    return bridgeSaysOneToOne ?? (isDirectChat && otherPeopleCount == 1);
   }
 
   /// The other person of a one-to-one chat: the user `m.direct` lists it

@@ -86,20 +86,34 @@ class JoinFixture {
       network: network,
     );
     room.setMessages(const ['hey'], partner: partner ?? '@someone:x');
-    client.rooms
-        .firstWhere((space) => space.isSpace && space.name == network)
-        .setState(
-          StrippedStateEvent(
-            type: EventTypes.SpaceChild,
-            content: {
-              'via': ['x'],
-            },
-            senderId: '@bridge:x',
-            stateKey: id,
-          ),
-        );
+    _file(id, network);
     return room;
   }
+
+  /// An Xbox group DM with [people] (user ID to display name), as
+  /// [addFakeGroupDm] makes one, in the Xbox space.
+  FakeChatListRoom addXboxGroupDm(
+    String id,
+    Map<String, String> people, {
+    bool listed = false,
+  }) {
+    final room = addFakeGroupDm(client, id, people: people, listed: listed);
+    _file(id, 'Xbox');
+    return room;
+  }
+
+  void _file(String id, String network) => client.rooms
+      .firstWhere((space) => space.isSpace && space.name == network)
+      .setState(
+        StrippedStateEvent(
+          type: EventTypes.SpaceChild,
+          content: {
+            'via': ['x'],
+          },
+          senderId: '@bridge:x',
+          stateKey: id,
+        ),
+      );
 
   /// A chat of Nick's on Google Messages, with the same number.
   FakeChatListRoom addNicksSms() => add(

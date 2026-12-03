@@ -463,6 +463,68 @@ void main() {
     expect(store.contactForRoom('!g1:x')!.rooms, ['!g1:x', '!g2:x']);
   });
 
+  group('an Xbox group DM in a group\'s sheet', () {
+    const drew = '@xbox_2535400000000001:x';
+    const yelow = '@xbox_2535400000000002:x';
+    const xboxPeople = {
+      drew: 'Drewster2461',
+      yelow: 'yelowjackets',
+      '@xbox_2535400000000003:x': 'runnerkid777',
+    };
+
+    /// Squad Goals on iMessage, and on Xbox the group with Drewster2461,
+    /// yelowjackets and runnerkid777 beside one-to-one chats with the first
+    /// two.
+    void squadAndXbox({bool listed = false}) {
+      fix.add('!squad:x', 'Squad Goals', 'iMessage');
+      fix.add('!drew:x', 'Drewster2461', 'Xbox', partner: drew);
+      fix.add('!yelow:x', 'yelowjackets', 'Xbox', partner: yelow);
+      fix.addXboxGroupDm('!xg:x', xboxPeople, listed: listed);
+    }
+
+    for (final listed in [false, true]) {
+      testWidgets('is listed${listed ? ', though m.direct lists it' : ''}', (
+        tester,
+      ) async {
+        squadAndXbox(listed: listed);
+        await fix.open(tester, room: '!squad:x');
+        await fix.tapPlus(tester);
+        await fix.search(tester, 'yelow');
+        expect(row('!xg:x'), findsOneWidget);
+        expect(
+          find.text('Group with Drewster2461, yelowjackets, runnerkid777'),
+          findsOneWidget,
+        );
+        expect(tester.widget<ListTile>(row('!xg:x')).enabled, isTrue);
+        expect(find.text('Add'), findsOneWidget);
+        expect(row('!yelow:x'), findsNothing, reason: 'one-to-one');
+      });
+    }
+
+    testWidgets('two with the same people are listed once, greyed', (
+      tester,
+    ) async {
+      squadAndXbox();
+      fix.addXboxGroupDm('!xg2:x', xboxPeople);
+      // A store that looks for same-people groups among the rooms now, as
+      // one does when the app starts.
+      MergedContactsStore.disposeFor(fix.client);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'yelow');
+      final shown = find.byWidgetPredicate(
+        (w) => w is ListTile && '${w.key}'.contains('join-'),
+      );
+      expect(shown, findsOneWidget);
+      expect(
+        find.text('Drewster2461, runnerkid777, yelowjackets'),
+        findsOneWidget,
+      );
+      expect(find.text('Has two Xbox chats'), findsOneWidget);
+      expect(find.text('Add'), findsNothing);
+    });
+  });
+
   testWidgets('a pair marked as different people is asked about', (
     tester,
   ) async {

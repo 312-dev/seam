@@ -66,12 +66,31 @@ class RoomBridge {
   /// The remote network's name, such as "iMessage", when the event names it.
   final String? network;
 
-  /// What the bridge says the room is on the remote network: `dm` for a
-  /// one-to-one chat or `group`, from the event's `com.beeper.room_type`.
-  /// Null when the event does not say.
+  /// What the bridge says the room is on the remote network, from the
+  /// event's legacy `com.beeper.room_type`: `dm` for a one-to-one chat or
+  /// `group`. bridgev2 bridges write `dm` there for group DMs too (see
+  /// [roomTypeV2]). Null when the event does not say.
   final String? roomType;
 
-  const RoomBridge({this.bot, this.network, this.roomType});
+  /// The room's type as bridgev2 bridges write it, from the event's
+  /// `com.beeper.room_type.v2`: `dm` for a one-to-one chat, `group_dm` for
+  /// a group DM (an Xbox group, say), and other types for other rooms.
+  /// Null when the event does not say.
+  final String? roomTypeV2;
+
+  const RoomBridge({this.bot, this.network, this.roomType, this.roomTypeV2});
+
+  /// Whether the bridge says the room is a one-to-one chat: by
+  /// [roomTypeV2] when the event has it, where only `dm` is one-to-one,
+  /// else by [roomType], `dm` or `group`. Null when neither says.
+  bool? get oneToOne {
+    if (roomTypeV2 case final type?) return type == 'dm';
+    return switch (roomType) {
+      'dm' => true,
+      'group' => false,
+      _ => null,
+    };
+  }
 
   static const stateTypes = ['m.bridge', 'uk.half-shot.bridge'];
 
@@ -93,10 +112,14 @@ class RoomBridge {
     final protocol = content['protocol'];
     final network = protocol is Map ? protocol['displayname'] : null;
     final roomType = content['com.beeper.room_type'];
+    final roomTypeV2 = content['com.beeper.room_type.v2'];
     return RoomBridge(
       bot: bot is String && bot.isNotEmpty ? bot : null,
       network: network is String && network.isNotEmpty ? network : null,
       roomType: roomType is String && roomType.isNotEmpty ? roomType : null,
+      roomTypeV2: roomTypeV2 is String && roomTypeV2.isNotEmpty
+          ? roomTypeV2
+          : null,
     );
   }
 
@@ -104,6 +127,7 @@ class RoomBridge {
     'bot': ?bot,
     'network': ?network,
     'type': ?roomType,
+    'type_v2': ?roomTypeV2,
   };
 
   /// Reads the form written by [toJson].
@@ -112,10 +136,12 @@ class RoomBridge {
     final bot = json['bot'];
     final network = json['network'];
     final roomType = json['type'];
+    final roomTypeV2 = json['type_v2'];
     return RoomBridge(
       bot: bot is String ? bot : null,
       network: network is String ? network : null,
       roomType: roomType is String ? roomType : null,
+      roomTypeV2: roomTypeV2 is String ? roomTypeV2 : null,
     );
   }
 }
@@ -371,19 +397,22 @@ class MatrixFeatures extends ChangeNotifier {
   /// results.
   @visibleForTesting
   static String scanCacheKeyFor(String clientName) =>
-      'chat.fluffy.matrix_features.scan.v2.$clientName';
+      'chat.fluffy.matrix_features.scan.v3.$clientName';
 
-  /// Where an earlier scan kept results that marked every bridged room it
-  /// read as plain, because it skipped the bridge types. It is cleared so
-  /// those rooms are scanned again.
-  static String _staleScanCacheKeyFor(String clientName) =>
-      'chat.fluffy.matrix_features.scan.$clientName';
+  /// Where earlier scans kept their results, cleared so those rooms are
+  /// scanned again: the first marked every bridged room it read as plain,
+  /// because it skipped the bridge types, and the second kept no
+  /// `com.beeper.room_type.v2`, which left a group DM it read one-to-one.
+  static List<String> _staleScanCacheKeysFor(String clientName) => [
+    'chat.fluffy.matrix_features.scan.$clientName',
+    'chat.fluffy.matrix_features.scan.v2.$clientName',
+  ];
 
   void _loadScanCache() {
     try {
-      unawaited(
-        AppSettings.store.remove(_staleScanCacheKeyFor(client.clientName)),
-      );
+      for (final key in _staleScanCacheKeysFor(client.clientName)) {
+        unawaited(AppSettings.store.remove(key));
+      }
       final raw = AppSettings.store.getString(_scanCacheKey);
       if (raw == null) return;
       final json = jsonDecode(raw);

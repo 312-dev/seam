@@ -262,12 +262,16 @@ conversation without the user doing anything (`findSameGroups`):
 
 Groups direct chats that share an identifier and never merges without the
 user. A direct chat here is a one-to-one chat by `RoomKind.isOneToOne`
-(`lib/utils/room_kind.dart`), the rule every screen uses: the bridge's
-`com.beeper.room_type` (`dm` or `group`) in its `m.bridge` state when it
-names one, else `m.direct`. Suggestions take only `isMergeableOneToOne`
-chats: the bridge says `dm`, or `m.direct` lists the chat and exactly one
-other person is in it, so a group that `m.direct` lists by mistake is never
-suggested. Service members (`io.element.functional_members`, and the bridge
+(`lib/utils/room_kind.dart`), the rule every screen uses: what the bridge
+says in its `m.bridge` state when it names a type, else `m.direct`. A
+bridgev2 bridge writes `com.beeper.room_type.v2` (`dm`, `group_dm`, ...)
+and also the legacy `com.beeper.room_type: dm` for a group DM such as an
+Xbox group, so v2 decides when it is there, and only its `dm` is
+one-to-one; else the legacy key, `dm` or `group`
+(`RoomBridge.oneToOne`). Suggestions take only `isMergeableOneToOne`
+chats: the bridge says one-to-one, or `m.direct` lists the chat and
+exactly one other person is in it, so a group that `m.direct` lists by
+mistake is never suggested. Service members (`io.element.functional_members`, and the bridge
 bot, which stays joined in every portal) are not people: they never count,
 name a chat, type or read. Each chat is matched on two things: its display name, and a primary
 identifier, the first one available in this order:
