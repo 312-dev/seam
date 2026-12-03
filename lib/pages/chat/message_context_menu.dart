@@ -73,10 +73,11 @@ class _PickReaction {
 ///
 /// What the bridge of the message's room does not support, as its
 /// `com.beeper.room_features` says when the menu opens (see
-/// [RoomFeatures]), is left out: Reply, Reply in thread, Edit and Delete
-/// rows, and the reactions it does not take. Where the network deletes a
-/// message only for the user, Delete for me stands in for Delete. A plain
-/// Matrix room offers them all, and no Delete for me.
+/// [RoomFeatures]), is left out: Reply, Reply in thread, Edit and Undo
+/// send (Remove on someone else's message) rows, and the reactions it does
+/// not take. Where the network deletes a message only for the user, Delete
+/// stands in for Undo send. A plain Matrix room offers them all, and no
+/// Delete.
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
@@ -155,15 +156,21 @@ Future<void> showMessageContextMenu(
         item(
           _MessageAction.download,
           Icons.download_outlined,
-          l10n.downloadFile,
+          l10n.saveAttachment,
         ),
       if (controller.canRedactSelectedEvents)
-        item(_MessageAction.delete, Icons.delete_outlined, l10n.redactMessage),
+        item(
+          _MessageAction.delete,
+          Icons.delete_outlined,
+          controller.redactLabel(l10n),
+          destructive: true,
+        ),
       if (controller.canDeleteSelectedEventsForMe)
         item(
           _MessageAction.deleteForMe,
           Icons.delete_outlined,
           l10n.deleteForMe,
+          destructive: true,
         ),
       if (fallbackNetwork != null)
         item(
@@ -180,7 +187,7 @@ Future<void> showMessageContextMenu(
         ),
       if (timeline != null && event.showsEditedMarkIn(timeline))
         item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
-      item(_MessageAction.info, Icons.info_outlined, l10n.messageInfo),
+      item(_MessageAction.info, Icons.info_outlined, l10n.info),
       if (controller.canReportSelectedEvent)
         item(
           _MessageAction.report,
@@ -192,7 +199,7 @@ Future<void> showMessageContextMenu(
         item(
           _MessageAction.block,
           Icons.block_outlined,
-          l10n.blockUser,
+          l10n.blockName(event.senderFromMemoryOrFallback.calcDisplayname()),
           destructive: true,
         ),
       // Checks the message: outside selection mode it starts one, and in
@@ -723,7 +730,7 @@ class _ReactionPill extends StatelessWidget {
               Builder(
                 builder: (button) => IconButton(
                   padding: EdgeInsets.zero,
-                  tooltip: L10n.of(context).customReaction,
+                  tooltip: L10n.of(context).addReaction,
                   icon: const Icon(Icons.add_reaction_outlined),
                   onPressed: () {
                     final box = button.findRenderObject()! as RenderBox;

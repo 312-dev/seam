@@ -457,7 +457,7 @@ List<(_MoreAction, String)> _moreActions(
       (_MoreAction.block, l10n.block),
     // Invites are declined with the bar's Delete instead.
     if (!chats.every((chat) => chat.room.membership == .invite))
-      (_MoreAction.leave, l10n.leave),
+      (_MoreAction.leave, l10n.leaveConversation),
   ];
 }
 

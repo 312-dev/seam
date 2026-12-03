@@ -1386,7 +1386,7 @@ class Message extends StatelessWidget {
                                                         ),
                                                         tooltip: L10n.of(
                                                           context,
-                                                        ).customReaction,
+                                                        ).addReaction,
                                                         onPressed: () async {
                                                           final emoji = await showAdaptiveBottomSheet<String>(
                                                             context: context,

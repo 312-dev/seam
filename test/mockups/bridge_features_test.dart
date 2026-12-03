@@ -9,7 +9,8 @@
 // build/bridge_features/<case>.png: the menu of one of the user's own
 // messages and the attachment panel, each in a plain Matrix room and in a
 // room whose bridge declares replies and reactions but no threads, edits,
-// deletes, polls or locations.
+// deletes, polls or locations, and the menu in a Google Messages RCS chat,
+// which deletes for the user alone.
 //
 //   flutter test test/mockups/bridge_features_test.dart
 
@@ -36,6 +37,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../pages/chat_list/chat_list_fakes.dart';
+import '../utils/room_features_fixtures.dart';
 
 const _out = 'build/bridge_features';
 const _pixelRatio = 2.0;
@@ -248,6 +250,15 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     debugDefaultTargetPlatformOverride = null;
   }
+
+  testWidgets('menu_gmessages', skip: _emojiFont == null, (tester) async {
+    await open(tester, googleMessagesRcsFeatures);
+    await tester.longPress(find.text(_own, findRichText: true));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('message-menu')), findsOneWidget);
+    await save(tester, 'menu_gmessages');
+    await close(tester);
+  });
 
   for (final (name, features) in [('plain', null), ('sample', _sample)]) {
     testWidgets('menu_$name', skip: _emojiFont == null, (tester) async {

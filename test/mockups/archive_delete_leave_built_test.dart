@@ -559,7 +559,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byTooltip('More'));
       await settle(tester);
-      await tester.tap(find.text('Leave'));
+      await tester.tap(find.text('Leave conversation'));
       await settle(tester);
       await shot(tester, file);
       await tester.tap(find.text('Cancel'));

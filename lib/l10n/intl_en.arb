@@ -651,7 +651,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "copyToClipboard": "Copy to clipboard",
+  "copyToClipboard": "Copy",
   "@copyToClipboard": {
     "type": "String",
     "placeholders": {}
@@ -770,6 +770,10 @@
   "@downloadFile": {
     "type": "String",
     "placeholders": {}
+  },
+  "saveAttachment": "Save",
+  "@saveAttachment": {
+    "description": "Message menu action that saves the message's photo, video, audio or file to the device"
   },
   "edit": "Edit",
   "@edit": {
@@ -1166,7 +1170,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "muteChat": "Mute chat",
+  "muteChat": "Hide alerts",
   "@muteChat": {
     "type": "String",
     "placeholders": {}
@@ -1456,6 +1460,11 @@
   "@blockUser": {
     "description": "Message menu item that blocks the message's sender."
   },
+  "blockName": "Block {name}",
+  "@blockName": {
+    "description": "Message menu action that blocks the message's sender, named by their display name",
+    "placeholders": {"name": {"type": "String"}}
+  },
   "blockUserQuestion": "Block {user}?",
   "@blockUserQuestion": {
     "description": "Title of the dialog confirming that a message's sender should be blocked.",
@@ -1511,7 +1520,15 @@
     "type": "String",
     "placeholders": {}
   },
-  "deleteForMe": "Delete for me",
+  "undoSend": "Undo send",
+  "@undoSend": {
+    "description": "Message menu action on the user's own message: removes it for everyone in the chat (a redaction)"
+  },
+  "removeMessage": "Remove",
+  "@removeMessage": {
+    "description": "Message menu action on someone else's message, for a moderator: removes it for everyone in the chat (a redaction)"
+  },
+  "deleteForMe": "Delete",
   "@deleteForMe": {
     "description": "Message menu action in a bridged chat whose network deletes a message only for the user, not for the other people in the chat"
   },
@@ -1558,7 +1575,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "reportMessage": "Report message",
+  "reportMessage": "Report",
   "@reportMessage": {
     "type": "String",
     "placeholders": {}
@@ -1871,7 +1888,7 @@
       }
     }
   },
-  "unmuteChat": "Unmute chat",
+  "unmuteChat": "Show alerts",
   "@unmuteChat": {
     "type": "String",
     "placeholders": {}
@@ -2047,6 +2064,10 @@
     "placeholders": {}
   },
   "messageInfo": "Message info",
+  "info": "Info",
+  "@info": {
+    "description": "Message menu action that shows the message's details"
+  },
   "time": "Time",
   "sender": "Sender",
   "openGallery": "Open gallery",
@@ -2065,7 +2086,7 @@
       }
     }
   },
-  "pinMessage": "Pin to room",
+  "pinMessage": "Pin",
   "confirmEventUnpin": "Are you sure to permanently unpin the event?",
   "emojis": "Emojis",
   "chatListWidth": "Chat list width",
@@ -2608,6 +2629,10 @@
   "commandHint_logoutall": "Logout all active devices",
   "displayNavigationRail": "Show navigation rail on mobile",
   "customReaction": "Custom reaction",
+  "addReaction": "Add reaction",
+  "@addReaction": {
+    "description": "Screen reader label and tooltip of the button after the quick reactions that picks any emoji"
+  },
   "moreEvents": "More events",
   "showMore": "Show more",
   "showLess": "Show less",
@@ -2775,7 +2800,7 @@
   "reset": "Reset",
   "supportFluffyChat": "Support FluffyChat",
   "support": "Support",
-  "setLowPriority": "Set low priority",
+  "setLowPriority": "Move to low priority",
   "unsetLowPriority": "Unset low priority",
   "playSoundOnNotification": "Play sound on notification",
   "addTag": "Add tag",
@@ -5439,8 +5464,12 @@
     "type": "String",
     "placeholders": {"count": {"type": "int"}}
   },
-  "deleteChat": "Delete chat",
+  "deleteChat": "Delete conversation",
   "@deleteChat": {"description": "Menu entry and button that deletes a chat for the user only: its messages are hidden on all of the user's devices, and it comes back with the next new message"},
+  "leaveConversation": "Leave conversation",
+  "@leaveConversation": {
+    "description": "Chat list menu entry that leaves the chat"
+  },
   "deleteChatForYouQuestion": "Delete this chat for you?",
   "@deleteChatForYouQuestion": {"description": "Title of the confirmation before deleting one chat for the user only"},
   "deleteChatsForYouQuestion": "{count, plural, =1{Delete 1 chat for you?} other{Delete {count} chats for you?}}",

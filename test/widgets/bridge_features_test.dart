@@ -226,7 +226,7 @@ void main() {
         l10n.reply,
         l10n.replyInThread,
         l10n.edit,
-        l10n.redactMessage,
+        l10n.undoSend,
         l10n.copyToClipboard,
       ]) {
         expect(row(label), findsOneWidget, reason: label);
@@ -238,10 +238,7 @@ void main() {
         );
       }
       expect(
-        find.descendant(
-          of: pill,
-          matching: find.byTooltip(l10n.customReaction),
-        ),
+        find.descendant(of: pill, matching: find.byTooltip(l10n.addReaction)),
         findsOneWidget,
       );
     });
@@ -268,11 +265,11 @@ void main() {
         expect(row(l10n.reply), matcher);
         expect(row(l10n.replyInThread), matcher);
         expect(row(l10n.edit), matcher);
-        expect(row(l10n.redactMessage), matcher);
+        expect(row(l10n.undoSend), matcher);
         expect(pill, matcher);
         // Not a disabled row in their place: the rest are as before.
         expect(row(l10n.copyToClipboard), findsOneWidget);
-        expect(row(l10n.messageInfo), findsOneWidget);
+        expect(row(l10n.info), findsOneWidget);
       });
     }
 
@@ -284,7 +281,7 @@ void main() {
       expect(row(l10n.reply), findsNothing);
       expect(row(l10n.replyInThread), findsNothing);
       expect(row(l10n.edit), findsNothing);
-      expect(row(l10n.redactMessage), findsNothing);
+      expect(row(l10n.undoSend), findsNothing);
       expect(pill, findsOneWidget);
     });
 
@@ -307,7 +304,7 @@ void main() {
       expect(
         find.descendant(
           of: pill,
-          matching: find.byTooltip(l10nOf(tester).customReaction),
+          matching: find.byTooltip(l10nOf(tester).addReaction),
         ),
         findsNothing,
       );
@@ -328,18 +325,18 @@ void main() {
       // Mine, a minute old.
       await openMenu(tester, 'Mine');
       expect(row(l10n.edit), findsOneWidget);
-      expect(row(l10n.redactMessage), findsOneWidget);
+      expect(row(l10n.undoSend), findsOneWidget);
       expect(row(l10n.replyInThread), findsNothing);
       await closeMenu(tester);
 
       await openMenu(tester, 'Five minutes ago');
       expect(row(l10n.edit), findsOneWidget);
-      expect(row(l10n.redactMessage), findsNothing);
+      expect(row(l10n.undoSend), findsNothing);
       await closeMenu(tester);
 
       await openMenu(tester, 'Twenty minutes ago');
       expect(row(l10n.edit), findsNothing);
-      expect(row(l10n.redactMessage), findsNothing);
+      expect(row(l10n.undoSend), findsNothing);
       expect(row(l10n.reply), findsOneWidget);
     });
 
@@ -371,7 +368,7 @@ void main() {
       await settle(tester);
       expect(find.byTooltip(l10n.edit), findsOneWidget);
       expect(find.byTooltip(l10n.replyInThread), findsOneWidget);
-      expect(find.byTooltip(l10n.redactMessage), findsOneWidget);
+      expect(find.byTooltip(l10n.undoSend), findsOneWidget);
       expect(find.widgetWithText(TextButton, l10n.reply), findsOneWidget);
       expect(find.byIcon(Icons.add_reaction_outlined), findsOneWidget);
       expect(find.text(AppConfig.defaultReactions.first), findsOneWidget);
@@ -386,7 +383,7 @@ void main() {
       await settle(tester);
       expect(find.byTooltip(l10n.edit), findsNothing);
       expect(find.byTooltip(l10n.replyInThread), findsNothing);
-      expect(find.byTooltip(l10n.redactMessage), findsOneWidget);
+      expect(find.byTooltip(l10n.undoSend), findsOneWidget);
       expect(find.widgetWithText(TextButton, l10n.reply), findsNothing);
       expect(find.byIcon(Icons.add_reaction_outlined), findsNothing);
       expect(find.text(AppConfig.defaultReactions.first), findsNothing);
@@ -410,9 +407,9 @@ void main() {
   });
 
   group('delete for me', () {
-    // Where the network deletes only for the user, Delete for me takes
-    // Delete's place; a redaction is all the bridge gets, so a room that
-    // deletes for everyone offers Delete alone.
+    // Where the network deletes only for the user, Delete (for the user
+    // alone) takes Undo send's place; a redaction is all the bridge gets,
+    // so a room that deletes for everyone offers Undo send alone.
     for (final (name, features, delete, forMe) in [
       ('a plain room', null, true, false),
       ('Google Messages SMS', googleMessagesSmsFeatures, false, true),
@@ -431,30 +428,31 @@ void main() {
         true,
       ),
     ]) {
-      testWidgets('in $name the menu has ${delete ? 'Delete' : 'no Delete'} '
-          'and ${forMe ? 'Delete for me' : 'no Delete for me'}', (
+      testWidgets('in $name the menu has '
+          '${delete ? 'Undo send' : 'no Undo send'} and '
+          '${forMe ? 'Delete for the user alone' : 'no Delete'}', (
         tester,
       ) async {
         await open(tester, features: features);
         final l10n = l10nOf(tester);
         await openMenu(tester, 'Mine');
-        expect(row(l10n.redactMessage), delete ? findsOneWidget : findsNothing);
+        expect(row(l10n.undoSend), delete ? findsOneWidget : findsNothing);
         expect(row(l10n.deleteForMe), forMe ? findsOneWidget : findsNothing);
       });
     }
 
     testWidgets('the selection bar of a Google Messages chat offers Delete '
-        'for me in place of Delete', (tester) async {
+        'in place of Undo send', (tester) async {
       final chat = await open(tester, features: googleMessagesSmsFeatures);
       final l10n = l10nOf(tester);
       chat.onSelectMessage(eventSaying(chat, 'Mine'));
       await settle(tester);
       expect(find.byTooltip(l10n.deleteForMe), findsOneWidget);
-      expect(find.byTooltip(l10n.redactMessage), findsNothing);
+      expect(find.byTooltip(l10n.undoSend), findsNothing);
     });
 
-    testWidgets('Delete for me says the others keep the message, then '
-        'redacts it with no reason', (tester) async {
+    testWidgets('Delete says the others keep the message, then redacts it '
+        'with no reason', (tester) async {
       await open(tester, features: googleMessagesRcsFeatures);
       final l10n = l10nOf(tester);
       await openMenu(tester, 'Mine');
@@ -462,9 +460,90 @@ void main() {
       await settle(tester);
       expect(find.text(l10n.deleteForMeDescription), findsOneWidget);
       expect(client.redactions, isEmpty);
-      await tester.tap(find.text(l10n.delete));
+      // The dialog's title says Delete too; its button comes last.
+      await tester.tap(find.text(l10n.delete).last);
       await settle(tester);
       expect(client.redactions, [(room.id, r'$Mine', null)]);
+    });
+  });
+
+  group('labels', () {
+    /// The colour [label]'s row in the open menu paints its text in.
+    Color? colorOf(WidgetTester tester, String label) => tester
+        .widget<RichText>(
+          find
+              .descendant(of: row(label), matching: find.byType(RichText))
+              .first,
+        )
+        .text
+        .style
+        ?.color;
+
+    testWidgets('the user\'s own message offers Undo send, in red', (
+      tester,
+    ) async {
+      await open(tester);
+      final l10n = l10nOf(tester);
+      await openMenu(tester, 'Mine');
+      expect(row(l10n.undoSend), findsOneWidget);
+      expect(row(l10n.removeMessage), findsNothing);
+      expect(
+        colorOf(tester, l10n.undoSend),
+        Theme.of(tester.element(card)).colorScheme.error,
+      );
+    });
+
+    testWidgets('a moderator removes someone else\'s message with Remove, '
+        'in red, and the question says Remove too', (tester) async {
+      await open(tester);
+      room.setState(
+        Event(
+          type: EventTypes.RoomPowerLevels,
+          content: {
+            'users': {client.userID!: 100},
+          },
+          eventId: r'$power',
+          senderId: client.userID!,
+          originServerTs: DateTime(2026),
+          stateKey: '',
+          room: room,
+        ),
+      );
+      await settle(tester);
+      final l10n = l10nOf(tester);
+      await openMenu(tester, 'From Alex');
+      expect(row(l10n.removeMessage), findsOneWidget);
+      expect(row(l10n.undoSend), findsNothing);
+      expect(
+        colorOf(tester, l10n.removeMessage),
+        Theme.of(tester.element(card)).colorScheme.error,
+      );
+      await tester.tap(row(l10n.removeMessage));
+      await settle(tester);
+      // Its title, and the button that removes.
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text(l10n.removeMessage),
+        ),
+        findsNWidgets(2),
+      );
+    });
+
+    testWidgets('Block names the sender, and Save, Info, Copy, Report and '
+        'Add reaction say so', (tester) async {
+      await open(tester);
+      final l10n = l10nOf(tester);
+      await openMenu(tester, 'From Alex');
+      expect(row('Block Alex'), findsOneWidget);
+      for (final label in ['Copy', 'Info', 'Report', 'Pin']) {
+        expect(row(label), findsOneWidget, reason: label);
+      }
+      expect(
+        find.descendant(of: pill, matching: find.byTooltip('Add reaction')),
+        findsOneWidget,
+      );
+      expect(l10n.saveAttachment, 'Save');
     });
   });
 
@@ -682,14 +761,14 @@ void main() {
       declare(xboxFeatures);
       await settle(tester);
       expect(find.byTooltip(l10n.edit), findsNothing);
-      expect(find.byTooltip(l10n.redactMessage), findsOneWidget);
+      expect(find.byTooltip(l10n.undoSend), findsOneWidget);
 
       chat.clearSelectedEvents();
       await settle(tester);
       await openMenu(tester, 'Mine');
       expect(row(l10n.reply), findsNothing);
       expect(row(l10n.edit), findsNothing);
-      expect(row(l10n.redactMessage), findsOneWidget);
+      expect(row(l10n.undoSend), findsOneWidget);
       expect(pill, findsNothing);
       await closeMenu(tester);
 

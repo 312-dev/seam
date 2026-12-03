@@ -2393,17 +2393,19 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
-  /// Redacts [actionEvents] after asking for a reason, or, [forMe], after
-  /// a question that says the message goes for the user alone (Delete for
-  /// me, see [canDeleteSelectedEventsForMe]).
+  /// Redacts [actionEvents] after asking for a reason, under the title of
+  /// [redactLabel], or, [forMe], after a question that says the message
+  /// goes for the user alone (the Delete action, see
+  /// [canDeleteSelectedEventsForMe]).
   Future<void> redactEventsAction({bool forMe = false}) async {
     final events = List<Event>.of(actionEvents);
+    final title = redactLabel(L10n.of(context));
     final reasonInput = forMe
         ? await _confirmDeleteForMe()
         : events.any((event) => event.status.isSent)
         ? await showTextInputDialog(
             context: context,
-            title: L10n.of(context).redactMessage,
+            title: title,
             message: L10n.of(context).redactMessageDescription,
             isDestructive: true,
             hintText: L10n.of(context).optionalRedactReason,
@@ -2457,8 +2459,8 @@ class ChatController extends State<ChatPageWithRoom>
     });
   }
 
-  /// Asks before Delete for me: an empty reason once the user agrees, null
-  /// when they do not.
+  /// Asks before deleting for the user alone: an empty reason once the user
+  /// agrees, null when they do not.
   Future<String?> _confirmDeleteForMe() async {
     final l10n = L10n.of(context);
     final consent = await showOkCancelAlertDialog(
@@ -2478,17 +2480,28 @@ class ChatController extends State<ChatPageWithRoom>
     return clients;
   }
 
-  /// Whether Delete is offered for [actionEvents]: each is sent, the user
-  /// may redact it, and its room's bridge deletes it for everyone on the
-  /// network now (see [RoomFeatures.allowsDeleteOf]).
+  /// Whether Undo send (Remove, on someone else's message) is offered for
+  /// [actionEvents]: each is sent, the user may redact it, and its room's
+  /// bridge deletes it for everyone on the network now (see
+  /// [RoomFeatures.allowsDeleteOf]).
   bool get canRedactSelectedEvents => _mayRedactSelectedEvents(
     (event) => RoomFeatures.of(event.room).allowsDeleteOf(event.originServerTs),
   );
 
-  /// Whether Delete for me is offered for [actionEvents]: each is sent, the
-  /// user may redact it, and its room's bridge deletes messages for the
-  /// user alone rather than for everyone (see
-  /// [RoomFeatures.allowsDeleteForMe]). It redacts, as Delete does.
+  /// What the redaction of [actionEvents] is called: Undo send when they
+  /// are all the user's own messages, Remove when any is someone else's,
+  /// which only a moderator may redact.
+  String redactLabel(L10n l10n) =>
+      actionEvents.every(
+        (event) => currentRoomBundle.any((cl) => cl?.userID == event.senderId),
+      )
+      ? l10n.undoSend
+      : l10n.removeMessage;
+
+  /// Whether Delete, for the user alone, is offered for [actionEvents]:
+  /// each is sent, the user may redact it, and its room's bridge deletes
+  /// messages for the user alone rather than for everyone (see
+  /// [RoomFeatures.allowsDeleteForMe]). It redacts, as Undo send does.
   bool get canDeleteSelectedEventsForMe => _mayRedactSelectedEvents(
     (event) => RoomFeatures.of(event.room).allowsDeleteForMe,
   );

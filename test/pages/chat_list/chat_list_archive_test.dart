@@ -203,7 +203,10 @@ void main() {
             .data,
     ];
     expect(labels.indexOf('Archive'), labels.indexOf('Mark as unread') + 1);
-    expect(labels.sublist(labels.length - 2), ['Delete chat', 'Leave']);
+    expect(labels.sublist(labels.length - 2), [
+      'Delete conversation',
+      'Leave conversation',
+    ]);
     expect(find.byType(PopupMenuDivider), findsOneWidget);
 
     await tester.tap(find.text('Archive'));
@@ -222,7 +225,7 @@ void main() {
     await tester.longPress(chatRowAvatar('Sam Lee'));
     await tester.pumpAndSettle();
     final bar = find.byType(ChatListSelectionBar);
-    for (final tooltip in ['Archive', 'Delete chat', 'More']) {
+    for (final tooltip in ['Archive', 'Delete conversation', 'More']) {
       expect(
         find.descendant(of: bar, matching: find.byTooltip(tooltip)),
         findsOneWidget,
@@ -235,7 +238,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
-    expect(find.text('Leave'), findsOneWidget);
+    expect(find.text('Leave conversation'), findsOneWidget);
     await finish(tester);
   });
 
@@ -291,7 +294,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Leave'));
+      await tester.tap(find.text('Leave conversation'));
       await tester.pumpAndSettle();
     }
 

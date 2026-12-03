@@ -187,7 +187,9 @@ class ChatView extends StatelessWidget {
                             if (controller.canRedactSelectedEvents)
                               IconButton(
                                 icon: const Icon(Icons.delete_outlined),
-                                tooltip: L10n.of(context).redactMessage,
+                                tooltip: controller.redactLabel(
+                                  L10n.of(context),
+                                ),
                                 onPressed: controller.redactEventsAction,
                               ),
                             if (controller.canDeleteSelectedEventsForMe)
@@ -234,7 +236,7 @@ class ChatView extends StatelessWidget {
                                           .single
                                           .saveFileFromMenu(context),
                                       icon: Icons.download_outlined,
-                                      label: L10n.of(context).downloadFile,
+                                      label: L10n.of(context).saveAttachment,
                                     ),
                                   if (controller.timeline case final timeline?
                                       when controller.selectedEvents.single
@@ -247,7 +249,7 @@ class ChatView extends StatelessWidget {
                                   menuRow(
                                     value: _EventContextAction.info,
                                     icon: Icons.info_outlined,
-                                    label: L10n.of(context).messageInfo,
+                                    label: L10n.of(context).info,
                                   ),
                                   if (controller.canReportSelectedEvent)
                                     menuRow(
@@ -260,7 +262,13 @@ class ChatView extends StatelessWidget {
                                     menuRow(
                                       value: _EventContextAction.block,
                                       icon: Icons.block_outlined,
-                                      label: L10n.of(context).blockUser,
+                                      label: L10n.of(context).blockName(
+                                        controller
+                                            .selectedEvents
+                                            .single
+                                            .senderFromMemoryOrFallback
+                                            .calcDisplayname(),
+                                      ),
                                       destructive: true,
                                     ),
                                 ],

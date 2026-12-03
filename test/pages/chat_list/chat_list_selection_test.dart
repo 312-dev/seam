@@ -216,7 +216,7 @@ void main() {
     expect(find.byType(ChatListSelectionBar), findsNothing);
 
     await select(tester, ['Harrison Young', 'Squad Goals']);
-    await tester.tap(find.byTooltip('Mute chat'));
+    await tester.tap(find.byTooltip('Hide alerts'));
     await tester.pumpAndSettle();
     for (final room in picked) {
       expect(room.calls.last, 'push:mentionsOnly');
@@ -245,7 +245,7 @@ void main() {
     await pumpChatList(tester);
     await select(tester, ['Harrison Young', 'Squad Goals']);
     await openMore(tester);
-    await tester.tap(find.text('Leave'));
+    await tester.tap(find.text('Leave conversation'));
     await tester.pumpAndSettle();
     expect(find.text('Leave 2 chats?'), findsOneWidget);
     await tester.tap(find.text('Leave').last);
@@ -332,7 +332,7 @@ void main() {
     await openMore(tester);
     expect(find.text('Merge with…'), findsOneWidget);
     expect(find.text('Go to space: iMessage'), findsOneWidget);
-    expect(find.text('Set low priority'), findsOneWidget);
+    expect(find.text('Move to low priority'), findsOneWidget);
     expect(find.text('Add tag'), findsOneWidget);
     // Blocking applies to invites only, and merging several to several.
     expect(find.text('Block'), findsNothing);

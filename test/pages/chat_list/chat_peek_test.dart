@@ -755,7 +755,12 @@ void main() {
   testWidgets('the menu acts on the chat and closes the peek', (tester) async {
     await pump(tester);
     await peek(tester, 'Squad Goals');
-    for (final label in ['Pin', 'Mute chat', 'Mark as unread', 'Leave']) {
+    for (final label in [
+      'Pin',
+      'Hide alerts',
+      'Mark as unread',
+      'Leave conversation',
+    ]) {
       expect(
         find.descendant(of: menu, matching: find.text(label)),
         findsOneWidget,
@@ -783,7 +788,7 @@ void main() {
     final gesture = await pressFirmly(tester, find.text('Squad Goals'));
     expect(card, findsOneWidget);
 
-    final mute = find.descendant(of: menu, matching: find.text('Mute chat'));
+    final mute = find.descendant(of: menu, matching: find.text('Hide alerts'));
     final pin = find.descendant(of: menu, matching: find.text('Pin'));
     await gesture.moveTo(tester.getCenter(pin));
     await tester.pump();
