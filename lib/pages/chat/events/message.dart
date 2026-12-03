@@ -30,6 +30,7 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/member_actions_popup_menu_button.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -46,6 +47,13 @@ import 'sender_online_status.dart';
 import 'sender_user_builder.dart';
 import 'state_message.dart';
 import 'swipe_to_reply.dart';
+
+/// The keys that open the focused message's menu, as they open a context
+/// menu on Windows and Linux.
+const _menuKeys = [
+  SingleActivator(LogicalKeyboardKey.f10, shift: true),
+  SingleActivator(LogicalKeyboardKey.contextMenu),
+];
 
 class Message extends StatelessWidget {
   /// The size of a sender's avatar beside their run in a group; the
@@ -71,8 +79,10 @@ class Message extends StatelessWidget {
   final void Function(Event) onSelect;
 
   /// Opens the message's menu, for a right click or a long press on its
-  /// bubble, which the menu lifts out of the timeline.
-  final void Function(Event, LiftableBubbleState)? onContextMenu;
+  /// bubble, which the menu lifts out of the timeline, or [byKeyboard] for
+  /// Shift+F10 or the Menu key on the focused row.
+  final void Function(Event, LiftableBubbleState, {bool byKeyboard})?
+  onContextMenu;
   final void Function(Event) onInfoTab;
   final void Function(String) scrollToEventId;
   final void Function() onSwipe;
@@ -735,7 +745,7 @@ class Message extends StatelessWidget {
     return _RowFocus(
       animatesIn: bubbleAnimatesIn,
       eventId: event.eventId,
-      builder: (rowFocused, bubbleEntered, bubbleExtents) => Center(
+      builder: (rowFocused, bubbleEntered, bubbleExtents, liftable) => Center(
         child: SwipeToReply(
           key: ValueKey(event.transactionId ?? event.eventId),
           rightToLeft: AppSettings.swipeRightToLeftToReply.value,
@@ -768,14 +778,33 @@ class Message extends StatelessWidget {
                       // selected: a pointer over the row leaves it as it is,
                       // focus shows as a ring around the bubble, and a
                       // selected message as its filled check.
-                      child: InkWell(
-                        hoverColor: Colors.transparent,
-                        focusColor: Colors.transparent,
-                        onFocusChange: (focused) => rowFocused.value = focused,
-                        enableFeedback: !selected,
-                        onTap: longPressSelect ? null : () => onSelect(event),
-                        borderRadius: BorderRadius.circular(
-                          AppConfig.borderRadius / 2,
+                      // Shift+F10 and the Menu key open the focused
+                      // message's menu, as a right click does.
+                      child: CallbackShortcuts(
+                        bindings: onContextMenu == null
+                            ? const {}
+                            : {
+                                for (final key in _menuKeys)
+                                  key: () {
+                                    final bubble = liftable.currentState;
+                                    if (bubble == null) return;
+                                    onContextMenu!(
+                                      event,
+                                      bubble,
+                                      byKeyboard: true,
+                                    );
+                                  },
+                              },
+                        child: InkWell(
+                          hoverColor: Colors.transparent,
+                          focusColor: Colors.transparent,
+                          onFocusChange: (focused) =>
+                              rowFocused.value = focused,
+                          enableFeedback: !selected,
+                          onTap: longPressSelect ? null : () => onSelect(event),
+                          borderRadius: BorderRadius.circular(
+                            AppConfig.borderRadius / 2,
+                          ),
                         ),
                       ),
                     ),
@@ -927,6 +956,7 @@ class Message extends StatelessWidget {
                                                     : null,
                                                 bubble: wrapBubble(
                                                   LiftableBubble(
+                                                    key: liftable,
                                                     alignRight: ownMessage,
                                                     builder: (_, lift) => GestureDetector(
                                                       onDoubleTap:
@@ -1876,6 +1906,7 @@ class _RowFocus extends StatefulWidget {
     ValueNotifier<bool> focused,
     ValueNotifier<bool> bubbleEntered,
     BubbleExtents bubbleExtents,
+    GlobalKey<LiftableBubbleState> liftable,
   )
   builder;
 
@@ -1896,6 +1927,9 @@ class _RowFocusState extends State<_RowFocus> {
   /// What the reaction chips and assist chips leave around the bubble.
   final _bubbleExtents = BubbleExtents();
 
+  /// The bubble, which the row's menu keys lift by.
+  final _liftable = GlobalKey<LiftableBubbleState>();
+
   @override
   void dispose() {
     _focused.dispose();
@@ -1908,7 +1942,7 @@ class _RowFocusState extends State<_RowFocus> {
   Widget build(BuildContext context) => ReleasedOverhang(
     extents: _bubbleExtents,
     eventId: widget.eventId,
-    child: widget.builder(_focused, _bubbleEntered, _bubbleExtents),
+    child: widget.builder(_focused, _bubbleEntered, _bubbleExtents, _liftable),
   );
 }
 

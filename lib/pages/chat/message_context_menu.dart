@@ -53,12 +53,14 @@ class _PickReaction {
 }
 
 /// Shows the actions for [event] the way iMessage shows its tapback menu,
-/// as a right click or a long press on the message's [bubble] opens it: the
-/// rest of the window dims, the bubble is lifted over it, the quick
-/// reactions sit in a pill above it and the actions in a card below it. The
-/// bubble slides, and a tall one shrinks, for all three to fit in the chat
-/// pane (see [MessageMenuLayout]). A tap beside them, Escape or Back puts
-/// the bubble back.
+/// as a right click or a long press on the message's [bubble] opens it, or
+/// Shift+F10 or the Menu key on its focused row ([byKeyboard], which puts
+/// focus on the first action for the arrow keys to move on from): the rest
+/// of the window dims, the bubble is lifted over it, the quick reactions
+/// sit in a pill above it and the actions in a card below it. The bubble
+/// slides, and a tall one shrinks, for all three to fit in the chat pane
+/// (see [MessageMenuLayout]). A tap beside them, Escape or Back puts the
+/// bubble back.
 ///
 /// Each action is the one the selection app bar runs, pointed at this
 /// message alone ([ChatController.openMenuFor]): nothing is selected, and a
@@ -68,8 +70,9 @@ class _PickReaction {
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
-  LiftableBubbleState bubble,
-) async {
+  LiftableBubbleState bubble, {
+  bool byKeyboard = false,
+}) async {
   if (event.redacted || controller.messageMenuOpen) return;
   final context = controller.context;
   final l10n = L10n.of(context);
@@ -118,6 +121,7 @@ Future<void> showMessageContextMenu(
   final picked = await _showLiftedMenu(
     context,
     bubble,
+    focusFirst: byKeyboard,
     pill: canSend ? _ReactionPill(sent: sentReactions) : null,
     items: [
       if (canSend) item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
@@ -228,12 +232,13 @@ Future<void> showMessageContextMenu(
 }
 
 /// Lifts [bubble] out of the chat in [context] and opens the menu around
-/// it, with [pill] above it and [items] in the card below. Completes with
-/// what was picked, or null when the menu was dismissed or the bubble is
-/// not on screen.
+/// it, with [pill] above it and [items] in the card below, the first of
+/// them focused when [focusFirst]. Completes with what was picked, or null
+/// when the menu was dismissed or the bubble is not on screen.
 Future<Object?> _showLiftedMenu(
   BuildContext context,
   LiftableBubbleState bubble, {
+  required bool focusFirst,
   required Widget? pill,
   required List<PopupMenuEntry<Object>> items,
 }) async {
@@ -258,7 +263,7 @@ Future<Object?> _showLiftedMenu(
       overlay: overlay,
       pane: context,
       pill: pill,
-      card: _ActionCard(items: items),
+      card: _ActionCard(items: items, focusFirst: focusFirst),
       reduceMotion: MediaQuery.disableAnimationsOf(context),
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
@@ -701,14 +706,41 @@ class _ReactionPill extends StatelessWidget {
 }
 
 /// The actions under the lifted bubble, in a panel shaped as the app's
-/// popup menus are. Its rows pop the menu's route with their values.
-class _ActionCard extends StatelessWidget {
+/// popup menus are. Its rows pop the menu's route with their values. When
+/// [focusFirst], as when the keyboard opened the menu, the first row takes
+/// focus, and the arrow keys move on from it.
+class _ActionCard extends StatefulWidget {
   final List<PopupMenuEntry<Object>> items;
+  final bool focusFirst;
 
-  const _ActionCard({required this.items});
+  const _ActionCard({required this.items, required this.focusFirst});
+
+  @override
+  State<_ActionCard> createState() => _ActionCardState();
+}
+
+class _ActionCardState extends State<_ActionCard> {
+  /// Holds the rows' focus nodes, itself never focused.
+  final _rows = FocusNode(skipTraversal: true, canRequestFocus: false);
 
   /// Popup menus' widths: whole steps from two to five of 56 dp.
   static const double _widthStep = 56;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _rows.traversalDescendants.firstOrNull?.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _rows.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => _Panel(
@@ -728,9 +760,14 @@ class _ActionCard extends StatelessWidget {
         child: Semantics(
           role: SemanticsRole.menu,
           explicitChildNodes: true,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: MenuRows.menuPadding),
-            child: ListBody(children: items),
+          child: Focus(
+            focusNode: _rows,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                vertical: MenuRows.menuPadding,
+              ),
+              child: ListBody(children: widget.items),
+            ),
           ),
         ),
       ),

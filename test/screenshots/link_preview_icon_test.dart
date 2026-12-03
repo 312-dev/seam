@@ -80,7 +80,11 @@ class _Interaction implements TimelineInteraction {
   @override
   String? failedNetworkName(Event event) => null;
   @override
-  void onContextMenu(Event event, LiftableBubbleState bubble) {}
+  void onContextMenu(
+    Event event,
+    LiftableBubbleState bubble, {
+    bool byKeyboard = false,
+  }) {}
   @override
   void onInfo(Event event) {}
   @override

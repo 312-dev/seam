@@ -91,7 +91,8 @@ void main() {
                   event,
                   bigEmojis: bigEmojis,
                   onSelect: (_) {},
-                  onContextMenu: (event, _) => opened.add(event),
+                  onContextMenu: (event, _, {byKeyboard = false}) =>
+                      opened.add(event),
                   onInfoTab: (_) {},
                   scrollToEventId: (_) {},
                   onSwipe: () {},

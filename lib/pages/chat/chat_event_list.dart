@@ -389,8 +389,12 @@ class _ChatTimelineInteraction implements TimelineInteraction {
   void onEditHistory(Event? event) => controller.showEditHistory(event);
 
   @override
-  void onContextMenu(Event event, LiftableBubbleState bubble) =>
-      showMessageContextMenu(controller, event, bubble);
+  void onContextMenu(
+    Event event,
+    LiftableBubbleState bubble, {
+    bool byKeyboard = false,
+  }) =>
+      showMessageContextMenu(controller, event, bubble, byKeyboard: byKeyboard);
 
   @override
   void onInfo(Event event) => controller.showEventInfo(event);

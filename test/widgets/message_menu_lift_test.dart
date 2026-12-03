@@ -8,6 +8,7 @@ import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,11 +38,13 @@ class _Haptics extends Haptics {
 /// A message's menu lifts its bubble over the dimmed chat, with the
 /// reactions in a pill above it and the actions in a card below it. A right
 /// click and a long press both open it, and neither selects the message;
-/// its last action, Select, does.
+/// its last action, Select, does. Shift+F10 and the Menu key open it from
+/// the keyboard.
 void main() {
   late FakeChatListClient client;
   late _Haptics haptics;
   final defaultHaptics = Haptics.instance;
+  final copied = <String>[];
 
   setUp(() async {
     client = await setUpFakeChatList('message menu lift');
@@ -57,9 +60,18 @@ void main() {
       const MethodChannel('com.ryanheise.just_audio.methods'),
       (call) async => <String, Object?>{},
     );
+    copied.clear();
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
   });
 
   tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
     Haptics.instance = defaultHaptics;
     tearDownFakeChatList(client);
   });
@@ -304,6 +316,86 @@ void main() {
       find.descendant(of: card, matching: find.text(l10n.select)),
       findsOneWidget,
     );
+  });
+
+  /// Puts keyboard focus on the row of the message saying [body], as Tab
+  /// would.
+  Future<void> focusRow(WidgetTester tester, String body) async {
+    final row = find
+        .descendant(
+          of: find.ancestor(of: text(body), matching: find.byType(Message)),
+          matching: find.byWidgetPredicate(
+            (w) => w is InkWell && w.onFocusChange != null,
+          ),
+        )
+        .first;
+    Focus.of(
+      tester.element(
+        find.descendant(of: row, matching: find.byType(MouseRegion)).first,
+      ),
+    ).requestFocus();
+    await tester.pump();
+  }
+
+  /// The label of the menu row that has keyboard focus, if one has.
+  String? focusedRow() {
+    final item = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<PopupMenuItem<Object>>();
+    return (item?.child as MenuRowContent?)?.label;
+  }
+
+  testWidgets('Shift+F10 on a focused message opens its menu with the first '
+      'action focused, and the arrow keys move through the actions', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    final l10n = L10n.of(chat.context);
+    await focusRow(tester, 'Third message');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await settle(tester);
+    expect(menu, findsOneWidget);
+    expect(bubbleOf(tester, 'Third message').lifted, isTrue);
+    expect(chat.selectedEvents, isEmpty);
+    expect(focusedRow(), l10n.reply);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focusedRow(), l10n.replyInThread);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focusedRow(), l10n.copyToClipboard);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(focusedRow(), l10n.replyInThread);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(menu, findsNothing);
+  });
+
+  testWidgets('the Menu key opens it too, and Enter runs the focused '
+      'action', (tester) async {
+    final chat = await open(tester);
+    await focusRow(tester, 'Third message');
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await settle(tester);
+    expect(menu, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focusedRow(), L10n.of(chat.context).copyToClipboard);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(menu, findsNothing);
+    expect(copied, ['Third message']);
+  });
+
+  testWidgets('a right click leaves the actions unfocused', (tester) async {
+    await open(tester);
+    await rightClick(tester, 'Third message');
+    expect(focusedRow(), isNull);
   });
 
   testWidgets('Report is offered on someone else\'s message, not on the '

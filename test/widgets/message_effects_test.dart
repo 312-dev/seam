@@ -201,7 +201,8 @@ void main() {
                           onSelect: onSelect ?? (_) {},
                           onContextMenu: onMenu == null
                               ? null
-                              : (event, _) => onMenu(event),
+                              : (event, _, {byKeyboard = false}) =>
+                                    onMenu(event),
                           selected: false,
                           longPressSelect: false,
                           timeRevealed: timeRevealed,

@@ -103,8 +103,13 @@ abstract interface class TimelineInteraction {
   /// networks, or null in a chat with one network.
   String? failedNetworkName(Event event);
 
-  /// Opens the menu of [event], whose [bubble] it lifts over the chat.
-  void onContextMenu(Event event, LiftableBubbleState bubble);
+  /// Opens the menu of [event], whose [bubble] it lifts over the chat;
+  /// [byKeyboard] when the keyboard opened it.
+  void onContextMenu(
+    Event event,
+    LiftableBubbleState bubble, {
+    bool byKeyboard = false,
+  });
   void onInfo(Event event);
   void onSwipe(Event event);
   void onMention(Event event);

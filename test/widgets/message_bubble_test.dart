@@ -119,7 +119,7 @@ void main() {
                       ),
                       onContextMenu: onMenu == null
                           ? null
-                          : (e, _) => onMenu(e),
+                          : (e, _, {byKeyboard = false}) => onMenu(e),
                       selected: selected.contains(e.eventId),
                       longPressSelect: selected.isNotEmpty,
                       timeRevealed: revealed == e.eventId,
