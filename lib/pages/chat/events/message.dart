@@ -503,8 +503,8 @@ class Message extends StatelessWidget {
       shadows: wallpaperTextShadow,
     );
     final failedNetworkName = this.failedNetworkName;
-    // The line starts at the text of the bubble, so no item opens with a
-    // space; the gap between items is one a space wide.
+    // The line starts where the bubble's corner curve ends, so no item opens
+    // with a space; the gap between items is one a space wide.
     const itemGap = SizedBox(width: 4);
     final statusItems = <Widget>[];
     void addItem(Widget item, {bool gap = false}) {
