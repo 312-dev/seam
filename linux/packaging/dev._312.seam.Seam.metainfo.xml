@@ -66,8 +66,12 @@
 
   <screenshots>
     <screenshot type="default">
+      <image>https://raw.githubusercontent.com/GraysonCAdams/fluffychat/feat/linux-desktop/linux/packaging/screenshots/chat.png</image>
+      <caption>Your chats and an open conversation side by side</caption>
+    </screenshot>
+    <screenshot>
       <image>https://raw.githubusercontent.com/GraysonCAdams/fluffychat/feat/linux-desktop/linux/packaging/screenshots/welcome.png</image>
-      <caption>The welcome screen</caption>
+      <caption>Sign in with the Matrix account on your own server</caption>
     </screenshot>
   </screenshots>
 
