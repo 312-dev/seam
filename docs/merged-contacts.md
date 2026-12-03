@@ -214,13 +214,16 @@ message after the media. A room without the event behaves as before.
 
 Before a message goes out, `confirmSendTarget` (`send_warnings.dart`) asks
 when it would leave somewhere the other person did not last reach the
-user: a Material dialog (`lib/widgets/send_warning_dialog.dart`) with the
-way to send there, "Send anyway", and "Don't show this again". Its text
-names networks and addresses in words, with no logos. Both
-warnings are one switch, "Warn before sending somewhere else" (Settings >
-Chat > Sending, `AppSettings.warnBeforeSendingElsewhere`, on by default),
-which either dialog's checkbox turns off whichever button is pressed. A
-dialog dismissed (Escape, Back, a tap outside) sends nothing, and the
+user: a Material dialog (`lib/widgets/send_warning_dialog.dart`) with three
+buttons, the filled one sending where they reached the user, one sending
+as it would have gone, and Cancel, and a "Don't ask again" checkbox. Side
+by side they read Cancel, then the other two with the filled one at the
+trailing edge; stacked, as on a phone, the filled one is on top and Cancel
+last. Its text names networks and addresses in words, with no logos. Both
+warnings are one switch, "Ask before switching" (Settings > Chat >
+Sending, `AppSettings.warnBeforeSendingElsewhere`, on by default), which
+either dialog's checkbox turns off whichever button is pressed. Cancel, or
+the dialog dismissed (Escape, Back, a tap outside), sends nothing, and the
 composer keeps the message.
 
 - Network warning: a new message in a merged one-to-one contact, or to
@@ -229,15 +232,18 @@ composer keeps the message.
   `inbound.dart`: their messages, stickers and polls, not the user's own
   from any device nor the bridge bot's; a chat whose last event is the
   user's own is looked up in the timeline loaded, then in the events
-  stored on the device). The dialog reads "Send on Google Messages?",
-  "Sal last messaged you on iMessage. This message would go out on Google
-  Messages." "Send on iMessage" switches to their network as the network
-  button does, as the contact's default too, and sends there. A reply, thread reply or edit is not asked about, as it goes out
-  on its message's network; nor is a group, a chat that is not merged, or
-  a room shown on its own (`?single=1`), each of which has one network.
+  stored on the device). The dialog reads "Send with Google Messages?",
+  "Sal's last message came from iMessage.", with "Send with iMessage",
+  which switches to their network as the network button does (as the
+  contact's default too) and sends there, "Send with Google Messages",
+  which sends as it would have gone, and Cancel. A reply, thread reply or
+  edit is not asked about, as it goes out on its message's network; nor is
+  a group, a chat that is not merged, or a room shown on its own
+  (`?single=1`), each of which has one network.
 - On purpose: a network picked in the chat's network button (a tap in
   the menu or the long-press flip), in New chat's switcher or a row's
-  network pill, or sent on with "Send anyway", is noted for the
+  network pill, or sent on with the warning's "Send with" it, is noted
+  for the
   conversation (`SendChoices`, by merged contact, else by chat) with the
   person's newest message known then. It keeps the warning quiet about
   that network until they write again from any network: a message other
@@ -254,13 +260,13 @@ composer keeps the message.
   and `send_handle`, the one the next message goes out from. A message in
   a one-to-one chat, replies included, asks when both are known and
   differ, unless `chosen_by` is `client` or Seam noted that address for
-  the chat since the person last wrote there ("Send anyway" notes it). The
-  title names the kind of address the reply would come from ("Send from
-  your email?"), or the address when both are of one kind; phone numbers
-  show in full, as the app formats them elsewhere (`formatPhoneForDisplay`,
-  "+1 404 555 0112").
-  "Send from phone number" sends `PUT .../net.graysons.bridge/imessage/
-  net.graysons.imessage/v1/send_handle?room_id=...` with the address
+  the chat since the person last wrote there ("Use" with that address
+  notes it). The dialog reads "Different address", "Sal messaged you at
+  (404) 555-0112, but this reply would come from gray@example.com.", with
+  "Use (404) 555-0112", "Use gray@example.com" and Cancel; phone numbers
+  show as the app formats them everywhere (`formatPhoneForDisplay`, below).
+  "Use" with the address they wrote to sends `PUT .../net.graysons.bridge/
+  imessage/net.graysons.imessage/v1/send_handle?room_id=...` with the address
   (the provisioning proxy and token) and sends once it answers 200: the
   bridge stores the choice before answering and reads it for each message,
   so the message goes out from the new address without waiting for the
@@ -270,8 +276,12 @@ composer keeps the message.
   sends from the other address, or no answer shows a snackbar and sends
   nothing.
 - Asked from the chat's send (text, attachments, effects), voice messages,
-  stickers and keyboard-inserted GIFs, and New chat's send. Locations,
-  polls, and replies from a notification or the car are sent as before.
+  stickers and keyboard-inserted GIFs, and New chat's send. Never asked,
+  so never held up: a reply from a notification (Android, which Android
+  Auto and Google Assistant reply through; iOS; macOS; a Windows toast),
+  Mark as read, a reply from the car app, a failed message tried again,
+  and a scheduled message (sent by the homeserver, or at once from its
+  sheet). Locations and polls are not asked about either.
 
 ### Same-people groups (`lib/utils/merged_contacts/same_groups.dart`)
 
@@ -357,7 +367,7 @@ the number in the user ID, another shows only the contact's name. A group
 that shares a phone number or email is a strong suggestion; one that shares
 only a name is weak, since two people can share a name. Both are offered in
 the banner, strong ones first. The identifier a suggestion matched on is
-shown with it ("Same number: +1 404 ..."). Dismissals are stored in
+shown with it ("Same number: (404) 555-..."). Dismissals are stored in
 `dismissed_suggestions`; joining such a pair from the chat's "+" takes the dismissal back.
 
 #### Phone number normalisation
@@ -384,6 +394,23 @@ read.
 Comparison is exact on the normalised form. A full library (libphonenumber)
 is not needed for this and would add size; the function is small and unit
 tested with each bridge's real formats.
+
+Numbers are shown to people through one function, `formatPhoneForDisplay`:
+in the national format when the number is from the user's own region, in
+the international format otherwise. The region is the one picked in the
+merged contacts settings, else the device locale's country
+(`phoneDisplayRegion`); with neither, every number is international. Only
++1 numbers have their layout here: "(404) 555-0122" at home, "+1
+404-555-0122" from elsewhere. Other countries group their digits in ways
+that would need per-country tables, so they show the international way
+with the country code apart and the rest as is ("+44 2079460958"). A
+number that is not E.164 is shown as given. Stored and sent numbers stay
+E.164. It feeds every number shown: New chat's rows (the name of a number
+typed or of an unnamed address book entry, the second line, the "Couldn't
+check" lines) and Add people's, the chat's network menu and Chat
+details' network rows, the "Same number" of a merge suggestion, the line
+under a bridged person's name (member lists, the group's people), and the
+address warning.
 
 The matched identifier is also saved on the contact as `identifier`
 (`{"type": "phone", "value": "+1404..."}`), so a new chat with the same
@@ -1046,8 +1073,8 @@ The share sheet:
 of contacts (each opens the manage sheet), pending suggestions strong and
 weak, a switch to turn suggestions off, and the phone number region.
 
-"Warn before sending somewhere else", under Chat > Sending, turns both send
-warnings on and off (see "Send warnings").
+"Ask before switching", under Chat > Sending, turns both send warnings on
+and off (see "Send warnings").
 
 The chat list shows the first suggestion as a banner under the filter
 chips, with a link to the rest.
@@ -1146,7 +1173,9 @@ is the largest and carries the risk.
   dialogs on the chat page, from fake state events and a fake bridge, in
   `test/widgets/send_warning_test.dart`; New chat's latest-activity
   default and its pill in `test/widgets/new_chat_network_pill_test.dart`;
-  renders in `test/mockups/send_warning_test.dart`.
+  the sends that never ask in
+  `test/utils/send_warning/background_sends_test.dart`; renders in
+  `test/mockups/send_warning_test.dart`.
 
 They live in `test/utils/merged_contacts/` (store, chat list collapse,
 `MergedOrder`, `MergedTimeline`, `SendRouter`, phone numbers, identifiers,

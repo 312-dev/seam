@@ -28,7 +28,7 @@ const _email = 'mailto:gray@example.com';
 
 /// The user's phone number as the warning shows it: in full, as the app
 /// formats numbers, kept on one line.
-const _shown = '+1\u00A0404\u00A0555\u00A00112';
+const _shown = '(404)\u00A0555-0112';
 
 /// The warnings before a message leaves on another network, or from another
 /// address, than the one the other person last reached the user on.
@@ -40,9 +40,10 @@ void main() {
   final dialog = find.byType(AlertDialog);
   final networkWarning = find.byKey(const ValueKey('send-warning-network'));
   final addressWarning = find.byKey(const ValueKey('send-warning-address'));
-  final sendAnyway = find.byKey(const ValueKey('send-warning-anyway'));
+  final sendAsIs = find.byKey(const ValueKey('send-warning-as-is'));
+  final cancel = find.byKey(const ValueKey('send-warning-cancel'));
   final sendThere = find.byKey(const ValueKey('send-warning-switch'));
-  final dontShow = find.byKey(const ValueKey('send-warning-dont-show'));
+  final dontAsk = find.byKey(const ValueKey('send-warning-dont-ask'));
   final input = find.byKey(const Key('chat_input_field'));
   final sendButton = find.byKey(const Key('send_button'));
 
@@ -131,13 +132,13 @@ void main() {
       await send(tester, 'How about Revival Food Hall');
       expect(networkWarning, findsOneWidget);
       // Plain text naming the networks in words, read out as shown.
-      const body =
-          'Sal last messaged you on iMessage. This message would go out on '
-          'Google Messages.';
       for (final text in [
-        'Send on Google Messages?',
-        body,
-        'Send on iMessage',
+        'Send with Google Messages?',
+        "Sal's last message came from iMessage.",
+        'Send with iMessage',
+        'Send with Google Messages',
+        'Cancel',
+        "Don't ask again",
       ]) {
         expect(find.text(text), findsOneWidget);
         expect(find.bySemanticsLabel(text), findsWidgets);
@@ -146,19 +147,25 @@ void main() {
         find.descendant(of: dialog, matching: find.byType(Avatar)),
         findsNothing,
       );
-      expect(find.text('Send anyway'), findsOneWidget);
-      expect(find.text("Don't show this again"), findsOneWidget);
+      // Stacked on a phone: the filled button on top, Cancel last.
+      final tops = [
+        for (final button in [sendThere, sendAsIs, cancel])
+          tester.getTopLeft(button).dy,
+      ];
+      expect(tops[0], lessThan(tops[1]));
+      expect(tops[1], lessThan(tops[2]));
       expect(sentOn(gmessages), isEmpty);
       expect(sentOn(imessage), isEmpty);
       semantics.dispose();
     });
 
-    testWidgets('Send anyway sends there, and nothing asks again until Sal '
+    testWidgets('Send with Google Messages sends there, and nothing asks '
+        'again until Sal '
         'writes', (tester) async {
       link();
       await openMerged(tester);
       await send(tester, 'How about Revival Food Hall');
-      await tap(tester, sendAnyway);
+      await tap(tester, sendAsIs);
       expect(dialog, findsNothing);
       expect(sentOn(gmessages), ['How about Revival Food Hall']);
 
@@ -205,7 +212,7 @@ void main() {
       expect(sentOn(imessage), ['How about Revival Food Hall']);
     });
 
-    testWidgets('Send on iMessage switches to it and sends there', (
+    testWidgets('Send with iMessage switches to it and sends there', (
       tester,
     ) async {
       link();
@@ -227,10 +234,19 @@ void main() {
       expect(sentOn(imessage), hasLength(2));
     });
 
-    testWidgets('dismissing sends nothing and keeps the draft', (tester) async {
+    testWidgets('Cancel or dismissing sends nothing and keeps the draft', (
+      tester,
+    ) async {
       link();
       await openMerged(tester);
       await send(tester, 'How about Revival Food Hall');
+      expect(networkWarning, findsOneWidget);
+      await tap(tester, cancel);
+      expect(dialog, findsNothing);
+      expect(composerText(tester), 'How about Revival Food Hall');
+
+      await tester.tap(sendButton);
+      await sal.settle(tester);
       expect(networkWarning, findsOneWidget);
       // A tap on the scrim.
       await tester.tapAt(const Offset(4, 4));
@@ -250,20 +266,20 @@ void main() {
       expect(AppSettings.warnBeforeSendingElsewhere.value, isTrue);
     });
 
-    testWidgets("Don't show this again turns the setting off, whichever "
+    testWidgets("Don't ask again turns the setting off, whichever "
         'button is pressed', (tester) async {
       link();
       await openMerged(tester);
       await send(tester, 'How about Revival Food Hall');
-      await tap(tester, dontShow);
-      await tap(tester, sendAnyway);
+      await tap(tester, dontAsk);
+      await tap(tester, sendAsIs);
       expect(AppSettings.warnBeforeSendingElsewhere.value, isFalse);
       expect(sentOn(gmessages), ['How about Revival Food Hall']);
 
       await AppSettings.warnBeforeSendingElsewhere.setItem(true);
       salWrites(imessage, 'Sure!');
       await send(tester, 'Noon?');
-      await tap(tester, dontShow);
+      await tap(tester, dontAsk);
       await tap(tester, sendThere);
       expect(AppSettings.warnBeforeSendingElsewhere.value, isFalse);
       expect(sentOn(imessage), ['Noon?']);
@@ -389,17 +405,19 @@ void main() {
       final semantics = tester.ensureSemantics();
       await send(tester, 'No worries');
       expect(addressWarning, findsOneWidget);
-      expect(find.text('Send from your email?'), findsOneWidget);
-      expect(
-        find.text(
-          'Sal wrote to your phone number ($_shown). This reply would '
-          'come from gray@example.com, so it may land in a separate '
-          'conversation for them.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Send from phone number'), findsOneWidget);
-      expect(find.bySemanticsLabel('Send from phone number'), findsOneWidget);
+      const body =
+          'Sal messaged you at $_shown, but this reply would come from '
+          'gray@example.com.';
+      for (final text in [
+        'Different address',
+        body,
+        'Use $_shown',
+        'Use gray@example.com',
+        'Cancel',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+        expect(find.bySemanticsLabel(text), findsWidgets);
+      }
       expect(
         find.descendant(of: dialog, matching: find.byType(Avatar)),
         findsNothing,
@@ -408,7 +426,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('Send from phone number switches through the bridge, then '
+    testWidgets('Use (404) 555-0112 switches through the bridge, then '
         'sends', (tester) async {
       setHandles();
       await openSal(tester);
@@ -479,13 +497,12 @@ void main() {
       expect(addressWarning, findsOneWidget);
     });
 
-    testWidgets('Send anyway holds until Sal writes in the chat again', (
-      tester,
-    ) async {
+    testWidgets('Use gray@example.com holds until Sal writes in the chat '
+        'again', (tester) async {
       setHandles();
       await openSal(tester);
       await send(tester, 'one');
-      await tap(tester, sendAnyway);
+      await tap(tester, sendAsIs);
       expect(sentOn(imessage), ['one']);
       expect(requests, isEmpty);
       await send(tester, 'two');
@@ -503,7 +520,7 @@ void main() {
       expect(networkWarning, findsOneWidget);
       await tap(tester, sendThere);
       expect(addressWarning, findsOneWidget);
-      await tap(tester, sendAnyway);
+      await tap(tester, sendAsIs);
       expect(sentOn(imessage), ['No worries']);
     });
   });

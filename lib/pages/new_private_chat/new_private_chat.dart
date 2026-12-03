@@ -336,8 +336,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
 
   /// Asks the send warnings about a message to the one person in the To
   /// field on the selected network (see [confirmSendTarget]); false when
-  /// nothing may be sent. "Send on" moves the conversation to their network
-  /// as the switcher does. A group is never asked about.
+  /// nothing may be sent. "Send with" their network moves the conversation
+  /// there as the switcher does. A group is never asked about.
   Future<bool> _askBeforeSending() async {
     final selected = selectedNetwork;
     if (recipients.length != 1 || recipients.single.group || selected == null) {

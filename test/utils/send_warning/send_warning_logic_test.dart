@@ -227,13 +227,17 @@ void main() {
 
   group('addresses', () {
     test('a phone number shows in full, as the app formats numbers', () {
-      // Joined by no-break spaces, so it stays on one line.
-      expect(displayHandle(_phone), '+1\u00A0404\u00A0555\u00A00112');
+      // With no-break spaces, so it stays on one line.
+      expect(displayHandle(_phone, region: 'US'), '(404)\u00A0555-0112');
       expect(
-        displayHandle('tel:(404) 555-0112'),
-        '+1\u00A0404\u00A0555\u00A00112',
+        displayHandle('tel:(404) 555-0112', region: 'US'),
+        '(404)\u00A0555-0112',
       );
-      expect(displayHandle('tel:+447700900123'), '+447700900123');
+      expect(displayHandle(_phone, region: 'GB'), '+1\u00A0404-555-0112');
+      expect(
+        displayHandle('tel:+447700900123', region: 'US'),
+        '+44\u00A07700900123',
+      );
       expect(displayHandle(_email), 'gray@example.com');
     });
 

@@ -39,29 +39,43 @@ class NetworkSubject {
   Iterable<Room> get rooms => networks.map((network) => network.room).nonNulls;
 }
 
-/// Asks the send warnings before a message goes out on [target], when
-/// "Warn before sending somewhere else" is on, and returns the network to
-/// send on: [target], or the other person's when the user switched to it.
-/// Null when the user dismissed a warning or the address could not be
-/// switched; nothing may be sent then, and the composer keeps the message.
+/// How many times [confirmSendTarget] has run in this isolate. Tests read
+/// it to show that a send without a screen (a notification or car reply)
+/// never asks.
+@visibleForTesting
+int confirmSendTargetRuns = 0;
+
+/// Asks the send warnings before a message goes out on [target], when "Ask
+/// before switching" is on, and returns the network to send on: [target],
+/// or the other person's when the user switched to it. Null when the user
+/// cancelled or dismissed a warning or the address could not be switched;
+/// nothing may be sent then, and the composer keeps the message.
 ///
 /// 1. The network warning, for a new message in a one-to-one conversation
 ///    with several networks ([subject]; null for a group, a single chat or
 ///    an answer to a message): the other person last wrote on another
 ///    network, and the user did not choose [target] since (see
-///    [networkWarningFor]). "Send on" calls [switchNetwork] with theirs,
-///    which also keeps it for the next message; "Send anyway" notes
-///    [target] as chosen on purpose.
+///    [networkWarningFor]). "Send with iMessage" (theirs) calls
+///    [switchNetwork], which also keeps it for the next message; "Send
+///    with Google Messages" (ours) notes [target] as chosen on purpose.
 /// 2. The address warning, for the one-to-one chat the message then goes
 ///    to ([roomOf], null for a network with no chat yet): the bridge would
 ///    send from another address of the user's than the one the other
-///    person wrote to (see [addressWarningFor]). "Send from" asks the
-///    bridge to switch; "Send anyway" notes the address as chosen.
+///    person wrote to (see [addressWarningFor]). "Use" with the address they
+///    wrote to asks the bridge to switch; "Use" with the other notes it as
+///    chosen.
 ///
-/// Either warning's "Don't show this again" turns the setting off, and the
+/// Cancel sends nothing. Either warning's "Don't ask again" turns the
+/// setting off, and the
 /// address is then not asked about. [loaded] are timeline events in
 /// memory, which save reading stored ones; [handles] stands in for the
 /// bridge in tests.
+///
+/// Only the screens that send what the user just wrote ask: the chat's
+/// composer and New chat. Replies from a notification (Android, including
+/// Android Auto and Google Assistant, iOS, macOS, a Windows toast) and from
+/// the car app, retries of failed messages and scheduled messages go out
+/// without asking, as there is no screen to ask on.
 Future<String?> confirmSendTarget(
   BuildContext context, {
   required String target,
@@ -72,6 +86,7 @@ Future<String?> confirmSendTarget(
   Iterable<Event> loaded = const [],
   HandleSource? handles,
 }) async {
+  confirmSendTargetRuns++;
   if (!AppSettings.warnBeforeSendingElsewhere.value) return target;
   var sendOn = target;
   if (subject != null) {
@@ -91,7 +106,7 @@ Future<String?> confirmSendTarget(
       );
       if (answer == null) return null;
       switch (answer.choice) {
-        case SendWarningChoice.sendAnyway:
+        case SendWarningChoice.sendAsIs:
           await SendChoices.recordNetwork(
             subject.conversation,
             target,
@@ -101,7 +116,7 @@ Future<String?> confirmSendTarget(
           sendOn = warning.theirs.id;
           switchNetwork(sendOn);
       }
-      if (answer.dontShowAgain) {
+      if (answer.dontAskAgain) {
         await AppSettings.warnBeforeSendingElsewhere.setItem(false);
         return sendOn;
       }
@@ -127,11 +142,11 @@ Future<String?> confirmSendTarget(
     warning: warning,
   );
   if (answer == null) return null;
-  if (answer.dontShowAgain) {
+  if (answer.dontAskAgain) {
     await AppSettings.warnBeforeSendingElsewhere.setItem(false);
   }
   switch (answer.choice) {
-    case SendWarningChoice.sendAnyway:
+    case SendWarningChoice.sendAsIs:
       await SendChoices.recordAddress(room.id, warning.send, inbound);
       return sendOn;
     case SendWarningChoice.switchTarget:

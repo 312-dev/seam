@@ -11,9 +11,10 @@ import 'inbound.dart';
 
 /// A network or send address the user chose in Seam for a conversation:
 /// picked in the chat's network switcher or New chat's network pill, sent
-/// with "Send anyway", or switched to with the address warning's button. It
-/// keeps the send warnings quiet about [value] until the other person next
-/// writes ([clearedBy]).
+/// with the warning's button that sends as is ("Send with Google Messages",
+/// "Use gray@example.com"), or switched to with the address warning's
+/// filled button. It keeps the send warnings quiet about [value] until the
+/// other person next writes ([clearedBy]).
 class OnPurposeChoice {
   /// The network (a `SendNetwork.id`) or the send address (a `tel:` or
   /// `mailto:` handle) chosen.

@@ -137,10 +137,10 @@ String _comparable(String handle) => switch (handleKindOf(handle)) {
 bool sameHandle(String a, String b) => _comparable(a) == _comparable(b);
 
 /// [handle] as the address warning shows it: an email address as written,
-/// a phone number as the app shows numbers elsewhere ([formatPhoneForDisplay],
-/// "+1 404 555 0112"), its groups joined by no-break spaces so a line never
-/// breaks inside it.
-String displayHandle(String handle) {
+/// a phone number as the app shows numbers elsewhere ([formatPhoneForDisplay]
+/// for [region], "(404) 555-0112" at home), its spaces no-break ones so a
+/// line never breaks inside it.
+String displayHandle(String handle, {String? region}) {
   switch (handleKindOf(handle)) {
     case HandleKind.email:
       return handle.substring('mailto:'.length);
@@ -149,7 +149,10 @@ String displayHandle(String handle) {
       final e164 = normalizePhone(number);
       return e164 == null
           ? number
-          : formatPhoneForDisplay(e164).replaceAll(' ', '\u00A0');
+          : formatPhoneForDisplay(
+              e164,
+              region: region,
+            ).replaceAll(' ', '\u00A0');
     case null:
       return handle;
   }

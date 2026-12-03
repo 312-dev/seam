@@ -425,7 +425,7 @@ class ChatController extends State<ChatPageWithRoom>
   );
 
   /// The user picked [roomId], one of the merged contact's networks, in the
-  /// network button or with the network warning's "Send on": the next
+  /// network button or with the network warning's filled button: the next
   /// message goes out on it and it becomes the contact's default. For a
   /// one-to-one contact it also counts as chosen on purpose, which keeps
   /// the network warning quiet about it until the other person writes

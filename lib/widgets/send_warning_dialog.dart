@@ -12,24 +12,24 @@ enum SendWarningChoice {
   /// The filled button: send where the other person reached the user.
   switchTarget,
 
-  /// Send where the message would have gone.
-  sendAnyway,
+  /// Send where the message would have gone, as chosen on purpose.
+  sendAsIs,
 }
 
 class SendWarningAnswer {
   final SendWarningChoice choice;
 
-  /// Whether "Don't show this again" was ticked.
-  final bool dontShowAgain;
+  /// Whether "Don't ask again" was ticked.
+  final bool dontAskAgain;
 
-  const SendWarningAnswer(this.choice, {this.dontShowAgain = false});
+  const SendWarningAnswer(this.choice, {this.dontAskAgain = false});
 }
 
 /// Asks before a message goes out on [warning]'s `ours` while [name] last
-/// wrote on its `theirs`: "Send on Google Messages?", with "Send on
-/// iMessage", "Send anyway" and "Don't show this again". Null when the
-/// dialog was dismissed (Escape, Back, a tap outside): nothing is to be
-/// sent.
+/// wrote on its `theirs`: "Send with Google Messages?", "Sal's last message
+/// came from iMessage.", with "Send with iMessage", "Send with Google
+/// Messages", Cancel and "Don't ask again". Null when the user cancelled
+/// or dismissed it (Escape, Back, a tap outside): nothing is to be sent.
 Future<SendWarningAnswer?> showNetworkWarning(
   BuildContext context, {
   required String name,
@@ -42,63 +42,59 @@ Future<SendWarningAnswer?> showNetworkWarning(
     context: context,
     builder: (context) => SendWarningDialog(
       key: const ValueKey('send-warning-network'),
-      title: l10n.sendOnNetworkQuestion(ours),
-      body: l10n.sendOnNetworkWarning(name, theirs, ours),
-      primary: l10n.sendOnNetwork(theirs),
+      title: l10n.sendWithNetworkQuestion(ours),
+      body: l10n.lastMessageCameFrom(name, theirs),
+      primary: l10n.sendWithNetwork(theirs),
+      secondary: l10n.sendWithNetwork(ours),
     ),
   );
 }
 
 /// Asks before a message goes out from [warning]'s `send` address while
-/// [name] last wrote to its `addressed` one: "Send from your email?", with
-/// "Send from phone number", "Send anyway" and "Don't show this again".
-/// Two addresses of one kind are named instead ("Send from +1 404 555
-/// 0112"). Null when the dialog was dismissed: nothing is to be sent.
+/// [name] last wrote to its `addressed` one: "Different address", "Sal
+/// messaged you at (404) 555-0112, but this reply would come from
+/// gray@example.com.", with "Use (404) 555-0112", "Use gray@example.com",
+/// Cancel and "Don't ask again". Null when the user cancelled or dismissed
+/// it: nothing is to be sent.
 Future<SendWarningAnswer?> showAddressWarning(
   BuildContext context, {
   required String name,
   required AddressWarning warning,
 }) {
   final l10n = L10n.of(context);
-  final addressedKind = handleKindOf(warning.addressed) ?? HandleKind.email;
-  final sendKind = handleKindOf(warning.send) ?? HandleKind.email;
   final addressed = displayHandle(warning.addressed);
   final send = displayHandle(warning.send);
-  final sameKind = addressedKind == sendKind;
   return showDialog<SendWarningAnswer>(
     context: context,
     builder: (context) => SendWarningDialog(
       key: const ValueKey('send-warning-address'),
-      title: sameKind
-          ? l10n.sendFromAddressQuestion(send)
-          : l10n.sendFromYourAddressQuestion(sendKind.name),
-      body: l10n.sendFromAddressWarning(
-        name,
-        addressedKind.name,
-        addressed,
-        send,
-      ),
-      primary: sameKind
-          ? l10n.sendFromAddress(addressed)
-          : l10n.sendFromAddressKind(addressedKind.name),
+      title: l10n.differentAddress,
+      body: l10n.differentAddressWarning(name, addressed, send),
+      primary: l10n.useAddress(addressed),
+      secondary: l10n.useAddress(send),
     ),
   );
 }
 
-/// A send warning: a Material 3 basic dialog with [title], [body], a
-/// "Don't show this again" checkbox, then "Send anyway" as a text button
-/// and [primary] as the filled one, all plain text that names networks
-/// and addresses in words. Nothing is focused when it opens, so the Enter
-/// that sent the message does not answer it.
+/// A send warning: a Material 3 basic dialog with [title], [body] and a
+/// "Don't ask again" checkbox, then three buttons: [primary], filled, sends
+/// where the other person reached the user; [secondary] sends as it would
+/// have gone; Cancel sends nothing. Side by side they read Cancel,
+/// [secondary], [primary], the confirming action at the trailing edge;
+/// stacked, [primary] is on top and Cancel last. All plain text, naming
+/// networks and addresses in words. Nothing is focused when it opens, so
+/// the Enter that sent the message does not answer it.
 class SendWarningDialog extends StatefulWidget {
   final String title;
   final String body;
   final String primary;
+  final String secondary;
 
   const SendWarningDialog({
     required this.title,
     required this.body,
     required this.primary,
+    required this.secondary,
     super.key,
   });
 
@@ -107,11 +103,11 @@ class SendWarningDialog extends StatefulWidget {
 }
 
 class _SendWarningDialogState extends State<SendWarningDialog> {
-  bool _dontShowAgain = false;
+  bool _dontAskAgain = false;
 
   void _answer(SendWarningChoice choice) => Navigator.of(
     context,
-  ).pop(SendWarningAnswer(choice, dontShowAgain: _dontShowAgain));
+  ).pop(SendWarningAnswer(choice, dontAskAgain: _dontAskAgain));
 
   @override
   Widget build(BuildContext context) {
@@ -122,8 +118,9 @@ class _SendWarningDialogState extends State<SendWarningDialog> {
     );
     return AlertDialog(
       semanticLabel: widget.title,
-      // Stacked when they do not fit side by side, the filled button on
-      // top: Material puts the confirming action above the other.
+      // Stacked when they do not fit side by side, in reverse: the filled
+      // button on top, as Material puts the confirming action above the
+      // others, and Cancel last.
       actionsOverflowDirection: VerticalDirection.up,
       actionsOverflowButtonSpacing: 8,
       title: Text(widget.title),
@@ -135,27 +132,25 @@ class _SendWarningDialogState extends State<SendWarningDialog> {
           const SizedBox(height: 12),
           MergeSemantics(
             child: InkWell(
-              key: const ValueKey('send-warning-dont-show'),
+              key: const ValueKey('send-warning-dont-ask'),
               borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _dontShowAgain = !_dontShowAgain),
+              onTap: () => setState(() => _dontAskAgain = !_dontAskAgain),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(
                   spacing: 10,
                   children: [
                     Checkbox(
-                      value: _dontShowAgain,
+                      value: _dontAskAgain,
                       onChanged: (value) =>
-                          setState(() => _dontShowAgain = value ?? false),
+                          setState(() => _dontAskAgain = value ?? false),
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       visualDensity: const VisualDensity(
                         horizontal: VisualDensity.minimumDensity,
                         vertical: VisualDensity.minimumDensity,
                       ),
                     ),
-                    Flexible(
-                      child: Text(l10n.dontShowThisAgain, style: bodyStyle),
-                    ),
+                    Flexible(child: Text(l10n.dontAskAgain, style: bodyStyle)),
                   ],
                 ),
               ),
@@ -165,9 +160,14 @@ class _SendWarningDialogState extends State<SendWarningDialog> {
       ),
       actions: [
         TextButton(
-          key: const ValueKey('send-warning-anyway'),
-          onPressed: () => _answer(SendWarningChoice.sendAnyway),
-          child: Text(l10n.sendAnyway),
+          key: const ValueKey('send-warning-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        TextButton(
+          key: const ValueKey('send-warning-as-is'),
+          onPressed: () => _answer(SendWarningChoice.sendAsIs),
+          child: Text(widget.secondary),
         ),
         FilledButton(
           key: const ValueKey('send-warning-switch'),

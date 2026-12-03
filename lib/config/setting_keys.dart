@@ -87,7 +87,7 @@ enum AppSettings<T> {
   ),
   // Asks before a new message goes out on another network, or from another
   // address, than the one the other person last reached the user on (see
-  // lib/utils/send_warning/). Both warnings' "Don't show this again" turn
+  // lib/utils/send_warning/). Both warnings' "Don't ask again" turn
   // it off.
   warnBeforeSendingElsewhere<bool>(
     'dev.threeonetwo.seam.warn_before_sending_elsewhere',

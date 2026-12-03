@@ -262,7 +262,7 @@ void main() {
       expect(features.userLabel('@kim:matrix.org'), '@kim:matrix.org');
       expect(
         features.userLabel('@imessage_tel=3a+14045550142:x', room: room),
-        '+1 404 555 0142 · iMessage',
+        '(404) 555-0142 · iMessage',
       );
       // A ghost whose ID carries no number shows its network.
       final gm = bridgedChat(

@@ -107,11 +107,11 @@ class SettingsChatView extends StatelessWidget {
         SettingsGroup(
           children: [
             // Both send warnings (lib/utils/send_warning/); either one's
-            // "Don't show this again" turns it off.
+            // "Don't ask again" turns it off.
             SettingsSwitchListTile.adaptive(
               key: const ValueKey('warn-before-sending-elsewhere'),
-              title: l10n.warnBeforeSendingElsewhere,
-              subtitle: l10n.warnBeforeSendingElsewhereDescription,
+              title: l10n.askBeforeSwitching,
+              subtitle: l10n.askBeforeSwitchingDescription,
               setting: AppSettings.warnBeforeSendingElsewhere,
             ),
           ],
