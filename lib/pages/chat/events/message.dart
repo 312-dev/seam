@@ -699,9 +699,23 @@ class Message extends StatelessWidget {
     final bubbleAnimatesIn =
         animateIn && !MessageEffectBubble.ownsEntrance(event);
 
+    // The next message of the run, when nothing but this bubble's reaction
+    // chips would sit between the two bubbles: the chips hang over the gap
+    // to it unless its bubble reaches under them (BubbleWithReactions.below).
+    final chipsHangOver =
+        previousEventSameSender &&
+            rowPaddingBottom == 1 &&
+            effectOf(event) == null &&
+            !showReactionPicker &&
+            threadChildren.isEmpty &&
+            !displayReadMarker
+        ? previousEvent?.eventId
+        : null;
+
     // Whether the row has keyboard focus, which rings the bubble.
     return _RowFocus(
       animatesIn: bubbleAnimatesIn,
+      eventId: event.eventId,
       builder: (rowFocused, bubbleEntered, bubbleExtents) => Center(
         child: SwipeToReply(
           key: ValueKey(event.transactionId ?? event.eventId),
@@ -900,6 +914,9 @@ class Message extends StatelessWidget {
                                               enabled: !longPressSelect,
                                               builder: (context, wrapBubble, chips) => BubbleWithReactions(
                                                 extents: bubbleExtents,
+                                                eventId: event.eventId,
+                                                below: chipsHangOver,
+                                                entered: bubbleEntered,
                                                 assist: chips,
                                                 reactionsAtEnd: !ownMessage,
                                                 reactions: hasReactions
@@ -1848,9 +1865,12 @@ class BubbleHighlightState extends State<BubbleHighlight>
 /// Keeps whether a message's row has keyboard focus, for [builder] to ring
 /// the bubble with while it does, and whether its bubble has come in, for
 /// the parts of the row that wait for it. A row that [animatesIn] starts
-/// with its bubble not in.
+/// with its bubble not in. The row, the message [eventId]'s, leaves out of
+/// its height what its reaction chips hang over the next bubble with
+/// ([ReleasedOverhang]).
 class _RowFocus extends StatefulWidget {
   final bool animatesIn;
+  final String eventId;
   final Widget Function(
     ValueNotifier<bool> focused,
     ValueNotifier<bool> bubbleEntered,
@@ -1858,7 +1878,11 @@ class _RowFocus extends StatefulWidget {
   )
   builder;
 
-  const _RowFocus({required this.animatesIn, required this.builder});
+  const _RowFocus({
+    required this.animatesIn,
+    required this.eventId,
+    required this.builder,
+  });
 
   @override
   State<_RowFocus> createState() => _RowFocusState();
@@ -1880,8 +1904,11 @@ class _RowFocusState extends State<_RowFocus> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.builder(_focused, _bubbleEntered, _bubbleExtents);
+  Widget build(BuildContext context) => ReleasedOverhang(
+    extents: _bubbleExtents,
+    eventId: widget.eventId,
+    child: widget.builder(_focused, _bubbleEntered, _bubbleExtents),
+  );
 }
 
 /// [child] with the outlined error circle of a message that failed to send
