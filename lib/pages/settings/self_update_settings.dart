@@ -61,13 +61,19 @@ class _SelfUpdateSettingsState extends State<SelfUpdateSettings> {
 
   Future<void> _install(UpdateAvailable update) async {
     setState(() => _installing = true);
-    await UpdatePrompt.install(
+    final result = await UpdatePrompt.install(
       ScaffoldMessenger.of(context),
       L10n.of(context),
       _updater!,
       update,
     );
-    if (mounted) setState(() => _installing = false);
+    if (!mounted) return;
+    setState(() {
+      _installing = false;
+      // Installed: the restart offer has taken over, so the row stops
+      // offering it.
+      if (result is UpdateInstalled) _result = null;
+    });
   }
 
   @override

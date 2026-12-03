@@ -61,13 +61,19 @@ class AppImageUpdater extends GitHubReleaseUpdater {
     final cli = findTool(const ['appimageupdatetool']);
     if (cli != null) {
       // -O writes the update over this file, so every launcher that points
-      // here starts the new version.
+      // here starts the new version; the previous one stays next to it as
+      // <file>.zs-old until the next update.
       final result = await Process.run(cli, ['-O', appImage]);
-      Logs().i(
-        'appimageupdatetool exited with ${result.exitCode}:\n'
-        '${result.stdout}${result.stderr}',
-      );
-      if (result.exitCode == 0) return const UpdateInstalled();
+      final output = '${result.stdout}${result.stderr}';
+      if (result.exitCode == 0) {
+        Logs().i('appimageupdatetool updated $appImage:\n$output');
+        return const UpdateInstalled();
+      }
+      // A download that failed its zsync checksums is left as <file>.part,
+      // the size of the whole AppImage; the running file is untouched.
+      Logs().w('appimageupdatetool exited with ${result.exitCode}:\n$output');
+      final part = File('$appImage.part');
+      if (part.existsSync()) part.deleteSync();
       return UpdateInstallFailed(
         'appimageupdatetool exited with ${result.exitCode}',
       );

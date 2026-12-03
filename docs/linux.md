@@ -67,8 +67,9 @@ update information `gh-releases-zsync|GraysonCAdams|fluffychat|latest|Seam-*x86_
 release must carry the `.zsync` file `make-appimage.sh` writes next to it. To update, Seam runs
 `appimageupdatetool -O` on its own file (found on PATH, or as an AppImage in ~/Applications or
 next to Seam's file): zsync downloads only the changed blocks, checks every block and the whole
-file against the `.zsync`, and writes the result over the old file. A mismatch leaves the old
-file alone. Seam then offers to restart into it. Without `appimageupdatetool` it starts the
+file against the `.zsync`, and writes the result over the old file, keeping the previous one as
+`<file>.zs-old`. A mismatch leaves the old file alone (Seam deletes the partial download).
+Seam then offers to restart into it. Without `appimageupdatetool` it starts the
 AppImageUpdate window if it finds one, or opens AppImageUpdate's download page.
 
 The AppImage is not signed. Signing (`appimagetool --sign`) makes AppImageUpdate refuse an update
