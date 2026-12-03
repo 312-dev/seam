@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -262,7 +263,7 @@ void main() {
       expect(line.top - two.bottom, 4, reason: 'not pushed under the chip');
       expect(chip.bottom, greaterThan(line.top), reason: 'chip overhangs');
       expect(line.right + 8, lessThanOrEqualTo(chip.left));
-      expect(line.left, rectOf(tester, body(wide)).left);
+      expect(line.left - two.left, Message.bubbleRadius);
     });
 
     testWidgets('the next bubble is 16dp under the lower of the two', (
@@ -293,7 +294,7 @@ void main() {
       final chip = chips(tester)!;
       expect(line.top - two.bottom, 4);
       expect(chip.right, lessThan(line.left - 7));
-      expect(two.right - line.right, 16);
+      expect(two.right - line.right, Message.bubbleRadius);
       final three = rectOf(tester, bubble('three'));
       expect(three.top - max(line.bottom, chip.bottom), 16);
     });

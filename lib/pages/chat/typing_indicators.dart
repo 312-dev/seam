@@ -59,10 +59,11 @@ class TypingIndicators extends StatelessWidget {
 /// dots, in the avatar's square (see [_TypingAvatars]), as far under the
 /// newest message as a message from a new sender would be. In a one-to-one
 /// conversation ([oneToOne]) there is nobody to tell apart, so the bubble
-/// has no avatar and lines up with the other person's message bubbles: 8dp
-/// from the edge, as close under their newest message as the next bubble of
-/// their run would be, or as far as a change of sender puts it when the
-/// newest message is the user's own ([newestFromOwn]).
+/// has no avatar and lines up with the other person's message bubbles, on
+/// the timeline's keyline (see ChatKeyline), as close under their newest
+/// message as the next bubble of their run would be, or as far as a change
+/// of sender puts it when the newest message is the user's own
+/// ([newestFromOwn]).
 class TypingIndicatorRow extends StatefulWidget {
   final List<Room> rooms;
   final bool oneToOne;
@@ -143,9 +144,9 @@ class _TypingIndicatorRowState extends State<TypingIndicatorRow> {
         // sender changes, as a new sender's message would, and keep the
         // newest message's 1dp below them.
         final padding = EdgeInsets.fromLTRB(
-          8,
+          Message.rowInset,
           (widget.oneToOne ? widget.newestFromOwn : !continuesRun) ? 15 : 1,
-          8,
+          Message.rowInset,
           1,
         );
         final bubble = Material(
