@@ -177,23 +177,16 @@ void main() {
       ),
     );
 
-    // The right click selects the message, which opens the line with its
-    // time over several frames instead of pushing the timeline up at once.
+    // The right click opens the menu and selects nothing, so the message
+    // keeps its height.
     await tester.tap(
       find.text('This is a test'),
       buttons: kSecondaryMouseButton,
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
-    final opening = messageHeight(tester);
     await tester.pumpAndSettle();
-    final selected = messageHeight(tester);
-    expect(selected, greaterThan(closed));
-    expect(opening, greaterThan(closed));
-    expect(opening, lessThan(selected));
+    expect(messageHeight(tester), closed);
 
-    // Picking the reaction clears the selection and sends it; the time line
-    // closes and the chip grows in under the bubble.
+    // Picking the reaction sends it, and the chip grows in under the bubble.
     await tester.tap(find.text('👍').last);
     final heights = <double>[];
     final scales = <double>[];
@@ -210,9 +203,12 @@ void main() {
     expect(chip, findsOneWidget);
     expect(scaleOf(tester, chip), 1);
     expect(scales.where((scale) => scale > 0 && scale < 1), isNotEmpty);
-    // No frame jumps by the time line's full height.
+    // The message grows by the chip's room over several frames, none of
+    // them a jump by all of it.
+    final grown = messageHeight(tester) - closed;
+    expect(grown, greaterThan(0));
     for (var i = 1; i < heights.length; i++) {
-      expect((heights[i] - heights[i - 1]).abs(), lessThan(selected - closed));
+      expect((heights[i] - heights[i - 1]).abs(), lessThan(grown));
     }
     // The bubble stayed mounted throughout.
     expect(
