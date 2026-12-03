@@ -3,12 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/phone_contacts.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../pages/chat_list/chat_list_fakes.dart';
 
 /// Answers the flutter_contacts channel as the platform would: [status] for
 /// a check, [afterRequest] once a request was made, and [contacts] for a
@@ -134,6 +137,60 @@ void main() {
         'again', () async {
       install(_FakeContacts(status: 'denied'));
       expect(await PhoneContacts.shouldOffer(), isTrue);
+    });
+
+    test('without the permission the address book is not read', () async {
+      install(
+        _FakeContacts(
+          status: 'denied',
+          contacts: [
+            Contact(
+              displayName: 'Kate Bell',
+              phones: [Phone(number: '(555) 564-8583')],
+            ),
+          ],
+        ),
+      );
+      expect(await PhoneContacts.load(), isEmpty);
+      expect(fake.calls, isNot(contains('crud.getAll')));
+    });
+
+    test('a contact added while Seam runs is found the next time New Chat '
+        'opens', () async {
+      // Seam's process lives for days on Android, so the address book
+      // changes under it.
+      install(
+        _FakeContacts(
+          status: 'granted',
+          contacts: [
+            Contact(
+              displayName: 'Kate Bell',
+              phones: [Phone(number: '(555) 564-8583')],
+            ),
+          ],
+        ),
+      );
+      final client = await setUpFakeChatList('phone contacts test');
+      addTearDown(() => tearDownFakeChatList(client));
+      Future<List<String>> openAndSearch(String query) async {
+        final sources = NewChatSources(onChanged: () {});
+        addTearDown(sources.dispose);
+        await sources.load(client);
+        return [for (final person in sources.people(query, [])) person.name];
+      }
+
+      expect(await openAndSearch('kate'), ['Kate Bell']);
+      expect(await openAndSearch('nora'), isEmpty);
+
+      fake.contacts = [
+        ...fake.contacts,
+        Contact(
+          displayName: 'Nora New',
+          phones: [Phone(number: '(404) 555-0123')],
+        ),
+      ];
+      expect(await openAndSearch('nora'), ['Nora New']);
+      expect(await openAndSearch('kate'), ['Kate Bell']);
     });
   });
 
