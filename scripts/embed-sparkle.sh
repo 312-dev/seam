@@ -40,6 +40,9 @@ set_key SUPublicEDKey string "${SEAM_UPDATE_PUBLIC_KEY}"
 # A sandboxed app installs its updates through Sparkle's Installer XPC
 # service (https://sparkle-project.org/documentation/sandboxing/).
 set_key SUEnableInstallerLauncherService bool true
+# Scheduled checks are on from the first launch, without Sparkle asking; the
+# switch in Settings turns them off.
+set_key SUEnableAutomaticChecks bool true
 
 # Sparkle's helpers are signed inside out with the app's identity, as its
 # documentation lays out for a framework that Xcode does not embed itself
