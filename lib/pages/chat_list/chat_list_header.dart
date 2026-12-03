@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:fluffychat/config/themes.dart';
@@ -12,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/client_chooser_button.dart';
+import 'package:fluffychat/pages/chat_list/search_open_motion.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/shown_sync_status.dart';
@@ -111,14 +111,11 @@ class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
 /// the Search in button at the field's start (see [SearchScopeButton]), and
 /// a close button in the account button's place.
 ///
-/// Opening takes 400 ms (medium 4) in Material's emphasized decelerate
-/// easing: the field appears behind the search icon and grows leftwards to
-/// the start of the bar, the title fades out and drifts 12 towards the
-/// start in the first 30% of it, and the account button shrinks, turns a
-/// quarter and fades while the close button turns in. Closing runs the same
-/// motion back in 250 ms (medium 1), emphasized accelerate. With animations
-/// turned off in the system settings, both happen at once, and so does the
-/// close behind a chat opened from the search (see
+/// It opens and closes in [SearchOpenMotion], as the Windows title bar's
+/// search does: the field appears behind the search icon and grows
+/// leftwards to the start of the bar, the title fades and drifts, and the
+/// account button gives way to the close button. The close behind a chat
+/// opened from the search happens at once (see
 /// [ChatListController.closesSearchInstantly]).
 class _PhoneTitle extends StatefulWidget {
   final ChatListController controller;
@@ -144,27 +141,12 @@ class _PhoneTitle extends StatefulWidget {
 
 class _PhoneTitleState extends State<_PhoneTitle>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _open = AnimationController(
-    vsync: this,
-    duration: Durations.medium4,
-    reverseDuration: Durations.medium1,
-    value: widget.searching ? 1 : 0,
+  late final AnimationController _open = SearchOpenMotion.controller(
+    this,
+    open: widget.searching,
   );
 
-  late final Animation<double> _grow = CurvedAnimation(
-    parent: _open,
-    curve: Easing.emphasizedDecelerate,
-    reverseCurve: Easing.emphasizedAccelerate,
-  );
-
-  /// The parts that come and go, by the share of the motion's time they
-  /// take. The field's fill shows at once behind the search icon; what the
-  /// field holds fades in once the pill has grown clear of the icon.
-  static const _titleOut = Interval(0, 0.3, curve: Easing.standard);
-  static const _fillIn = Interval(0, 0.1);
-  static const _contentIn = Interval(0.15, 0.5);
-  static const _accountOut = Interval(0, 0.5, curve: Easing.standard);
-  static const _closeIn = Interval(0.3, 1, curve: Easing.standard);
+  late final Animation<double> _grow = SearchOpenMotion.grow(_open);
 
   /// The width of an icon button, and the gap between the search button
   /// and the account button.
@@ -175,14 +157,12 @@ class _PhoneTitleState extends State<_PhoneTitle>
   void didUpdateWidget(_PhoneTitle oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.searching == oldWidget.searching) return;
-    if (MediaQuery.disableAnimationsOf(context) ||
-        widget.controller.closesSearchInstantly) {
-      _open.value = widget.searching ? 1 : 0;
-    } else if (widget.searching) {
-      _open.forward();
-    } else {
-      _open.reverse();
-    }
+    SearchOpenMotion.run(
+      _open,
+      context,
+      open: widget.searching,
+      instantly: widget.controller.closesSearchInstantly,
+    );
   }
 
   @override
@@ -196,9 +176,7 @@ class _PhoneTitleState extends State<_PhoneTitle>
     final controller = widget.controller;
     final l10n = L10n.of(context);
     final colors = Theme.of(context).colorScheme;
-    final towardsStart = Directionality.of(context) == TextDirection.rtl
-        ? 1
-        : -1;
+    final textDirection = Directionality.of(context);
     final title = ChatFilterButton(controller: controller);
     final account = Center(child: ClientChooserButton(controller));
     // Buttons sit centred in their slots rather than filling them: given the
@@ -226,9 +204,6 @@ class _PhoneTitleState extends State<_PhoneTitle>
             builder: (context, _) {
               final searching = widget.searching;
               final value = _open.value;
-              final titleOut = _titleOut.transform(value);
-              final accountOut = _accountOut.transform(value);
-              final closeIn = _closeIn.transform(value);
               // Every child is keyed, so each keeps its element while the
               // others come and go. The field in particular is one element
               // for the whole animation, so its focus, text and keyboard
@@ -244,14 +219,12 @@ class _PhoneTitleState extends State<_PhoneTitle>
                       bottom: 0,
                       child: IgnorePointer(
                         ignoring: searching,
-                        child: Opacity(
-                          opacity: 1 - titleOut,
-                          child: Transform.translate(
-                            offset: Offset(towardsStart * 12 * titleOut, 0),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: title,
-                            ),
+                        child: SearchOpenMotion.title(
+                          value,
+                          textDirection,
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: title,
                           ),
                         ),
                       ),
@@ -271,7 +244,7 @@ class _PhoneTitleState extends State<_PhoneTitle>
                           key: _PhoneTitle.pillKey,
                           animationDuration: Duration.zero,
                           color: colors.surfaceContainerHigh.withValues(
-                            alpha: _fillIn.transform(value),
+                            alpha: SearchOpenMotion.fillIn.transform(value),
                           ),
                           shape: const StadiumBorder(),
                           child: ClipRect(
@@ -284,7 +257,9 @@ class _PhoneTitleState extends State<_PhoneTitle>
                               minWidth: fullWidth,
                               maxWidth: fullWidth,
                               child: Opacity(
-                                opacity: _contentIn.transform(value),
+                                opacity: SearchOpenMotion.contentIn.transform(
+                                  value,
+                                ),
                                 child: field,
                               ),
                             ),
@@ -325,16 +300,7 @@ class _PhoneTitleState extends State<_PhoneTitle>
                       width: _slot,
                       child: IgnorePointer(
                         ignoring: searching,
-                        child: Opacity(
-                          opacity: 1 - accountOut,
-                          child: Transform.rotate(
-                            angle: accountOut * math.pi / 2,
-                            child: Transform.scale(
-                              scale: 1 - accountOut / 2,
-                              child: account,
-                            ),
-                          ),
-                        ),
+                        child: SearchOpenMotion.button(value, account),
                       ),
                     ),
                   if (value > 0 || searching)
@@ -346,16 +312,7 @@ class _PhoneTitleState extends State<_PhoneTitle>
                       width: _slot,
                       child: IgnorePointer(
                         ignoring: !searching,
-                        child: Opacity(
-                          opacity: closeIn,
-                          child: Transform.rotate(
-                            angle: (closeIn - 1) * math.pi / 2,
-                            child: Transform.scale(
-                              scale: 0.5 + closeIn / 2,
-                              child: close,
-                            ),
-                          ),
-                        ),
+                        child: SearchOpenMotion.close(value, close),
                       ),
                     ),
                 ],
