@@ -13,6 +13,8 @@
 //                                    Dana still being checked on iMessage
 //   <size>_<brightness>_open.png     Sal's network menu open (where the
 //                                    rows have no menu, Sal picked)
+//   <size>_<brightness>_open_single.png  Pat's network menu open, where
+//                                    Pat's one network has a pill
 //   <size>_<brightness>_nomatch.png  a typed number no network reaches
 //
 // <size> is phone (412x900) or desktop (1100x800, the two-column layout);
@@ -369,6 +371,13 @@ void main() {
       // Closes the menu.
       await tester.tapAt(Offset.zero);
       await settle(tester);
+      final single = find.byKey(const ValueKey('network-pill-$_pat'));
+      if (single.evaluate().isNotEmpty) {
+        await tester.tap(single);
+        await shot('open_single');
+        await tester.tapAt(Offset.zero);
+        await settle(tester);
+      }
     } else {
       await tester.tap(find.byTooltip('Remove').first);
       await settle(tester);

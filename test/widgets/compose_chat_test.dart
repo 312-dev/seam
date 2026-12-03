@@ -25,7 +25,6 @@ import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
-import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -521,10 +520,13 @@ void main() {
     ];
     await pump(tester);
     await search(tester, 'quentin');
-    final logos = tester.widget<NetworkLogos>(find.byType(NetworkLogos));
-    expect(logos.icons.map((icon) => icon.icon.toString()), [
-      'mxc://x/telegram-logo',
-    ]);
+    final logo = tester.widget<Avatar>(
+      find.descendant(
+        of: find.byKey(const ValueKey('network-pill-@telegram_77:x')),
+        matching: find.byType(Avatar),
+      ),
+    );
+    expect(logo.mxContent, Uri.parse('mxc://x/telegram-logo'));
   });
 
   testWidgets('rows stay as they are when the bridges\' lists arrive', (

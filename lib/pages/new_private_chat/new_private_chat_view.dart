@@ -761,14 +761,15 @@ class _HiddenPeopleLine extends StatelessWidget {
 /// that reach them at the end. A group chat without a picture shows its
 /// members, as in the chat list.
 ///
-/// With [networks], the end of the row shows them: two or more as a
-/// [NewChatNetworkPill], whose menu starts the chat on another one
-/// ([onPickNetwork]); one as its logo; a spinner while fewer than two
-/// answered and some are still being asked; and when none reaches the
-/// person, why, as the second line: "Not on your networks", or "Couldn't
-/// check" with a Try again button ([onRetryNetwork]). Without [networks]
-/// the row shows the logos of the networks the person is known on
-/// ([NewChatPerson.networks]).
+/// With [networks], the end of the row is a [NewChatNetworkPill] for a
+/// person one or more networks reach, in the same place on every row so
+/// the logos line up: the network a tap starts on, whose menu starts the
+/// chat on another one ([onPickNetwork]), or a spinner while networks are
+/// still being asked. When none reaches the person, the second line says
+/// why: "Not on your networks", or "Couldn't check" with a Try again
+/// button ([onRetryNetwork]). Without [networks] (a group chat, or anyone
+/// once someone is in the To field) the row shows the logos of the
+/// networks the person is known on ([NewChatPerson.networks]).
 ///
 /// A person already picked shows a tick, and one who cannot join the
 /// people picked so far is greyed out with [blockedReason] as the second
@@ -814,8 +815,8 @@ class NewChatPersonTile extends StatelessWidget {
     final networks = picked || reason != null ? null : this.networks;
     final reachable = networks?.reachable ?? const <ComposeNetwork>[];
     final onPickNetwork = this.onPickNetwork;
-    final pill = onPickNetwork != null && reachable.length >= 2;
-    final checking = !pill && (networks?.checking ?? false);
+    final checking = networks?.checking ?? false;
+    final pill = onPickNetwork != null && (reachable.isNotEmpty || checking);
     final failed = checking
         ? const <NetworkMiss>[]
         : networks?.failedWithNoMatch ?? const <NetworkMiss>[];
@@ -826,7 +827,7 @@ class NewChatPersonTile extends StatelessWidget {
         : networks != null && networks.noMatch
         ? l10n().notOnYourNetworks
         : null;
-    final logos = reachable.isNotEmpty
+    final logos = networks != null
         ? [
             for (final network in reachable)
               (icon: network.avatar, name: network.name),
@@ -850,12 +851,6 @@ class NewChatPersonTile extends StatelessWidget {
         ? const Icon(Icons.check_circle)
         : pill || retry
         ? null
-        : checking
-        ? const SizedBox.square(
-            key: ValueKey('network-checking'),
-            dimension: 18,
-            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-          )
         : logos.isEmpty
         ? null
         : NetworkLogos.icons(icons: logos);

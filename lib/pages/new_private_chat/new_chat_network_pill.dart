@@ -21,8 +21,9 @@ Widget composeNetworkIcon(ComposeNetwork network, {double size = 20}) => Avatar(
 );
 
 /// The network a tap on a person's row in New Chat's results starts the
-/// conversation on, at the end of the row when two or more networks reach
-/// them. It looks like the chat's network button (ChatNetworkButton): an
+/// conversation on, at the end of every row of a person some network
+/// reaches, one network or several, so the logos line up from row to row.
+/// It looks like the chat's network button (ChatNetworkButton): an
 /// extra-small tonal button (32 high, fully round) with the network's logo
 /// (20) and a chevron (18), 10 from its start and 8 from its end, and no
 /// name; a screen reader names the network. A tap opens the menu of the
@@ -30,7 +31,10 @@ Widget composeNetworkIcon(ComposeNetwork network, {double size = 20}) => Avatar(
 /// the conversation on it ([onPick] with its [ComposeNetwork.id]), and a
 /// network that failed to answer is asked again ([onRetry]). While the
 /// menu is open the button takes the selected fill and the chevron turns
-/// over.
+/// over. While networks are still being asked about the person
+/// ([RowNetworks.checking]) a spinner takes the logo's place and the
+/// chevron's space is kept empty, so nothing moves when they answer; the
+/// button does not open until then.
 class NewChatNetworkPill extends StatefulWidget {
   final RowNetworks networks;
   final void Function(String networkId) onPick;
@@ -44,6 +48,9 @@ class NewChatNetworkPill extends StatefulWidget {
   });
 
   static const height = 32.0;
+
+  /// The size of the network's logo, and of the spinner's square.
+  static const logoSize = 20.0;
 
   @override
   State<NewChatNetworkPill> createState() => _NewChatNetworkPillState();
@@ -73,16 +80,21 @@ class _NewChatNetworkPillState extends State<NewChatNetworkPill> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final selected =
-        widget.networks.selected ?? widget.networks.reachable.first;
+    final l10n = L10n.of(context);
+    final networks = widget.networks;
+    final checking = networks.checking;
+    final selected = networks.selected ?? networks.reachable.firstOrNull;
+    final opens = !checking && selected != null;
     return Semantics(
       container: true,
-      button: true,
-      label: L10n.of(context).networkPickerLabel(selected.name),
+      button: opens,
+      label: opens
+          ? l10n.networkPickerLabel(selected.name)
+          : l10n.checkingNetworks,
       excludeSemantics: true,
-      onTap: _openMenu,
+      onTap: opens ? _openMenu : null,
       child: Tooltip(
-        message: selected.name,
+        message: opens ? selected.name : l10n.checkingNetworks,
         child: Material(
           color: _open
               ? theme.colorScheme.secondaryContainer
@@ -90,7 +102,7 @@ class _NewChatNetworkPillState extends State<NewChatNetworkPill> {
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: _openMenu,
+            onTap: opens ? _openMenu : null,
             child: SizedBox(
               height: NewChatNetworkPill.height,
               child: Padding(
@@ -99,17 +111,37 @@ class _NewChatNetworkPillState extends State<NewChatNetworkPill> {
                   mainAxisSize: MainAxisSize.min,
                   spacing: 2,
                   children: [
-                    composeNetworkIcon(selected),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: FluffyThemes.animationDuration,
-                      curve: FluffyThemes.animationCurve,
-                      child: Icon(
-                        Icons.expand_more,
-                        size: 18,
-                        color: _open
-                            ? theme.colorScheme.onSecondaryContainer
-                            : theme.colorScheme.onSurfaceVariant,
+                    SizedBox.square(
+                      key: const ValueKey('network-pill-logo'),
+                      dimension: NewChatNetworkPill.logoSize,
+                      child: opens
+                          ? composeNetworkIcon(
+                              selected,
+                              size: NewChatNetworkPill.logoSize,
+                            )
+                          : const Center(
+                              key: ValueKey('network-checking'),
+                              child: SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator.adaptive(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                    ),
+                    Opacity(
+                      opacity: opens ? 1 : 0,
+                      child: AnimatedRotation(
+                        turns: _open ? 0.5 : 0,
+                        duration: FluffyThemes.animationDuration,
+                        curve: FluffyThemes.animationCurve,
+                        child: Icon(
+                          Icons.expand_more,
+                          size: 18,
+                          color: _open
+                              ? theme.colorScheme.onSecondaryContainer
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],

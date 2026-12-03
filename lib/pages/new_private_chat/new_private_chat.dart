@@ -51,8 +51,8 @@ import 'package:matrix/matrix.dart';
 /// picks the one the conversation is on: at first the network the user
 /// last talked with them on ([defaultComposeNetwork]). Before anyone is
 /// picked, the first results with a number are asked about as the user
-/// types, and a person on two or more networks gets a network pill at the
-/// end of their row, whose menu starts the conversation on another one.
+/// types, and a person a network reaches gets a network pill at the end
+/// of their row, whose menu starts the conversation on another one.
 /// One person makes a direct chat there; two or more make a group there,
 /// and the networks someone else is not on are faded. Sending the first message starts the chat or creates the group
 /// when there is none, then opens it.
@@ -426,16 +426,14 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     }
   }
 
-  /// The networks of [person], a row of the results, for the end of the
-  /// row: null when nobody's networks show there (someone is in the To
-  /// field already, or the row is a group chat), or when the row only has
-  /// the logos of [NewChatPerson.networks] to show: it was not asked about
-  /// as the user typed and is not a merged contact on two or more networks.
+  /// The networks of [person], a row of the results, for the network pill
+  /// at the end of the row: what their chats, the bridges that list them
+  /// and, for a row asked about as the user typed, the other networks
+  /// answered. Null while someone is in the To field already, and for a
+  /// group chat, whose rows show the logos of [NewChatPerson.networks].
   RowNetworks? rowNetworksOf(NewChatPerson<ExistingChat> person) {
     if (recipients.isNotEmpty || person.group) return null;
-    final key = groupMemberKey(person);
-    final lookedUp = _lookedUp.contains(key);
-    if (!lookedUp && person.networks.length < 2) return null;
+    final lookedUp = _lookedUp.contains(groupMemberKey(person));
     final client = Matrix.of(context).client;
     final reach = _rowReachOf(person);
     final chat = existingDirectChatOf(

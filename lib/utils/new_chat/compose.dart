@@ -446,9 +446,9 @@ class NetworkMiss {
   const NetworkMiss(this.bridge, this.error);
 }
 
-/// The networks of one person in New Chat's results, as the end of their
-/// row shows them: a network pill when two or more reach them, else a
-/// logo, a spinner while they are asked, or why none reaches them.
+/// The networks of one person in New Chat's results, as the network pill
+/// at the end of their row shows them, or the row says why none reaches
+/// them.
 class RowNetworks {
   /// The networks that reach the person, as [networksByActivity] orders
   /// them.

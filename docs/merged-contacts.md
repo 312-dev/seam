@@ -651,14 +651,16 @@ again. The answers are kept for ten minutes (`BridgeDirectory.resolve`, failures
 excepted), so going back a character, reopening New Chat or picking the
 person asks nothing again; a request already sent is not aborted, as the
 bridge looks the number up whether or not its answer is read. The end of
-the row then shows (`RowNetworks` in `lib/utils/new_chat/compose.dart`):
-two or more networks as a network pill, the logo of the network a tap
-starts on and a chevron, with no name (`NewChatNetworkPill`, drawn like
-the chat's network button); one network as its logo; a spinner while
-fewer than two answered and some are still being asked; and when none
-reaches the person, the second line says "Not on your networks", or
-"Couldn't check" with a Try again button when a network failed to
-answer. A merged contact on two or more networks gets the pill too. The
+the row then shows (`RowNetworks` in `lib/utils/new_chat/compose.dart`)
+a network pill for anyone one or more networks reach, a chat or merged
+contact as well as a contact or a typed number, in the same place on
+every row so the logos line up: the logo of the network a tap starts on
+and a chevron, with no name (`NewChatNetworkPill`, drawn like the chat's
+network button). While networks are still being asked, a spinner takes
+the logo's place and the pill does not open yet. When none reaches the
+person there is no pill, and the second line says "Not on your
+networks", or "Couldn't check" with a Try again button when a network
+failed to answer. Group chats keep the logos of their networks. The
 pill's menu lists the networks that reach the person, most recent
 activity with them first, then the others in the switcher's order, each
 as its logo and name with the one a tap starts on checked; then, faded,

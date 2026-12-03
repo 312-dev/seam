@@ -9,13 +9,14 @@ import 'dart:convert';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/pages/new_private_chat/new_private_chat_view.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
+import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
-import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -247,8 +248,10 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a person one network reaches keeps its logo; one still being '
-      'asked shows a spinner', (tester) async {
+  testWidgets('a person one network reaches gets the pill too, whose menu '
+      'ticks it and fades the networks that do not reach them; one still '
+      'being asked shows a spinner in the pill', (tester) async {
+    final handle = tester.ensureSemantics();
     final never = Completer<http.Response>();
     bridges.answers['imessage $_sal'] = () => never.future;
     await pump(tester);
@@ -258,26 +261,122 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    // Sal: iMessage has not answered.
+    expect(find.descendant(of: pill(_sal), matching: spinner), findsOneWidget);
+    expect(find.bySemanticsLabel('Checking networks'), findsOneWidget);
     // Pat: Google Messages only, now that iMessage and Telegram answered.
-    final patRow = find.ancestor(
-      of: find.text('Pat'),
-      matching: find.byType(ListTile),
-    );
-    expect(pill(_pat), findsNothing);
     expect(
-      find.descendant(of: patRow, matching: find.byType(NetworkLogos)),
+      find.bySemanticsLabel('Network: Google Messages, change'),
       findsOneWidget,
     );
-    // Sal: iMessage has not answered.
-    final salRow = find.ancestor(
-      of: find.text('Sal'),
-      matching: find.byType(ListTile),
+    await tester.tap(pill(_pat));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final items = find.byWidgetPredicate(
+      (widget) =>
+          widget is PopupMenuItem && '${widget.key}'.contains("'network-menu-"),
     );
-    expect(find.descendant(of: salRow, matching: spinner), findsOneWidget);
-    expect(pill(_sal), findsNothing);
+    expect(
+      [for (final item in tester.widgetList<PopupMenuItem>(items)) item.key],
+      [
+        const ValueKey('network-menu-bridge:gmessages'),
+        const ValueKey('network-menu-miss-imessage'),
+        const ValueKey('network-menu-miss-telegram'),
+      ],
+    );
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.text('Not on iMessage'), findsOneWidget);
+    expect(find.text('Not on Telegram'), findsOneWidget);
     // The lookup gives up after BridgeProvisioning.timeout.
     await tester.pump(const Duration(seconds: 21));
     await tester.pumpAndSettle();
+    handle.dispose();
+  });
+
+  testWidgets('every row\'s network logo, and the spinner of one still being '
+      'asked, starts at the same x', (tester) async {
+    final never = Completer<http.Response>();
+    // Sal: a chat on iMessage and one on Google Messages, linked.
+    final now = DateTime(2026, 12, 3, 12);
+    for (final (id, bridge, name, hours) in [
+      ('!sal-im:x', 'imessage', 'iMessage', 30),
+      ('!sal-gm:x', 'gmessages', 'Google Messages', 2),
+    ]) {
+      final room = addFakeChat(
+        client,
+        id,
+        'Sal',
+        partner: '@${bridge}_14045550142:x',
+        lastMessageTime: now.subtract(Duration(hours: hours)),
+      );
+      addFakeBridge(room, bot: '@${bridge}bot:x', network: name);
+    }
+    setMergedContacts(client, {
+      'c_sal': {
+        'rooms': ['!sal-im:x', '!sal-gm:x'],
+        'send_via': '!sal-gm:x',
+        'updated': 1,
+      },
+    });
+    // Quinn: a chat on Telegram, with no number to ask about.
+    final quinn = addFakeChat(
+      client,
+      '!quinn-tg:x',
+      'Quinn',
+      partner: '@telegram_404555777:x',
+    );
+    addFakeBridge(quinn, bot: '@telegrambot:x', network: 'Telegram');
+    for (final (bridge, name, children) in [
+      ('imessage', 'iMessage', ['!sal-im:x']),
+      ('gmessages', 'Google Messages', ['!sal-gm:x']),
+      ('telegram', 'Telegram', ['!quinn-tg:x']),
+    ]) {
+      addFakeSpace(client, '!sp-$bridge:x', name, children);
+    }
+    bridges
+      ..contacts = [
+        {..._contact('sal', 'Sal', _sal), 'mxid': '@gmessages_14045550142:x'},
+        _contact('pat', 'Pat', _pat),
+        _contact('dana', 'Dana', '+14045550199'),
+      ]
+      ..answers['imessage $_sal'] = _reaches('imessage', _sal)
+      ..answers['imessage +14045550199'] = () => never.future;
+    await pump(tester);
+    await tester.enterText(toField, '404555');
+    await tester.pump(const Duration(milliseconds: 600));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    const networkNames = {'iMessage', 'Google Messages', 'Telegram'};
+    final logos = <String, double>{};
+    for (final row in find.byType(NewChatPersonTile).evaluate()) {
+      final person = (row.widget as NewChatPersonTile).person;
+      for (final avatar
+          in find
+              .descendant(
+                of: find.byWidget(row.widget),
+                matching: find.byType(Avatar),
+              )
+              .evaluate()) {
+        if (networkNames.contains((avatar.widget as Avatar).name)) {
+          logos[person.name] = tester
+              .getRect(find.byWidget(avatar.widget))
+              .left;
+        }
+      }
+    }
+    expect(logos.keys, unorderedEquals(['Sal', 'Quinn', 'Pat']));
+    expect(logos.values.toSet(), hasLength(1), reason: '$logos');
+    // Dana: the spinner's square, where her logo will be.
+    expect(tester.getRect(spinner).left, logos.values.first);
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pumpAndSettle();
+    // Dana's logo arrives where the spinner was.
+    final dana = find.descendant(
+      of: pill('+14045550199'),
+      matching: find.byType(Avatar),
+    );
+    expect(tester.getRect(dana).left, logos.values.first);
   });
 
   testWidgets('a number no network reaches says so', (tester) async {
