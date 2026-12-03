@@ -33,8 +33,13 @@ bool isMatrixOnlyPerson(NewChatPerson person) =>
 /// chat list orders them, a merged contact as one chat: the chat the search
 /// found for them, else a direct room a bridge named for them, one with any
 /// of their Matrix IDs or ghosts, or one whose number is theirs. Null when
-/// there is none, or when [person] is a group chat.
-ExistingChat? existingDirectChatOf(Client client, NewChatPerson person) {
+/// there is none, or when [person] is a group chat. [chats] are the
+/// user's direct chats ([directChatsOf]), read here when not given.
+ExistingChat? existingDirectChatOf(
+  Client client,
+  NewChatPerson person, {
+  List<ExistingChat>? chats,
+}) {
   if (person.group) return null;
   final found = person.chat;
   if (found is ExistingChat) return found;
@@ -45,13 +50,7 @@ ExistingChat? existingDirectChatOf(Client client, NewChatPerson person) {
   final roomIds = {
     for (final user in person.bridgeUsers.values) ?user.dmRoomId,
   };
-  final chats = existingChatsOf(
-    client,
-    client.rooms
-        .where((room) => room.membership == Membership.join && !room.isSpace)
-        .toList(),
-    (room) => room.directChatMatrixID != null,
-  );
+  chats ??= directChatsOf(client);
   bool matches(ExistingChat chat) {
     final rooms = chat.contact?.rooms ?? [chat.room];
     return rooms.any(
@@ -68,6 +67,16 @@ ExistingChat? existingDirectChatOf(Client client, NewChatPerson person) {
       .where((chat) => person.phones.contains(phoneOfChat(chat)))
       .firstOrNull;
 }
+
+/// The user's joined direct chats, newest first as the chat list orders
+/// them, a merged contact as one chat.
+List<ExistingChat> directChatsOf(Client client) => existingChatsOf(
+  client,
+  client.rooms
+      .where((room) => room.membership == Membership.join && !room.isSpace)
+      .toList(),
+  (room) => room.directChatMatrixID != null,
+);
 
 /// The Matrix IDs of [room]'s people besides the user and [bridge]'s bot,
 /// joined or invited, from its member events and its summary's heroes.
@@ -394,24 +403,124 @@ List<ComposeNetwork> composeNetworksOf(
   return networks;
 }
 
-/// The network a conversation with the first person starts on: the one
-/// of [picked], the chat the user tapped (for a merged contact its
-/// `send_via` room, as a message to the contact goes), else the one whose
-/// chat had the last message, else the first of [networks].
+/// The network a conversation with the first person starts on: for a chat
+/// with them on one network that the user tapped ([picked], not a merged
+/// contact), that chat's network, so it does not turn into another of the
+/// person's; else the network the user last talked with them on, by the
+/// latest activity in either direction across their chats; else the first
+/// of [networks].
 ComposeNetwork? defaultComposeNetwork(
   List<ComposeNetwork> networks, {
   ExistingChat? picked,
 }) {
-  final pickedRoom = picked?.sendRoom;
-  final ofPicked = networks
-      .where((network) => network.room?.id == pickedRoom?.id)
-      .firstOrNull;
-  if (pickedRoom != null && ofPicked != null) return ofPicked;
+  if (picked != null && picked.contact == null) {
+    final ofPicked = networks
+        .where((network) => network.room?.id == picked.room.id)
+        .firstOrNull;
+    if (ofPicked != null) return ofPicked;
+  }
+  return networksByActivity(networks).firstOrNull;
+}
+
+/// [networks] with those the user has a chat on first, the one with the
+/// latest activity first, then the rest in the order given.
+List<ComposeNetwork> networksByActivity(List<ComposeNetwork> networks) {
   final withRooms = networks.where((network) => network.room != null).toList()
     ..sort(
       (a, b) => b.room!.latestEventReceivedTime.compareTo(
         a.room!.latestEventReceivedTime,
       ),
     );
-  return withRooms.firstOrNull ?? networks.firstOrNull;
+  return [...withRooms, ...networks.where((network) => network.room == null)];
+}
+
+/// A network that was asked whether it reaches a person in New Chat's
+/// results and does not, or could not say.
+class NetworkMiss {
+  final BridgeInfo bridge;
+
+  /// Why the bridge failed to answer; null when it answered that it does
+  /// not reach them.
+  final String? error;
+
+  const NetworkMiss(this.bridge, this.error);
+}
+
+/// The networks of one person in New Chat's results, as the end of their
+/// row shows them: a network pill when two or more reach them, else a
+/// logo, a spinner while they are asked, or why none reaches them.
+class RowNetworks {
+  /// The networks that reach the person, as [networksByActivity] orders
+  /// them.
+  final List<ComposeNetwork> reachable;
+
+  /// The network a tap on the row starts the conversation on
+  /// ([defaultComposeNetwork]).
+  final ComposeNetwork? selected;
+
+  /// The networks asked that do not reach the person or failed to answer,
+  /// in the switcher's order ([orderBridgesForSwitcher]).
+  final List<NetworkMiss> misses;
+
+  /// Whether a network is still being asked about the person.
+  final bool checking;
+
+  const RowNetworks({
+    required this.reachable,
+    required this.selected,
+    required this.misses,
+    required this.checking,
+  });
+
+  /// Whether every network asked answered that it does not reach them.
+  bool get noMatch =>
+      reachable.isEmpty &&
+      !checking &&
+      misses.isNotEmpty &&
+      misses.every((miss) => miss.error == null);
+
+  /// The networks that failed to answer, while none reaches the person.
+  List<NetworkMiss> get failedWithNoMatch => reachable.isEmpty && !checking
+      ? [
+          for (final miss in misses)
+            if (miss.error != null) miss,
+        ]
+      : const [];
+}
+
+/// The networks of [chat] and [reach] for a row of New Chat's results:
+/// what [composeNetworksOf] gives the header's switcher once the person is
+/// picked, so the row's default is the one a tap starts on. [picked] is the
+/// row's own chat. [checking] says whether the networks are still being
+/// asked about the person.
+RowNetworks networksOfRow(
+  Client client,
+  List<BridgeInfo> bridges,
+  ExistingChat? chat,
+  PersonReach reach,
+  MatrixLocalizations locals, {
+  ExistingChat? picked,
+  required bool checking,
+}) {
+  final networks = composeNetworksOf(
+    client,
+    bridges,
+    chat,
+    reach,
+    locals,
+  ).where((network) => network.isNetwork).toList();
+  final reaching = {for (final network in networks) ?network.bridge?.name};
+  return RowNetworks(
+    reachable: networksByActivity(networks),
+    selected: defaultComposeNetwork(networks, picked: picked),
+    misses: [
+      for (final bridge in orderBridgesForSwitcher(bridges))
+        if (!reaching.contains(bridge.name))
+          if (reach.errors[bridge.name] case final error?)
+            NetworkMiss(bridge, error)
+          else if (reach.users.containsKey(bridge.name))
+            NetworkMiss(bridge, null),
+    ],
+    checking: checking,
+  );
 }

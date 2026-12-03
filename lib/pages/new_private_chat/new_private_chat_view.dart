@@ -9,14 +9,18 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/new_private_chat/compose_widgets.dart';
+import 'package:fluffychat/pages/new_private_chat/new_chat_network_pill.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/phone_number.dart';
+import 'package:fluffychat/utils/new_chat/compose.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
+import 'package:fluffychat/utils/new_chat/new_group.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -666,6 +670,10 @@ class _Suggestions extends StatelessWidget {
                 onTap: () => controller.pickPerson(person),
                 picked: controller.isRecipient(person),
                 blockedReason: controller.groupBlockOf(person),
+                networks: controller.rowNetworksOf(person),
+                onPickNetwork: (id) => controller.pickPersonOn(person, id),
+                onRetryNetwork: (bridge) =>
+                    controller.retryRowNetwork(person, bridge),
               );
             }
             i -= people.length;
@@ -749,9 +757,18 @@ class _HiddenPeopleLine extends StatelessWidget {
 }
 
 /// One person in New Chat's or Add people's results: their chat, or
-/// someone the user's networks or phone contacts know, with the logos of
-/// the networks that reach them at the end. A group chat without a picture
-/// shows its members, as in the chat list.
+/// someone the user's networks or phone contacts know, with the networks
+/// that reach them at the end. A group chat without a picture shows its
+/// members, as in the chat list.
+///
+/// With [networks], the end of the row shows them: two or more as a
+/// [NewChatNetworkPill], whose menu starts the chat on another one
+/// ([onPickNetwork]); one as its logo; a spinner while fewer than two
+/// answered and some are still being asked; and when none reaches the
+/// person, why, as the second line: "Not on your networks", or "Couldn't
+/// check" with a Try again button ([onRetryNetwork]). Without [networks]
+/// the row shows the logos of the networks the person is known on
+/// ([NewChatPerson.networks]).
 ///
 /// A person already picked shows a tick, and one who cannot join the
 /// people picked so far is greyed out with [blockedReason] as the second
@@ -761,39 +778,88 @@ class NewChatPersonTile extends StatelessWidget {
   final void Function() onTap;
   final bool picked;
   final String? blockedReason;
+  final RowNetworks? networks;
+  final void Function(String networkId)? onPickNetwork;
+  final void Function(BridgeInfo bridge)? onRetryNetwork;
 
   const NewChatPersonTile({
     required this.person,
     required this.onTap,
     this.picked = false,
     this.blockedReason,
+    this.networks,
+    this.onPickNetwork,
+    this.onRetryNetwork,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Read only where a text needs it, so a row of a name and logos needs
+    // no localizations.
+    L10n l10n() => L10n.of(context);
     final phone = person.phone;
     final typedEmail = person.typed && phone == null;
     final detail = person.typed
         ? typedEmail
-              ? L10n.of(context).emailAddress
-              : L10n.of(context).phoneNumber
+              ? l10n().emailAddress
+              : l10n().phoneNumber
         : person.chat != null
         ? null
         : phone != null
         ? formatPhoneForDisplay(phone)
         : person.email;
     final reason = blockedReason;
+    final networks = picked || reason != null ? null : this.networks;
+    final reachable = networks?.reachable ?? const <ComposeNetwork>[];
+    final onPickNetwork = this.onPickNetwork;
+    final pill = onPickNetwork != null && reachable.length >= 2;
+    final checking = !pill && (networks?.checking ?? false);
+    final failed = checking
+        ? const <NetworkMiss>[]
+        : networks?.failedWithNoMatch ?? const <NetworkMiss>[];
+    final onRetryNetwork = this.onRetryNetwork;
+    final retry = onRetryNetwork != null && failed.isNotEmpty;
+    final status = failed.isNotEmpty
+        ? l10n().couldNotCheck
+        : networks != null && networks.noMatch
+        ? l10n().notOnYourNetworks
+        : null;
+    final logos = reachable.isNotEmpty
+        ? [
+            for (final network in reachable)
+              (icon: network.avatar, name: network.name),
+          ]
+        : [
+            for (final network in person.networks)
+              (icon: network.icon, name: network.name),
+          ];
+    final second = reason ?? status ?? (detail == person.name ? null : detail);
     // One stop for a screen reader: the name, then why the person cannot
-    // be picked or how they are reached, then their networks. The avatar's
-    // initials and the network logos only repeat these.
+    // be picked, how they are reached or why no network does, then their
+    // networks. The avatar's initials and the network logos only repeat
+    // these. The network pill and Try again are stops of their own.
     final label = [
       person.name,
-      reason ?? (detail == person.name ? null : detail),
-      for (final network in person.networks) network.name,
+      second,
+      if (checking) l10n().checkingNetworks,
+      for (final network in logos) network.name,
     ].whereType<String>().join(', ');
-    return Semantics(
+    final trailing = picked
+        ? const Icon(Icons.check_circle)
+        : pill || retry
+        ? null
+        : checking
+        ? const SizedBox.square(
+            key: ValueKey('network-checking'),
+            dimension: 18,
+            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+          )
+        : logos.isEmpty
+        ? null
+        : NetworkLogos.icons(icons: logos);
+    final tile = Semantics(
       container: true,
       button: true,
       enabled: reason == null,
@@ -804,6 +870,11 @@ class NewChatPersonTile extends StatelessWidget {
       child: ListTile(
         enabled: reason == null,
         selected: picked,
+        // The pill or Try again follows the tile, at the tile's own end
+        // padding.
+        contentPadding: pill || retry
+            ? const EdgeInsetsDirectional.only(start: 16, end: 8)
+            : null,
         leading: person.typed
             ? CircleAvatar(
                 backgroundColor: theme.colorScheme.secondaryContainer,
@@ -816,23 +887,49 @@ class NewChatPersonTile extends StatelessWidget {
               )
             : NewChatPersonAvatar(person),
         title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: reason != null
-            ? Text(reason, maxLines: 1, overflow: TextOverflow.ellipsis)
-            : detail == null || detail == person.name
+        subtitle: second == null
             ? null
-            : Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: picked
-            ? const Icon(Icons.check_circle)
-            : person.networks.isEmpty
-            ? null
-            : NetworkLogos.icons(
-                icons: [
-                  for (final network in person.networks)
-                    (icon: network.icon, name: network.name),
-                ],
+            : Text(
+                second,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: reason == null && failed.isNotEmpty
+                    ? TextStyle(color: theme.colorScheme.error)
+                    : null,
               ),
+        trailing: trailing,
         onTap: onTap,
       ),
+    );
+    if (!pill && !retry) return tile;
+    return Row(
+      children: [
+        Expanded(child: tile),
+        if (pill)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 24),
+            child: NewChatNetworkPill(
+              key: ValueKey('network-pill-${groupMemberKey(person)}'),
+              networks: networks!,
+              onPick: onPickNetwork,
+              onRetry: (bridge) => onRetryNetwork?.call(bridge),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: IconButton(
+              key: ValueKey('network-retry-${groupMemberKey(person)}'),
+              tooltip: l10n().tryAgain,
+              icon: const Icon(Icons.refresh_outlined),
+              onPressed: () {
+                for (final miss in failed) {
+                  onRetryNetwork!(miss.bridge);
+                }
+              },
+            ),
+          ),
+      ],
     );
   }
 }

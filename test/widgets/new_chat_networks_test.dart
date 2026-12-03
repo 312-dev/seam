@@ -130,7 +130,10 @@ class _Delivery extends NewChatDelivery {
   Future<Timeline> openTimeline(
     ExistingChat chat, {
     void Function()? onUpdate,
-  }) async => Timeline(room: chat.room, chunk: TimelineChunk(events: []));
+  }) async => Timeline(
+    room: chat.room,
+    chunk: TimelineChunk(events: []),
+  );
 }
 
 /// New Chat for a number that a Google Messages contact has, through the
@@ -209,7 +212,10 @@ void main() {
     bridges.resolve['imessage'] = reaches;
     await pump(tester);
     await pickSal(tester);
-    expect(bridges.requests, contains('GET imessage resolve_identifier/$_number'));
+    expect(
+      bridges.requests,
+      contains('GET imessage resolve_identifier/$_number'),
+    );
     // Google Messages lists Sal, so it is not asked.
     expect(
       bridges.requests,
@@ -239,7 +245,10 @@ void main() {
       'failure line', (tester) async {
     await pump(tester);
     await pickSal(tester);
-    expect(bridges.requests, contains('GET imessage resolve_identifier/$_number'));
+    expect(
+      bridges.requests,
+      contains('GET imessage resolve_identifier/$_number'),
+    );
     expect(networks, findsNothing);
     expect(checkFailed, findsNothing);
     expect(composerHint(tester), 'Google Messages');
@@ -264,15 +273,16 @@ void main() {
     expect(networks, findsNothing);
   });
 
-  testWidgets('iMessage not answering in time shows as failed', (
-    tester,
-  ) async {
+  testWidgets('iMessage not answering in time shows as failed', (tester) async {
     final never = Completer<http.Response>();
     bridges.resolve['imessage'] = () => never.future;
     await pump(tester);
     await tester.enterText(toField, _typed);
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // iMessage is asked as the number is typed.
     await tester.tap(find.text('Sal'));
     await tester.pump();
     expect(checkFailed, findsNothing);

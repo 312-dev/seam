@@ -72,6 +72,38 @@ class MergedNetwork {
 /// room ID looks like it, as those start with "!".
 const addNetworkChoice = 'add-network';
 
+/// Where a network menu [menuHeight] tall opens for [anchorContext]'s
+/// widget: 4 dp under it, lined up with its right edge when that is nearer
+/// the right of the screen and its left edge otherwise, or 4 dp above it
+/// when it does not fit below: in the composer the space below is the
+/// keyboard, which showMenu does not keep clear of by itself.
+RelativeRect networkMenuPosition(
+  BuildContext anchorContext,
+  double menuHeight,
+) {
+  final box = anchorContext.findRenderObject()! as RenderBox;
+  final overlay =
+      Overlay.of(anchorContext).context.findRenderObject()! as RenderBox;
+  final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+  const gap = 4.0;
+  // Read from the view: a Scaffold that resizes for the keyboard reports no
+  // bottom inset to its body.
+  final keyboard = MediaQueryData.fromView(
+    View.of(anchorContext),
+  ).viewInsets.bottom;
+  final spaceBelow =
+      overlay.size.height - keyboard - (topLeft.dy + box.size.height + gap);
+  final top = spaceBelow >= menuHeight
+      ? topLeft.dy + box.size.height + gap
+      : topLeft.dy - gap - menuHeight;
+  return RelativeRect.fromLTRB(
+    topLeft.dx,
+    top,
+    overlay.size.width - topLeft.dx - box.size.width,
+    0,
+  );
+}
+
 /// Opens a menu of [networks] 4 dp under [anchorContext]'s widget, lined up
 /// with its right edge when that is nearer the right of the screen and its
 /// left edge otherwise, on the app's menu rows ([MenuRows]): each network as
@@ -96,29 +128,11 @@ Future<String?> showMergedNetworkMenu(
 }) {
   final l10n = L10n.of(anchorContext);
   final theme = Theme.of(anchorContext);
-  final box = anchorContext.findRenderObject()! as RenderBox;
-  final overlay =
-      Overlay.of(anchorContext).context.findRenderObject()! as RenderBox;
-  final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-  // Opens below the anchor when the menu fits there, above it otherwise: in
-  // the composer the space below is the keyboard, which showMenu does not
-  // keep clear of by itself.
-  const gap = 4.0;
   final menuHeight = MenuRows.menuHeight(
     (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
     twoLineRows: networks.length,
     dividers: offerAddNetwork ? 1 : 0,
   );
-  // Read from the view: a Scaffold that resizes for the keyboard reports no
-  // bottom inset to its body.
-  final keyboard = MediaQueryData.fromView(
-    View.of(anchorContext),
-  ).viewInsets.bottom;
-  final spaceBelow =
-      overlay.size.height - keyboard - (topLeft.dy + box.size.height + gap);
-  final top = spaceBelow >= menuHeight
-      ? topLeft.dy + box.size.height + gap
-      : topLeft.dy - gap - menuHeight;
   final secondLine = theme.textTheme.bodySmall?.copyWith(
     color: theme.colorScheme.onSurfaceVariant,
   );
@@ -127,12 +141,7 @@ Future<String?> showMergedNetworkMenu(
     // Leaves focus where it is, so opening the menu from the composer does
     // not close the keyboard.
     requestFocus: false,
-    position: RelativeRect.fromLTRB(
-      topLeft.dx,
-      top,
-      overlay.size.width - topLeft.dx - box.size.width,
-      0,
-    ),
+    position: networkMenuPosition(anchorContext, menuHeight),
     constraints: const BoxConstraints(minWidth: 112, maxWidth: 280),
     items: [
       for (final network in networks)
