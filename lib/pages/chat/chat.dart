@@ -3058,21 +3058,14 @@ class ChatController extends State<ChatPageWithRoom>
   Timer? _storeInputTimeoutTimer;
   static const Duration _storeInputTimeout = Duration(milliseconds: 500);
 
-  /// Height of the composer overlay, which the timeline pads itself by.
+  /// Height of the composer overlay as last laid out, which the timeline
+  /// pads itself by, or null before its first layout.
   ///
   /// The composer changes height on every frame while the emoji picker,
   /// attachment panel or reply preview animates, so only the timeline's
-  /// padding listens to this; the rest of the chat does not rebuild.
+  /// padding and the scroll-down button listen to this; the rest of the
+  /// chat does not rebuild.
   final ValueNotifier<double?> inputBarHeight = ValueNotifier(null);
-
-  void updateInputBarHeight() {
-    RenderBox? renderBox;
-    if (inputBarKey.currentContext?.findRenderObject() != null) {
-      renderBox = inputBarKey.currentContext!.findRenderObject() as RenderBox;
-    }
-
-    inputBarHeight.value = renderBox?.size.height ?? 72.0;
-  }
 
   Locale? _suggestionEmojisLocale;
   List<Emoji> _suggestionEmojis = const [];
