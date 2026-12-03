@@ -20,6 +20,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../widgets/mxc_image_viewer.dart';
+import 'self_update_settings.dart';
 import 'settings.dart';
 
 /// The settings home: the profile, then the pages and actions in groups
@@ -207,6 +208,8 @@ class SettingsView extends StatelessWidget {
                             ),
                           ],
                         ),
+                        // Only in builds that update themselves.
+                        const SelfUpdateSettings(),
                         const SizedBox(height: 24),
                         SettingsGroup(
                           children: [

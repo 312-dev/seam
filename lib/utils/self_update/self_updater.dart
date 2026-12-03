@@ -3,7 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/self_update/github_release_updater.dart';
+import 'package:fluffychat/utils/self_update/linux_updater.dart';
 import 'package:fluffychat/utils/self_update/macos_updater.dart';
+import 'package:fluffychat/utils/windows_package.dart';
+import 'package:flutter/foundation.dart';
 
 /// How this build was distributed, from `--dart-define=SEAM_DISTRIBUTION=...`.
 /// Only the Linux packages set it: `appimage` and `tarball` are the direct
@@ -23,12 +27,28 @@ const String seamDistribution = String.fromEnvironment('SEAM_DISTRIBUTION');
 /// updates it, and store policies allow no other way.
 abstract class SelfUpdater {
   /// The updater of this build, made once.
-  static final Future<SelfUpdater> instance = _forThisBuild();
+  static Future<SelfUpdater> get instance => _instance ??= _forThisBuild();
+  static Future<SelfUpdater>? _instance;
+
+  /// Makes [instance] pick again, for tests that change the platform.
+  @visibleForTesting
+  static void debugReset() => _instance = null;
 
   static Future<SelfUpdater> _forThisBuild() async {
     if (PlatformInfos.isMacOS) return MacosUpdater.create();
+    if (PlatformInfos.isWindows && !WindowsPackage.isPackaged) {
+      return const WindowsInstallerUpdater();
+    }
+    if (PlatformInfos.isLinux) {
+      // Constants, so the snap and Flatpak builds compile both backends out.
+      if (_isAppImage) return AppImageUpdater();
+      if (_isTarball) return const LinuxTarballUpdater();
+    }
     return const UnavailableUpdater();
   }
+
+  static const bool _isAppImage = seamDistribution == 'appimage';
+  static const bool _isTarball = seamDistribution == 'tarball';
 
   /// Whether this build updates itself. When false, Settings shows no
   /// Updates section and nothing checks.
@@ -37,6 +57,10 @@ abstract class SelfUpdater {
   /// Whether the backend runs its own automatic checks (Sparkle does), so
   /// Seam's daily check at start stays out of its way.
   bool get schedulesOwnChecks;
+
+  /// Whether [install] puts the update in place (the AppImage), rather than
+  /// opening a download or another program.
+  bool get installsInPlace;
 
   /// Whether updates are looked for without being asked.
   Future<bool> getAutomaticChecks();
@@ -49,6 +73,10 @@ abstract class SelfUpdater {
   /// Gets [update] onto the machine: installs it where the backend can,
   /// otherwise opens its download.
   Future<UpdateInstallResult> install(UpdateAvailable update);
+
+  /// After [install] reported [UpdateInstalled]: starts the new version in
+  /// place of this one.
+  Future<void> restart();
 }
 
 /// What [SelfUpdater.checkNow] found.
@@ -126,6 +154,9 @@ class UnavailableUpdater implements SelfUpdater {
   bool get schedulesOwnChecks => false;
 
   @override
+  bool get installsInPlace => false;
+
+  @override
   Future<bool> getAutomaticChecks() async => false;
 
   @override
@@ -137,4 +168,7 @@ class UnavailableUpdater implements SelfUpdater {
   @override
   Future<UpdateInstallResult> install(UpdateAvailable update) async =>
       UpdateInstallFailed(UnsupportedError('This build has no self-updater'));
+
+  @override
+  Future<void> restart() async {}
 }

@@ -42,6 +42,9 @@ class MacosUpdater implements SelfUpdater {
   bool get schedulesOwnChecks => true;
 
   @override
+  bool get installsInPlace => false;
+
+  @override
   Future<bool> getAutomaticChecks() async =>
       await channel.invokeMethod<bool>('getAutomaticChecks') ?? false;
 
@@ -63,4 +66,8 @@ class MacosUpdater implements SelfUpdater {
   @override
   Future<UpdateInstallResult> install(UpdateAvailable update) async =>
       UpdateInstallFailed(UnsupportedError('Sparkle installs updates itself'));
+
+  /// Sparkle relaunches the app itself after installing.
+  @override
+  Future<void> restart() async {}
 }

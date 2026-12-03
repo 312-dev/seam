@@ -45,6 +45,7 @@ import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/shared_media_intake.dart';
+import 'package:fluffychat/utils/self_update/update_prompt.dart';
 import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/windows_activation.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
@@ -1117,7 +1118,7 @@ class ChatListController extends State<ChatList>
         ).store.getString(_serverStoreNamespace);
         Matrix.of(context).backgroundPush?.setupPush(context);
         UpdateNotifier.showUpdateDialog(context);
-        UpdateNotifier.showUpdateAvailableBanner(context);
+        UpdatePrompt.checkAtStart(context);
         // matrix: links Windows opened Seam with, and what its share sheet
         // handed Seam, now and later.
         if (PlatformInfos.isWindows) {

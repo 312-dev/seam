@@ -5489,5 +5489,27 @@
   "@uploadRefusedAsTooLarge": {
     "description": "The user's homeserver refused an attachment as too large although it advertises a higher limit, and the attachment could not be made smaller. server is the homeserver's name (matrix.org), size the smallest size it refused, such as 9.5 MB",
     "placeholders": {"server": {"type": "String"}, "size": {"type": "String"}}
-  }
+  },
+  "updates": "Updates",
+  "@updates": {"description": "Settings section title for how a directly downloaded build updates itself"},
+  "checkForUpdatesAutomatically": "Check for updates automatically",
+  "@checkForUpdatesAutomatically": {"description": "Switch in Settings, Updates: whether Seam looks for a newer version once a day at start"},
+  "checkForUpdatesNow": "Check now",
+  "@checkForUpdatesNow": {"description": "Row in Settings, Updates, that looks for a newer version right away"},
+  "checkingForUpdates": "Checking for updates…",
+  "@checkingForUpdates": {"description": "Shown under Check now while the check runs"},
+  "seamIsUpToDate": "Seam is up to date",
+  "@seamIsUpToDate": {"description": "Shown under Check now when no newer version exists"},
+  "updateCheckFailed": "Couldn't check for updates",
+  "@updateCheckFailed": {"description": "Shown under Check now when the check got no answer, for example offline"},
+  "installUpdate": "Update",
+  "@installUpdate": {"description": "Button that installs an available update"},
+  "updatingSeam": "Updating Seam to {version}…",
+  "@updatingSeam": {"description": "Shown while an update downloads and installs; version is the new version, such as 2.12.0", "placeholders": {"version": {"type": "String"}}},
+  "updateReadyRestart": "Seam {version} is installed. Restart to use it.",
+  "@updateReadyRestart": {"description": "Shown after an update was installed; version is the new version", "placeholders": {"version": {"type": "String"}}},
+  "restartApp": "Restart",
+  "@restartApp": {"description": "Button that quits Seam and starts the newly installed version"},
+  "updateInstallFailed": "The update could not be installed. Seam is unchanged.",
+  "@updateInstallFailed": {"description": "Shown when installing an update failed"}
 }

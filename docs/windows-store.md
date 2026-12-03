@@ -61,7 +61,7 @@ a private copy, which decides most of these.
 | Start with Windows | HKCU Run entry `Seam` | startup task `SeamStartup`, off until turned on, starts with `--hidden`; the user may also turn it off in Windows |
 | `matrix:` links | not registered | the manifest's protocol; a link opened while Seam runs is forwarded to it |
 | Share sheet | not listed: a share target needs package identity | listed for text, links, pictures and files; what is shared opens the share sheet as a dialog in the main window (`windows/runner/share_target.cpp`, `WindowsActivation`), forwarded like a link when Seam runs |
-| Updates | daily GitHub check, banner with the installer | the Store only |
+| Updates | daily GitHub check, banner with the installer (`WindowsInstallerUpdater`); Settings > Updates turns the check off or runs it now | the Store only; no Updates section |
 
 The two builds take the same single-instance lock (`windows/runner/main.cpp`),
 so only one of them runs at a time; starting the other brings the running one
