@@ -61,6 +61,68 @@ Future<MessagingStyleInformation?> Function(int id) shownMessagingStyle =
           .getActiveNotificationMessagingStyle(id: id)
     : null;
 
+/// [style], read back from the notification showing, with its people's
+/// pictures. Android hands back a person's picture only when it is a
+/// resource or a content URI, so the pictures given as bytes come back as
+/// none and a repost would show every earlier line, and the user, without
+/// one. Each gets the picture the first post gave it: the user's own, the
+/// chat's in a one-to-one chat, else the member's, or their initials.
+Future<MessagingStyleInformation?> _withPictures(
+  MessagingStyleInformation? style, {
+  required Room room,
+  required String? ownUserId,
+  required Uint8List? ownPicture,
+  required String sender,
+  required Uint8List? senderPicture,
+  required Future<Uint8List?> Function(Uri? uri) picture,
+}) async {
+  if (style == null) return null;
+  final pictures = <String?, Uint8List?>{
+    ownUserId: ownPicture,
+    if (sender.isNotEmpty) sender: senderPicture,
+  };
+  Future<Person?> withPicture(Person? person) async {
+    if (person == null || person.icon != null) return person;
+    final key = person.key;
+    final Uint8List? bytes;
+    if (pictures.containsKey(key)) {
+      bytes = pictures[key];
+    } else {
+      final avatar = room.isOneToOne || key == null
+          ? room.chatAvatar
+          : room.unsafeGetUserFromMemoryOrFallback(key).avatarUrl;
+      bytes = pictures[key] =
+          await picture(avatar) ??
+          await renderFallbackAvatar(person.name ?? key ?? '');
+    }
+    if (bytes == null) return person;
+    return Person(
+      bot: person.bot,
+      icon: ByteArrayAndroidIcon(bytes),
+      important: person.important,
+      key: person.key,
+      name: person.name,
+      uri: person.uri,
+    );
+  }
+
+  return MessagingStyleInformation(
+    (await withPicture(style.person))!,
+    conversationTitle: style.conversationTitle,
+    groupConversation: style.groupConversation,
+    messages: [
+      for (final message in style.messages ?? const <Message>[])
+        Message(
+          message.text,
+          message.timestamp,
+          await withPicture(message.person),
+          dataMimeType: message.dataMimeType,
+          dataUri: message.dataUri,
+        ),
+    ],
+  );
+}
+
 /// What `_tryPushHelper` has learned about a push, for the failure handling
 /// in [pushHelper].
 class _PushProgress {
@@ -435,7 +497,15 @@ Future<int?> _showMessageNotification({
     media: media,
   );
 
-  final messagingStyleInformation = await shownMessagingStyle(id);
+  final messagingStyleInformation = await _withPictures(
+    await shownMessagingStyle(id),
+    room: room,
+    ownUserId: client.userID,
+    ownPicture: userAvatarFile,
+    sender: event.senderId,
+    senderPicture: senderIcon,
+    picture: picture,
+  );
   final activeMessages = messagingStyleInformation?.messages;
   final standIn = replacing?.line == null
       ? null

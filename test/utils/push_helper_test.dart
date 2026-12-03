@@ -137,14 +137,41 @@ class _FakePlugin extends Fake implements FlutterLocalNotificationsPlugin {
 
   /// The messaging style of the notification [id] while it shows, as
   /// Android reads it back: a copy.
+  ///
+  /// As the plugin's getActiveNotificationMessagingStyle reads it: a
+  /// person's picture comes back only when it is a drawable resource or a
+  /// content URI, so one given as bytes comes back as none.
   MessagingStyleInformation? styleOf(int id) {
     final style = active[id]?.details?.android?.styleInformation;
     if (style is! MessagingStyleInformation) return null;
+    Person? readBack(Person? person) => person == null
+        ? null
+        : Person(
+            bot: person.bot,
+            icon:
+                person.icon is DrawableResourceAndroidIcon ||
+                    person.icon is ContentUriAndroidIcon
+                ? person.icon
+                : null,
+            important: person.important,
+            key: person.key,
+            name: person.name,
+            uri: person.uri,
+          );
     return MessagingStyleInformation(
-      style.person,
+      readBack(style.person)!,
       conversationTitle: style.conversationTitle,
       groupConversation: style.groupConversation,
-      messages: [...?style.messages],
+      messages: [
+        for (final message in style.messages ?? const <Message>[])
+          Message(
+            message.text,
+            message.timestamp,
+            readBack(message.person),
+            dataMimeType: message.dataMimeType,
+            dataUri: message.dataUri,
+          ),
+      ],
     );
   }
 
@@ -954,6 +981,97 @@ void main() {
         android.channels,
         contains(AndroidConversationNotifications.channelIdOf(_roomId)),
       );
+    });
+  });
+
+  group('a conversation\'s next message', () {
+    const alex = '@alex:example.org';
+    final ownPicture = Uri.parse('mxc://example.org/me');
+    late Uint8List ownIcon;
+
+    setUp(() async {
+      final room = _knownRoom(client);
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': 'Alex'},
+          senderId: alex,
+          stateKey: alex,
+        ),
+      );
+      // The user's own picture, from the cache.
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {
+            'membership': 'join',
+            'displayname': 'Me',
+            'avatar_url': '$ownPicture',
+          },
+          senderId: _userId,
+          stateKey: _userId,
+        ),
+      );
+      client.homeserver = Uri.parse('https://example.org');
+      ownIcon = (await renderFallbackAvatar('Me myself'))!;
+      await client.database.storeFile(
+        ownPicture.getThumbnail(
+          client,
+          width: 128,
+          height: 128,
+          method: ThumbnailMethod.crop,
+          animated: false,
+        ),
+        ownIcon,
+        0,
+      );
+      final server = {
+        r'$lunch': _message(room, 'Lunch at noon?', id: r'$lunch'),
+        r'$later': Event(
+          content: {'msgtype': MessageTypes.Text, 'body': 'Count me in'},
+          type: EventTypes.Message,
+          eventId: r'$later',
+          senderId: alex,
+          originServerTs: DateTime(2026, 12, 1, 11, 25),
+          room: room,
+        ),
+      };
+      client.loadEvent = () async => server[client.fetching!.eventId];
+    });
+
+    PushNotification pushOf(String eventId) =>
+        PushNotification(devices: _devices, roomId: _roomId, eventId: eventId);
+
+    MessagingStyleInformation posted(int index) =>
+        plugin.notifications[index].details!.android!.styleInformation!
+            as MessagingStyleInformation;
+
+    Uint8List? iconOf(Person? person) =>
+        (person?.icon as ByteArrayAndroidIcon?)?.data;
+
+    test('keeps every sender\'s picture and the user\'s own', () async {
+      await push(pushOf(r'$lunch'));
+      await push(pushOf(r'$later'));
+
+      final first = posted(0);
+      final second = posted(1);
+      expect(second.messages!.map((m) => m.text), [
+        'Lunch at noon?',
+        'Count me in',
+      ]);
+      final drewIcon = iconOf(first.messages!.single.person);
+      expect(drewIcon, isNotNull);
+      expect(iconOf(first.person), ownIcon);
+      // Read back from the shade, the first line and the user lost their
+      // pictures; the repost gives each its own again.
+      expect(iconOf(second.messages![0].person), drewIcon);
+      expect(iconOf(second.messages![1].person), isNotNull);
+      expect(
+        iconOf(second.messages![1].person),
+        isNot(drewIcon),
+        reason: 'Alex has a picture of his own',
+      );
+      expect(iconOf(second.person), ownIcon);
     });
   });
 
