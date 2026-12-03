@@ -2333,11 +2333,13 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   /// Whether the single selected message can be reported to the account's
-  /// server: one that was sent, and not by someone on a bridged network,
-  /// whose network the report would not reach.
+  /// server: one that was sent, by someone other than the user, and not by
+  /// someone on a bridged network, whose network the report would not
+  /// reach.
   bool get canReportSelectedEvent =>
       actionEvents.length == 1 &&
       actionEvents.single.status.isSent &&
+      actionEvents.single.senderId != actionEvents.single.room.client.userID &&
       !NetworkColors.isFromBridge(actionEvents.single);
 
   /// Blocks the selected message's sender after a confirmation: the same
@@ -2828,27 +2830,27 @@ class ChatController extends State<ChatPageWithRoom>
     return true;
   }
 
-  /// The message whose right-click menu is open (see
-  /// showMessageContextMenu). While there is one, the selection's actions,
-  /// and whether each is offered, are about it alone, and the selection, if
-  /// any, stays as it is.
+  /// The message whose menu is open (see showMessageContextMenu), opened by
+  /// a right click or a long press. While there is one, the selection's
+  /// actions, and whether each is offered, are about it alone, and the
+  /// selection, if any, stays as it is.
   Event? _menuEvent;
 
-  /// The messages the selection's actions run on: the message whose
-  /// right-click menu is open, or else the selected ones.
+  /// The messages the selection's actions run on: the message whose menu
+  /// is open, or else the selected ones.
   List<Event> get actionEvents {
     final menuEvent = _menuEvent;
     return menuEvent == null ? selectedEvents : [menuEvent];
   }
 
-  /// Points the selection's actions at [event] for its right-click menu,
-  /// until [closeMenu].
+  /// Points the selection's actions at [event] for its menu, until
+  /// [closeMenu].
   void openMenuFor(Event event) => _menuEvent = event;
 
   void closeMenu() => _menuEvent = null;
 
-  /// Ends an action on [actionEvents]: one from a right-click menu leaves
-  /// the selection as it is; one from the selection clears it.
+  /// Ends an action on [actionEvents]: one from a message's menu leaves the
+  /// selection as it is; one from the selection clears it.
   void _endAction() {
     if (_menuEvent != null) {
       _menuEvent = null;
@@ -2857,8 +2859,8 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
-  /// Whether a message's right-click menu is open. Its own reaction row
-  /// stands in for the picker under the selected message meanwhile.
+  /// Whether a message's menu is open. Its reaction pill stands in for the
+  /// picker under the selected message meanwhile.
   bool messageMenuOpen = false;
 
   void setMessageMenuOpen(bool open) => setState(() => messageMenuOpen = open);
@@ -2911,7 +2913,7 @@ class ChatController extends State<ChatPageWithRoom>
 
   void editSelectedEventAction() {
     // The edit goes to the composer, which selection mode hides, so it
-    // ends a selection even from a message's right-click menu.
+    // ends a selection even from a message's menu.
     _startEditingEvent(actionEvents.first, clearSelection: true);
   }
 

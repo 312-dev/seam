@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
@@ -70,7 +71,11 @@ class _Interaction implements TimelineInteraction {
   @override
   String? failedNetworkName(Event event) => null;
   @override
-  void onContextMenu(Event event, Offset position) {}
+  void onContextMenu(
+    Event event,
+    LiftableBubbleState bubble, {
+    bool byKeyboard = false,
+  }) {}
   @override
   void onInfo(Event event) {}
   @override

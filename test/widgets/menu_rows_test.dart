@@ -39,19 +39,11 @@ Finder _menuPanel() => find.byWidgetPredicate(
   (w) => w.runtimeType.toString().startsWith('_PopupMenu<'),
 );
 
-/// The open menu's rows that run an action: enabled, and not the message
-/// menu's row of reactions.
-List<Element> _actionRows() => [
-  for (final row
-      in find
-          .byWidgetPredicate((w) => w is PopupMenuItem && w.enabled)
-          .evaluate())
-    if (find
-        .descendant(of: _self(row), matching: find.byType(IconButton))
-        .evaluate()
-        .isEmpty)
-      row,
-];
+/// The open menu's rows that run an action: the enabled ones.
+List<Element> _actionRows() => find
+    .byWidgetPredicate((w) => w is PopupMenuItem && w.enabled)
+    .evaluate()
+    .toList();
 
 Color? _paintedColor(WidgetTester tester, Finder widget) => tester
     .widget<RichText>(
@@ -281,8 +273,6 @@ void main() {
           kind: PointerDeviceKind.mouse,
         );
         await settle(tester);
-        // The reaction row overflows by a few pixels in the test font.
-        tester.takeException();
         expect(
           _expectRows(
             tester,
@@ -290,15 +280,39 @@ void main() {
             icon: 20,
             destructive: {'Report message', 'Block user'},
           ),
-          containsAllInOrder(['Reply', 'Copy to clipboard', 'Message info']),
+          containsAllInOrder([
+            'Reply',
+            'Copy to clipboard',
+            'Message info',
+            'Select',
+          ]),
         );
       },
     );
 
-    testWidgets('phone: a selected message\'s menu has 48 dp rows with '
+    testWidgets('phone: a message\'s long-press menu has 48 dp rows with '
         '24 dp icons, Report and Block in the error colour', (tester) async {
       await open(tester, const Size(412, 915));
       await tester.longPress(find.text(body));
+      await settle(tester);
+      expect(
+        _expectRows(
+          tester,
+          height: 48,
+          icon: 24,
+          destructive: {'Report message', 'Block user'},
+        ),
+        containsAllInOrder(['Reply', 'Message info', 'Report message']),
+      );
+    });
+
+    testWidgets('phone: a selected message\'s menu has 48 dp rows with '
+        '24 dp icons, Report and Block in the error colour', (tester) async {
+      await open(tester, const Size(412, 915));
+      // Selected from its long-press menu.
+      await tester.longPress(find.text(body));
+      await settle(tester);
+      await tester.tap(find.text('Select'));
       await settle(tester);
       await tester.tap(
         find.byTooltip(

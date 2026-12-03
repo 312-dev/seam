@@ -13,7 +13,8 @@ import 'package:material_ui/material_ui.dart';
 /// Opens the emoji picker to react with any emoji, in the shell of the
 /// composer's emoji popover (see EmojiPopover): the menu surface, its size
 /// and corners, here with its top left at [position] in window coordinates,
-/// where the message's right-click menu opened, kept inside the window.
+/// where the button in the message menu's reaction pill was, kept inside
+/// the window.
 /// Returns the emoji picked, or null when the popover is dismissed.
 Future<String?> pickReactionEmoji(BuildContext context, Offset position) =>
     showGeneralDialog<String>(

@@ -76,7 +76,7 @@ class Haptics {
     if (_active) HapticFeedback.mediumImpact();
   }
 
-  /// A long press opened the message menu with its reaction bar, the
+  /// A long press opened the message menu with its reaction pill, the
   /// moment iMessage opens its tapback menu.
   void messageMenuOpened() {
     if (_active) HapticFeedback.heavyImpact();

@@ -63,8 +63,8 @@ void main() {
   );
 
   /// Shows [event] in a chat with [others] older than it, its own bubble in
-  /// [networkColor] when given, and returns what a long press on it
-  /// selected.
+  /// [networkColor] when given, and returns the messages whose menu a long
+  /// press opened.
   Future<List<Event>> pumpMessage(
     WidgetTester tester,
     Event event, {
@@ -76,7 +76,7 @@ void main() {
       room: room,
       chunk: TimelineChunk(events: [event, ...others]),
     );
-    final selected = <Event>[];
+    final opened = <Event>[];
     await tester.pumpWidget(
       Provider<MatrixState>.value(
         value: _FakeMatrix(client),
@@ -90,7 +90,9 @@ void main() {
                 Message(
                   event,
                   bigEmojis: bigEmojis,
-                  onSelect: selected.add,
+                  onSelect: (_) {},
+                  onContextMenu: (event, _, {byKeyboard = false}) =>
+                      opened.add(event),
                   onInfoTab: (_) {},
                   scrollToEventId: (_) {},
                   onSwipe: () {},
@@ -109,7 +111,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return selected;
+    return opened;
   }
 
   /// The colours along the edges of the bubble holding [body].
@@ -254,12 +256,14 @@ void main() {
     });
   }
 
-  testWidgets('a long press on a big emoji still selects it', (tester) async {
+  testWidgets('a long press on a big emoji still opens its menu', (
+    tester,
+  ) async {
     final event = textEvent('🎉', own: true);
-    final selected = await pumpMessage(tester, event);
+    final opened = await pumpMessage(tester, event);
     await tester.longPress(find.text('🎉', findRichText: true));
     await tester.pumpAndSettle();
-    expect(selected, [event]);
+    expect(opened, [event]);
   });
 
   testWidgets('the jump highlight lies over a big emoji, as over a photo', (

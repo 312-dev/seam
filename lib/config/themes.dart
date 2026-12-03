@@ -122,6 +122,15 @@ abstract class FluffyThemes {
   /// Material 3 elevation level 2, the level of menus.
   static const double menuElevation = 3;
 
+  /// The scrim under a surface lifted over the app, a chat's peek and a
+  /// message's menu: the theme's scrim colour at this opacity, over what is
+  /// behind blurred with a sigma of [liftScrimBlur]. Both rise with the
+  /// surface.
+  static const double liftScrimOpacity = 0.32;
+
+  /// The blur of the scrim under a lifted surface, see [liftScrimOpacity].
+  static const double liftScrimBlur = 16;
+
   static ThemeData buildTheme(
     BuildContext context,
     Brightness brightness, [
