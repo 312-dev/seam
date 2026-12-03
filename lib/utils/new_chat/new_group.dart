@@ -238,7 +238,8 @@ class NewChatDelivery {
     return preferredGroupType(await directory.groupTypes(bridge));
   }
 
-  /// Whether [bridge] reaches [identifier]; null when it does not.
+  /// Whether [bridge] reaches [identifier]; null when it does not. An
+  /// answer is reused for [BridgeDirectory.lifetime].
   Future<BridgeUser?> resolveOnNetwork(
     Client client,
     BridgeInfo bridge,
@@ -246,7 +247,7 @@ class NewChatDelivery {
   ) {
     final directory = BridgeDirectory.forClient(client);
     if (directory == null) throw StateError('Not logged in');
-    return directory.api.resolveIdentifier(bridge, identifier);
+    return directory.resolve(bridge, identifier);
   }
 
   /// The user's bridge that [room] is a portal of; null when it is not one
