@@ -585,7 +585,10 @@ directory:
    later can share only the contacts the user picks; that counts as
    allowed, and only those are read. iOS asks once, so the row is not
    shown while the system has refused (`PhoneContacts.shouldOffer`): after
-   a refusal at its prompt, or with access off in Settings.
+   a refusal at its prompt, or with access off in Settings. The address
+   book is read afresh each time New Chat or Add people opens
+   (`PhoneContacts.load`), so a contact added while Seam runs is listed
+   the next time either opens.
 
 Contact list and address book entries are matched here
 (`matchesPersonQuery`): the name, an email, or a contact's handle (an

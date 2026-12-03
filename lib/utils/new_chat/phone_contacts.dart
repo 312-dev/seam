@@ -19,8 +19,6 @@ import 'package:matrix/matrix.dart';
 class PhoneContacts {
   PhoneContacts._();
 
-  static Future<List<PhoneBookEntry>>? _loaded;
-
   /// Whether this platform has an address book New Chat reads.
   static bool get isSupported => PlatformInfos.isAndroid || PlatformInfos.isIOS;
 
@@ -82,15 +80,11 @@ class PhoneContacts {
   static Future<void> decline() =>
       AppSettings.phoneContactsDeclined.setItem(true);
 
-  /// The address book's people with a number or email, read once per app
-  /// run. Empty when not allowed.
-  static Future<List<PhoneBookEntry>> load() =>
-      _loaded ??= _load().then((entries) {
-        if (entries.isEmpty) _loaded = null;
-        return entries;
-      });
-
-  static Future<List<PhoneBookEntry>> _load() async {
+  /// The address book's people with a number or email, read afresh on each
+  /// call, so a contact added while Seam runs (its process lives for days on
+  /// Android) is there the next time New Chat opens. Empty when not
+  /// allowed. The plugin reads off the UI thread on Android and iOS.
+  static Future<List<PhoneBookEntry>> load() async {
     if (!await isAllowed()) return const [];
     try {
       final contacts = await FlutterContacts.getAll(
