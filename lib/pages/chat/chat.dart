@@ -152,6 +152,21 @@ class ChatPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final page = _buildPage(context);
+    // On desktop a chat looks the same wherever it shows. Beside the chat
+    // list (TwoColumnLayout) and in a chat window (ChatWindowPane) it takes
+    // the pane's theme, and on its own in a main window too narrow for two
+    // columns it takes it here. The theme is the same there, so the Theme
+    // is always in the tree and a change of layout does not rebuild the
+    // chat below it.
+    if (!PlatformInfos.isDesktop || sheet != null) return page;
+    return Theme(
+      data: FluffyThemes.cardPaneTheme(Theme.of(context)),
+      child: page,
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     final contactId = this.contactId;
     if (contactId != null) return _buildMerged(context, contactId);
     final room =

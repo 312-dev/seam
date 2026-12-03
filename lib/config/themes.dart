@@ -253,10 +253,12 @@ abstract class FluffyThemes {
     );
   }
 
-  /// The theme inside the column-mode chat card (TwoColumnLayout) and a chat
-  /// window (ChatWindowPane), which looks the same. The card's colour,
+  /// The theme inside the column-mode chat card (TwoColumnLayout), a chat
+  /// window (ChatWindowPane) and, on desktop, a chat on its own in a narrow
+  /// main window (ChatPage), which all look the same. The card's colour,
   /// surfaceContainerLow, stands in for surface, so scaffolds, app bars,
-  /// chips and the composer's backdrop blend into the card.
+  /// chips and the composer's backdrop blend into the card. Applied to a
+  /// theme it already shaped, it changes nothing.
   static ThemeData cardPaneTheme(ThemeData theme) {
     final cardColor = theme.colorScheme.surfaceContainerLow;
     return theme.copyWith(
