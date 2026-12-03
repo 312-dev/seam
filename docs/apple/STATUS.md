@@ -371,6 +371,21 @@ typing indicators, read status, app lock, one-time-code detection.
   macOS version, so iPhone and Mac share one record (universal purchase). A voice message was
   transcribed on the Mac. `flutter` on this Mac must be `fvm flutter`: Homebrew's own SDK is
   older than `.fvmrc` and breaks the kernel cache.
+- 2026-12-03: TestFlight and iPad. Beta App Review approved iOS and macOS 2.11.6 (3635); both
+  are in the external group "Public", whose link `https://testflight.apple.com/join/wcnKmm5D`
+  accepts testers. Neither build was installed through that link. The macOS 3635 build is arm64
+  only, because `macos/Runner.xcodeproj` sets `ARCHS = arm64` for Release and Profile; with those
+  two lines removed, `webcrypto` 0.6.1 fails to link for x86_64 (its Apple x86_64 source list
+  lacks BoringSSL's `fiat_p256_adx` assembly, google/webcrypto.dart issue 446), and 0.6.2 links.
+  A universal build with 0.6.2 ran under Rosetta as bob, listed chats, opened one and sent a
+  message; sign-in and encryption were not exercised there. First iPad run, on the iPad Pro
+  13-inch (M5) simulator in portrait, as a test user on a second local Synapse
+  (`seam-test-synapse2`, port 8010, data in `~/Repos/seam-apple-tools/synapse2`): the welcome
+  page, password sign-in, the chat list beside a chat in two columns, and the lifted message
+  menu on an own and on another member's message. Not seen on iPad: landscape, Split View, a
+  hardware keyboard, and anything on a device. The helper scripts and the first test server's
+  data under `~/.cache/seam-apple` were deleted by something outside this work on 2026-12-02;
+  the signing scripts now live in `~/Repos/seam-apple-tools/sign`.
 - 2026-12-02: Escape closes a chat peek on macOS, Windows and iOS (an iPad with a keyboard).
   The peek's Escape binding sat on a node set to `autofocus`, which takes the focus only where
   nothing in the scope has it, and the chat list's scope always did, so Escape went to the list;
