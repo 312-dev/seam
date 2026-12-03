@@ -4,6 +4,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -22,9 +23,10 @@ class _Matrix extends FakeMatrix {
   bool get isMultiAccount => false;
 }
 
-/// Where the right-click menu of a message opens. In the two-pane layout the
-/// chat sits in a nested navigator whose overlay starts right of the chat
-/// list, while the menu is shown in the root overlay.
+/// Where a message's menu opens: around the message's own bubble, lined up
+/// with it, and inside the chat's pane. In the two-pane layout the chat sits
+/// in a nested navigator whose overlay starts right of the chat list, while
+/// the menu covers the whole window from the root overlay.
 void main() {
   late FakeChatListClient client;
   const listWidth = 400.0;
@@ -100,46 +102,55 @@ void main() {
     await settle(tester);
   }
 
-  /// Right-clicks the message and returns the cursor and the menu's bounds.
-  Future<(Offset, Rect)> rightClick(WidgetTester tester) async {
-    final cursor = tester.getCenter(find.text('Right click me'));
+  final menu = find.byKey(const ValueKey('message-menu'));
+  final lifted = find.byKey(const ValueKey('message-menu-bubble'));
+  final pill = find.byKey(const ValueKey('message-menu-pill'));
+  final card = find.byKey(const ValueKey('message-menu-card'));
+
+  /// Right-clicks the message and returns where its bubble was.
+  Future<Rect> rightClick(WidgetTester tester) async {
+    final message = find.text('Right click me', findRichText: true);
+    final bubble = tester.getRect(
+      find.ancestor(of: message, matching: find.byType(LiftableBubble)),
+    );
     await tester.tapAt(
-      cursor,
+      tester.getCenter(message),
       buttons: kSecondaryButton,
       kind: PointerDeviceKind.mouse,
     );
     await settle(tester);
-    // The reaction row overflows by a few pixels in the test font.
-    tester.takeException();
-    final menu = find.byWidgetPredicate(
-      (w) => w.runtimeType.toString() == '_PopupMenu<Object>',
-    );
     expect(menu, findsOneWidget);
-    return (cursor, tester.getRect(menu));
+    return bubble;
   }
 
-  /// A menu too tall for the space below the cursor opens upwards, so the
-  /// cursor is at its top or bottom edge.
-  void expectAnchoredVertically(Offset cursor, Rect menu) {
-    expect(
-      [menu.top, menu.bottom].any((edge) => (edge - cursor.dy).abs() < 1),
-      isTrue,
-      reason: 'cursor ${cursor.dy} is not at the menu edge $menu',
-    );
+  /// The lifted bubble, the pill and the card all start at the bubble's
+  /// left edge, the bubble at its own size and the card inside [pane].
+  void expectAroundBubble(WidgetTester tester, Rect bubble, Rect pane) {
+    final picture = tester.getRect(lifted);
+    expect(picture.left, bubble.left);
+    expect(picture.size, bubble.size);
+    expect(tester.getRect(pill).left, bubble.left);
+    expect(tester.getRect(card).left, bubble.left);
+    expect(tester.getRect(pill).top, greaterThanOrEqualTo(pane.top + 8));
+    expect(tester.getRect(card).bottom, lessThanOrEqualTo(pane.bottom - 8));
   }
 
-  testWidgets('opens at the cursor beside a chat list pane', (tester) async {
+  testWidgets('beside a chat list pane it stays in the chat\'s pane, its '
+      'scrim over the whole window', (tester) async {
     await open(tester, twoPane: true);
-    final (cursor, menu) = await rightClick(tester);
-    expect(cursor.dx, greaterThan(listWidth));
-    expect(menu.left, closeTo(cursor.dx, 1));
-    expectAnchoredVertically(cursor, menu);
+    final bubble = await rightClick(tester);
+    expect(bubble.left, greaterThan(listWidth));
+    expectAroundBubble(
+      tester,
+      bubble,
+      const Rect.fromLTRB(listWidth, 0, 1600, 900),
+    );
+    expect(tester.getRect(menu), Offset.zero & const Size(1600, 900));
   });
 
-  testWidgets('opens at the cursor in a single pane', (tester) async {
+  testWidgets('in a single pane it lines up with the bubble', (tester) async {
     await open(tester, twoPane: false);
-    final (cursor, menu) = await rightClick(tester);
-    expect(menu.left, closeTo(cursor.dx, 1));
-    expectAnchoredVertically(cursor, menu);
+    final bubble = await rightClick(tester);
+    expectAroundBubble(tester, bubble, Offset.zero & const Size(1200, 900));
   });
 }
