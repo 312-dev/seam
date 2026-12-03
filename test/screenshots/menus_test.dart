@@ -11,9 +11,9 @@
 //
 // On a 1440x900 Windows window, the right-click menu of a chat row and of a
 // message and the chat's ⋮ menu (desktop.png); on a 412x915 phone, the
-// overflow menus that a long press on a chat and on a message lead to and
-// the chat's ⋮ menu (phone.png); both in sheet.png. The open menus'
-// measurements are printed.
+// overflow menus that a long press on a chat and Select in a message's
+// long-press menu lead to and the chat's ⋮ menu (phone.png); both in
+// sheet.png. The open menus' measurements are printed.
 
 import 'dart:io';
 import 'dart:math' as math;
@@ -54,8 +54,12 @@ Finder _self(Element element) =>
 
 Finder _entries() => find.byWidgetPredicate((w) => w is PopupMenuEntry);
 
+/// The open menu's panel: a popup menu's, or the action card of a message's
+/// menu.
 Finder _panel() => find.byWidgetPredicate(
-  (w) => w.runtimeType.toString().startsWith('_PopupMenu<'),
+  (w) =>
+      w.runtimeType.toString().startsWith('_PopupMenu<') ||
+      w.key == const ValueKey('message-menu-card'),
 );
 
 /// The PopupMenuButton around [inside].
@@ -351,8 +355,6 @@ void main() {
         kind: PointerDeviceKind.mouse,
       );
       await settle(tester);
-      // The reaction row overflows by a few pixels in the test font.
-      tester.takeException();
       _measure(tester, 'desktop message');
       final message = await shot(
         tester,
@@ -392,6 +394,10 @@ void main() {
     await tester.longPress(find.text(_body));
     await settle(tester);
     await tester.tap(
+      find.text(L10n.of(tester.element(find.text(_body))).select),
+    );
+    await settle(tester);
+    await tester.tap(
       _menuButton(
         find.byTooltip(
           MaterialLocalizations.of(
@@ -406,7 +412,7 @@ void main() {
     await closeMenu(tester);
     save('phone', [
       ('Chat, long press then More', chat),
-      ('Message, long press then menu', message),
+      ('Message, long press, Select, then menu', message),
       ('Chat, its menu', chatMenuImage),
     ]);
     await finishFakeChatList(tester, client);

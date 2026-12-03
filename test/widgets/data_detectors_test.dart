@@ -424,8 +424,8 @@ void main() {
       expect(detector.ran, [('(404) 555-0123', 2)]);
     });
 
-    testWidgets('a long-press on the span selects the message, as anywhere '
-        'else on it', (tester) async {
+    testWidgets('a long-press on the span opens the message\'s menu, as '
+        'anywhere else on it', (tester) async {
       final (chat, _) = await open(tester, [
         (r'$own', client.userID!, _phoneText),
       ]);
@@ -433,7 +433,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PopupMenuItem<DetectionAction>), findsNothing);
       expect(detector.ran, isEmpty);
-      expect(chat.selectedEvents.map((e) => e.eventId), [r'$own']);
+      expect(find.byKey(const ValueKey('message-menu')), findsOneWidget);
+      expect(chat.selectedEvents, isEmpty);
     });
   });
 

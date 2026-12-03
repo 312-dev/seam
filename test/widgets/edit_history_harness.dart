@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -49,7 +50,7 @@ class EditHistoryInteraction implements TimelineInteraction {
   @override
   String? failedNetworkName(Event event) => null;
   @override
-  void onContextMenu(Event event, Offset position) {}
+  void onContextMenu(Event event, LiftableBubbleState bubble) {}
   @override
   void onInfo(Event event) {}
   @override

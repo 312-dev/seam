@@ -11,6 +11,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_keyline.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
 import 'package:fluffychat/pages/chat/events/state_message.dart';
@@ -388,8 +389,8 @@ class _ChatTimelineInteraction implements TimelineInteraction {
   void onEditHistory(Event? event) => controller.showEditHistory(event);
 
   @override
-  void onContextMenu(Event event, Offset position) =>
-      showMessageContextMenu(controller, event, position);
+  void onContextMenu(Event event, LiftableBubbleState bubble) =>
+      showMessageContextMenu(controller, event, bubble);
 
   @override
   void onInfo(Event event) => controller.showEventInfo(event);

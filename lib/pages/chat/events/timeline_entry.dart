@@ -5,6 +5,7 @@
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat/events/edit_history_stack.dart';
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/pages/chat/events/state_event_group.dart';
@@ -80,7 +81,8 @@ abstract interface class TimelineInteraction {
   /// The key the "New messages" divider is built with.
   Key? get readMarkerKey;
 
-  /// Whether any message is selected, so that a long press selects too.
+  /// Whether any message is selected: each message then shows its check,
+  /// which a tap toggles, and a long press on a bubble opens no menu.
   bool get selecting;
   bool get hideReactionPicker;
 
@@ -100,7 +102,9 @@ abstract interface class TimelineInteraction {
   /// The network an own message was sent through in a chat linked across
   /// networks, or null in a chat with one network.
   String? failedNetworkName(Event event);
-  void onContextMenu(Event event, Offset position);
+
+  /// Opens the menu of [event], whose [bubble] it lifts over the chat.
+  void onContextMenu(Event event, LiftableBubbleState bubble);
   void onInfo(Event event);
   void onSwipe(Event event);
   void onMention(Event event);

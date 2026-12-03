@@ -2,9 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:ui' as ui;
+
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
+import 'package:fluffychat/pages/chat/message_menu_layout.dart';
 import 'package:fluffychat/pages/chat/reaction_emoji_popover.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
@@ -12,6 +16,8 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -30,37 +36,52 @@ enum _MessageAction {
   resendViaFallback,
   replayEffect,
   editHistory,
+  select,
 }
 
-/// A quick reaction picked from the row at the top of the menu.
+/// A quick reaction picked from the pill above the bubble.
 class _React {
   final String emoji;
   const _React(this.emoji);
 }
 
-/// The button at the end of the reaction row, which picks any emoji.
+/// The button at the end of the reaction pill, which picks any emoji in a
+/// popover opened at [position], where the button was.
 class _PickReaction {
-  const _PickReaction();
+  final Offset position;
+  const _PickReaction(this.position);
 }
 
-/// Shows the actions for [event] at [position], as opened by a right click.
+/// Shows the actions for [event] the way iMessage shows its tapback menu,
+/// as a right click or a long press on the message's [bubble] opens it: the
+/// rest of the window dims, the bubble is lifted over it, the quick
+/// reactions sit in a pill above it and the actions in a card below it. The
+/// bubble slides, and a tall one shrinks, for all three to fit in the chat
+/// pane (see [MessageMenuLayout]). A tap beside them, Escape or Back puts
+/// the bubble back.
 ///
 /// Each action is the one the selection app bar runs, pointed at this
 /// message alone ([ChatController.openMenuFor]): nothing is selected, and a
 /// selection made before stays as it is. Replying and editing end it, as
-/// they need the composer that selection mode hides.
+/// they need the composer that selection mode hides. Select, the last
+/// action, checks the message, which starts selection mode.
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
-  Offset position,
+  LiftableBubbleState bubble,
 ) async {
-  if (event.redacted) return;
+  if (event.redacted || controller.messageMenuOpen) return;
   final context = controller.context;
   final l10n = L10n.of(context);
   // Reacting to and replying to this message happen in its own room, which
   // in a merged contact's chat need not be the room the composer sends to.
   final room = controller.roomForEvent(event, SendAction.reaction);
   controller.openMenuFor(event);
+  controller.setMessageMenuOpen(true);
+  // The menu draws the bubble as it was last painted: let the frame under
+  // way finish painting it.
+  await SchedulerBinding.instance.endOfFrame;
+  if (!context.mounted) return;
 
   final timeline = controller.timeline;
   final sentReactions = timeline == null
@@ -76,15 +97,11 @@ Future<void> showMessageContextMenu(
             .whereType<String>()
             .toSet();
 
-  // showMenu below opens in the root navigator's overlay, which in the
-  // two-pane layout is wider than the chat pane's own overlay and starts at
-  // the window's left edge.
-  final overlay =
-      Overlay.of(context, rootOverlay: true).context.findRenderObject()
-          as RenderBox;
-  final local = overlay.globalToLocal(position);
   final canSend = room.canSendDefaultMessages;
   final fallbackNetwork = controller.fallbackNetworkName(event);
+  final selected = controller.selectedEvents.any(
+    (e) => e.eventId == event.eventId,
+  );
 
   PopupMenuItem<Object> item(
     _MessageAction value,
@@ -98,48 +115,11 @@ Future<void> showMessageContextMenu(
     destructive: destructive,
   );
 
-  controller.setMessageMenuOpen(true);
-  final picked = await showMenu<Object>(
-    context: context,
-    useRootNavigator: true,
-    position: RelativeRect.fromRect(
-      local & Size.zero,
-      Offset.zero & overlay.size,
-    ),
+  final picked = await _showLiftedMenu(
+    context,
+    bubble,
+    pill: canSend ? _ReactionPill(sent: sentReactions) : null,
     items: [
-      if (canSend)
-        PopupMenuItem<Object>(
-          enabled: false,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Builder(
-            builder: (context) => Row(
-              mainAxisSize: .min,
-              children: [
-                for (final emoji in AppConfig.defaultReactions)
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: sentReactions.contains(emoji)
-                        ? null
-                        : () => Navigator.of(context).pop(_React(emoji)),
-                    icon: Opacity(
-                      opacity: sentReactions.contains(emoji) ? 0.33 : 1,
-                      child: Text(emoji, style: const TextStyle(fontSize: 20)),
-                    ),
-                  ),
-                // Any other emoji, as the reaction bar under a message
-                // selected by a long press offers.
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  tooltip: l10n.customReaction,
-                  icon: const Icon(Icons.add_reaction_outlined),
-                  onPressed: () =>
-                      Navigator.of(context).pop(const _PickReaction()),
-                ),
-              ],
-            ),
-          ),
-        ),
-      if (canSend) const PopupMenuDivider(),
       if (canSend) item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
       if (canSend && controller.activeThreadId == null)
         item(_MessageAction.thread, Icons.message_outlined, l10n.replyInThread),
@@ -187,6 +167,11 @@ Future<void> showMessageContextMenu(
           l10n.blockUser,
           destructive: true,
         ),
+      // Checks the message: outside selection mode it starts one, and in
+      // it the message joins the selection. Left out for a message checked
+      // already.
+      if (!selected)
+        item(_MessageAction.select, Icons.check_circle_outline, l10n.select),
     ],
   );
 
@@ -197,7 +182,7 @@ Future<void> showMessageContextMenu(
       case _React(:final emoji):
         FeedbackCues.instance.reactionChosen(emoji);
         await room.sendReaction(event.eventId, emoji);
-      case _PickReaction():
+      case _PickReaction(:final position):
         if (!context.mounted) break;
         final emoji = await pickReactionEmoji(context, position);
         if (emoji == null || sentReactions.contains(emoji)) break;
@@ -233,9 +218,497 @@ Future<void> showMessageContextMenu(
         controller.showEditHistory(event);
       case _MessageAction.replayEffect:
         replayMessageEffect(event);
+      case _MessageAction.select:
+        controller.onSelectMessage(event);
     }
   } finally {
     // Also when an action was turned down halfway, as in its dialog.
     if (controller.mounted) controller.closeMenu();
+  }
+}
+
+/// Lifts [bubble] out of the chat in [context] and opens the menu around
+/// it, with [pill] above it and [items] in the card below. Completes with
+/// what was picked, or null when the menu was dismissed or the bubble is
+/// not on screen.
+Future<Object?> _showLiftedMenu(
+  BuildContext context,
+  LiftableBubbleState bubble, {
+  required Widget? pill,
+  required List<PopupMenuEntry<Object>> items,
+}) async {
+  if (!context.mounted || !bubble.mounted) return null;
+  // On the root navigator, so that the scrim covers the whole window and
+  // the chat list beside the chat too.
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final overlay = navigator.overlay?.context.findRenderObject();
+  if (overlay is! RenderBox) return null;
+  final from = bubble.rectIn(overlay);
+  final picture = bubble.snapshot(MediaQuery.devicePixelRatioOf(context));
+  if (from == null || picture == null) {
+    picture?.dispose();
+    return null;
+  }
+  bubble.lifted = true;
+  return navigator.push(
+    _MessageMenuRoute(
+      bubble: bubble,
+      picture: picture,
+      from: from,
+      overlay: overlay,
+      pane: context,
+      pill: pill,
+      card: _ActionCard(items: items),
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+    ),
+  );
+}
+
+/// The open menu: a route of its own, so that the rest of the app takes no
+/// input meanwhile, and a tap on the scrim (the route's barrier), Escape and
+/// Back close it.
+class _MessageMenuRoute extends PopupRoute<Object> {
+  final LiftableBubbleState bubble;
+
+  /// The picture of [bubble] drawn over the scrim in its place.
+  final ui.Image picture;
+
+  /// Where [bubble] was when the menu opened, in [overlay]'s coordinates.
+  /// The menu is laid out around it.
+  final Rect from;
+
+  /// The root navigator's overlay, which the menu covers.
+  final RenderBox overlay;
+
+  /// The chat page, whose pane the menu stays in.
+  final BuildContext pane;
+
+  final Widget? pill;
+  final Widget card;
+
+  /// Whether the platform asks for less motion: the menu then appears and
+  /// goes at once, its bubble neither sliding nor shrinking.
+  final bool reduceMotion;
+
+  @override
+  final String barrierLabel;
+
+  final CapturedThemes themes;
+
+  _MessageMenuRoute({
+    required this.bubble,
+    required this.picture,
+    required this.from,
+    required this.overlay,
+    required this.pane,
+    required this.pill,
+    required this.card,
+    required this.reduceMotion,
+    required this.barrierLabel,
+    required this.themes,
+  });
+
+  /// The bubble's way out and back, which the pill and the card grow and
+  /// shrink on.
+  late final CurvedAnimation move = CurvedAnimation(
+    parent: animation!,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 320);
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
+
+  /// Where the chat pane is, in [overlay]'s coordinates, or null once the
+  /// chat has closed.
+  Rect? get paneRect {
+    if (!pane.mounted) return null;
+    final box = pane.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(overlay),
+      Offset.zero & box.size,
+    );
+  }
+
+  @override
+  void install() {
+    super.install();
+    animation!.addStatusListener(_showBubbleWhenBack);
+  }
+
+  /// Once the picture is back in the bubble's place, the bubble shows
+  /// itself again, in the frame the picture goes.
+  void _showBubbleWhenBack(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) bubble.lifted = false;
+  }
+
+  @override
+  void dispose() {
+    animation?.removeStatusListener(_showBubbleWhenBack);
+    bubble.lifted = false;
+    move.dispose();
+    picture.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => themes.wrap(_MessageMenuView(route: this, animation: animation));
+}
+
+enum _Part { bubble, pill, card }
+
+class _MessageMenuView extends StatelessWidget {
+  final _MessageMenuRoute route;
+  final Animation<double> animation;
+
+  const _MessageMenuView({required this.route, required this.animation});
+
+  /// The scrim's blur: light enough to leave the chat behind it legible.
+  static const double _blur = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final windowInsets =
+        MediaQuery.paddingOf(context) + MediaQuery.viewInsetsOf(context);
+    final alignRight = route.bubble.alignRight;
+    // The pill and the card grow out of the bubble's corner on its side.
+    Widget grow(Widget child, Alignment alignment) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.8, end: 1).animate(route.move),
+        alignment: alignment,
+        child: child,
+      ),
+    );
+    final pill = route.pill;
+    final pillPart = pill == null
+        ? null
+        : grow(pill, alignRight ? Alignment.bottomRight : Alignment.bottomLeft);
+    final cardPart = grow(
+      route.card,
+      alignRight ? Alignment.topRight : Alignment.topLeft,
+    );
+    final bubblePart = _LiftedPicture(
+      key: const ValueKey('message-menu-bubble'),
+      picture: route.picture,
+      lift: animation,
+    );
+
+    return Stack(
+      key: const ValueKey('message-menu'),
+      children: [
+        // The scrim colour of the chat list's peek (showChatPeek), lightly
+        // blurred. Taps go through it to the route's barrier, which closes
+        // the menu.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: animation,
+              builder: (context, _) => BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: _blur * animation.value,
+                  sigmaY: _blur * animation.value,
+                ),
+                child: ColoredBox(
+                  color: colors.scrim.withValues(alpha: 0.32 * animation.value),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: MaterialLocalizations.of(context).popupMenuLabel,
+            child: AnimatedBuilder(
+              animation: route.move,
+              builder: (context, _) => LayoutBuilder(
+                builder: (context, constraints) {
+                  final window = constraints.biggest;
+                  final pane = route.paneRect ?? Offset.zero & window;
+                  return CustomMultiChildLayout(
+                    delegate: _MenuLayout(
+                      from: route.from,
+                      home: route.bubble.rectIn(route.overlay) ?? route.from,
+                      pane: pane,
+                      insets: MessageMenuLayout.insetsOf(
+                        pane,
+                        window,
+                        windowInsets,
+                      ),
+                      alignRight: alignRight,
+                      progress: route.move.value,
+                    ),
+                    children: [
+                      LayoutId(
+                        id: _Part.bubble,
+                        child: IgnorePointer(child: bubblePart),
+                      ),
+                      if (pillPart != null)
+                        LayoutId(id: _Part.pill, child: pillPart),
+                      LayoutId(id: _Part.card, child: cardPart),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Places the menu's parts by [MessageMenuLayout], laid out for the bubble
+/// at [from], with the bubble [progress] of the way from [home], where it
+/// is in the chat now, to its place in the menu. The pill and the card
+/// move with it.
+class _MenuLayout extends MultiChildLayoutDelegate {
+  final Rect from;
+  final Rect home;
+  final Rect pane;
+  final EdgeInsets insets;
+  final bool alignRight;
+  final double progress;
+
+  _MenuLayout({
+    required this.from,
+    required this.home,
+    required this.pane,
+    required this.insets,
+    required this.alignRight,
+    required this.progress,
+  });
+
+  @override
+  void performLayout(Size size) {
+    final area = MessageMenuLayout.area(pane, insets);
+    final pill = hasChild(_Part.pill)
+        ? layoutChild(
+            _Part.pill,
+            BoxConstraints(maxWidth: area.width, maxHeight: area.height),
+          )
+        : null;
+    final card = layoutChild(
+      _Part.card,
+      BoxConstraints(
+        maxWidth: area.width,
+        maxHeight: MessageMenuLayout.maxMenuHeight(
+          bubbleHeight: from.height,
+          pane: pane,
+          insets: insets,
+          pill: pill,
+        ),
+      ),
+    );
+    final layout = MessageMenuLayout.layOut(
+      bubble: from,
+      pane: pane,
+      insets: insets,
+      pill: pill,
+      menu: card,
+      alignRight: alignRight,
+    );
+    final bubble = Rect.lerp(home, layout.bubble, progress)!;
+    layoutChild(_Part.bubble, BoxConstraints.tight(bubble.size));
+    positionChild(_Part.bubble, bubble.topLeft);
+    final dx = alignRight
+        ? bubble.right - layout.bubble.right
+        : bubble.left - layout.bubble.left;
+    if (layout.pill case final pillRect?) {
+      positionChild(
+        _Part.pill,
+        pillRect.topLeft + Offset(dx, bubble.top - layout.bubble.top),
+      );
+    }
+    positionChild(
+      _Part.card,
+      layout.menu.topLeft + Offset(dx, bubble.bottom - layout.bubble.bottom),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_MenuLayout oldDelegate) =>
+      from != oldDelegate.from ||
+      home != oldDelegate.home ||
+      pane != oldDelegate.pane ||
+      insets != oldDelegate.insets ||
+      alignRight != oldDelegate.alignRight ||
+      progress != oldDelegate.progress;
+}
+
+/// The picture of the lifted bubble, with the shadow it casts on the scrim
+/// fading in as [lift] rises.
+class _LiftedPicture extends StatelessWidget {
+  final ui.Image picture;
+  final Animation<double> lift;
+
+  const _LiftedPicture({required this.picture, required this.lift, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // The shadow is the picture itself, blurred and darkened, so it takes
+    // the bubble's shape: rounded corners, or a bare emoji's outline.
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          top: 14,
+          bottom: -14,
+          child: FadeTransition(
+            opacity: lift,
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 17, sigmaY: 17),
+              child: ColorFiltered(
+                colorFilter: ColorFilter.mode(
+                  Colors.black.withValues(alpha: 0.65),
+                  BlendMode.srcIn,
+                ),
+                child: RawImage(image: picture, fit: BoxFit.fill),
+              ),
+            ),
+          ),
+        ),
+        RawImage(
+          image: picture,
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.medium,
+        ),
+      ],
+    );
+  }
+}
+
+/// The quick reactions above the lifted bubble, those already sent faded
+/// and off, then a button for any other emoji, as the reaction bar under a
+/// message selected in selection mode offers.
+class _ReactionPill extends StatelessWidget {
+  final Set<String> sent;
+
+  const _ReactionPill({required this.sent});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final menuTheme = PopupMenuTheme.of(context);
+    return Material(
+      key: const ValueKey('message-menu-pill'),
+      type: MaterialType.card,
+      shape: const StadiumBorder(),
+      color: menuTheme.color ?? theme.colorScheme.surfaceContainer,
+      surfaceTintColor: menuTheme.surfaceTintColor,
+      shadowColor: menuTheme.shadowColor ?? theme.colorScheme.shadow,
+      elevation: menuTheme.elevation ?? 3,
+      // Narrower than the pill in a very narrow window, it shrinks to fit.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final emoji in AppConfig.defaultReactions)
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: sent.contains(emoji)
+                      ? null
+                      : () => Navigator.of(context).pop(_React(emoji)),
+                  icon: Opacity(
+                    opacity: sent.contains(emoji) ? 0.33 : 1,
+                    child: Text(emoji, style: const TextStyle(fontSize: 20)),
+                  ),
+                ),
+              Builder(
+                builder: (button) => IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: L10n.of(context).customReaction,
+                  icon: const Icon(Icons.add_reaction_outlined),
+                  onPressed: () {
+                    final box = button.findRenderObject()! as RenderBox;
+                    Navigator.of(context).pop(
+                      _PickReaction(
+                        box.localToGlobal(box.size.center(Offset.zero)),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The actions under the lifted bubble, in a panel drawn as the app's popup
+/// menus are. Its rows pop the menu's route with their values.
+class _ActionCard extends StatelessWidget {
+  final List<PopupMenuEntry<Object>> items;
+
+  const _ActionCard({required this.items});
+
+  /// Popup menus' widths: whole steps from two to five of 56 dp.
+  static const double _widthStep = 56;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final menuTheme = PopupMenuTheme.of(context);
+    return Material(
+      key: const ValueKey('message-menu-card'),
+      type: MaterialType.card,
+      shape:
+          menuTheme.shape ??
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+          ),
+      color: menuTheme.color ?? theme.colorScheme.surfaceContainer,
+      surfaceTintColor: menuTheme.surfaceTintColor,
+      shadowColor: menuTheme.shadowColor ?? theme.colorScheme.shadow,
+      elevation: menuTheme.elevation ?? 3,
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: 2 * _widthStep,
+          maxWidth: 5 * _widthStep,
+        ),
+        child: IntrinsicWidth(
+          stepWidth: _widthStep,
+          child: Semantics(
+            role: SemanticsRole.menu,
+            explicitChildNodes: true,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                vertical: MenuRows.menuPadding,
+              ),
+              child: ListBody(children: items),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

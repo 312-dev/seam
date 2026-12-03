@@ -101,9 +101,7 @@ void main() {
   Event eventSaying(ChatController chat, String body) =>
       chat.timeline!.events.firstWhere((event) => event.body == body);
 
-  final menu = find.byWidgetPredicate(
-    (w) => w.runtimeType.toString() == '_PopupMenu<Object>',
-  );
+  final menu = find.byKey(const ValueKey('message-menu'));
 
   Future<void> rightClick(WidgetTester tester, String text) async {
     await tester.tapAt(
@@ -112,8 +110,6 @@ void main() {
       kind: PointerDeviceKind.mouse,
     );
     await settle(tester);
-    // The reaction row overflows by a few pixels in the test font.
-    tester.takeException();
   }
 
   Future<void> dismissMenu(WidgetTester tester) async {

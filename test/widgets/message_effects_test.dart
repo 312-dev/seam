@@ -164,6 +164,7 @@ void main() {
     double above = 0,
     bool timeRevealed = false,
     void Function(Event event)? onSelect,
+    void Function(Event event)? onMenu,
     Event? next,
   }) async {
     final timeline = Timeline(
@@ -198,6 +199,9 @@ void main() {
                           shown,
                           bigEmojis: const {},
                           onSelect: onSelect ?? (_) {},
+                          onContextMenu: onMenu == null
+                              ? null
+                              : (event, _) => onMenu(event),
                           selected: false,
                           longPressSelect: false,
                           timeRevealed: timeRevealed,
@@ -1535,18 +1539,18 @@ void main() {
       expect(inkAt(1).isHidden, isTrue);
     });
 
-    testWidgets('a long press on the ink still selects the message', (
+    testWidgets('a long press on the ink still opens the message\'s menu', (
       tester,
     ) async {
-      final selected = <Event>[];
+      final opened = <Event>[];
       await pumpMessage(
         tester,
         effectEvent(MessageEffect.invisibleInk, body: long),
-        onSelect: selected.add,
+        onMenu: opened.add,
       );
       await tester.longPress(find.byType(InvisibleInk));
       await tester.pump();
-      expect(selected, hasLength(1));
+      expect(opened, hasLength(1));
       await tester.pump(const Duration(seconds: 8));
     });
 

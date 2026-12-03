@@ -85,6 +85,8 @@ void main() {
     Event? below,
     bool deliveryStatus = false,
     Brightness brightness = Brightness.light,
+    bool startSelected = false,
+    void Function(Event event)? onMenu,
   }) async {
     final timeline = Timeline(
       room: room,
@@ -93,7 +95,7 @@ void main() {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);
     String? revealed;
-    final selected = <String>{};
+    final selected = <String>{if (startSelected) event.eventId};
     await tester.pumpWidget(
       Provider<MatrixState>.value(
         value: _FakeMatrix(client),
@@ -115,6 +117,9 @@ void main() {
                             ? null
                             : selected.add(e.eventId),
                       ),
+                      onContextMenu: onMenu == null
+                          ? null
+                          : (e, _) => onMenu(e),
                       selected: selected.contains(e.eventId),
                       longPressSelect: selected.isNotEmpty,
                       timeRevealed: revealed == e.eventId,
@@ -305,16 +310,33 @@ void main() {
       expect(time(), findsNothing);
     });
 
-    testWidgets('a long press still selects the message', (tester) async {
-      await pumpMessage(tester, textEvent('\$msg', 'Hold me'));
+    testWidgets('a long press opens the message\'s menu and selects '
+        'nothing', (tester) async {
+      final opened = <Event>[];
+      await pumpMessage(
+        tester,
+        textEvent('\$msg', 'Hold me'),
+        onMenu: opened.add,
+      );
 
       await tester.longPress(find.text('Hold me', findRichText: true));
       await tester.pumpAndSettle();
+      expect(opened.map((e) => e.eventId), ['\$msg']);
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(find.byIcon(Icons.circle_outlined), findsNothing);
+    });
+
+    testWidgets('in selection mode a tap on the bubble does not toggle the '
+        'time', (tester) async {
+      await pumpMessage(
+        tester,
+        textEvent('\$msg', 'Hold me'),
+        startSelected: true,
+      );
       // Selection mode shows the select toggle beside the message.
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(time(), findsOneWidget);
 
-      // In selection mode a tap on the bubble does not toggle the time.
       await tester.tap(find.text('Hold me', findRichText: true));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.check_circle), findsOneWidget);

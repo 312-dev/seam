@@ -161,13 +161,6 @@ void main() {
   testWidgets('reacting from the right-click menu animates the message', (
     tester,
   ) async {
-    // The test font draws the menu's emoji wider than a real one, so its
-    // reaction row overflows here; that is not what this test is about.
-    final onError = FlutterError.onError;
-    FlutterError.onError = (details) {
-      if (details.exceptionAsString().contains('overflowed')) return;
-      onError?.call(details);
-    };
     await open(tester);
     final closed = messageHeight(tester);
     final bubble = tester.state(
@@ -220,6 +213,5 @@ void main() {
       ),
       same(bubble),
     );
-    FlutterError.onError = onError;
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

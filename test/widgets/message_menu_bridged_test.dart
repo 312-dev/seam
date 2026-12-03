@@ -102,8 +102,6 @@ void main() {
       kind: PointerDeviceKind.mouse,
     );
     await settle(tester);
-    // The reaction row overflows by a few pixels in the test font.
-    tester.takeException();
   }
 
   for (final bridged in [true, false]) {
