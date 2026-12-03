@@ -127,7 +127,11 @@ void main() {
       'Sal',
       partner: _gmGhost,
     );
-    addFakeBridge(gmessages, bot: '@gmessagesbot:x', network: 'Google Messages');
+    addFakeBridge(
+      gmessages,
+      bot: '@gmessagesbot:x',
+      network: 'Google Messages',
+    );
     for (final (id, name, media, children) in [
       ('!sp-im:x', 'iMessage', 'imessage', ['!sal-im:x']),
       ('!sp-gm:x', 'Google Messages', 'gmessages', ['!sal-gm:x']),
@@ -229,7 +233,8 @@ void main() {
     await settle(tester);
     if (scrollTo != null) {
       await tester.runAsync(
-        () => Scrollable.ensureVisible(tester.element(scrollTo), alignment: 0.2),
+        () =>
+            Scrollable.ensureVisible(tester.element(scrollTo), alignment: 0.2),
       );
       await settle(tester);
     }
@@ -324,9 +329,7 @@ void main() {
           desktop: desktop,
           brightness: brightness,
           page: const SettingsChat(),
-          scrollTo: find.byKey(
-            const ValueKey('warn-before-sending-elsewhere'),
-          ),
+          scrollTo: find.byKey(const ValueKey('warn-before-sending-elsewhere')),
         );
       });
     }

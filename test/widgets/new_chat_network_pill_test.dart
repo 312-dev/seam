@@ -170,8 +170,7 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, _) =>
-              NewPrivateChat(deeplink: null, delivery: delivery),
+          builder: (_, _) => NewPrivateChat(deeplink: null, delivery: delivery),
         ),
         GoRoute(
           path: '/rooms/:roomid',

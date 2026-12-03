@@ -96,10 +96,7 @@ enum AppSettings<T> {
   // The networks and addresses the user chose on purpose, which keep those
   // warnings quiet until the person writes again: a JSON object, read
   // through SendChoices.
-  sendWarningChoices<String>(
-    'dev.threeonetwo.seam.send_warning_choices',
-    '{}',
-  ),
+  sendWarningChoices<String>('dev.threeonetwo.seam.send_warning_choices', '{}'),
   voiceMessages<bool>('chat.fluffy.voice_messages', true),
   convertEmoticons<bool>('chat.fluffy.convert_emoticons', true),
   emojiSuggestions<bool>('chat.fluffy.emoji_suggestions', false),

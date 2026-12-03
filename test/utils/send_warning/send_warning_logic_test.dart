@@ -202,7 +202,11 @@ void main() {
         networkWarningFor(
           networks: _networks,
           target: '!gm:x',
-          inbound: _inbound('!im:x', r'$sure', _t0.add(const Duration(hours: 6))),
+          inbound: _inbound(
+            '!im:x',
+            r'$sure',
+            _t0.add(const Duration(hours: 6)),
+          ),
           choice: choice,
         ),
         isNotNull,
@@ -255,8 +259,14 @@ void main() {
     });
     tearDown(() => tearDownFakeChatList(client));
 
-    AddressWarning? decide({OnPurposeChoice? choice, InboundMessage? inbound}) =>
-        addressWarningFor(source.stateOf(sal), choice: choice, inbound: inbound);
+    AddressWarning? decide({
+      OnPurposeChoice? choice,
+      InboundMessage? inbound,
+    }) => addressWarningFor(
+      source.stateOf(sal),
+      choice: choice,
+      inbound: inbound,
+    );
 
     test('warns when the reply would come from another address', () {
       source.states[sal.id] = const HandleState(
@@ -321,7 +331,11 @@ void main() {
       expect(
         decide(
           choice: choice,
-          inbound: _inbound(sal.id, r'$next', _t0.add(const Duration(hours: 1))),
+          inbound: _inbound(
+            sal.id,
+            r'$next',
+            _t0.add(const Duration(hours: 1)),
+          ),
         ),
         isNotNull,
       );
@@ -530,12 +544,14 @@ void main() {
       gm.lastEvent = message(gm, r'$gm', '@gmessages_sal:x', _t0);
       final loaded = [
         im.lastEvent!,
-        message(im, r'$asked', '@imessage_sal:x', _t0.add(const Duration(minutes: 1))),
+        message(
+          im,
+          r'$asked',
+          '@imessage_sal:x',
+          _t0.add(const Duration(minutes: 1)),
+        ),
       ];
-      expect(
-        lastInboundInMemory([im, gm], loaded: loaded)?.eventId,
-        r'$asked',
-      );
+      expect(lastInboundInMemory([im, gm], loaded: loaded)?.eventId, r'$asked');
       // Without the timeline, the stored events have it.
       await client.database.storeEventUpdate(
         im.id,

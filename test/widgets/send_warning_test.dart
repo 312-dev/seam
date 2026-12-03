@@ -50,7 +50,11 @@ void main() {
     // Sal's newest message is on iMessage.
     imessage.setMessages(const ['Yes! Where?'], partner: _salOnImessage);
     gmessages = addFakeChat(sal.client, '!gm:x', 'Sal', partner: _salOnGm);
-    addFakeBridge(gmessages, bot: '@gmessagesbot:x', network: 'Google Messages');
+    addFakeBridge(
+      gmessages,
+      bot: '@gmessagesbot:x',
+      network: 'Google Messages',
+    );
     addFakeSpace(sal.client, '!sp-gm:x', 'Google Messages', ['!gm:x']);
     // On Google Messages the user wrote last, after something of Sal's
     // from earlier.
@@ -97,8 +101,7 @@ void main() {
     await sal.settle(tester);
   }
 
-  String composerText(WidgetTester tester) =>
-      chat(tester).sendController.text;
+  String composerText(WidgetTester tester) => chat(tester).sendController.text;
 
   List<String> sentOn(FakeChatListRoom room) => [
     for (final sent in room.sentTexts) sent.text,
@@ -215,9 +218,7 @@ void main() {
       expect(sentOn(imessage), hasLength(2));
     });
 
-    testWidgets('dismissing sends nothing and keeps the draft', (
-      tester,
-    ) async {
+    testWidgets('dismissing sends nothing and keeps the draft', (tester) async {
       link();
       await openMerged(tester);
       await send(tester, 'How about Revival Food Hall');

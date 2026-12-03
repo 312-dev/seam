@@ -92,7 +92,11 @@ Future<String?> confirmSendTarget(
       if (answer == null) return null;
       switch (answer.choice) {
         case SendWarningChoice.sendAnyway:
-          await SendChoices.recordNetwork(subject.conversation, target, inbound);
+          await SendChoices.recordNetwork(
+            subject.conversation,
+            target,
+            inbound,
+          );
         case SendWarningChoice.switchTarget:
           sendOn = warning.theirs.id;
           switchNetwork(sendOn);
@@ -147,7 +151,9 @@ Future<String?> confirmSendTarget(
           ? const HandleSwitchException(HandleSwitchFailure.other)
           : switched.asValue!.value;
       if (failure != null) {
-        Logs().w('The bridge did not switch ${room.id} to its address: $failure');
+        Logs().w(
+          'The bridge did not switch ${room.id} to its address: $failure',
+        );
         if (context.mounted) {
           final l10n = L10n.of(context);
           ScaffoldMessenger.of(context).showSnackBar(

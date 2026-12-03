@@ -110,7 +110,10 @@ abstract final class SendChoices {
   static Future<void> _write(Map<String, Object?> choices) =>
       AppSettings.sendWarningChoices.setItem(jsonEncode(choices));
 
-  static Future<OnPurposeChoice?> _get(String key, InboundMessage? inbound) async {
+  static Future<OnPurposeChoice?> _get(
+    String key,
+    InboundMessage? inbound,
+  ) async {
     final choices = _read();
     final choice = OnPurposeChoice.fromJson(choices[key]);
     if (choice == null) return null;

@@ -56,7 +56,8 @@ InboundMessage? lastInboundInMemory(
   for (final room in rooms) {
     final event = _newestInbound(room, loaded);
     if (event != null &&
-        (newest == null || event.originServerTs.isAfter(newest.originServerTs))) {
+        (newest == null ||
+            event.originServerTs.isAfter(newest.originServerTs))) {
       newest = event;
     }
   }
@@ -76,7 +77,8 @@ Future<InboundMessage?> lastInboundMessage(
     final event =
         _newestInbound(room, loaded) ?? await _newestStoredInbound(room);
     if (event != null &&
-        (newest == null || event.originServerTs.isAfter(newest.originServerTs))) {
+        (newest == null ||
+            event.originServerTs.isAfter(newest.originServerTs))) {
       newest = event;
     }
   }

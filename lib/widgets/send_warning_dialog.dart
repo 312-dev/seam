@@ -60,8 +60,12 @@ WidgetSpan _logo(SendNetwork network, double size) => WidgetSpan(
 );
 
 /// [network]'s logo followed by its name, kept on one line.
-TextSpan _logoAndName(SendNetwork network, double size) =>
-    TextSpan(children: [_logo(network, size), TextSpan(text: ' ${network.name}')]);
+TextSpan _logoAndName(SendNetwork network, double size) => TextSpan(
+  children: [
+    _logo(network, size),
+    TextSpan(text: ' ${network.name}'),
+  ],
+);
 
 /// Asks before a message goes out on [warning]'s `ours` while [name] last
 /// wrote on its `theirs`: "Send on [logo]?", with "Send on [their logo]",
@@ -198,10 +202,7 @@ class _SendWarningDialogState extends State<SendWarningDialog> {
           Semantics(
             label: widget.bodyLabel,
             excludeSemantics: true,
-            child: Text.rich(
-              TextSpan(children: widget.body),
-              style: bodyStyle,
-            ),
+            child: Text.rich(TextSpan(children: widget.body), style: bodyStyle),
           ),
           const SizedBox(height: 12),
           MergeSemantics(
