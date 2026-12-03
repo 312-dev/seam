@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
@@ -167,7 +168,10 @@ class ChatView extends StatelessWidget {
                               ),
                             if (controller.selectedEvents.length == 1 &&
                                 controller.activeThreadId == null &&
-                                controller.room.canSendDefaultMessages)
+                                controller.room.canSendDefaultMessages &&
+                                RoomFeatures.of(
+                                  controller.selectedEvents.single.room,
+                                ).allowsThread)
                               IconButton(
                                 icon: const Icon(Icons.message_outlined),
                                 tooltip: L10n.of(context).replyInThread,

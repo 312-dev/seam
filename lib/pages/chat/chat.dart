@@ -977,11 +977,16 @@ class ChatController extends State<ChatPageWithRoom>
     if (evt is KeyDownEvent &&
         (HardwareKeyboard.instance.isControlPressed ||
             HardwareKeyboard.instance.isMetaPressed)) {
-      if (evt.logicalKey == LogicalKeyboardKey.keyB) {
+      // Bold and italic only where the composer's room keeps them; in a
+      // bridged chat whose network drops them the keys do nothing.
+      final composerFeatures = RoomFeatures.of(composerRoom);
+      if (evt.logicalKey == LogicalKeyboardKey.keyB &&
+          composerFeatures.allowsFormatting(FormattingFeature.bold)) {
         _wrapSelectedText('**', '**');
         return KeyEventResult.handled;
       }
-      if (evt.logicalKey == LogicalKeyboardKey.keyI) {
+      if (evt.logicalKey == LogicalKeyboardKey.keyI &&
+          composerFeatures.allowsFormatting(FormattingFeature.italic)) {
         _wrapSelectedText('*', '*');
         return KeyEventResult.handled;
       }
@@ -2453,6 +2458,9 @@ class ChatController extends State<ChatPageWithRoom>
     return clients;
   }
 
+  /// Whether Delete is offered for [actionEvents]: each is sent, the user
+  /// may redact it, and its room's bridge deletes it for everyone on the
+  /// network now (see [RoomFeatures.allowsDeleteOf]).
   bool get canRedactSelectedEvents {
     if (isArchived) return false;
     final clients = Matrix.of(context).currentBundle;
@@ -2460,6 +2468,9 @@ class ChatController extends State<ChatPageWithRoom>
       if (!event.status.isSent) return false;
       if (event.canRedact == false &&
           !(clients!.any((cl) => event.senderId == cl!.userID))) {
+        return false;
+      }
+      if (!RoomFeatures.of(event.room).allowsDeleteOf(event.originServerTs)) {
         return false;
       }
     }
@@ -2481,12 +2492,33 @@ class ChatController extends State<ChatPageWithRoom>
     return true;
   }
 
+  /// Whether Edit is offered for [actionEvents]: one sent message of the
+  /// user's that its room's bridge takes an edit of now (see
+  /// [bridgeAllowsEdit]).
   bool get canEditSelectedEvents {
     final events = actionEvents;
     if (isArchived || events.length != 1 || !events.first.status.isSent) {
       return false;
     }
-    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID);
+    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID) &&
+        bridgeAllowsEdit(events.first);
+  }
+
+  /// Whether the bridge of [event]'s room takes an edit of it now: edits
+  /// are supported, and [event] is within the room's `edit_max_age` and
+  /// has had fewer than `edit_max_count` edits from its sender (see
+  /// [RoomFeatures.allowsEditOf]). True in a room without a bridge's
+  /// features.
+  bool bridgeAllowsEdit(Event event) {
+    final features = RoomFeatures.of(event.room);
+    final timeline = this.timeline;
+    final editCount = features.editMaxCount == null || timeline == null
+        ? 0
+        : event
+              .aggregatedEvents(timeline, RelationshipTypes.edit)
+              .where((edit) => edit.senderId == event.senderId)
+              .length;
+    return features.allowsEditOf(event.originServerTs, editCount: editCount);
   }
 
   Future<void> forwardEventsAction() async {
@@ -2934,7 +2966,9 @@ class ChatController extends State<ChatPageWithRoom>
           currentRoomBundle.any((c) => c?.userID == e.senderId),
     );
 
-    if (lastOwnMessage == null) return;
+    // Where the bridge takes no edit of it, Up does nothing, as the
+    // message's menu then has no Edit.
+    if (lastOwnMessage == null || !bridgeAllowsEdit(lastOwnMessage)) return;
 
     _startEditingEvent(lastOwnMessage);
   }
