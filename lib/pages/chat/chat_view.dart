@@ -238,11 +238,7 @@ class ChatView extends StatelessWidget {
                                     icon: Icons.info_outlined,
                                     label: L10n.of(context).messageInfo,
                                   ),
-                                  if (controller
-                                      .selectedEvents
-                                      .single
-                                      .status
-                                      .isSent)
+                                  if (controller.canReportSelectedEvent)
                                     menuRow(
                                       value: _EventContextAction.report,
                                       icon: Icons.shield_outlined,

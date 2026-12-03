@@ -61,6 +61,19 @@ abstract class NetworkColors {
     return underscore <= 0 ? null : localpart.substring(0, underscore);
   }
 
+  /// Whether [event] came through its room's bridge: from a ghost named for
+  /// that bridge (see [bridgeIdOfUser]) or from the bridge's bot. Reporting
+  /// or blocking such a sender in Matrix does nothing on their network.
+  static bool isFromBridge(Event event) {
+    final room = event.room;
+    if (event.senderId == room.client.userID) return false;
+    final bridgeId = bridgeIdOfRoom(room);
+    if (bridgeId == null) return false;
+    return bridgeIdOfUser(event.senderId) == bridgeId ||
+        event.senderId ==
+            MatrixFeatures.forClient(room.client).bridgeOf(room)?.bot;
+  }
+
   /// The bridge any chat goes through: a direct chat's by its ghost (see
   /// [bridgeIdOf]), and a group's by the bridge bot its bridge state names
   /// (`@imessagebot` gives `imessage`), else the network that state names.

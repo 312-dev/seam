@@ -5,6 +5,7 @@
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/reaction_emoji_popover.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
@@ -35,6 +36,11 @@ enum _MessageAction {
 class _React {
   final String emoji;
   const _React(this.emoji);
+}
+
+/// The button at the end of the reaction row, which picks any emoji.
+class _PickReaction {
+  const _PickReaction();
 }
 
 /// Shows the actions for [event] at [position], as opened by a right click.
@@ -108,23 +114,28 @@ Future<void> showMessageContextMenu(
           child: Builder(
             builder: (context) => Row(
               mainAxisSize: .min,
-              children: AppConfig.defaultReactions
-                  .map(
-                    (emoji) => IconButton(
-                      padding: EdgeInsets.zero,
-                      onPressed: sentReactions.contains(emoji)
-                          ? null
-                          : () => Navigator.of(context).pop(_React(emoji)),
-                      icon: Opacity(
-                        opacity: sentReactions.contains(emoji) ? 0.33 : 1,
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 20),
-                        ),
-                      ),
+              children: [
+                for (final emoji in AppConfig.defaultReactions)
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: sentReactions.contains(emoji)
+                        ? null
+                        : () => Navigator.of(context).pop(_React(emoji)),
+                    icon: Opacity(
+                      opacity: sentReactions.contains(emoji) ? 0.33 : 1,
+                      child: Text(emoji, style: const TextStyle(fontSize: 20)),
                     ),
-                  )
-                  .toList(),
+                  ),
+                // Any other emoji, as the reaction bar under a message
+                // selected by a long press offers.
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: l10n.customReaction,
+                  icon: const Icon(Icons.add_reaction_outlined),
+                  onPressed: () =>
+                      Navigator.of(context).pop(const _PickReaction()),
+                ),
+              ],
             ),
           ),
         ),
@@ -162,7 +173,7 @@ Future<void> showMessageContextMenu(
       if (timeline != null && event.showsEditedMarkIn(timeline))
         item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
       item(_MessageAction.info, Icons.info_outlined, l10n.messageInfo),
-      if (event.status.isSent)
+      if (controller.canReportSelectedEvent)
         item(
           _MessageAction.report,
           Icons.shield_outlined,
@@ -184,6 +195,12 @@ Future<void> showMessageContextMenu(
   try {
     switch (picked) {
       case _React(:final emoji):
+        FeedbackCues.instance.reactionChosen(emoji);
+        await room.sendReaction(event.eventId, emoji);
+      case _PickReaction():
+        if (!context.mounted) break;
+        final emoji = await pickReactionEmoji(context, position);
+        if (emoji == null || sentReactions.contains(emoji)) break;
         FeedbackCues.instance.reactionChosen(emoji);
         await room.sendReaction(event.eventId, emoji);
       case _MessageAction.reply:
