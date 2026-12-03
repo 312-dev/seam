@@ -7,7 +7,9 @@ import 'dart:math';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Notification;
 
@@ -315,10 +317,17 @@ const double reactionChipHeight = 28;
 /// How far a reaction chip reaches up over the bubble's bottom edge.
 const double reactionChipOverlap = 8;
 
+/// The room reaction chips keep from the next bubble of the same run: the
+/// chips hang over the gap to it only when its bubble stays further than
+/// this from them sideways (see [BubbleWithReactions.below]).
+const double reactionChipClearance = 4;
+
 /// Lays a message bubble out with its reaction chips hanging off the
 /// bubble's bottom corner: the chips overlap the bubble by
 /// [reactionChipOverlap] and the rest of their height is added below the
-/// bubble, so they never cover the next message.
+/// bubble, so they never cover the next message (in a run, the row may
+/// leave that space out when the next bubble stays clear of the chips, see
+/// [below]).
 ///
 /// With [reactionsAtEnd] the chips line up with the bubble's right edge,
 /// otherwise with its left edge. Chips wider than the bubble start at the
@@ -350,12 +359,26 @@ const double reactionChipOverlap = 8;
 /// rather than on the bottom of this widget lifts itself by that with
 /// [RaisedByOverhang], and the status line under the bubble tucks in beside
 /// the chips with [StatusLineBesideChips].
+///
+/// In a timeline, [eventId] names the bubble's message, whose bubble width
+/// the row above reads once the bubble has [entered], and [below] names the
+/// next message of the same run when nothing but the chips sits between the
+/// two bubbles. The chips then hang over the gap to that bubble, as at the
+/// end of a run, unless its bubble reaches under them (with
+/// [reactionChipClearance] to spare): the space under this bubble is
+/// released from the row's height ([BubbleExtents.release], applied by
+/// [ReleasedOverhang]) and the next row passes taps on the hanging part of
+/// the chips on to them. A release that changes once the row is on screen,
+/// as when a message comes in under it, eases in or out.
 class BubbleWithReactions extends StatefulWidget {
   final Widget bubble;
   final Widget? reactions;
   final bool reactionsAtEnd;
   final Widget? assist;
   final BubbleExtents? extents;
+  final String? eventId;
+  final String? below;
+  final ValueListenable<bool>? entered;
 
   const BubbleWithReactions({
     required this.bubble,
@@ -363,6 +386,9 @@ class BubbleWithReactions extends StatefulWidget {
     required this.reactionsAtEnd,
     this.assist,
     this.extents,
+    this.eventId,
+    this.below,
+    this.entered,
     super.key,
   });
 
@@ -408,6 +434,32 @@ class _BubbleWithReactionsState extends State<BubbleWithReactions>
     curve: Curves.easeInOutCubicEmphasized,
     reverseCurve: _exitCurve,
   );
+
+  /// How much of the chips' overhang is released from the row's height,
+  /// from 0 to 1 (see [BubbleWithReactions.below]).
+  late final AnimationController _release = AnimationController(
+    vsync: this,
+    duration: _enterDuration,
+    reverseDuration: _enterDuration,
+  );
+
+  /// The release the last layout asked for.
+  bool? _releaseTarget;
+
+  /// Called after a layout asked for [target]: puts [_release] there at once
+  /// when [instant], as for a row that shows for the first time (the layout
+  /// has applied it already), otherwise eases it there.
+  void _onReleaseTarget(bool target, bool instant) {
+    final value = target ? 1.0 : 0.0;
+    if (instant || _reduceMotion) {
+      _releaseTarget = target;
+      if (_release.value != value) _release.value = value;
+      return;
+    }
+    if (target == _releaseTarget) return;
+    _releaseTarget = target;
+    _release.animateTo(value, curve: Curves.easeInOutCubicEmphasized);
+  }
 
   /// The chips on screen, kept while the row closes.
   late Widget? _reactions = widget.reactions;
@@ -469,6 +521,7 @@ class _BubbleWithReactionsState extends State<BubbleWithReactions>
 
   @override
   void dispose() {
+    _release.dispose();
     _reveal.dispose();
     _grow.dispose();
     _controller.dispose();
@@ -487,6 +540,11 @@ class _BubbleWithReactionsState extends State<BubbleWithReactions>
       reveal: _reveal,
       assistReveal: _assistReveal,
       extents: widget.extents,
+      eventId: widget.eventId,
+      below: widget.below,
+      entered: widget.entered,
+      release: _release,
+      onReleaseTarget: _onReleaseTarget,
       children: [
         widget.bubble,
         reactions == null
@@ -508,18 +566,38 @@ class _BubbleWithReactionsLayout extends MultiChildRenderObjectWidget {
   final Animation<double> reveal;
   final Animation<double> assistReveal;
   final BubbleExtents? extents;
+  final String? eventId;
+  final String? below;
+  final ValueListenable<bool>? entered;
+  final Animation<double> release;
+  final void Function(bool target, bool instant) onReleaseTarget;
 
   const _BubbleWithReactionsLayout({
     required this.reactionsAtEnd,
     required this.reveal,
     required this.assistReveal,
     required this.extents,
+    required this.eventId,
+    required this.below,
+    required this.entered,
+    required this.release,
+    required this.onReleaseTarget,
     required super.children,
   });
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderBubbleWithReactions(reactionsAtEnd, reveal, assistReveal, extents);
+      _RenderBubbleWithReactions(
+          reactionsAtEnd,
+          reveal,
+          assistReveal,
+          extents,
+          release,
+        )
+        ..eventId = eventId
+        ..below = below
+        ..entered = entered
+        ..onReleaseTarget = onReleaseTarget;
 
   @override
   void updateRenderObject(
@@ -529,7 +607,12 @@ class _BubbleWithReactionsLayout extends MultiChildRenderObjectWidget {
     ..reactionsAtEnd = reactionsAtEnd
     ..reveal = reveal
     ..assistReveal = assistReveal
-    ..extents = extents;
+    ..extents = extents
+    ..eventId = eventId
+    ..below = below
+    ..entered = entered
+    ..release = release
+    ..onReleaseTarget = onReleaseTarget;
 }
 
 class _BubbleWithReactionsParentData
@@ -547,10 +630,110 @@ class _RenderBubbleWithReactions extends RenderBox
     this._reveal,
     this._assistReveal,
     this.extents,
+    this._release,
   );
 
   /// Receives what the layout leaves around the bubble.
   BubbleExtents? extents;
+
+  /// See [BubbleWithReactions.eventId].
+  String? _eventId;
+  set eventId(String? value) {
+    if (value == _eventId) return;
+    _eventId = value;
+    markNeedsLayout();
+  }
+
+  /// See [BubbleWithReactions.below].
+  String? _below;
+  set below(String? value) {
+    if (value == _below) return;
+    if (_neighbors != null) {
+      _neighbors!.unwatch(_below, this);
+      _neighbors!.hang(_below, null);
+    }
+    _below = value;
+    _laidOutBeside = false;
+    _requestedTarget = null;
+    markNeedsLayout();
+  }
+
+  /// Whether the bubble has come in, so its width is the one it keeps.
+  ValueListenable<bool>? _entered;
+  set entered(ValueListenable<bool>? value) {
+    if (value == _entered) return;
+    if (attached) {
+      _entered?.removeListener(markNeedsLayout);
+      value?.addListener(markNeedsLayout);
+    }
+    _entered = value;
+    markNeedsLayout();
+  }
+
+  /// How much of the overhang is released, from 0 to 1.
+  Animation<double> _release;
+  set release(Animation<double> value) {
+    if (value == _release) return;
+    if (attached) {
+      _release.removeListener(markNeedsLayout);
+      value.addListener(markNeedsLayout);
+    }
+    _release = value;
+    markNeedsLayout();
+  }
+
+  /// Tells the widget's state the release the layout wants.
+  void Function(bool target, bool instant)? onReleaseTarget;
+
+  /// The timeline's rows, found on the first layout after attaching.
+  _RunNeighbors? _neighbors;
+
+  /// Whether a layout has decided the release for the current [_below];
+  /// until it has, the decision is applied at once.
+  bool _laidOutBeside = false;
+
+  /// A release applied at once, until [_release] has caught up with it:
+  /// layout must not move the animation, so the state is told after the
+  /// frame.
+  double? _pendingRelease;
+
+  /// The release last asked of the state.
+  bool? _requestedTarget;
+
+  /// Whether a layout is already asked for after the bubble below changed.
+  bool _relayoutScheduled = false;
+
+  /// The bubble below changed width: lays this row out again after the
+  /// frame, as it cannot be marked during the layout that told it.
+  void _belowChanged() {
+    if (_relayoutScheduled) return;
+    _relayoutScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _relayoutScheduled = false;
+      if (attached) markNeedsLayout();
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Hit tests the chips at [position] of [from], a row they hang over.
+  bool hitTestHanging(
+    BoxHitTestResult result, {
+    required RenderBox from,
+    required Offset position,
+  }) {
+    if (!attached || !from.attached || childCount < 3) return false;
+    final chips = _reactions;
+    if (chips.size.isEmpty) return false;
+    final toChips = Matrix4.tryInvert(chips.getTransformTo(from));
+    if (toChips == null) return false;
+    final local = MatrixUtils.transformPoint(toChips, position);
+    if (!chips.size.contains(local)) return false;
+    return result.addWithRawTransform(
+      transform: toChips,
+      position: position,
+      hitTest: (result, position) => chips.hitTest(result, position: position),
+    );
+  }
 
   bool _reactionsAtEnd;
   set reactionsAtEnd(bool value) {
@@ -591,12 +774,22 @@ class _RenderBubbleWithReactions extends RenderBox
     super.attach(owner);
     _reveal.addListener(markNeedsLayout);
     _assistReveal.addListener(markNeedsLayout);
+    _release.addListener(markNeedsLayout);
+    _entered?.addListener(markNeedsLayout);
   }
 
   @override
   void detach() {
     _reveal.removeListener(markNeedsLayout);
     _assistReveal.removeListener(markNeedsLayout);
+    _release.removeListener(markNeedsLayout);
+    _entered?.removeListener(markNeedsLayout);
+    _neighbors?.unwatch(_below, this);
+    _neighbors?.hang(_below, null);
+    _neighbors = null;
+    _laidOutBeside = false;
+    _requestedTarget = null;
+    _pendingRelease = null;
     super.detach();
   }
 
@@ -734,11 +927,72 @@ class _RenderBubbleWithReactions extends RenderBox
       startClear = min(startClear, x);
       endClear = min(endClear, size.width - (x + item.size.width));
     }
+    final overhang = size.height - bubble.size.height;
+    final release = _releaseFor(
+      bubble,
+      reactions,
+      assist,
+      reactionsX,
+      overhang,
+    );
     extents?.set(
-      overhang: size.height - bubble.size.height,
+      overhang: overhang,
       startClear: startClear,
       endClear: endClear,
+      release: release,
     );
+  }
+
+  /// How much of [overhang] the row may leave out of its height: none unless
+  /// the chips are all that hangs under the bubble and the bubble below
+  /// stays clear of them sideways. Also tells the timeline this bubble's
+  /// width and which chips hang over the row below.
+  double _releaseFor(
+    RenderBox bubble,
+    RenderBox reactions,
+    RenderBox assist,
+    double reactionsX,
+    double overhang,
+  ) {
+    final neighbors = _neighbors ??= _RunNeighbors.near(this);
+    if (neighbors == null) return 0;
+    final eventId = _eventId;
+    if (eventId != null && (_entered?.value ?? true)) {
+      neighbors.publish(eventId, constraints.maxWidth, bubble.size.width);
+    }
+    final below = _below;
+    if (below == null) return 0;
+    neighbors.watch(below, this);
+    var released = 0.0;
+    if (!reactions.size.isEmpty && assist.size.isEmpty) {
+      final lower = neighbors.widthOf(below, constraints.maxWidth);
+      // Both bubbles stand on the same edge of the row: the left one for
+      // another sender's messages, the right one for the user's own.
+      final chipsFromEdge = _reactionsAtEnd
+          ? reactionsX
+          : size.width - reactionsX - reactions.size.width;
+      final target =
+          lower != null && lower + reactionChipClearance <= chipsFromEdge;
+      final instant = !_laidOutBeside || overhang < 0.5;
+      final value = target ? 1.0 : 0.0;
+      if (instant) {
+        _pendingRelease = value;
+      } else if (target != _requestedTarget) {
+        _pendingRelease = null;
+      } else if (_pendingRelease == _release.value) {
+        _pendingRelease = null;
+      }
+      if (target != _requestedTarget) {
+        _requestedTarget = target;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (attached) onReleaseTarget?.call(target, instant);
+        });
+      }
+      _laidOutBeside = true;
+      released = overhang * (_pendingRelease ?? _release.value);
+    }
+    neighbors.hang(below, released > 0 ? this : null);
+    return released;
   }
 
   @override
@@ -858,6 +1112,133 @@ class _RenderRaisedByOverhang extends RenderShiftedBox {
   double? computeDistanceToActualBaseline(TextBaseline baseline) => null;
 }
 
+/// What the rows of one timeline tell each other about their bubbles: each
+/// bubble's width, for the row above to tell whether its chips would reach
+/// over it, and the chips that hang over a row, for that row to pass taps on
+/// them to the chips. Kept per sliver, so two timelines showing the same
+/// message do not mix, and dropped with it.
+class _RunNeighbors {
+  _RunNeighbors._();
+
+  static final _bySliver = Expando<_RunNeighbors>();
+
+  /// The neighbours of the timeline [object] is laid out in, or null outside
+  /// a sliver.
+  static _RunNeighbors? near(RenderObject object) {
+    var parent = object.parent;
+    while (parent != null && parent is! RenderSliver) {
+      parent = parent.parent;
+    }
+    return parent == null ? null : _bySliver[parent] ??= _RunNeighbors._();
+  }
+
+  /// Bubble widths by event, with the width they were laid out within.
+  final _widths = <String, (double maxWidth, double width)>{};
+  final _watchers = <String, Set<_RenderBubbleWithReactions>>{};
+  final _hanging = <String, _RenderBubbleWithReactions>{};
+
+  double? widthOf(String eventId, double maxWidth) {
+    final known = _widths[eventId];
+    return known != null && known.$1 == maxWidth ? known.$2 : null;
+  }
+
+  void publish(String eventId, double maxWidth, double width) {
+    if (_widths[eventId] == (maxWidth, width)) return;
+    _widths[eventId] = (maxWidth, width);
+    for (final row in [...?_watchers[eventId]]) {
+      row._belowChanged();
+    }
+  }
+
+  void watch(String eventId, _RenderBubbleWithReactions row) =>
+      (_watchers[eventId] ??= {}).add(row);
+
+  void unwatch(String? eventId, _RenderBubbleWithReactions row) {
+    if (eventId == null) return;
+    final rows = _watchers[eventId];
+    rows?.remove(row);
+    if (rows != null && rows.isEmpty) _watchers.remove(eventId);
+  }
+
+  /// Records that [row]'s chips hang over the row of [eventId], or that
+  /// none do when [row] is null.
+  void hang(String? eventId, _RenderBubbleWithReactions? row) {
+    if (eventId == null) return;
+    if (row == null) {
+      _hanging.remove(eventId);
+    } else {
+      _hanging[eventId] = row;
+    }
+  }
+
+  _RenderBubbleWithReactions? hangingOver(String eventId) => _hanging[eventId];
+}
+
+/// A timeline row, [child], that leaves out of its height the part of its
+/// reaction chips' overhang its [BubbleWithReactions] releases
+/// ([BubbleExtents.release]): the chips then hang over the gap to the next
+/// row and are painted over it. The row also passes taps on the chips that
+/// hang over it from the row above, [eventId] being its message, to those
+/// chips. Put it outside every box that sizes the row, as those test their
+/// own bounds before their child.
+class ReleasedOverhang extends SingleChildRenderObjectWidget {
+  final BubbleExtents extents;
+  final String eventId;
+
+  const ReleasedOverhang({
+    required this.extents,
+    required this.eventId,
+    required super.child,
+    super.key,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderReleasedOverhang(extents, eventId);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderReleasedOverhang)
+        ..extents = extents
+        ..eventId = eventId;
+}
+
+class _RenderReleasedOverhang extends RenderProxyBox {
+  _RenderReleasedOverhang(this._extents, this.eventId);
+
+  BubbleExtents _extents;
+  set extents(BubbleExtents value) {
+    if (value == _extents) return;
+    _extents = value;
+    markNeedsLayout();
+  }
+
+  String eventId;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = constraints.constrain(
+      Size(child.size.width, max(0.0, child.size.height - _extents.release)),
+    );
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final above = _RunNeighbors.near(this)?.hangingOver(eventId);
+    if (above != null &&
+        above.hitTestHanging(result, from: this, position: position)) {
+      return true;
+    }
+    return super.hitTest(result, position: position);
+  }
+}
+
 /// What a [BubbleWithReactions] leaves around its bubble, as of its last
 /// layout. It notifies only when a value changes.
 class BubbleExtents extends ChangeNotifier {
@@ -874,19 +1255,28 @@ class BubbleExtents extends ChangeNotifier {
   double get endClear => _endClear;
   double _endClear = double.infinity;
 
+  /// How much of [overhang] the row leaves out of its height, the chips
+  /// hanging over the gap to the next bubble (see
+  /// [BubbleWithReactions.below] and [ReleasedOverhang]).
+  double get release => _release;
+  double _release = 0;
+
   void set({
     required double overhang,
     required double startClear,
     required double endClear,
+    double release = 0,
   }) {
     if (overhang == _overhang &&
         startClear == _startClear &&
-        endClear == _endClear) {
+        endClear == _endClear &&
+        release == _release) {
       return;
     }
     _overhang = overhang;
     _startClear = startClear;
     _endClear = endClear;
+    _release = release;
     notifyListeners();
   }
 }
