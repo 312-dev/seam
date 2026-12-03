@@ -26,12 +26,15 @@ Widget composeNetworkIcon(ComposeNetwork network, {double size = 20}) => Avatar(
 /// It looks like the chat's network button (ChatNetworkButton): an
 /// extra-small tonal button (32 high, fully round) with the network's logo
 /// (20) and a chevron (18), 10 from its start and 8 from its end, and no
-/// name; a screen reader names the network. A tap opens the menu of the
-/// person's networks ([showNewChatNetworkMenu]): picking one there starts
-/// the conversation on it ([onPick] with its [ComposeNetwork.id]), and a
-/// network that failed to answer is asked again ([onRetry]). While the
-/// menu is open the button takes the selected fill and the chevron turns
-/// over. While networks are still being asked about the person
+/// name; a screen reader names the network. When there is another network
+/// to pick or to ask again ([RowNetworks.hasOtherOptions]), a tap opens the
+/// menu of the person's networks ([showNewChatNetworkMenu]): picking one
+/// there starts the conversation on it ([onPick] with its
+/// [ComposeNetwork.id]), and a network that failed to answer is asked again
+/// ([onRetry]). While the menu is open the button takes the selected fill
+/// and the chevron turns over. With nothing else to offer, the chevron is
+/// drawn disabled, as a disabled icon button draws its icon, and the button
+/// does not open. While networks are still being asked about the person
 /// ([RowNetworks.checking]) a spinner takes the logo's place and the
 /// chevron's space is kept empty, so nothing moves when they answer; the
 /// button does not open until then.
@@ -83,72 +86,80 @@ class _NewChatNetworkPillState extends State<NewChatNetworkPill> {
     final l10n = L10n.of(context);
     final networks = widget.networks;
     final checking = networks.checking;
-    final selected = networks.selected ?? networks.reachable.firstOrNull;
-    final opens = !checking && selected != null;
-    return Semantics(
-      container: true,
-      button: opens,
-      label: opens
-          ? l10n.networkPickerLabel(selected.name)
-          : l10n.checkingNetworks,
-      excludeSemantics: true,
-      onTap: opens ? _openMenu : null,
-      child: Tooltip(
-        message: opens ? selected.name : l10n.checkingNetworks,
-        child: Material(
-          color: _open
-              ? theme.colorScheme.secondaryContainer
-              : theme.colorScheme.surfaceContainerHigh,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: opens ? _openMenu : null,
-            child: SizedBox(
-              height: NewChatNetworkPill.height,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 10, end: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 2,
-                  children: [
-                    SizedBox.square(
-                      key: const ValueKey('network-pill-logo'),
-                      dimension: NewChatNetworkPill.logoSize,
-                      child: opens
-                          ? composeNetworkIcon(
-                              selected,
-                              size: NewChatNetworkPill.logoSize,
-                            )
-                          : const Center(
-                              key: ValueKey('network-checking'),
-                              child: SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator.adaptive(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            ),
-                    ),
-                    Opacity(
-                      opacity: opens ? 1 : 0,
-                      child: AnimatedRotation(
-                        turns: _open ? 0.5 : 0,
-                        duration: FluffyThemes.animationDuration,
-                        curve: FluffyThemes.animationCurve,
-                        child: Icon(
-                          Icons.expand_more,
-                          size: 18,
-                          color: _open
-                              ? theme.colorScheme.onSecondaryContainer
-                              : theme.colorScheme.onSurfaceVariant,
+    final selected = checking
+        ? null
+        : networks.selected ?? networks.reachable.firstOrNull;
+    final opens = selected != null && networks.hasOtherOptions;
+    final colors = theme.colorScheme;
+    final content = SizedBox(
+      height: NewChatNetworkPill.height,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 10, end: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            SizedBox.square(
+              key: const ValueKey('network-pill-logo'),
+              dimension: NewChatNetworkPill.logoSize,
+              child: selected != null
+                  ? composeNetworkIcon(
+                      selected,
+                      size: NewChatNetworkPill.logoSize,
+                    )
+                  : const Center(
+                      key: ValueKey('network-checking'),
+                      child: SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
                         ),
                       ),
                     ),
-                  ],
+            ),
+            Opacity(
+              opacity: selected == null ? 0 : 1,
+              child: AnimatedRotation(
+                turns: _open ? 0.5 : 0,
+                duration: FluffyThemes.animationDuration,
+                curve: FluffyThemes.animationCurve,
+                child: Icon(
+                  key: const ValueKey('network-pill-chevron'),
+                  Icons.expand_more,
+                  size: 18,
+                  color: !opens
+                      // A disabled icon button's icon (Material 3).
+                      ? colors.onSurface.withValues(alpha: 0.38)
+                      : _open
+                      ? colors.onSecondaryContainer
+                      : colors.onSurfaceVariant,
                 ),
               ),
             ),
-          ),
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      button: opens,
+      label: selected == null
+          ? l10n.checkingNetworks
+          : opens
+          ? l10n.networkPickerLabel(selected.name)
+          : l10n.networkLabel(selected.name),
+      excludeSemantics: true,
+      onTap: opens ? _openMenu : null,
+      child: Tooltip(
+        message: selected?.name ?? l10n.checkingNetworks,
+        child: Material(
+          color: _open
+              ? colors.secondaryContainer
+              : colors.surfaceContainerHigh,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          // Nothing to open: no ripple, and no stop for the keyboard.
+          child: opens ? InkWell(onTap: _openMenu, child: content) : content,
         ),
       ),
     );

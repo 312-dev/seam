@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -187,6 +188,14 @@ void main() {
   Finder pill(String key) => find.byKey(ValueKey('network-pill-$key'));
   Finder chip(String key) => find.byKey(ValueKey('recipient-chip-$key'));
   final spinner = find.byKey(const ValueKey('network-checking'));
+  Finder chevron(String key) => find.descendant(
+    of: pill(key),
+    matching: find.byKey(const ValueKey('network-pill-chevron')),
+  );
+  final menuItems = find.byWidgetPredicate(
+    (widget) =>
+        widget is PopupMenuItem && '${widget.key}'.contains("'network-menu-"),
+  );
 
   String? composerHint(WidgetTester tester) =>
       tester.widget<TextField>(messageField).decoration?.hintText;
@@ -248,9 +257,9 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a person one network reaches gets the pill too, whose menu '
-      'ticks it and fades the networks that do not reach them; one still '
-      'being asked shows a spinner in the pill', (tester) async {
+  testWidgets('a person only one network reaches gets a pill that does not '
+      'open, its chevron disabled; one still being asked shows a spinner in '
+      'the pill', (tester) async {
     final handle = tester.ensureSemantics();
     final never = Completer<http.Response>();
     bridges.answers['imessage $_sal'] = () => never.future;
@@ -264,32 +273,71 @@ void main() {
     // Sal: iMessage has not answered.
     expect(find.descendant(of: pill(_sal), matching: spinner), findsOneWidget);
     expect(find.bySemanticsLabel('Checking networks'), findsOneWidget);
-    // Pat: Google Messages only, now that iMessage and Telegram answered.
+    // Pat: Google Messages only, now that iMessage and Telegram answered
+    // that they do not reach Pat.
+    final patPill = find.bySemanticsLabel('Network: Google Messages');
+    expect(patPill, findsOneWidget);
+    final data = tester.getSemantics(patPill).getSemanticsData();
+    expect(data.flagsCollection.isButton, isFalse);
+    expect(data.hasAction(SemanticsAction.tap), isFalse);
+    expect(
+      find.bySemanticsLabel('Network: Google Messages, change'),
+      findsNothing,
+    );
+    final colors = Theme.of(tester.element(pill(_pat))).colorScheme;
+    expect(
+      tester.widget<Icon>(chevron(_pat)).color,
+      colors.onSurface.withValues(alpha: 0.38),
+    );
+    expect(
+      find.descendant(of: pill(_pat), matching: find.byType(InkWell)),
+      findsNothing,
+    );
+    await tester.tap(pill(_pat), warnIfMissed: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(menuItems, findsNothing);
+    expect(chip(_pat), findsNothing);
+    // The lookup gives up after BridgeProvisioning.timeout.
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pumpAndSettle();
+    handle.dispose();
+  });
+
+  testWidgets('a person one network reaches keeps the chevron while another '
+      'failed to answer, whose menu asks it again', (tester) async {
+    final handle = tester.ensureSemantics();
+    bridges.answers['imessage $_pat'] = () async =>
+        _json(500, {'errcode': 'M_UNKNOWN', 'error': 'Internal error'});
+    await pump(tester);
+    await type(tester, '(404) 555-0177');
     expect(
       find.bySemanticsLabel('Network: Google Messages, change'),
       findsOneWidget,
     );
+    final colors = Theme.of(tester.element(pill(_pat))).colorScheme;
+    expect(tester.widget<Icon>(chevron(_pat)).color, colors.onSurfaceVariant);
     await tester.tap(pill(_pat));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    final items = find.byWidgetPredicate(
-      (widget) =>
-          widget is PopupMenuItem && '${widget.key}'.contains("'network-menu-"),
-    );
+    await tester.pumpAndSettle();
     expect(
-      [for (final item in tester.widgetList<PopupMenuItem>(items)) item.key],
+      [
+        for (final item in tester.widgetList<PopupMenuItem>(menuItems))
+          item.key,
+      ],
       [
         const ValueKey('network-menu-bridge:gmessages'),
         const ValueKey('network-menu-miss-imessage'),
         const ValueKey('network-menu-miss-telegram'),
       ],
     );
-    expect(find.byIcon(Icons.check), findsOneWidget);
-    expect(find.text('Not on iMessage'), findsOneWidget);
+    expect(find.text("Couldn't check"), findsOneWidget);
     expect(find.text('Not on Telegram'), findsOneWidget);
-    // The lookup gives up after BridgeProvisioning.timeout.
-    await tester.pump(const Duration(seconds: 21));
+    await tester.tap(find.byKey(const ValueKey('network-menu-miss-imessage')));
     await tester.pumpAndSettle();
+    expect(
+      bridges.resolved.where((asked) => asked == 'imessage $_pat'),
+      hasLength(2),
+    );
     handle.dispose();
   });
 

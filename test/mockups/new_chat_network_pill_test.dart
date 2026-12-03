@@ -13,9 +13,13 @@
 //                                    Dana still being checked on iMessage
 //   <size>_<brightness>_open.png     Sal's network menu open (where the
 //                                    rows have no menu, Sal picked)
-//   <size>_<brightness>_open_single.png  Pat's network menu open, where
-//                                    Pat's one network has a pill
+//   <size>_<brightness>_open_single.png  Pat's pill tapped: one network
+//                                    and nothing else to offer, so its
+//                                    chevron is disabled and it does not
+//                                    open
 //   <size>_<brightness>_nomatch.png  a typed number no network reaches
+//   <size>_<brightness>_open_failed.png  Robin's menu open: Google Messages,
+//                                    and iMessage "Couldn't check"
 //
 // <size> is phone (412x900) or desktop (1100x800, the two-column layout);
 // <variant> is NETWORK_PILL_VARIANT, "after" unless set:
@@ -60,6 +64,7 @@ const _bridges = {
 const _sal = '+12245550142';
 const _pat = '+12245550177';
 const _dana = '+12245550199';
+const _robin = '+13125550188';
 
 http.Response _json(int status, Object body) => http.Response(
   jsonEncode(body),
@@ -153,6 +158,7 @@ class _Client extends OnlineStatusClient {
               ('sal', 'Sal Moreno', _sal),
               ('pat', 'Pat Okafor', _pat),
               ('dana', 'Dana Whitfield', _dana),
+              ('robin', 'Robin Ellis', _robin),
             ])
               {
                 'id': id,
@@ -175,6 +181,13 @@ class _Client extends OnlineStatusClient {
       }
       if (bridge == 'imessage' && number == _dana) {
         return _danaOnImessage.future;
+      }
+      // As the iMessage bridge answers for a number not on iMessage.
+      if (bridge == 'imessage' && number == _robin) {
+        return _json(500, {
+          'errcode': 'M_UNKNOWN',
+          'error': 'Internal error resolving identifier',
+        });
       }
       return _json(404, {'errcode': 'M_NOT_FOUND', 'error': 'not found'});
     }
@@ -371,12 +384,18 @@ void main() {
       // Closes the menu.
       await tester.tapAt(Offset.zero);
       await settle(tester);
+      // Pat's pill has nothing else to offer and does not open.
       final single = find.byKey(const ValueKey('network-pill-$_pat'));
       if (single.evaluate().isNotEmpty) {
-        await tester.tap(single);
+        await tester.tap(single, warnIfMissed: false);
         await shot('open_single');
-        await tester.tapAt(Offset.zero);
-        await settle(tester);
+        if (find
+            .byWidgetPredicate((widget) => widget is PopupMenuItem)
+            .evaluate()
+            .isNotEmpty) {
+          await tester.tapAt(Offset.zero);
+          await settle(tester);
+        }
       }
     } else {
       await tester.tap(find.byTooltip('Remove').first);
@@ -384,6 +403,15 @@ void main() {
     }
     await type('(224) 555-0100');
     await shot('nomatch');
+    // Robin: Google Messages, and iMessage failed to answer.
+    final failed = find.byKey(const ValueKey('network-pill-$_robin'));
+    await type('(312) 555-0188');
+    if (failed.evaluate().isNotEmpty) {
+      await tester.tap(failed);
+      await shot('open_failed');
+      await tester.tapAt(Offset.zero);
+      await settle(tester);
+    }
     // Dana's lookup gives up, so no request timer outlives the test.
     await tester.pump(const Duration(seconds: 21));
     debugDisableShadows = true;

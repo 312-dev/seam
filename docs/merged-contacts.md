@@ -656,8 +656,10 @@ a network pill for anyone one or more networks reach, a chat or merged
 contact as well as a contact or a typed number, in the same place on
 every row so the logos line up: the logo of the network a tap starts on
 and a chevron, with no name (`NewChatNetworkPill`, drawn like the chat's
-network button). While networks are still being asked, a spinner takes
-the logo's place and the pill does not open yet. When none reaches the
+network button). With nothing else to offer, one network reaching them
+and none that failed to answer, the chevron is drawn disabled and the
+pill does not open. While networks are still being asked, a spinner
+takes the logo's place and the pill does not open yet. When none reaches the
 person there is no pill, and the second line says "Not on your
 networks", or "Couldn't check" with a Try again button when a network
 failed to answer. Group chats keep the logos of their networks. The

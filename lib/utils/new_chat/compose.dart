@@ -472,6 +472,13 @@ class RowNetworks {
     required this.checking,
   });
 
+  /// Whether the network menu has more to offer than the network a tap
+  /// starts on: another network that reaches the person, or one that
+  /// failed to answer, which can be asked again. A network that answered
+  /// that it does not reach them is no option.
+  bool get hasOtherOptions =>
+      reachable.length >= 2 || misses.any((miss) => miss.error != null);
+
   /// Whether every network asked answered that it does not reach them.
   bool get noMatch =>
       reachable.isEmpty &&
