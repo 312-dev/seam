@@ -6,10 +6,13 @@ project(runner LANGUAGES CXX)
 set(OPENSSL_USE_STATIC_LIBS OFF)
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "fluffychat")
+set(BINARY_NAME "seam")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "chat.fluffy.fluffychat")
+# It is also the Flathub ID, so the desktop file, metainfo and icons in
+# linux/packaging/ carry it as their file names. 312.dev becomes dev._312
+# because an ID component may not start with a digit.
+set(APPLICATION_ID "dev._312.seam.Seam")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
