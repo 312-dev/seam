@@ -212,6 +212,7 @@ void main() {
       l10n.chat,
       l10n.formattedMessagesDescription,
       l10n.hideRedactedMessagesBody,
+      l10n.askBeforeSwitchingDescription,
       l10n.openSpacesAsChatListDescription,
       l10n.suggestContactsFromChatsDescription,
       l10n.recordVoiceMessagesDescription,
@@ -245,6 +246,7 @@ void main() {
       if (PlatformInfos.isWindows) l10n.closeToTray: AppSettings.closeToTray,
       if (PlatformInfos.isMobile)
         l10n.autoplayImages: AppSettings.autoplayImages,
+      l10n.askBeforeSwitching: AppSettings.warnBeforeSendingElsewhere,
       l10n.sendOnEnter: AppSettings.sendOnEnter,
       if (ComposerEnter.physicalKeyboardHasOwnSwitch)
         l10n.physicalKeyboardEnterSends: AppSettings.physicalKeyboardEnterSends,

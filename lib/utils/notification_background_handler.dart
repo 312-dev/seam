@@ -373,7 +373,9 @@ Future<void> notificationTap(
 
           // An inline reply answers the notified message, so it goes to that
           // message's room even when the room is part of a merged contact
-          // that sends elsewhere by default.
+          // that sends elsewhere by default. It goes out at once: with no
+          // screen to ask on, the send warnings are not asked (see
+          // confirmSendTarget).
           final target = SendRouter.single(
             roomId,
           ).route(SendAction.reply, eventRoomId: roomId);

@@ -245,7 +245,7 @@ void main() {
       final unknown = mergeNewChatPeople<String>(query: '404 555 9999');
       expect(unknown.single.typed, isTrue);
       expect(unknown.single.phone, '+14045559999');
-      expect(unknown.single.name, '+1 404 555 9999');
+      expect(unknown.single.name, '(404) 555-9999');
 
       final known = mergeNewChatPeople<String>(
         query: '(404) 555-1234',
@@ -264,7 +264,7 @@ void main() {
           PhoneBookEntry(name: '', phones: ['4045551234']),
         ],
       );
-      expect(people.single.name, '+1 404 555 1234');
+      expect(people.single.name, '(404) 555-1234');
     });
 
     group('a gamertag on Xbox', () {

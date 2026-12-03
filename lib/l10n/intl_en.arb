@@ -5489,5 +5489,53 @@
   "@uploadRefusedAsTooLarge": {
     "description": "The user's homeserver refused an attachment as too large although it advertises a higher limit, and the attachment could not be made smaller. server is the homeserver's name (matrix.org), size the smallest size it refused, such as 9.5 MB",
     "placeholders": {"server": {"type": "String"}, "size": {"type": "String"}}
-  }
+  },
+  "settingsSending": "Sending",
+  "@settingsSending": {"description": "Header of the group in chat settings about where messages are sent from, above Writing"},
+  "askBeforeSwitching": "Ask before switching",
+  "@askBeforeSwitching": {"description": "Switch in chat settings for the question asked before a message goes out on another network, or from another address of the user's, than the one the other person last used to reach them"},
+  "askBeforeSwitchingDescription": "Seam asks first when a message would go out on a different network or from a different address than the one someone last used to reach you.",
+  "@askBeforeSwitchingDescription": {"description": "Under the switch Ask before switching in chat settings"},
+  "sendWithNetworkQuestion": "Send with {network}?",
+  "@sendWithNetworkQuestion": {
+    "description": "Title of the question asked before a message goes out on another network than the one the other person last wrote on. network is the name of the network the message would go out on, such as Google Messages",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "lastMessageCameFrom": "{name}'s last message came from {network}.",
+  "@lastMessageCameFrom": {
+    "description": "Body of the network question. name is the other person, network the name of the network their last message came from, such as iMessage",
+    "placeholders": {"name": {"type": "String"}, "network": {"type": "String"}}
+  },
+  "sendWithNetwork": "Send with {network}",
+  "@sendWithNetwork": {
+    "description": "Buttons of the network question: one sends on the network the other person last wrote on, switching to it; the other sends on the network the message would have gone out on. network is the network's name",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "dontAskAgain": "Don't ask again",
+  "@dontAskAgain": {"description": "Checkbox in the network and address questions; ticked, it turns off Ask before switching"},
+  "differentAddress": "Different address",
+  "@differentAddress": {"description": "Title of the question asked before a message goes out from another of the user's addresses (phone number or email) than the one the other person wrote to"},
+  "differentAddressWarning": "{name} messaged you at {addressed}, but this reply would come from {sendFrom}.",
+  "@differentAddressWarning": {
+    "description": "Body of the address question. name is the other person; addressed is the user's address they wrote to and sendFrom the one the reply would come from, each a phone number as the app formats them, such as (404) 555-0112, or an email address",
+    "placeholders": {"name": {"type": "String"}, "addressed": {"type": "String"}, "sendFrom": {"type": "String"}}
+  },
+  "useAddress": "Use {address}",
+  "@useAddress": {
+    "description": "Buttons of the address question: one sends from the address the other person wrote to, switching to it; the other sends from the address the reply would have come from. address is a phone number as the app formats them, or an email address",
+    "placeholders": {"address": {"type": "String"}}
+  },
+  "sendFromAddressFailed": "Couldn't send from {address}: {reason}. Nothing was sent.",
+  "@sendFromAddressFailed": {
+    "description": "Snackbar when the bridge did not switch the address a chat sends from; the message stays in the composer. reason is one of the sendFromAddressFailed... reasons or the bridge's own message",
+    "placeholders": {"address": {"type": "String"}, "reason": {"type": "String"}}
+  },
+  "sendFromAddressRefused": "the bridge can't send from that address here",
+  "@sendFromAddressRefused": {"description": "Reason in sendFromAddressFailed: the address is not registered with the account, or is an email in an SMS chat"},
+  "sendFromAddressUnknownChat": "the bridge doesn't know this chat",
+  "@sendFromAddressUnknownChat": {"description": "Reason in sendFromAddressFailed: the bridge has no such chat"},
+  "sendFromAddressNotApplied": "the chat still sends from another address",
+  "@sendFromAddressNotApplied": {"description": "Reason in sendFromAddressFailed: the bridge answered but did not switch"},
+  "sendFromAddressNoAnswer": "the bridge didn't answer",
+  "@sendFromAddressNoAnswer": {"description": "Reason in sendFromAddressFailed: no answer from the bridge, or an error without a message"}
 }

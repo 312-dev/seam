@@ -93,16 +93,46 @@ void main() {
   });
 
   group('formatPhoneForDisplay', () {
-    test('groups +1 numbers', () {
-      expect(formatPhoneForDisplay('+14045551234'), '+1 404 555 1234');
+    test('a number from the region shows in its national format', () {
+      expect(
+        formatPhoneForDisplay('+14045550122', region: 'US'),
+        '(404) 555-0122',
+      );
+      expect(
+        formatPhoneForDisplay('+14165550122', region: 'CA'),
+        '(416) 555-0122',
+      );
     });
 
-    test('leaves other countries ungrouped', () {
-      expect(formatPhoneForDisplay('+442079460958'), '+442079460958');
+    test('a number from another country shows in the international format, '
+        'the country code apart', () {
+      expect(
+        formatPhoneForDisplay('+14045550122', region: 'GB'),
+        '+1 404-555-0122',
+      );
+      expect(
+        formatPhoneForDisplay('+14045550122', region: 'other'),
+        '+1 404-555-0122',
+      );
+      // Only +1 numbers have their groups; others keep their digits.
+      expect(
+        formatPhoneForDisplay('+442079460958', region: 'US'),
+        '+44 2079460958',
+      );
+      expect(
+        formatPhoneForDisplay('+33612345678', region: 'US'),
+        '+33 612345678',
+      );
+      expect(
+        formatPhoneForDisplay('+353871234567', region: 'US'),
+        '+353 871234567',
+      );
     });
 
-    test('does not group a +1-prefixed number of the wrong length', () {
-      expect(formatPhoneForDisplay('+1404555123'), '+1404555123');
+    test('invalid or partial input is shown as given', () {
+      expect(formatPhoneForDisplay('+1404555123', region: 'US'), '+1404555123');
+      expect(formatPhoneForDisplay('404 555', region: 'US'), '404 555');
+      expect(formatPhoneForDisplay('83356', region: 'US'), '83356');
     });
   });
 }

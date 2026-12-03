@@ -94,7 +94,7 @@ void main() {
     // The bridge bot is plumbing.
     expect(find.text('iMessage bridge bot'), findsNothing);
     expect(find.text('Drew Andersen'), findsOneWidget);
-    expect(find.text('+1 404 555 0142'), findsOneWidget);
+    expect(find.text('(404) 555-0142'), findsOneWidget);
     // The user comes last, with the network.
     final you = find.text('You');
     expect(you, findsOneWidget);

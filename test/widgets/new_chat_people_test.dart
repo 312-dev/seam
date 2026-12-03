@@ -115,7 +115,7 @@ void main() {
       _app(client, NewChatPersonTile(person: people.single, onTap: () {})),
     );
     await tester.pumpAndSettle();
-    expect(find.text('+1 404 555 0000'), findsOneWidget);
+    expect(find.text('(404) 555-0000'), findsOneWidget);
     expect(find.text('Phone number'), findsOneWidget);
     expect(find.byIcon(Icons.dialpad_outlined), findsOneWidget);
   });

@@ -120,12 +120,15 @@ Future<http.Response> Function() _reaches(String bridge, String number) =>
     });
 
 class _Delivery extends NewChatDelivery {
+  /// One entry per message sent: room and text.
+  final sent = <String>[];
+
   @override
   Future<void> sendText(
     Room room,
     String text, {
     MessageEffect? effect,
-  }) async {}
+  }) async => sent.add('${room.id}: $text');
 
   @override
   Future<Timeline> openTimeline(
@@ -143,9 +146,11 @@ class _Delivery extends NewChatDelivery {
 void main() {
   late FakeChatListClient client;
   late _Bridges bridges;
+  late _Delivery delivery;
 
   setUp(() async {
     client = await setUpFakeChatList('new chat network pill test');
+    delivery = _Delivery();
     bridges = _Bridges()
       ..contacts = [_contact('sal', 'Sal', _sal), _contact('pat', 'Pat', _pat)];
     client
@@ -165,8 +170,17 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, _) =>
-              NewPrivateChat(deeplink: null, delivery: _Delivery()),
+          builder: (_, _) => NewPrivateChat(deeplink: null, delivery: delivery),
+        ),
+        GoRoute(
+          path: '/rooms/:roomid',
+          builder: (_, state) =>
+              Scaffold(body: Text('chat ${state.pathParameters['roomid']}')),
+        ),
+        GoRoute(
+          path: '/rooms/contact/:id',
+          builder: (_, state) =>
+              Scaffold(body: Text('contact ${state.pathParameters['id']}')),
         ),
       ],
     );
@@ -646,5 +660,83 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('network-retry-$_typed')));
     await tester.pumpAndSettle();
     expect(bridges.resolved, contains('imessage $_typed'));
+  });
+
+  group('send warning', () {
+    final networkWarning = find.byKey(const ValueKey('send-warning-network'));
+    final sendButton = find.byKey(const ValueKey('compose-send'));
+
+    /// Sal's newest message is on iMessage, but the user texted Sal on
+    /// Google Messages since, outside Seam, so New chat starts there.
+    void addSalWroteOnImessage() {
+      addSalOnBoth();
+      final gm = client.getRoomById('!sal-gm:x')!;
+      gm.lastEvent = Event(
+        content: {'msgtype': 'm.text', 'body': 'Sent from my phone'},
+        type: EventTypes.Message,
+        eventId: r'$sent-from-phone',
+        senderId: client.userID!,
+        originServerTs: DateTime(2026, 12, 3, 11),
+        room: gm,
+      );
+      setMergedContacts(client, {
+        'c_sal': {
+          'rooms': ['!sal-im:x', '!sal-gm:x'],
+          'send_via': '!sal-im:x',
+          'updated': 1,
+        },
+      });
+    }
+
+    /// Settles the send, which reads stored events off the test's clock.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> send(WidgetTester tester, String text) async {
+      await tester.enterText(messageField, text);
+      await tester.pump();
+      await tester.tap(sendButton);
+      await settle(tester);
+    }
+
+    testWidgets('the network Seam starts on by latest activity asks first', (
+      tester,
+    ) async {
+      addSalWroteOnImessage();
+      await pump(tester);
+      await type(tester, 'sal');
+      await tester.tap(find.text('Sal').first);
+      await tester.pumpAndSettle();
+      expect(composerHint(tester), 'Google Messages');
+      await send(tester, 'Running late');
+      expect(networkWarning, findsOneWidget);
+      expect(delivery.sent, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('send-warning-switch')));
+      await settle(tester);
+      expect(delivery.sent, ['!sal-im:x: Running late']);
+      // Past the wait before looking for merge suggestions again.
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a network picked in the pill is on purpose', (tester) async {
+      addSalWroteOnImessage();
+      await pump(tester);
+      await type(tester, 'sal');
+      await tester.tap(pill(_sal));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('network-menu-!sal-gm:x')));
+      await tester.pumpAndSettle();
+      expect(composerHint(tester), 'Google Messages');
+      await send(tester, 'Running late');
+      expect(networkWarning, findsNothing);
+      expect(delivery.sent, ['!sal-gm:x: Running late']);
+      await tester.pump(const Duration(seconds: 4));
+    });
   });
 }
