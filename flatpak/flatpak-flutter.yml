@@ -82,7 +82,9 @@ modules:
     build-commands:
       # The sqlcipher module above instead of a download (see pubspec.yaml,
       # hooks.user_defines.sqlite3).
-      - sed -i 's/^      source: sqlcipher$/      source: system\n      name: sqlcipher/' pubspec.yaml
+      - >-
+        sed -i 's/^      source: sqlcipher$/      source: system\n      name: sqlcipher/'
+        pubspec.yaml
       - flutter build linux --release --no-pub --dart-define=SEAM_DISTRIBUTION=flatpak
       - cp -a build/linux/x64/release/bundle /app/seam
       - mkdir -p /app/bin
