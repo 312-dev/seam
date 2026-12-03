@@ -441,6 +441,37 @@ void main() {
     expect(tester.getRect(dana).left, logos.values.first);
   });
 
+  testWidgets('the first row\'s avatar sits as far below the To field\'s '
+      'line as each avatar sits below the one above', (tester) async {
+    bridges.contacts = [
+      _contact('sal', 'Sal', _sal),
+      _contact('pat', 'Pat', _pat),
+      _contact('dana', 'Dana', '+14045550199'),
+    ];
+    await pump(tester);
+    await type(tester, '404 555');
+    final line = tester.getRect(
+      find.byKey(const ValueKey('compose-to-divider')),
+    );
+    final avatars = [
+      for (final name in ['Dana', 'Pat', 'Sal'])
+        tester.getRect(
+          find
+              .descendant(
+                of: find.ancestor(
+                  of: find.text(name),
+                  matching: find.byType(ListTile),
+                ),
+                matching: find.byType(Avatar),
+              )
+              .first,
+        ),
+    ];
+    final between = avatars[1].top - avatars[0].bottom;
+    expect(avatars[2].top - avatars[1].bottom, between);
+    expect(avatars[0].top - line.bottom, between);
+  });
+
   testWidgets('a number no network reaches says so', (tester) async {
     await pump(tester);
     await type(tester, '(404) 555-0168');
