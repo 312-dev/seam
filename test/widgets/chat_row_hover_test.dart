@@ -168,7 +168,7 @@ void main() {
         .first;
     Focus.of(
       tester.element(
-        find.descendant(of: row, matching: find.byType(Material)).first,
+        find.descendant(of: row, matching: find.byType(GestureDetector)).first,
       ),
     ).requestFocus();
     await tester.pumpAndSettle();

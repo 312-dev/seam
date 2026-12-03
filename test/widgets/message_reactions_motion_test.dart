@@ -367,7 +367,8 @@ void main() {
     double messageHeight(WidgetTester tester) =>
         tester.getSize(find.byType(Message)).height;
 
-    /// The alpha of the row's selection tint, 0 when there is none.
+    /// The alpha of any selection tint on the row: a selected message shows
+    /// as selected by its check alone, so it stays 0.
     double tintOf(WidgetTester tester) {
       final theme = Theme.of(tester.element(find.byType(Message)));
       return tester
@@ -388,7 +389,7 @@ void main() {
           .fold(0.0, max);
     }
 
-    testWidgets('opens the time line and fades the tint in, then out', (
+    testWidgets('opens the time line and closes it again, with no tint', (
       tester,
     ) async {
       final shown = await pumpMessage(tester);
@@ -400,26 +401,22 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
       final opening = messageHeight(tester);
-      final tintMidway = tintOf(tester);
       expect(opacityOf(tester, time), lessThan(1));
+      expect(tintOf(tester), 0);
       await tester.pumpAndSettle();
       final open = messageHeight(tester);
-      final tint = tintOf(tester);
 
       expect(open, greaterThan(closed));
       expect(opening, greaterThan(closed));
       expect(opening, lessThan(open));
-      expect(tintMidway, greaterThan(0));
-      expect(tintMidway, lessThan(tint));
       expect(opacityOf(tester, time), 1);
+      expect(tintOf(tester), 0);
 
       shown.select(false);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
       final closing = messageHeight(tester);
       expect(time, findsOneWidget);
-      expect(tintOf(tester), lessThan(tint));
-      expect(tintOf(tester), greaterThan(0));
       await tester.pumpAndSettle();
 
       expect(closing, lessThan(open));
@@ -429,16 +426,15 @@ void main() {
       expect(tintOf(tester), 0);
     });
 
-    testWidgets('a message built selected shows its time and tint at once', (
-      tester,
-    ) async {
+    testWidgets('a message built selected shows its time at once, with no '
+        'tint', (tester) async {
       await pumpMessage(tester, selected: true, settle: false);
       expect(opacityOf(tester, time), 1);
       final height = messageHeight(tester);
-      expect(tintOf(tester), closeTo(128 / 255, 0.01));
+      expect(tintOf(tester), 0);
       await tester.pumpAndSettle();
       expect(messageHeight(tester), height);
-      expect(tintOf(tester), closeTo(128 / 255, 0.01));
+      expect(tintOf(tester), 0);
     });
 
     testWidgets('reduced motion selects without animating', (tester) async {

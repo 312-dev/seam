@@ -110,7 +110,7 @@ void main() {
     ChatController chat,
     Event event,
   ) async {
-    chat.selectOnly(event);
+    chat.onSelectMessage(event);
     await tester.pump();
     chat.copyEventsAction();
     await settle(tester);
