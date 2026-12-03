@@ -12,3 +12,25 @@ PRODUCT_BUNDLE_IDENTIFIER = dev.threeonetwo.seam
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 312.dev LLC and the FluffyChat authors.
+
+// The build downloaded from the site as a disk image (SEAM_DIRECT_DOWNLOAD=1
+// on the xcodebuild command line, from scripts/package-macos-dmg.sh) links
+// Sparkle to update itself and signs with the entitlements Sparkle needs in
+// the sandbox. Every setting below is empty in the Mac App Store build,
+// where SEAM_DIRECT_DOWNLOAD is unset, so that build holds no Sparkle.
+SEAM_RELEASE_ENTITLEMENTS_ = Release
+SEAM_RELEASE_ENTITLEMENTS_1 = DirectDownload
+SEAM_RELEASE_ENTITLEMENTS = $(SEAM_RELEASE_ENTITLEMENTS_$(SEAM_DIRECT_DOWNLOAD))
+SEAM_SPARKLE_DIR = $(SRCROOT)/../build/sparkle
+SEAM_SPARKLE_SEARCH_PATHS_1 = $(SEAM_SPARKLE_DIR)
+SEAM_SPARKLE_LDFLAGS_1 = -framework Sparkle
+SEAM_SPARKLE_CONDITIONS_1 = SEAM_DIRECT_DOWNLOAD
+FRAMEWORK_SEARCH_PATHS = $(inherited) $(SEAM_SPARKLE_SEARCH_PATHS_$(SEAM_DIRECT_DOWNLOAD))
+OTHER_LDFLAGS = $(inherited) $(SEAM_SPARKLE_LDFLAGS_$(SEAM_DIRECT_DOWNLOAD))
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(SEAM_SPARKLE_CONDITIONS_$(SEAM_DIRECT_DOWNLOAD))
+
+// Where the direct build looks for updates, and the public half of the
+// EdDSA key its updates are signed with. scripts/embed-sparkle.sh writes
+// both into that build's Info.plist.
+SEAM_UPDATE_FEED_URL = https:/$()/seam.312.dev/updates/macos/appcast.xml
+SEAM_UPDATE_PUBLIC_KEY = /dnj3sBifvhgHMbqpCg1dlBDX1L2FBbYuHObt7HiSR0=

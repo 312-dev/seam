@@ -5,9 +5,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Builds Seam for macOS as a disk image for download outside the Mac App
-# Store: archives the app, exports it signed with the team's Developer ID
-# Application certificate, has Apple notarize the app and the disk image, and
-# staples both tickets.
+# Store: archives the app with Sparkle in it (SEAM_DIRECT_DOWNLOAD=1, see
+# macos/Runner/Configs/AppInfo.xcconfig and scripts/embed-sparkle.sh), exports
+# it signed with the team's Developer ID Application certificate, has Apple
+# notarize the app and the disk image, and staples both tickets.
 #
 # Run it from the repository root in a login session, so codesign can reach
 # the login keychain that holds the certificate's private key:
@@ -74,12 +75,28 @@ xcode_auth=(-allowProvisioningUpdates
 notary_auth=(--key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID"
   --issuer "$ASC_ISSUER_ID")
 
+# Sparkle's release archive, checked against the SHA-256 its GitHub release
+# publishes. It holds Sparkle.framework, which the build links and embeds.
+sparkle_version=2.10.1
+sparkle_sha256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+sparkle_dir=build/sparkle
+if [[ "$(cat "$sparkle_dir/VERSION" 2>/dev/null)" != "$sparkle_version" ]]; then
+  rm -rf "$sparkle_dir"
+  mkdir -p "$sparkle_dir"
+  curl -fsSL -o "$sparkle_dir/Sparkle.tar.xz" \
+    "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle_version/Sparkle-$sparkle_version.tar.xz"
+  echo "$sparkle_sha256  $sparkle_dir/Sparkle.tar.xz" | shasum -a 256 -c -
+  tar -xf "$sparkle_dir/Sparkle.tar.xz" -C "$sparkle_dir"
+  rm "$sparkle_dir/Sparkle.tar.xz"
+  echo "$sparkle_version" > "$sparkle_dir/VERSION"
+fi
+
 fvm flutter build macos --config-only --release \
   ${build_number:+--build-number="$build_number"}
 xcodebuild archive -workspace macos/Runner.xcworkspace -scheme Runner \
   -configuration Release -destination 'generic/platform=macOS' \
   -archivePath "$archive" -derivedDataPath build/macos-signed-dd \
-  "${xcode_auth[@]}"
+  SEAM_DIRECT_DOWNLOAD=1 "${xcode_auth[@]}"
 xcodebuild -exportArchive -archivePath "$archive" -exportPath "$export_dir" \
   -exportOptionsPlist macos/packaging/ExportOptions-developer-id.plist \
   "${xcode_auth[@]}"
