@@ -1511,6 +1511,14 @@
     "type": "String",
     "placeholders": {}
   },
+  "deleteForMe": "Delete for me",
+  "@deleteForMe": {
+    "description": "Message menu action in a bridged chat whose network deletes a message only for the user, not for the other people in the chat"
+  },
+  "deleteForMeDescription": "The message is removed for you. The other people in the chat keep it. This cannot be undone.",
+  "@deleteForMeDescription": {
+    "description": "Question before Delete for me"
+  },
   "reject": "Reject",
   "@reject": {
     "type": "String",

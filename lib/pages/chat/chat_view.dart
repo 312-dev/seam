@@ -190,6 +190,13 @@ class ChatView extends StatelessWidget {
                                 tooltip: L10n.of(context).redactMessage,
                                 onPressed: controller.redactEventsAction,
                               ),
+                            if (controller.canDeleteSelectedEventsForMe)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outlined),
+                                tooltip: L10n.of(context).deleteForMe,
+                                onPressed: () =>
+                                    controller.redactEventsAction(forMe: true),
+                              ),
                             if (controller.selectedEvents.length == 1)
                               PopupMenuButton<_EventContextAction>(
                                 useRootNavigator: true,

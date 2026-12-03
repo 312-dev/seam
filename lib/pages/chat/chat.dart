@@ -2393,9 +2393,14 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
-  Future<void> redactEventsAction() async {
+  /// Redacts [actionEvents] after asking for a reason, or, [forMe], after
+  /// a question that says the message goes for the user alone (Delete for
+  /// me, see [canDeleteSelectedEventsForMe]).
+  Future<void> redactEventsAction({bool forMe = false}) async {
     final events = List<Event>.of(actionEvents);
-    final reasonInput = events.any((event) => event.status.isSent)
+    final reasonInput = forMe
+        ? await _confirmDeleteForMe()
+        : events.any((event) => event.status.isSent)
         ? await showTextInputDialog(
             context: context,
             title: L10n.of(context).redactMessage,
@@ -2452,6 +2457,21 @@ class ChatController extends State<ChatPageWithRoom>
     });
   }
 
+  /// Asks before Delete for me: an empty reason once the user agrees, null
+  /// when they do not.
+  Future<String?> _confirmDeleteForMe() async {
+    final l10n = L10n.of(context);
+    final consent = await showOkCancelAlertDialog(
+      context: context,
+      title: l10n.deleteForMe,
+      message: l10n.deleteForMeDescription,
+      okLabel: l10n.delete,
+      cancelLabel: l10n.cancel,
+      isDestructive: true,
+    );
+    return consent == OkCancelResult.ok ? '' : null;
+  }
+
   List<Client?> get currentRoomBundle {
     final clients = Matrix.of(context).currentBundle!;
     clients.removeWhere((c) => c!.getRoomById(roomId) == null);
@@ -2461,7 +2481,21 @@ class ChatController extends State<ChatPageWithRoom>
   /// Whether Delete is offered for [actionEvents]: each is sent, the user
   /// may redact it, and its room's bridge deletes it for everyone on the
   /// network now (see [RoomFeatures.allowsDeleteOf]).
-  bool get canRedactSelectedEvents {
+  bool get canRedactSelectedEvents => _mayRedactSelectedEvents(
+    (event) => RoomFeatures.of(event.room).allowsDeleteOf(event.originServerTs),
+  );
+
+  /// Whether Delete for me is offered for [actionEvents]: each is sent, the
+  /// user may redact it, and its room's bridge deletes messages for the
+  /// user alone rather than for everyone (see
+  /// [RoomFeatures.allowsDeleteForMe]). It redacts, as Delete does.
+  bool get canDeleteSelectedEventsForMe => _mayRedactSelectedEvents(
+    (event) => RoomFeatures.of(event.room).allowsDeleteForMe,
+  );
+
+  /// Whether every one of [actionEvents] is sent, the user may redact it,
+  /// and [bridgeTakes] it.
+  bool _mayRedactSelectedEvents(bool Function(Event event) bridgeTakes) {
     if (isArchived) return false;
     final clients = Matrix.of(context).currentBundle;
     for (final event in actionEvents) {
@@ -2470,9 +2504,7 @@ class ChatController extends State<ChatPageWithRoom>
           !(clients!.any((cl) => event.senderId == cl!.userID))) {
         return false;
       }
-      if (!RoomFeatures.of(event.room).allowsDeleteOf(event.originServerTs)) {
-        return false;
-      }
+      if (!bridgeTakes(event)) return false;
     }
     return true;
   }

@@ -32,6 +32,7 @@ enum _MessageAction {
   pin,
   download,
   delete,
+  deleteForMe,
   info,
   report,
   block,
@@ -73,8 +74,9 @@ class _PickReaction {
 /// What the bridge of the message's room does not support, as its
 /// `com.beeper.room_features` says when the menu opens (see
 /// [RoomFeatures]), is left out: Reply, Reply in thread, Edit and Delete
-/// rows, and the reactions it does not take. A plain Matrix room offers
-/// them all.
+/// rows, and the reactions it does not take. Where the network deletes a
+/// message only for the user, Delete for me stands in for Delete. A plain
+/// Matrix room offers them all, and no Delete for me.
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
@@ -157,6 +159,12 @@ Future<void> showMessageContextMenu(
         ),
       if (controller.canRedactSelectedEvents)
         item(_MessageAction.delete, Icons.delete_outlined, l10n.redactMessage),
+      if (controller.canDeleteSelectedEventsForMe)
+        item(
+          _MessageAction.deleteForMe,
+          Icons.delete_outlined,
+          l10n.deleteForMe,
+        ),
       if (fallbackNetwork != null)
         item(
           _MessageAction.resendViaFallback,
@@ -226,6 +234,8 @@ Future<void> showMessageContextMenu(
         event.saveFileFromMenu(controller.context);
       case _MessageAction.delete:
         await controller.redactEventsAction();
+      case _MessageAction.deleteForMe:
+        await controller.redactEventsAction(forMe: true);
       case _MessageAction.info:
         controller.showEventInfo(event);
       case _MessageAction.report:

@@ -219,7 +219,7 @@ class RoomFeatures {
   final int delete;
 
   /// Whether the network deletes a message for the user alone
-  /// (`delete_for_me`).
+  /// (`delete_for_me`); see [allowsDeleteForMe].
   final bool deleteForMe;
 
   /// How old a message may be and still be deleted (`delete_max_age`, in
@@ -511,6 +511,15 @@ class RoomFeatures {
     return maxAge == null ||
         !(now ?? DateTime.now()).isAfter(sentAt.add(maxAge));
   }
+
+  /// Whether Delete for me is offered: the room says its network deletes a
+  /// message for the user alone ([deleteForMe]) and does not delete for
+  /// everyone ([allowsDelete]). A Matrix redaction is all a bridge is sent
+  /// (bridgev2's `MatrixMessageRemove` has no "for me" flag), and the
+  /// bridge does with it what its network does, so where the room deletes
+  /// for everyone a redaction does that, and only Delete is offered. A
+  /// room that is not [declared] offers Delete alone.
+  bool get allowsDeleteForMe => declared && deleteForMe && !allowsDelete;
 
   /// Whether reacting is offered.
   bool get allowsReactions => _offers(reaction);

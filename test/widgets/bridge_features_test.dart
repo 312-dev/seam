@@ -22,6 +22,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../pages/chat_list/chat_list_fakes.dart';
 import '../utils/room_features_fixtures.dart';
 
+/// Records the redactions asked of the server, by room and event.
+class _Client extends FakeChatListClient {
+  _Client(super.clientName, {required super.database});
+
+  final redactions = <(String, String, String?)>[];
+
+  @override
+  Future<String?> redactEvent(
+    String roomId,
+    String eventId,
+    String txnId, {
+    String? reason,
+  }) async {
+    redactions.add((roomId, eventId, reason));
+    return '\$redaction${redactions.length}';
+  }
+}
+
 class _Matrix extends FakeMatrix {
   _Matrix(super.fakeClient, super.prefs);
 
@@ -36,11 +54,14 @@ class _Matrix extends FakeMatrix {
 /// composer's keys. A plain Matrix room offers everything, and a changed
 /// declaration shows in the open chat.
 void main() {
-  late FakeChatListClient client;
+  late _Client client;
   late FakeChatListRoom room;
 
   setUp(() async {
-    client = await setUpFakeChatList('bridge features');
+    client = await setUpFakeChatList<_Client>(
+      'bridge features',
+      create: (name, database) => _Client(name, database: database),
+    );
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMessageHandler(
@@ -385,6 +406,97 @@ void main() {
       expect(find.text('‼️'), findsOneWidget);
       expect(find.text(AppConfig.defaultReactions.first), findsNothing);
       expect(find.byIcon(Icons.add_reaction_outlined), findsNothing);
+    });
+  });
+
+  group('delete for me', () {
+    // Where the network deletes only for the user, Delete for me takes
+    // Delete's place; a redaction is all the bridge gets, so a room that
+    // deletes for everyone offers Delete alone.
+    for (final (name, features, delete, forMe) in [
+      ('a plain room', null, true, false),
+      ('Google Messages SMS', googleMessagesSmsFeatures, false, true),
+      ('Google Messages RCS', googleMessagesRcsFeatures, false, true),
+      ('Telegram', telegramDmFeatures, true, false),
+      (
+        'a room that deletes for everyone and for me',
+        <String, Object?>{'delete': 2, 'delete_for_me': true},
+        true,
+        false,
+      ),
+      (
+        'a room that rejects deletes and deletes for me',
+        <String, Object?>{'delete': -2, 'delete_for_me': true},
+        false,
+        true,
+      ),
+    ]) {
+      testWidgets('in $name the menu has ${delete ? 'Delete' : 'no Delete'} '
+          'and ${forMe ? 'Delete for me' : 'no Delete for me'}', (
+        tester,
+      ) async {
+        await open(tester, features: features);
+        final l10n = l10nOf(tester);
+        await openMenu(tester, 'Mine');
+        expect(row(l10n.redactMessage), delete ? findsOneWidget : findsNothing);
+        expect(row(l10n.deleteForMe), forMe ? findsOneWidget : findsNothing);
+      });
+    }
+
+    testWidgets('the selection bar of a Google Messages chat offers Delete '
+        'for me in place of Delete', (tester) async {
+      final chat = await open(tester, features: googleMessagesSmsFeatures);
+      final l10n = l10nOf(tester);
+      chat.onSelectMessage(eventSaying(chat, 'Mine'));
+      await settle(tester);
+      expect(find.byTooltip(l10n.deleteForMe), findsOneWidget);
+      expect(find.byTooltip(l10n.redactMessage), findsNothing);
+    });
+
+    testWidgets('Delete for me says the others keep the message, then '
+        'redacts it with no reason', (tester) async {
+      await open(tester, features: googleMessagesRcsFeatures);
+      final l10n = l10nOf(tester);
+      await openMenu(tester, 'Mine');
+      await tester.tap(row(l10n.deleteForMe));
+      await settle(tester);
+      expect(find.text(l10n.deleteForMeDescription), findsOneWidget);
+      expect(client.redactions, isEmpty);
+      await tester.tap(find.text(l10n.delete));
+      await settle(tester);
+      expect(client.redactions, [(room.id, r'$Mine', null)]);
+    });
+  });
+
+  group('Seam-wide actions stay in a bridged chat', () {
+    testWidgets('the message menu keeps Pin where the bridge declares no '
+        'pinned messages', (tester) async {
+      await open(tester, features: xboxFeatures);
+      await openMenu(tester, 'Mine');
+      expect(row(l10nOf(tester).pinMessage), findsOneWidget);
+    });
+
+    testWidgets('the chat list menu keeps Pin, Mark as unread and Archive '
+        'where the bridge declares none of them', (tester) async {
+      room = addFakeChat(client, '!sms:x', 'Ana', partner: '@sms_1:x');
+      addFakeBridge(room, bot: '@gmessagesbot:x', network: 'Google Messages');
+      declare(googleMessagesSmsFeatures);
+      expect(RoomFeatures.of(room).markAsUnread, isFalse);
+      await pumpFakeChatList(tester, client);
+      await tester.tap(find.text('Ana').first, buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      final l10n = L10n.of(tester.element(find.text('Ana').first));
+      for (final label in [l10n.pin, l10n.markAsUnread, l10n.archive]) {
+        expect(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      await finishFakeChatList(tester, client);
     });
   });
 

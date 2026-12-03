@@ -859,16 +859,25 @@ formatting keys follow the composer's room.
 | Reply in thread | message menu, selection app bar | `thread` |
 | Edit | message menu, selection app bar, Up in an empty composer | `edit`, `edit_max_age`, `edit_max_count` |
 | Delete | message menu, selection app bar | `delete`, `delete_max_age` |
+| Delete for me | message menu, selection app bar | `delete_for_me` where `delete` is not offered |
 | Reactions | menu pill, reaction row under a selected message, double tap | `reaction`; `allowed_reactions` (only those emoji, no any-emoji button); `custom_emoji_reactions` (the Stickers tab) |
 | Location, Poll | attachment panel | `location_message`, `poll` |
 | Ctrl/Cmd+B, Ctrl/Cmd+I | composer | `formatting` `bold`, `italic` |
 
-Archive and Delete in the chat list are Seam's own account data markers
+Delete for me redacts, as Delete does: a redaction is all a bridge is
+sent, and it does with one what its network does, which on Google Messages
+is to remove the message from the user's phone while the other person
+keeps theirs. So a room that deletes for everyone offers Delete alone,
+even if it also declares `delete_for_me`.
+
+Seam-wide actions stay in every bridged chat, whatever the event says:
+Pin (a message or a chat) and Mark as unread sync across the user's Seam
+devices through the homeserver and are not network actions. Archive and
+Delete in the chat list are Seam's own account data markers
 (`lib/utils/chat_visibility.dart`), which no bridge sees, so the event's
-`archive` and `delete_chat` do not apply to them. `mark_as_unread`,
-`read_receipts`, `typing_notifications`, `max_text_length`,
-`reaction_count` and `delete_for_me` are read, and nothing in the app acts
-on them.
+`archive` and `delete_chat` do not apply to them either. `mark_as_unread`,
+`read_receipts`, `typing_notifications`, `max_text_length` and
+`reaction_count` are read, and nothing in the app acts on them.
 
 ### Sharing and forwarding
 
