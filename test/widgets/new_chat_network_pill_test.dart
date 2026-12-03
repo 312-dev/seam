@@ -448,6 +448,13 @@ void main() {
     await type(tester, '(404) 555-016');
     await type(tester, '(404) 555-0168');
     expect(bridges.resolved, hasLength(3));
+    // New Chat opened again within the ten minutes.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await pump(tester);
+    await type(tester, '(404) 555-0168');
+    expect(find.text('Not on your networks'), findsOneWidget);
+    expect(bridges.resolved, hasLength(3));
   });
 
   testWidgets('someone only the address book knows is not asked about until '
