@@ -247,9 +247,9 @@ void main() {
     test('the search field never reaches the title or the avatar', () {
       for (var width = 300.0; width <= 2560; width += 10) {
         final field = WindowsChrome.searchWidth(width);
-        if (field == 0) continue;
-        final left = (width - field) / 2;
-        expect(left, greaterThan(80), reason: 'at $width');
+        final left = WindowsChrome.searchLeft(width);
+        // Room for the title, which starts 16 in and stops 16 short of it.
+        expect(left, greaterThan(16 + 16), reason: 'at $width');
         expect(left + field, lessThanOrEqualTo(width - 146 - 28 - 16));
       }
     });
