@@ -1857,9 +1857,10 @@ class ChatController extends State<ChatPageWithRoom>
         canSchedule: () => room.client.canScheduleMessages,
       );
 
-  /// Sends what is in the composer, with [effect] when one is given. Text
-  /// typed with staged attachments is their caption and goes out on the
-  /// last of them, with the reply, as one message (see [sendAttachments]).
+  /// Sends what is in the composer, with [effect] when one is given, once
+  /// the send warnings allow it ([askBeforeSending]). Text typed with
+  /// staged attachments is their caption and goes out on the last of them,
+  /// with the reply, as one message (see [sendAttachments]).
   Future<void> send({MessageEffect? effect}) async {
     // Taken once: the reply, edit or picked network can change while the
     // dialogs below are open, and the message must go where the composer

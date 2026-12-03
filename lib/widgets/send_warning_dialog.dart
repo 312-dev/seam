@@ -182,6 +182,10 @@ class _SendWarningDialogState extends State<SendWarningDialog> {
     );
     return AlertDialog(
       semanticLabel: widget.titleLabel,
+      // Stacked when they do not fit side by side, the filled button on
+      // top: Material puts the confirming action above the other.
+      actionsOverflowDirection: VerticalDirection.up,
+      actionsOverflowButtonSpacing: 8,
       title: Semantics(
         label: widget.titleLabel,
         excludeSemantics: true,

@@ -147,16 +147,17 @@ String displayHandle(String handle) => switch (handleKindOf(handle)) {
 /// [number] with its middle digits hidden: a +1 number keeps its area code
 /// and last two digits ("+1 404 •••• 12"); another keeps its first three
 /// and last two digits ("+447 •••• 23"), as its country code's length is
-/// not known.
+/// not known. The groups are joined by no-break spaces, so a line never
+/// breaks inside the number.
 String maskPhone(String number) {
   final e164 = normalizePhone(number);
   if (e164 == null) return number;
   final digits = e164.substring(1);
   final last = digits.substring(digits.length - 2);
-  if (digits.length == 11 && digits.startsWith('1')) {
-    return '+1 ${digits.substring(1, 4)} •••• $last';
-  }
-  return '+${digits.substring(0, 3)} •••• $last';
+  final groups = digits.length == 11 && digits.startsWith('1')
+      ? ['+1', digits.substring(1, 4), '••••', last]
+      : ['+${digits.substring(0, 3)}', '••••', last];
+  return groups.join('\u00A0');
 }
 
 /// The address warning's question: the other person wrote to [addressed],

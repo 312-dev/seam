@@ -1408,7 +1408,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// group created through the selected network's bridge, named when a name
   /// was typed. The message is sent once the
   /// room is there. A share waits until everything staged went out; one
-  /// from the Android share sheet then returns to the app that shared.
+  /// from the Android share sheet then returns to the app that shared. For
+  /// one person the send warnings are asked first ([_askBeforeSending]).
   Future<void> send({MessageEffect? effect}) async {
     if (!canSend) return;
     if (!await _askBeforeSending() || !mounted || !canSend) return;

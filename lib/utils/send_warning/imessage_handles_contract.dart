@@ -82,7 +82,12 @@ class BridgeHandleSource implements HandleSource {
   /// switch.
   final BridgeProvisioning? api;
 
-  const BridgeHandleSource(this.api);
+  BridgeHandleSource(this.api);
+
+  /// The state the endpoint answered with, by room, with the state event the
+  /// room had when it was asked. Until the changed event syncs, that answer
+  /// is the newer one.
+  final _answers = <String, (StrippedStateEvent?, HandleState)>{};
 
   static final Expando<BridgeHandleSource> _sources = Expando();
 
@@ -111,9 +116,12 @@ class BridgeHandleSource implements HandleSource {
 
   /// [room]'s handles state, when its bridge bot sent it. An event from
   /// anyone else, or a room whose bridge bot is not known, is ignored.
+  /// After a switch, the endpoint's answer stands until the event changes.
   @override
   HandleState? stateOf(Room room) {
     final event = room.getState(handlesStateType, handlesStateKey);
+    final answered = _answers[room.id];
+    if (answered != null && identical(answered.$1, event)) return answered.$2;
     if (event == null) return null;
     final bot =
         RoomBridge.fromState(room)?.bot ??
@@ -126,13 +134,15 @@ class BridgeHandleSource implements HandleSource {
   /// state it answers with. The bridge stores the choice before it
   /// answers, and reads it for each message as it arrives, so a message
   /// sent after the answer goes out from [handle] whether or not the
-  /// changed state event has synced yet.
+  /// changed state event has synced yet; [stateOf] gives the answer until
+  /// it has.
   @override
   Future<HandleState> setSendHandle(Room room, String? handle) async {
     final api = this.api;
     if (api == null) {
       throw const HandleSwitchException(HandleSwitchFailure.other);
     }
+    final before = room.getState(handlesStateType, handlesStateKey);
     final Map<String, Object?> json;
     try {
       json = await api.request(
@@ -155,6 +165,7 @@ class BridgeHandleSource implements HandleSource {
     if (handle != null && (now == null || !sameHandle(now, handle))) {
       throw HandleSwitchException(HandleSwitchFailure.notApplied, now);
     }
+    _answers[room.id] = (before, state);
     return state;
   }
 }
