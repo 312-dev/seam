@@ -253,14 +253,14 @@ void main() {
       expect(three.top - line.bottom, 16);
     });
 
-    testWidgets("the line starts where the bubble's corner curve ends", (
+    testWidgets("the line starts 8dp in from the bubble's edge", (
       tester,
     ) async {
       await pump(tester, run);
       await reveal(tester, r'$2');
 
       final two = rectOf(tester, bubble('two'));
-      expect(rectOf(tester, timeText).left - two.left, Message.bubbleRadius);
+      expect(rectOf(tester, timeText).left - two.left, Message.statusLineInset);
       expect(rectOf(tester, body('two')).left - two.left, 16);
     });
 
@@ -333,24 +333,27 @@ void main() {
     });
   });
 
-  testWidgets("the user's own messages mirror it: the line ends where the "
-      'corner curve starts', (tester) async {
-    final me = client.userID!;
-    await pump(tester, [
-      text(r'$1', 'one', sender: me),
-      text(r'$2', 'two', sender: me),
-      text(r'$3', 'three', sender: me),
-    ]);
-    await reveal(tester, r'$2');
+  testWidgets(
+    "the user's own messages mirror it: the line ends 8dp in from the "
+    'bubble\'s edge',
+    (tester) async {
+      final me = client.userID!;
+      await pump(tester, [
+        text(r'$1', 'one', sender: me),
+        text(r'$2', 'two', sender: me),
+        text(r'$3', 'three', sender: me),
+      ]);
+      await reveal(tester, r'$2');
 
-    final two = rectOf(tester, bubble('two'));
-    final line = rectOf(tester, timeText);
-    expect(two.right - line.right, Message.bubbleRadius);
-    expect(line.top - two.bottom, 4);
-    expect(radius(tester, 'two').bottomRight, round);
-    expect(radius(tester, 'three').topRight, round);
-    expect(radius(tester, 'two').topRight, hard);
-  });
+      final two = rectOf(tester, bubble('two'));
+      final line = rectOf(tester, timeText);
+      expect(two.right - line.right, Message.statusLineInset);
+      expect(line.top - two.bottom, 4);
+      expect(radius(tester, 'two').bottomRight, round);
+      expect(radius(tester, 'three').topRight, round);
+      expect(radius(tester, 'two').topRight, hard);
+    },
+  );
 
   testWidgets('a failed message keeps the next apart too', (tester) async {
     final me = client.userID!;
@@ -447,9 +450,9 @@ void main() {
     final mark = find.text('(edited)');
     final upper = rectOf(tester, bubble('uno'));
     expect(rectOf(tester, mark).top - upper.bottom, 4);
-    // Alone on its line, the mark ends where the corner curve starts, with
-    // no space before it.
-    expect(upper.right - rectOf(tester, mark).right, Message.bubbleRadius);
+    // Alone on its line, the mark ends the status line inset in from the
+    // bubble's edge, with no space before it.
+    expect(upper.right - rectOf(tester, mark).right, Message.statusLineInset);
     expect(rectOf(tester, bubble('two')).top - rectOf(tester, mark).bottom, 16);
   });
 
@@ -471,7 +474,7 @@ void main() {
     );
     expect(
       rectOf(tester, badge).left - rectOf(tester, bubble('one')).left,
-      Message.bubbleRadius,
+      Message.statusLineInset,
     );
     expect(radius(tester, 'two').topLeft, round);
   });
@@ -506,19 +509,19 @@ void main() {
       await reveal(tester, r'$1');
       final one = rectOf(tester, bubble('one'));
       var line = rectOf(tester, timeText);
-      expect(line.left - one.left, Message.bubbleRadius);
+      expect(line.left - one.left, Message.statusLineInset);
       expect(rectOf(tester, bubble('two')).top - line.bottom, 16);
       expect(radius(tester, 'two').topLeft, round);
 
       await reveal(tester, r'$3');
       final mine = rectOf(tester, bubble('mine'));
       line = rectOf(tester, timeText);
-      expect(mine.right - line.right, Message.bubbleRadius);
+      expect(mine.right - line.right, Message.statusLineInset);
       expect(radius(tester, 'mine too').topRight, round);
     },
   );
 
-  testWidgets("a photo's line starts where the media's corner curve ends", (
+  testWidgets("a photo's line starts 8dp in from the media's edge", (
     tester,
   ) async {
     final photo = Event(
@@ -539,7 +542,7 @@ void main() {
 
     final line = rectOf(tester, timeText);
     final media = rectOf(tester, find.byType(ImageBubble).first);
-    expect(line.left - media.left, Message.bubbleRadius);
+    expect(line.left - media.left, Message.statusLineInset);
     expect(rectOf(tester, bubble('two')).top - line.bottom, 16);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
