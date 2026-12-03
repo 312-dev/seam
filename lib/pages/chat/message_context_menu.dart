@@ -569,7 +569,9 @@ class _LiftedPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The shadow is the picture itself, blurred and darkened, so it takes
-    // the bubble's shape: rounded corners, or a bare emoji's outline.
+    // the bubble's shape: rounded corners, or a bare emoji's outline. As
+    // CSS's `box-shadow: 0 14px 34px` in black at 65%: 14 down, blurred
+    // with a sigma of half of 34.
     return Stack(
       clipBehavior: Clip.none,
       fit: StackFit.expand,
@@ -601,6 +603,50 @@ class _LiftedPicture extends StatelessWidget {
   }
 }
 
+/// A shadow drawn as CSS draws `box-shadow: 0 [dy]px [blur]px` in black at
+/// [alpha]: CSS blurs with a sigma of half the blur radius, while
+/// [BoxShadow.blurRadius] stands for a sigma of 0.57735 times it plus 0.5.
+BoxShadow _cssShadow({
+  required double dy,
+  required double blur,
+  required double alpha,
+}) => BoxShadow(
+  color: Colors.black.withValues(alpha: alpha),
+  offset: Offset(0, dy),
+  blurRadius: (blur / 2 - 0.5) / 0.57735,
+);
+
+/// The soft shadow the pill and the card cast on the scrim, in place of the
+/// tighter one of the app's menus, which reads as a dark outline there.
+final _panelShadows = [_cssShadow(dy: 10, blur: 30, alpha: 0.5)];
+
+/// A panel of the menu: [shape] filled with the app's menu colour over
+/// [_panelShadows], its content clipped to it.
+class _Panel extends StatelessWidget {
+  final ShapeBorder shape;
+  final Widget child;
+
+  const _Panel({required this.shape, required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final menuTheme = PopupMenuTheme.of(context);
+    return DecoratedBox(
+      decoration: ShapeDecoration(shape: shape, shadows: _panelShadows),
+      child: Material(
+        type: MaterialType.card,
+        shape: shape,
+        color: menuTheme.color ?? theme.colorScheme.surfaceContainer,
+        surfaceTintColor: menuTheme.surfaceTintColor,
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
+    );
+  }
+}
+
 /// The quick reactions above the lifted bubble, those already sent faded
 /// and off, then a button for any other emoji, as the reaction bar under a
 /// message selected in selection mode offers.
@@ -610,61 +656,52 @@ class _ReactionPill extends StatelessWidget {
   const _ReactionPill({required this.sent});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final menuTheme = PopupMenuTheme.of(context);
-    return Material(
-      key: const ValueKey('message-menu-pill'),
-      type: MaterialType.card,
-      shape: const StadiumBorder(),
-      color: menuTheme.color ?? theme.colorScheme.surfaceContainer,
-      surfaceTintColor: menuTheme.surfaceTintColor,
-      shadowColor: menuTheme.shadowColor ?? theme.colorScheme.shadow,
-      elevation: menuTheme.elevation ?? 3,
-      // Narrower than the pill in a very narrow window, it shrinks to fit.
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final emoji in AppConfig.defaultReactions)
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: sent.contains(emoji)
-                      ? null
-                      : () => Navigator.of(context).pop(_React(emoji)),
-                  icon: Opacity(
-                    opacity: sent.contains(emoji) ? 0.33 : 1,
-                    child: Text(emoji, style: const TextStyle(fontSize: 20)),
-                  ),
-                ),
-              Builder(
-                builder: (button) => IconButton(
-                  padding: EdgeInsets.zero,
-                  tooltip: L10n.of(context).customReaction,
-                  icon: const Icon(Icons.add_reaction_outlined),
-                  onPressed: () {
-                    final box = button.findRenderObject()! as RenderBox;
-                    Navigator.of(context).pop(
-                      _PickReaction(
-                        box.localToGlobal(box.size.center(Offset.zero)),
-                      ),
-                    );
-                  },
+  Widget build(BuildContext context) => _Panel(
+    key: const ValueKey('message-menu-pill'),
+    shape: const StadiumBorder(),
+    // Narrower than the pill in a very narrow window, it shrinks to fit.
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final emoji in AppConfig.defaultReactions)
+              IconButton(
+                padding: EdgeInsets.zero,
+                onPressed: sent.contains(emoji)
+                    ? null
+                    : () => Navigator.of(context).pop(_React(emoji)),
+                icon: Opacity(
+                  opacity: sent.contains(emoji) ? 0.33 : 1,
+                  child: Text(emoji, style: const TextStyle(fontSize: 20)),
                 ),
               ),
-            ],
-          ),
+            Builder(
+              builder: (button) => IconButton(
+                padding: EdgeInsets.zero,
+                tooltip: L10n.of(context).customReaction,
+                icon: const Icon(Icons.add_reaction_outlined),
+                onPressed: () {
+                  final box = button.findRenderObject()! as RenderBox;
+                  Navigator.of(context).pop(
+                    _PickReaction(
+                      box.localToGlobal(box.size.center(Offset.zero)),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// The actions under the lifted bubble, in a panel drawn as the app's popup
-/// menus are. Its rows pop the menu's route with their values.
+/// The actions under the lifted bubble, in a panel shaped as the app's
+/// popup menus are. Its rows pop the menu's route with their values.
 class _ActionCard extends StatelessWidget {
   final List<PopupMenuEntry<Object>> items;
 
@@ -674,41 +711,29 @@ class _ActionCard extends StatelessWidget {
   static const double _widthStep = 56;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final menuTheme = PopupMenuTheme.of(context);
-    return Material(
-      key: const ValueKey('message-menu-card'),
-      type: MaterialType.card,
-      shape:
-          menuTheme.shape ??
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppConfig.borderRadius),
-          ),
-      color: menuTheme.color ?? theme.colorScheme.surfaceContainer,
-      surfaceTintColor: menuTheme.surfaceTintColor,
-      shadowColor: menuTheme.shadowColor ?? theme.colorScheme.shadow,
-      elevation: menuTheme.elevation ?? 3,
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minWidth: 2 * _widthStep,
-          maxWidth: 5 * _widthStep,
+  Widget build(BuildContext context) => _Panel(
+    key: const ValueKey('message-menu-card'),
+    shape:
+        PopupMenuTheme.of(context).shape ??
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppConfig.borderRadius),
         ),
-        child: IntrinsicWidth(
-          stepWidth: _widthStep,
-          child: Semantics(
-            role: SemanticsRole.menu,
-            explicitChildNodes: true,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                vertical: MenuRows.menuPadding,
-              ),
-              child: ListBody(children: items),
-            ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: 2 * _widthStep,
+        maxWidth: 5 * _widthStep,
+      ),
+      child: IntrinsicWidth(
+        stepWidth: _widthStep,
+        child: Semantics(
+          role: SemanticsRole.menu,
+          explicitChildNodes: true,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: MenuRows.menuPadding),
+            child: ListBody(children: items),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
