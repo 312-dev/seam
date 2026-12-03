@@ -197,7 +197,7 @@ void main() {
 
   // The pasteboard plugin reads a clipboard's HTML, which carries the
   // panel's GIF link, only when the test's host is Windows or Android, so
-  // the emoji panel tests run on a Windows host.
+  // the emoji panel tests and the browser GIF test run on a Windows host.
   testWidgets('the emoji panel copies a GIF and pastes it: staged once', (
     tester,
   ) async {
@@ -270,5 +270,5 @@ void main() {
       await settle(tester);
       expect(gifs(chat), 2);
     });
-  });
+  }, skip: !Platform.isWindows);
 }

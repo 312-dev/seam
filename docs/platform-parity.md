@@ -42,7 +42,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Sending in the background (`SendingService`) | yes | yes: `SendKeepAlive` uses the native host on iOS too (`feat/integration2`), and `SendingTask.swift` on `feat/apple` holds a UIKit background task, plus a `BGContinuedProcessingTask` from iOS 26. The UIKit task was seen on the simulator; the continued task cannot run there. Tapping the system's progress UI opens nothing | yes, nothing needed | yes, nothing needed | iOS: a large upload surviving backgrounding needs a device (Device checks, below), seam-apple |
 | Splash with the stitch animation | yes | partial: the launch screen is the loader's first pose (the mark at the same size and place, measured on the simulator in light and dark), then the Dart loader if loading takes over 300 ms; on the simulator the launch screen's cobalt is more saturated than the loader's | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: see on a physical iPhone whether the cobalt shifts too (item 6), seam-apple |
 | Emoji picker from the composer's emoji button | the panel in the keyboard's place, where the chat offers stickers (the keyboard has the emoji) | as Android; a tablet showing two columns opens the popover | Seam's picker as a popover anchored to the button (`EmojiPopover`) | as macOS | Ctrl+Cmd+Space (macOS) and Win+. (Windows) still open the system pickers at the cursor; the systems provide those themselves |
-| Voice message transcripts, on the device | yes (whisper, model downloaded on first use) | built on `feat/apple`: Apple's Speech framework, on-device recognition required, no model download; the language is the first preferred one the device recognizes offline, else the button says it cannot be transcribed here. Prompt, refusal and language messages seen on the simulator, which has no English speech model | built on `feat/apple`, the same code; the system prompt seen, a transcript not yet | yes (whisper) | iOS: a transcript on a physical iPhone; macOS: a transcript once the prompt is answered, seam-apple |
+| Voice message transcripts, on the device | yes (whisper, model downloaded on first use) | built on `feat/apple`: Apple's Speech framework, on-device recognition required, no model download; the language is the first preferred one the device recognizes offline, else the button says it cannot be transcribed here. Prompt, refusal and language messages seen on the simulator, which has no English speech model | built on `feat/apple`, the same code; a transcript seen on the Mac on 2026-12-02 | yes (whisper) | iOS: a transcript on a physical iPhone, seam-apple |
 | Chat list width set with a handle on its edge with the chat card (column mode) | yes on a tablet showing two columns: the handle always shows, with a 48 dp target; n/a on a phone | as Android on an iPad; a trackpad's pointer also finds it as on a desktop | yes: the handle shows over the edge, with the resize cursor | yes, as macOS | Seen only in tests and renders; not yet on a tablet or an iPad |
 | Network switcher dropdown in the chat app bar | yes | yes | yes | yes | |
 | Menus with icons, 48 dp rows on phones and 44 dp on desktops | yes | yes | yes | yes | The Windows composer's right-click menu is a native Win32 menu by design |
@@ -212,7 +212,8 @@ and the constraints, and where it stands. Dart contracts are on
    Copy code button (built, and seen with `simctl push`), and Mute change the
    room's push rule. The photo thumbnail needs a device (Device
    checks, below); a push through the push gateway arrived on an iPhone on
-   2026-12-02 (Apple's sandbox; the production route needs a TestFlight build).
+   2026-12-02, on Apple's sandbox route and, with a distribution-signed
+   build, on the production route.
 8. **iPad hardware keyboard Enter.** Built on `feat/apple`:
    `ComposerEnter.physicalKeyboardHasOwnSwitch` is true on Android and iOS,
    and the settings row follows it. iOS sends Flutter a key event only for a
@@ -270,14 +271,11 @@ and the constraints, and where it stands. Dart contracts are on
 
 ### Device checks
 
-These need Grayson's iPhone, and all wait on a development certificate and
-the phone being registered:
+These need Grayson's iPhone:
 
 - item 2, conversation suggestions in the share sheet;
 - item 4, a large upload surviving backgrounding;
 - item 7, a message photo's thumbnail in a push;
 - item 10, a picked photo or video that downloads from iCloud (its tile's
   ring filling, and a failed download leaving a notice), a Live Photo and a
-  slow-motion video;
-- a push through the push gateway on Apple's production route (the sandbox
-  route arrived on 2026-12-02).
+  slow-motion video.
