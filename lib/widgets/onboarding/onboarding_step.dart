@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/widgets/layouts/login_scaffold.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,7 +12,9 @@ import 'package:material_ui/material_ui.dart';
 /// button with quieter [secondary] ones under it.
 ///
 /// It sits in a [LoginScaffold], so on a wide window it becomes the
-/// centred card on the brand background.
+/// centred card on the brand background. There, content taller than the
+/// card scrolls under a scroll bar that stays in view, so a list that runs
+/// past the card's edge shows that there is more.
 class OnboardingStep extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
@@ -64,7 +67,7 @@ class OnboardingStep extends StatelessWidget {
       body: Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
+            child: _StepScroll(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
               child: Column(
                 crossAxisAlignment: centered
@@ -118,6 +121,47 @@ class OnboardingStep extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The scrolling part of a step. In the wide layout's card its scroll bar
+/// shows whenever the content is taller than the card, in place of the
+/// desktop's own one, which only shows under the pointer.
+class _StepScroll extends StatefulWidget {
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  const _StepScroll({required this.padding, required this.child});
+
+  @override
+  State<_StepScroll> createState() => _StepScrollState();
+}
+
+class _StepScrollState extends State<_StepScroll> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scroll = SingleChildScrollView(
+      controller: _controller,
+      padding: widget.padding,
+      child: widget.child,
+    );
+    if (!FluffyThemes.isColumnMode(context)) return scroll;
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: Scrollbar(
+        controller: _controller,
+        thumbVisibility: true,
+        child: scroll,
       ),
     );
   }
