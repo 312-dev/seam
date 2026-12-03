@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -182,4 +183,26 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     });
   }
+
+  testWidgets('signing out takes the search and account button off the bar', (
+    tester,
+  ) async {
+    client.loggedIn = true;
+    final router = await pumpApp(tester, Brightness.light, '/plain');
+    expect(find.byType(TitleBarSearchField), findsOneWidget);
+
+    // As Matrix does on a sign out: the client says so and the app goes
+    // to the start, here a page that is not one of the sign-in steps.
+    client.loggedIn = false;
+    client.onLoginStateChanged.add(LoginState.loggedOut);
+    router.go('/plain?again');
+    await settle(tester);
+    expect(find.byType(TitleBarSearchField), findsNothing);
+    expect(
+      find.byKey(const Key('accounts_and_settings_buttons')),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+  });
 }

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
@@ -993,6 +994,21 @@ class _TitleBarState extends State<_TitleBar>
     with SingleTickerProviderStateMixin {
   TitleBarSearch get _search => widget.search;
 
+  /// The client whose account the bar shows, and its sign-in changes: the
+  /// app does not rebuild the bar when the account signs out, which leaves
+  /// it on a page with no chat list to tell it.
+  Client? _watched;
+  StreamSubscription<LoginState>? _loginChanges;
+
+  void _watch(Client? client) {
+    if (client == _watched) return;
+    _loginChanges?.cancel();
+    _watched = client;
+    _loginChanges = client?.onLoginStateChanged.stream.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   late final AnimationController _open;
   late final CurvedAnimation _grow;
   late final Listenable _searchState;
@@ -1037,6 +1053,7 @@ class _TitleBarState extends State<_TitleBar>
   @override
   void dispose() {
     _searchState.removeListener(_onSearchChanged);
+    _loginChanges?.cancel();
     _grow.dispose();
     _open.dispose();
     super.dispose();
@@ -1048,6 +1065,7 @@ class _TitleBarState extends State<_TitleBar>
     final textDirection = Directionality.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final client = Result(() => Matrix.of(context).client).asValue?.value;
+    _watch(client);
     return ListenableBuilder(
       listenable: Listenable.merge([_search.list, WindowsChrome.seeThrough]),
       builder: (context, _) {
