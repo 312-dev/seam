@@ -9,7 +9,9 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/chat_keyline.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
+import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
 import 'package:fluffychat/pages/chat/events/state_message.dart';
 import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
@@ -100,7 +102,9 @@ class ChatEventList extends StatelessWidget {
       return const Center(child: CupertinoActivityIndicator());
     }
 
-    final horizontalPadding = FluffyThemes.isColumnMode(context) ? 8.0 : 0.0;
+    // The rows pad themselves by Message.rowInset; the list brings their
+    // bubbles, avatars and lines in to the header's keyline.
+    final keyline = ChatKeyline.of(context);
 
     final entries = TimelineEntries.of(
       timeline,
@@ -163,8 +167,8 @@ class ChatEventList extends StatelessWidget {
                     padding: EdgeInsets.only(
                       top: topPadding,
                       bottom: 8.0 + (inputBarHeight ?? defaultInputBarHeight),
-                      left: horizontalPadding,
-                      right: horizontalPadding,
+                      left: keyline.left - Message.rowInset,
+                      right: keyline.right - Message.rowInset,
                     ),
                     sliver: list,
                   ),

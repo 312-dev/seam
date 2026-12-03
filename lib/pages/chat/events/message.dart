@@ -51,6 +51,10 @@ class Message extends StatelessWidget {
   /// run's bubbles start 8dp past it.
   static const double senderAvatarSize = 32;
 
+  /// The room a message's row keeps at its sides, within the timeline's own
+  /// inset (see ChatKeyline).
+  static const double rowInset = 8;
+
   final Event event;
   final Event? nextEvent;
   final Event? previousEvent;
@@ -634,7 +638,17 @@ class Message extends StatelessWidget {
       // The time of a message shows on demand, when it is selected or
       // its bubble was tapped; the timeline's separators carry the time
       // otherwise.
-      if (shownTime != null) Text(shownTime, style: timeStyle),
+      // The time gives way first where the line is short of room, as on a
+      // narrow window or with large text.
+      if (shownTime != null)
+        Flexible(
+          child: Text(
+            shownTime,
+            style: timeStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ...statusItems,
     ];
     final statusLine = lineRow(lineItems, compact: false);
@@ -711,8 +725,8 @@ class Message extends StatelessWidget {
           color: this.networkColor,
           child: Container(
             padding: EdgeInsets.only(
-              left: 8.0,
-              right: 8.0,
+              left: rowInset,
+              right: rowInset,
               top: rowPaddingTop,
               bottom: replayOwnsBottom ? 0 : rowPaddingBottom,
             ),

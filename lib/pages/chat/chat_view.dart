@@ -14,6 +14,7 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/chat_app_bar_list_tile.dart';
 import 'package:fluffychat/pages/chat/chat_app_bar_title.dart';
 import 'package:fluffychat/pages/chat/chat_event_list.dart';
+import 'package:fluffychat/pages/chat/chat_keyline.dart';
 import 'package:fluffychat/pages/chat/effects/screen_effect_host.dart';
 import 'package:fluffychat/pages/chat/pinned_events.dart';
 import 'package:fluffychat/utils/account_config.dart';
@@ -22,7 +23,6 @@ import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
-import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/group_online_status_scope.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -142,21 +142,18 @@ class ChatView extends StatelessWidget {
                               )
                             // A chat bubble and a chat window show only this
                             // chat, so there is nothing to go back to.
-                            : FluffyThemes.isColumnMode(context) ||
-                                  AndroidBubble.isActive.value ||
-                                  ChatWindowScope.isChatWindow(context)
+                            : !ChatKeyline.hasBackButton(context)
                             ? null
                             : const Center(child: BackButton()),
                         // Without a leading button (a chat bubble or a chat
                         // window) the title keeps the bar's usual 16 dp inset
                         // rather than touching its edge.
                         titleSpacing: FluffyThemes.isColumnMode(context)
-                            ? 24
+                            ? ChatKeyline.columnTitleSpacing
                             : !controller.selectMode &&
                                   activeThreadId == null &&
-                                  (AndroidBubble.isActive.value ||
-                                      ChatWindowScope.isChatWindow(context))
-                            ? 16
+                                  !ChatKeyline.hasBackButton(context)
+                            ? ChatKeyline.titleSpacing
                             : 0,
                         title: ChatAppBarTitle(controller),
                         actions: [
@@ -368,6 +365,13 @@ class ChatView extends StatelessWidget {
                                           (theme.appBarTheme.toolbarHeight ??
                                                   56) +
                                               kFloatingActionButtonMargin) -
+                                      kFloatingActionButtonMargin,
+                                ),
+                                // Its right edge in line with the user's
+                                // bubbles (see ChatKeyline).
+                                right: max(
+                                  0,
+                                  ChatKeyline.of(context).right -
                                       kFloatingActionButtonMargin,
                                 ),
                               ),
