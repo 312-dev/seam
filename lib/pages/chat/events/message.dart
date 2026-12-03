@@ -664,8 +664,6 @@ class Message extends StatelessWidget {
             ),
           );
 
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-
     // Bubbles of one sender sit a pixel apart on each side, and a line under
     // a bubble takes the full 8dp row padding back on both sides of it, so
     // the line has 16dp to the next bubble, as between senders. The newest
@@ -678,10 +676,10 @@ class Message extends StatelessWidget {
         : previousEventSameSender
         ? 1 + 7 * ownOpen
         : 8.0;
-    // The hover and selection highlight reaches into the row's padding so it
-    // does not end flush against the avatar and bubbles. Next to a message
-    // from the same sender, with no line between them, there is only a pixel
-    // of padding to reach into.
+    // The row's tap target reaches into the row's padding so it does not
+    // end flush against the avatar and bubbles. Next to a message from the
+    // same sender, with no line between them, there is only a pixel of
+    // padding to reach into.
     const highlightInsetX = 6.0;
     final highlightInsetTop = min(rowPaddingTop, 4.0);
     final highlightInsetBottom = min(rowPaddingBottom, 4.0);
@@ -731,9 +729,10 @@ class Message extends StatelessWidget {
                       left: -highlightInsetX,
                       right: -highlightInsetX,
                       // The row takes taps and keyboard focus, but paints
-                      // nothing under the pointer or for focus: a pointer
-                      // over the row leaves it as it is, and focus shows as a
-                      // ring around the bubble.
+                      // nothing under the pointer, for focus or when
+                      // selected: a pointer over the row leaves it as it is,
+                      // focus shows as a ring around the bubble, and a
+                      // selected message as its filled check.
                       child: InkWell(
                         hoverColor: Colors.transparent,
                         focusColor: Colors.transparent,
@@ -742,26 +741,6 @@ class Message extends StatelessWidget {
                         onTap: longPressSelect ? null : () => onSelect(event),
                         borderRadius: BorderRadius.circular(
                           AppConfig.borderRadius / 2,
-                        ),
-                        // The selection tint fades in and out rather than
-                        // switching. Unselected it is the same colour at no
-                        // alpha, so the fade does not darken on the way.
-                        child: TweenAnimationBuilder<Color?>(
-                          tween: ColorTween(
-                            end: theme.colorScheme.secondaryContainer.withAlpha(
-                              selected ? 128 : 0,
-                            ),
-                          ),
-                          duration: reduceMotion
-                              ? Duration.zero
-                              : _selectionDuration,
-                          curve: Easing.standard,
-                          builder: (context, color, _) => Material(
-                            borderRadius: BorderRadius.circular(
-                              AppConfig.borderRadius / 2,
-                            ),
-                            color: color,
-                          ),
                         ),
                       ),
                     ),
@@ -1547,12 +1526,6 @@ class Message extends StatelessWidget {
     );
   }
 }
-
-/// How long a message's selection takes to show or clear: its row tint
-/// and the line with its time. M3 short4 with standard easing
-/// (m3.material.io/styles/motion/easing-and-duration), as for a small
-/// change within a component.
-const Duration _selectionDuration = Durations.short4;
 
 /// Opens the space for [child] under the bubble from the top while it fades
 /// in, and closes it again while the last child shown fades out, when
