@@ -192,8 +192,10 @@ msix_config:
   identity_name: "312.devLLC.Seam-MatrixMessenger"
   publisher: "CN=21612B8F-9232-419D-9360-A6D3A32E6474"
   publisher_display_name: "312.dev LLC"
-  logo_path: brand/png/seam-app-icon-1024.png
-  # The icon is a full-bleed square already.
+  # The exe's rounded tile (brand/source/build_brand.py, windows_tile), so the
+  # packaged app shows the same icon in Start, the taskbar and the Store. It
+  # already fills the canvas edge to edge.
+  logo_path: brand/windows/seam-app-icon-windows-1024.png
   trim_logo: false
   languages: en-us
   architecture: x64

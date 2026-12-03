@@ -104,6 +104,11 @@ def windows_tile():
     k=int(S*0.75)/max(g.size); g=g.resize((max(1,int(g.size[0]*k)),max(1,int(g.size[1]*k))),Image.LANCZOS)
     t.alpha_composite(g,((S-g.size[0])//2,(S-g.size[1])//2)); return t
 windows_tile().save(f'{WIN}/app_icon.ico',sizes=ico)
+# the same tile as the Store package's logo (msix_config logo_path), so Start, the taskbar and the Store
+# listing show the rounded icon the exe has; its transparent corners show through the unplated icons
+windows_tile().save(f'{WIN}/seam-app-icon-windows-1024.png')
+# Microsoft Store listing's optional 1:1 app tile icon, 300 x 300, the same tile with its corners kept
+windows_tile().resize((300,300),Image.LANCZOS).save(f'{STORE}/microsoft-store-app-tile-300.png')
 def tight(im,margin=0.04):
     # crop to the mark itself (the 1024 masters keep the app icon's safe-zone padding) so it fills a
     # 16 to 24 px icon, then re-square it with a thin margin
