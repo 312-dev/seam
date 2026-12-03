@@ -173,7 +173,7 @@ Future<void> showMessageContextMenu(
       if (timeline != null && event.showsEditedMarkIn(timeline))
         item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
       item(_MessageAction.info, Icons.info_outlined, l10n.messageInfo),
-      if (event.status.isSent)
+      if (controller.canReportSelectedEvent)
         item(
           _MessageAction.report,
           Icons.shield_outlined,

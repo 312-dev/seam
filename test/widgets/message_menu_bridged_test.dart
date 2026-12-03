@@ -23,7 +23,11 @@ class _Matrix extends FakeMatrix {
   bool get isMultiAccount => false;
 }
 
-/// The right-click menu's reactions go past the quick ones, to any emoji.
+/// A message's menus offer what works for its sender: reporting and
+/// blocking someone on a Matrix server, but not a bridge's ghost, whose
+/// messages reporting or blocking in Matrix would not stop on their
+/// network. The right-click menu's reactions go past the quick ones too,
+/// to any emoji.
 void main() {
   late FakeChatListClient client;
 
@@ -100,6 +104,44 @@ void main() {
     await settle(tester);
     // The reaction row overflows by a few pixels in the test font.
     tester.takeException();
+  }
+
+  for (final bridged in [true, false]) {
+    final who = bridged ? 'a bridged contact' : 'a Matrix user';
+    final offered = bridged ? findsNothing : findsOneWidget;
+
+    testWidgets('the right-click menu ${bridged ? 'leaves out' : 'offers'} '
+        'reporting and blocking $who', (tester) async {
+      final (chat, _) = await open(tester, bridged: bridged);
+      await rightClick(tester, 'From Alex');
+      final l10n = L10n.of(chat.context);
+      expect(find.text(l10n.reportMessage), offered);
+      expect(find.text(l10n.blockUser), offered);
+    });
+
+    testWidgets('the selection bar ${bridged ? 'leaves out' : 'offers'} '
+        'reporting and blocking $who', (tester) async {
+      final (chat, _) = await open(
+        tester,
+        bridged: bridged,
+        size: const Size(412, 915),
+      );
+      chat.onSelectMessage(
+        chat.timeline!.events.firstWhere((e) => e.body == 'From Alex'),
+      );
+      await settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byIcon(Icons.adaptive.more),
+        ),
+      );
+      await settle(tester);
+      final l10n = L10n.of(chat.context);
+      expect(find.text(l10n.messageInfo), findsOneWidget);
+      expect(find.text(l10n.reportMessage), offered);
+      expect(find.text(l10n.blockUser), offered);
+    });
   }
 
   testWidgets('the right-click menu reacts with any emoji', (tester) async {

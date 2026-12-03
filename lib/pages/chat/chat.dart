@@ -2304,15 +2304,26 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   /// Whether the single selected message came from someone this account
-  /// can still block.
+  /// can still block: not someone on a bridged network, whom blocking in
+  /// Matrix would only hide here (see NetworkColors.isFromBridge).
   bool get canBlockSelectedSender {
     if (actionEvents.length != 1) return false;
-    final senderId = actionEvents.single.senderId;
+    final event = actionEvents.single;
+    final senderId = event.senderId;
     final client = room.client;
     return senderId != client.userID &&
         senderId.sigil == '@' &&
-        !client.ignoredUsers.contains(senderId);
+        !client.ignoredUsers.contains(senderId) &&
+        !NetworkColors.isFromBridge(event);
   }
+
+  /// Whether the single selected message can be reported to the account's
+  /// server: one that was sent, and not by someone on a bridged network,
+  /// whose network the report would not reach.
+  bool get canReportSelectedEvent =>
+      actionEvents.length == 1 &&
+      actionEvents.single.status.isSent &&
+      !NetworkColors.isFromBridge(actionEvents.single);
 
   /// Blocks the selected message's sender after a confirmation: the same
   /// ignore list as Settings > Security > Blocked users.
