@@ -29,6 +29,17 @@ class WindowsChrome extends StatelessWidget {
 
   static final covers = ValueNotifier<int>(0);
 
+  static final seeThrough = ValueNotifier<int>(0);
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class WindowsTitleBarSeeThrough extends StatelessWidget {
+  final Widget child;
+
+  const WindowsTitleBarSeeThrough({required this.child, super.key});
+
   @override
   Widget build(BuildContext context) => child;
 }
