@@ -57,7 +57,6 @@ class ChatEmojiPickerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final stickers = MatrixFeatures.forClient(
       controller.room.client,
     ).isRelevant(MatrixFeature.customEmotes, room: controller.room);
@@ -79,32 +78,10 @@ class ChatEmojiPickerContent extends StatelessWidget {
                 EmojiPicker(
                   onEmojiSelected: controller.onEmojiSelected,
                   onBackspacePressed: controller.emojiPickerBackspace,
-                  config: Config(
-                    locale: Localizations.localeOf(context),
-                    emojiViewConfig: EmojiViewConfig(
-                      columns: columns ?? const EmojiViewConfig().columns,
-                      noRecents: const NoRecent(),
-                      backgroundColor:
-                          background ?? theme.colorScheme.onInverseSurface,
-                    ),
-                    bottomActionBarConfig: const BottomActionBarConfig(
-                      enabled: false,
-                    ),
-                    categoryViewConfig: CategoryViewConfig(
-                      backspaceColor: theme.colorScheme.primary,
-                      iconColor: theme.colorScheme.primary.withAlpha(128),
-                      iconColorSelected: theme.colorScheme.primary,
-                      indicatorColor: theme.colorScheme.primary,
-                      backgroundColor: background ?? theme.colorScheme.surface,
-                    ),
-                    skinToneConfig: SkinToneConfig(
-                      dialogBackgroundColor: Color.lerp(
-                        theme.colorScheme.surface,
-                        theme.colorScheme.primaryContainer,
-                        0.75,
-                      )!,
-                      indicatorColor: theme.colorScheme.onSurface,
-                    ),
+                  config: emojiPickerConfig(
+                    context,
+                    background: background,
+                    columns: columns,
                   ),
                 ),
                 if (stickers)
@@ -155,4 +132,40 @@ class NoRecent extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The emoji picker's look, as the composer's picker has it: [background]
+/// behind the grid and its category bar, [columns] emoji per row. The
+/// reaction picker of a message's menu looks the same (see
+/// pickReactionEmoji).
+Config emojiPickerConfig(
+  BuildContext context, {
+  Color? background,
+  int? columns,
+}) {
+  final theme = Theme.of(context);
+  return Config(
+    locale: Localizations.localeOf(context),
+    emojiViewConfig: EmojiViewConfig(
+      columns: columns ?? const EmojiViewConfig().columns,
+      noRecents: const NoRecent(),
+      backgroundColor: background ?? theme.colorScheme.onInverseSurface,
+    ),
+    bottomActionBarConfig: const BottomActionBarConfig(enabled: false),
+    categoryViewConfig: CategoryViewConfig(
+      backspaceColor: theme.colorScheme.primary,
+      iconColor: theme.colorScheme.primary.withAlpha(128),
+      iconColorSelected: theme.colorScheme.primary,
+      indicatorColor: theme.colorScheme.primary,
+      backgroundColor: background ?? theme.colorScheme.surface,
+    ),
+    skinToneConfig: SkinToneConfig(
+      dialogBackgroundColor: Color.lerp(
+        theme.colorScheme.surface,
+        theme.colorScheme.primaryContainer,
+        0.75,
+      )!,
+      indicatorColor: theme.colorScheme.onSurface,
+    ),
+  );
 }
