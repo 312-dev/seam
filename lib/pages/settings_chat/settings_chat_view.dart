@@ -24,9 +24,9 @@ import 'message_search_index_tile.dart';
 import 'settings_chat.dart';
 import 'settings_swipe_actions.dart';
 
-/// Settings > Chat, in groups: how messages show, writing them, gestures,
-/// the chat list, the Windows app's own options, and the rarely changed
-/// rest under Advanced.
+/// Settings > Chat, in groups: how messages show, where they are sent from,
+/// writing them, gestures, the chat list, the Windows app's own options,
+/// and the rarely changed rest under Advanced.
 class SettingsChatView extends StatelessWidget {
   final SettingsChatController controller;
   const SettingsChatView(this.controller, {super.key});
@@ -100,6 +100,19 @@ class SettingsChatView extends StatelessWidget {
             SettingsSwitchListTile.adaptive(
               title: l10n.hideInvalidOrUnknownMessageFormats,
               setting: AppSettings.hideUnknownEvents,
+            ),
+          ],
+        ),
+        SettingsSectionHeader(l10n.settingsSending),
+        SettingsGroup(
+          children: [
+            // Both send warnings (lib/utils/send_warning/); either one's
+            // "Don't show this again" turns it off.
+            SettingsSwitchListTile.adaptive(
+              key: const ValueKey('warn-before-sending-elsewhere'),
+              title: l10n.warnBeforeSendingElsewhere,
+              subtitle: l10n.warnBeforeSendingElsewhereDescription,
+              setting: AppSettings.warnBeforeSendingElsewhere,
             ),
           ],
         ),

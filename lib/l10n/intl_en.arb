@@ -5489,5 +5489,68 @@
   "@uploadRefusedAsTooLarge": {
     "description": "The user's homeserver refused an attachment as too large although it advertises a higher limit, and the attachment could not be made smaller. server is the homeserver's name (matrix.org), size the smallest size it refused, such as 9.5 MB",
     "placeholders": {"server": {"type": "String"}, "size": {"type": "String"}}
-  }
+  },
+  "settingsSending": "Sending",
+  "@settingsSending": {"description": "Header of the group in chat settings about where messages are sent from, above Writing"},
+  "warnBeforeSendingElsewhere": "Warn before sending somewhere else",
+  "@warnBeforeSendingElsewhere": {"description": "Switch in chat settings for the question asked before a message goes out on another network, or from another address of the user's, than the one the other person last wrote to"},
+  "warnBeforeSendingElsewhereDescription": "When a message would leave on a different network, or from a different address, than the one this person last reached you on.",
+  "@warnBeforeSendingElsewhereDescription": {"description": "Under the switch Warn before sending somewhere else in chat settings"},
+  "sendOnNetworkQuestion": "Send on {network}?",
+  "@sendOnNetworkQuestion": {
+    "description": "Title of the question asked before a message goes out on another network than the one the other person last wrote on. network is the network the message would go out on, such as Google Messages; the app draws its logo in its place",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "sendOnNetworkWarning": "{name} last messaged you on {theirNetwork}. This message would go out on {ourNetwork}.",
+  "@sendOnNetworkWarning": {
+    "description": "Body of the question asked before a message goes out on another network than the one the other person last wrote on. name is the person; each network is shown as its logo and name, such as iMessage",
+    "placeholders": {"name": {"type": "String"}, "theirNetwork": {"type": "String"}, "ourNetwork": {"type": "String"}}
+  },
+  "sendOnNetwork": "Send on {network}",
+  "@sendOnNetwork": {
+    "description": "Button of the network question that switches the chat to the network the other person last wrote on and sends there. network is that network; the app draws its logo in its place",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "sendAnyway": "Send anyway",
+  "@sendAnyway": {"description": "Button of the network and address questions that sends the message where it would have gone"},
+  "dontShowThisAgain": "Don't show this again",
+  "@dontShowThisAgain": {"description": "Checkbox in the network and address questions; ticked, it turns off Warn before sending somewhere else"},
+  "sendFromYourAddressQuestion": "Send from your {kind, select, phone{phone number} other{email}}?",
+  "@sendFromYourAddressQuestion": {
+    "description": "Title of the question asked before a message goes out from another of the user's addresses than the one the other person last wrote to. kind is phone or email: the kind of address the message would come from",
+    "placeholders": {"kind": {"type": "String"}}
+  },
+  "sendFromAddressQuestion": "Send from {address}?",
+  "@sendFromAddressQuestion": {
+    "description": "Title of the address question when both addresses are of one kind (two phone numbers or two emails). address is the one the message would come from, a phone number with its middle digits hidden",
+    "placeholders": {"address": {"type": "String"}}
+  },
+  "sendFromAddressWarning": "{name} wrote to your {kind, select, phone{phone number} other{email}} ({addressed}). This reply would come from {sendFrom}, so it may land in a separate conversation for them.",
+  "@sendFromAddressWarning": {
+    "description": "Body of the address question. name is the other person; kind is phone or email, the kind of address they wrote to; addressed is that address and sendFrom the one the reply would come from, a phone number with its middle digits hidden",
+    "placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "addressed": {"type": "String"}, "sendFrom": {"type": "String"}}
+  },
+  "sendFromAddressKind": "Send from {kind, select, phone{phone number} other{email}}",
+  "@sendFromAddressKind": {
+    "description": "Button of the address question that switches the chat to the address the other person wrote to and sends from it. kind is phone or email",
+    "placeholders": {"kind": {"type": "String"}}
+  },
+  "sendFromAddress": "Send from {address}",
+  "@sendFromAddress": {
+    "description": "The same button when both addresses are of one kind. address is the one the other person wrote to",
+    "placeholders": {"address": {"type": "String"}}
+  },
+  "sendFromAddressFailed": "Couldn't send from {address}: {reason}. Nothing was sent.",
+  "@sendFromAddressFailed": {
+    "description": "Snackbar when the bridge did not switch the address a chat sends from; the message stays in the composer. reason is one of the sendFromAddressFailed... reasons or the bridge's own message",
+    "placeholders": {"address": {"type": "String"}, "reason": {"type": "String"}}
+  },
+  "sendFromAddressRefused": "the bridge can't send from that address here",
+  "@sendFromAddressRefused": {"description": "Reason in sendFromAddressFailed: the address is not registered with the account, or is an email in an SMS chat"},
+  "sendFromAddressUnknownChat": "the bridge doesn't know this chat",
+  "@sendFromAddressUnknownChat": {"description": "Reason in sendFromAddressFailed: the bridge has no such chat"},
+  "sendFromAddressNotApplied": "the chat still sends from another address",
+  "@sendFromAddressNotApplied": {"description": "Reason in sendFromAddressFailed: the bridge answered but did not switch"},
+  "sendFromAddressNoAnswer": "the bridge didn't answer",
+  "@sendFromAddressNoAnswer": {"description": "Reason in sendFromAddressFailed: no answer from the bridge, or an error without a message"}
 }

@@ -85,6 +85,21 @@ enum AppSettings<T> {
     'dev.threeonetwo.seam.physical_keyboard_enter_sends',
     true,
   ),
+  // Asks before a new message goes out on another network, or from another
+  // address, than the one the other person last reached the user on (see
+  // lib/utils/send_warning/). Both warnings' "Don't show this again" turn
+  // it off.
+  warnBeforeSendingElsewhere<bool>(
+    'dev.threeonetwo.seam.warn_before_sending_elsewhere',
+    true,
+  ),
+  // The networks and addresses the user chose on purpose, which keep those
+  // warnings quiet until the person writes again: a JSON object, read
+  // through SendChoices.
+  sendWarningChoices<String>(
+    'dev.threeonetwo.seam.send_warning_choices',
+    '{}',
+  ),
   voiceMessages<bool>('chat.fluffy.voice_messages', true),
   convertEmoticons<bool>('chat.fluffy.convert_emoticons', true),
   emojiSuggestions<bool>('chat.fluffy.emoji_suggestions', false),

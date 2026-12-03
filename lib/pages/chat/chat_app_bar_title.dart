@@ -454,7 +454,8 @@ class _MergedRoomSwitcher extends StatelessWidget {
 /// selected fill and the chevron turns over.
 ///
 /// Picking a network makes it the one the next message goes out on and the
-/// contact's default. With exactly two networks a long press flips straight
+/// contact's default, chosen on purpose for the send warnings
+/// ([ChatController.switchNetwork]). With exactly two networks a long press flips straight
 /// to the other one, with a selection tick, and the tooltip and the
 /// long-press hint name it; with one, or three or more, a long press opens
 /// the menu. While replying, editing or in a thread the network is fixed by
@@ -517,10 +518,7 @@ class _ChatNetworkButtonState extends State<ChatNetworkButton> {
       ? networks.firstWhere((network) => network.room.id != _selectedId)
       : null;
 
-  void _pick(String roomId) {
-    _controller.setMergedSendVia(roomId);
-    _controller.pickSendViaRoom(roomId);
-  }
+  void _pick(String roomId) => _controller.switchNetwork(roomId);
 
   Future<void> _openMenu(List<MergedNetwork> networks) async {
     setState(() => _open = true);

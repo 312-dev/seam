@@ -67,6 +67,10 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/scheduled_messages.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
+import 'package:fluffychat/utils/send_warning/inbound.dart';
+import 'package:fluffychat/utils/send_warning/network_warning.dart';
+import 'package:fluffychat/utils/send_warning/send_choices.dart';
+import 'package:fluffychat/utils/send_warning/send_warnings.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/unread_start.dart';
 import 'package:fluffychat/utils/windows_clipboard.dart';
@@ -414,6 +418,75 @@ class ChatController extends State<ChatPageWithRoom>
     ).setSendVia(contact.id, roomId);
   }
 
+  /// The key the send warnings keep this chat's choices under.
+  String get _conversationKey => SendChoices.conversationKey(
+    contactId: widget.contactId,
+    roomId: widget.room.id,
+  );
+
+  /// The user picked [roomId], one of the merged contact's networks, in the
+  /// network button or with the network warning's "Send on": the next
+  /// message goes out on it and it becomes the contact's default. For a
+  /// one-to-one contact it also counts as chosen on purpose, which keeps
+  /// the network warning quiet about it until the other person writes
+  /// again (see [confirmSendTarget]).
+  void switchNetwork(String roomId) {
+    final contact = mergedContact;
+    if (contact != null && !contact.isGroup) {
+      SendChoices.recordNetwork(
+        _conversationKey,
+        roomId,
+        lastInboundInMemory(
+          contact.rooms,
+          loaded: timeline?.events ?? const [],
+        ),
+      );
+    }
+    setMergedSendVia(roomId);
+    pickSendViaRoom(roomId);
+  }
+
+  /// Asks the send warnings about a message the composer would send to
+  /// [target] (see [confirmSendTarget]), and returns the room to send it
+  /// to: [target], or the other person's network when the user switched to
+  /// it. Null when nothing may be sent, and the composer keeps what it
+  /// holds. An edit is never asked about. Only a new message in a merged
+  /// one-to-one contact is asked about its network: an answer to a message
+  /// goes out on that message's network, which no other can take.
+  Future<Room?> askBeforeSending(Room target) async {
+    if (editEvent != null) return target;
+    final locals = MatrixLocals(L10n.of(context));
+    final contact = isMerged ? mergedContact : null;
+    final networks = contact == null || contact.isGroup || composerTarget.locked
+        ? null
+        : mergedNetworks(locals);
+    final sendOn = await confirmSendTarget(
+      context,
+      target: target.id,
+      name: contact?.displayName(locals) ?? target.chatDisplayname(locals),
+      roomOf: (id) => id == target.id ? target : sendingClient.getRoomById(id),
+      switchNetwork: switchNetwork,
+      subject: contact == null || networks == null || networks.length < 2
+          ? null
+          : NetworkSubject(
+              conversation: _conversationKey,
+              name: contact.displayName(locals),
+              networks: [
+                for (final network in networks)
+                  SendNetwork(
+                    id: network.room.id,
+                    room: network.room,
+                    name: network.name,
+                    avatar: network.space?.avatar,
+                  ),
+              ],
+            ),
+      loaded: timeline?.events ?? const [],
+    );
+    if (sendOn == null || !mounted) return null;
+    return sendOn == target.id ? target : _resolveRoom(sendOn);
+  }
+
   final AutoScrollController scrollController = AutoScrollController();
 
   late final FocusNode inputFocus;
@@ -521,7 +594,8 @@ class ChatController extends State<ChatPageWithRoom>
   /// composer stays there and nothing staged goes with it. A reply being
   /// written is answered with it.
   Future<void> sendKeyboardContent(XFile file) async {
-    final target = composerRoom;
+    final target = await askBeforeSending(composerRoom);
+    if (target == null || !mounted) return;
     final inReplyTo = editEvent == null ? replyEvent : null;
     FeedbackCues.instance.messageSent();
     if (inReplyTo != null) setState(() => replyEvent = null);
@@ -1787,6 +1861,17 @@ class ChatController extends State<ChatPageWithRoom>
   /// typed with staged attachments is their caption and goes out on the
   /// last of them, with the reply, as one message (see [sendAttachments]).
   Future<void> send({MessageEffect? effect}) async {
+    // Taken once: the reply, edit or picked network can change while the
+    // dialogs below are open, and the message must go where the composer
+    // showed when the user pressed send, or where a send warning switched
+    // it to. The warnings come first, so one dismissed leaves the composer
+    // as it was.
+    final hasContent =
+        sendController.text.trim().isNotEmpty || pendingAttachments.isNotEmpty;
+    final target = hasContent
+        ? await askBeforeSending(composerRoom)
+        : composerRoom;
+    if (target == null || !mounted) return;
     // An emoticon the message ends with, which no space after it has
     // converted yet.
     if (AppSettings.convertEmoticons.value) {
@@ -1798,10 +1883,6 @@ class ChatController extends State<ChatPageWithRoom>
         );
       }
     }
-    // Taken once: the reply, edit or picked network can change while the
-    // dialogs below are open, and the message must go where the composer
-    // showed when the user pressed send.
-    final target = composerRoom;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
     final sentAttachments = pendingAttachments.isNotEmpty;
@@ -2102,7 +2183,8 @@ class ChatController extends State<ChatPageWithRoom>
     List<int> waveform,
     String fileName,
   ) async {
-    final target = composerRoom;
+    final target = await askBeforeSending(composerRoom);
+    if (target == null || !mounted) return;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
     final scaffoldMessenger = ScaffoldMessenger.of(context);
