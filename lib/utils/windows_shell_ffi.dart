@@ -15,6 +15,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/header_menu.dart';
+import 'package:fluffychat/pages/chat_list/search_open_motion.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
 import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/utils/windows_startup_entry.dart';
@@ -706,11 +707,12 @@ class _TrayEvents with tray.TrayListener {
 /// hidden (see [WindowsDesktop.init]) so the bar can hold the chat list's
 /// search field and account button. It is [height] high: the chat list's
 /// title ("Chats", its filter menu) at the left, the search field in the
-/// middle of the window, the account button and the window buttons at the
-/// right. In column mode it starts after the chat list's rail, which runs
-/// up beside it; otherwise it spans the window. Empty parts of the bar move
-/// the window, and a double click there maximises or restores it. [child]
-/// fills the whole window, with the bar's height as padding at its top.
+/// middle of the window while there is room (see [searchWidth]), the
+/// account button and the window buttons at the right. In column mode it
+/// starts after the chat list's rail, which runs up beside it; otherwise it
+/// spans the window. Empty parts of the bar move the window, and a double
+/// click there maximises or restores it. [child] fills the whole window,
+/// with the bar's height as padding at its top.
 class WindowsChrome extends StatefulWidget {
   final Widget child;
 
@@ -740,18 +742,29 @@ class WindowsChrome extends StatefulWidget {
   /// buttons and 8 between.
   static const double avatarInset = 3 * captionButtonWidth + 8;
 
-  /// Windows at least this wide get the full search field, with the
-  /// shortcut hint at its end.
-  static const double wideWidth = 1180;
+  /// Width of the search field in a window [windowWidth] wide whose bar
+  /// starts [barLeft] in, after the chat list's rail in column mode: 520
+  /// while that leaves it centred and 16 clear of the account button, with
+  /// as much room again at the bar's start for the title, so from a window
+  /// 900 wide, or 980 beside the rail; narrower with the window below that,
+  /// down to a round button as high as the field, which it then stays. Its
+  /// hints fade out as it narrows (see [TitleBarSearchField]).
+  static double searchWidth(double windowWidth, {double barLeft = 0}) =>
+      (windowWidth - barLeft - 2 * (avatarInset + avatarSize + 16)).clamp(
+        TitleBarSearchField.height,
+        520,
+      );
 
-  /// Width of the search field, centred in a window [windowWidth] wide: 520
-  /// in a wide window, else up to 360 while it stays 16 clear of the account
-  /// button, and so as far again from the window's left edge. Zero where
-  /// that leaves no room.
-  static double searchWidth(double windowWidth) {
-    if (windowWidth >= wideWidth) return 520;
-    final room = windowWidth - 2 * (avatarInset + avatarSize + 16);
-    return room < avatarSize ? 0 : math.min(room, 360);
+  /// Where the search field starts in a window [windowWidth] wide, its bar
+  /// [barLeft] in: centred on the window, unless that would bring it closer
+  /// than 16 to the account button, as the round button would in a window
+  /// under 412 wide.
+  static double searchLeft(double windowWidth, {double barLeft = 0}) {
+    final width = searchWidth(windowWidth, barLeft: barLeft);
+    return math.min(
+      (windowWidth - width) / 2,
+      windowWidth - avatarInset - avatarSize - 16 - width,
+    );
   }
 
   /// How far each edge of a window at [window] lies outside [workArea],
@@ -909,19 +922,82 @@ class _WindowsChromeState extends State<WindowsChrome> with WindowListener {
   }
 }
 
-class _TitleBar extends StatelessWidget {
+/// The bar's parts, with the search field where [WindowsChrome.searchWidth]
+/// and [WindowsChrome.searchLeft] put it. A field too narrow for its hint
+/// is a button that opens into the field while the chat list is searched:
+/// from the start of the bar to its own end, in [SearchOpenMotion], the
+/// title beside it fading and drifting, and its search icon turning into
+/// its close button (see [TitleBarSearchField]). The account button stays.
+class _TitleBar extends StatefulWidget {
   final TitleBarSearch search;
 
   const _TitleBar({required this.search});
 
   @override
+  State<_TitleBar> createState() => _TitleBarState();
+}
+
+class _TitleBarState extends State<_TitleBar>
+    with SingleTickerProviderStateMixin {
+  TitleBarSearch get _search => widget.search;
+
+  late final AnimationController _open;
+  late final CurvedAnimation _grow;
+  late final Listenable _searchState;
+  late bool _wasSearching;
+
+  /// Whether the chat list is searched from the bar: the field has the
+  /// cursor or text, or the list is in its search.
+  bool get _searching {
+    final list = _search.list.value;
+    return _search.focusNode.hasFocus ||
+        _search.textController.text.isNotEmpty ||
+        (list != null && list.mounted && list.isSearchMode);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _wasSearching = _searching;
+    _open = SearchOpenMotion.controller(this, open: _wasSearching);
+    _grow = SearchOpenMotion.grow(_open);
+    _searchState = Listenable.merge([
+      _search.focusNode,
+      _search.textController,
+      _search.list,
+      _search.listState,
+    ])..addListener(_onSearchChanged);
+  }
+
+  void _onSearchChanged() {
+    final searching = _searching;
+    if (searching == _wasSearching || !mounted) return;
+    _wasSearching = searching;
+    final list = _search.list.value;
+    SearchOpenMotion.run(
+      _open,
+      context,
+      open: searching,
+      instantly: list != null && list.mounted && list.closesSearchInstantly,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchState.removeListener(_onSearchChanged);
+    _grow.dispose();
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textDirection = Directionality.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final searchWidth = WindowsChrome.searchWidth(width);
     final client = Result(() => Matrix.of(context).client).asValue?.value;
     return ValueListenableBuilder(
-      valueListenable: search.list,
+      valueListenable: _search.list,
       builder: (context, list, _) {
         // Nothing to search or switch before sign in.
         final signedIn = list != null || (client?.isLogged() ?? false);
@@ -930,6 +1006,9 @@ class _TitleBar extends StatelessWidget {
         final left = list != null && FluffyThemes.isColumnModeByWidth(width)
             ? FluffyThemes.navRailWidth
             : 0.0;
+        final searchWidth = WindowsChrome.searchWidth(width, barLeft: left);
+        final searchLeft = WindowsChrome.searchLeft(width, barLeft: left);
+        final opens = searchWidth < TitleBarSearchField.hintWidth;
         // Transparent, so the band left of the bar takes no pointer and the
         // rail's tiles there stay clickable.
         return Material(
@@ -937,72 +1016,97 @@ class _TitleBar extends StatelessWidget {
           child: SizedBox(
             height: WindowsChrome.height,
             width: width,
-            child: Stack(
-              children: [
-                Positioned(
-                  left: left,
-                  top: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: ColoredBox(
-                    color: theme.colorScheme.surface,
-                    child: const DragToMoveArea(child: SizedBox.expand()),
-                  ),
-                ),
-                // The chat filter as the list column's title, its text level
-                // with the list's avatars 16 in from the column's edge.
-                if (list != null)
-                  Positioned(
-                    left: left + 16,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: ValueListenableBuilder(
-                        valueListenable: search.listState,
-                        builder: (context, _, _) => ChatFilterButton(
-                          controller: list,
-                          unfilteredText: L10n.of(context).chats,
-                          // Stops 16 short of the search field, or of the
-                          // account button when the field is folded away.
-                          maxWidth: math.max(
-                            0,
-                            (searchWidth > 0
-                                    ? (width - searchWidth) / 2
-                                    : width -
-                                          WindowsChrome.avatarInset -
-                                          WindowsChrome.avatarSize) -
-                                16 -
-                                (left + 16),
+            child: AnimatedBuilder(
+              animation: _open,
+              builder: (context, _) {
+                final open = opens ? _open.value : 0.0;
+                final fieldLeft = opens
+                    ? ui.lerpDouble(searchLeft, left + 16, _grow.value)!
+                    : searchLeft;
+                return Stack(
+                  children: [
+                    Positioned(
+                      left: left,
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ColoredBox(
+                        color: theme.colorScheme.surface,
+                        child: const DragToMoveArea(child: SizedBox.expand()),
+                      ),
+                    ),
+                    // The chat filter as the list column's title, its text
+                    // level with the list's avatars 16 in from the column's
+                    // edge.
+                    if (list != null)
+                      Positioned(
+                        key: const ValueKey('title'),
+                        left: left + 16,
+                        top: 0,
+                        bottom: 0,
+                        child: IgnorePointer(
+                          ignoring: open > 0,
+                          child: SearchOpenMotion.title(
+                            open,
+                            textDirection,
+                            Center(
+                              child: ValueListenableBuilder(
+                                valueListenable: _search.listState,
+                                builder: (context, _, _) => ChatFilterButton(
+                                  controller: list,
+                                  unfilteredText: L10n.of(context).chats,
+                                  // Stops 16 short of the search field.
+                                  maxWidth: math.max(
+                                    0,
+                                    searchLeft - 16 - (left + 16),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
+                    if (signedIn)
+                      Positioned(
+                        key: const ValueKey('search'),
+                        top:
+                            (WindowsChrome.height -
+                                TitleBarSearchField.height) /
+                            2,
+                        left: fieldLeft,
+                        width: searchLeft + searchWidth - fieldLeft,
+                        height: TitleBarSearchField.height,
+                        child: TitleBarSearchField(
+                          search: _search,
+                          restWidth: searchWidth,
+                          openWidth: searchLeft + searchWidth - (left + 16),
+                          open: open,
+                          grown: opens ? _grow.value : 0,
+                        ),
+                      ),
+                    if (signedIn)
+                      Positioned(
+                        key: const ValueKey('account'),
+                        top:
+                            (WindowsChrome.height - WindowsChrome.avatarSize) /
+                            2,
+                        right: WindowsChrome.avatarInset,
+                        width: WindowsChrome.avatarSize,
+                        height: WindowsChrome.avatarSize,
+                        child: TitleBarAccountButton(
+                          search: _search,
+                          size: WindowsChrome.avatarSize,
+                        ),
+                      ),
+                    const Positioned(
+                      key: ValueKey('window buttons'),
+                      top: 0,
+                      right: 0,
+                      child: WindowButtons(),
                     ),
-                  ),
-                if (signedIn && searchWidth > 0)
-                  Positioned(
-                    top:
-                        (WindowsChrome.height - TitleBarSearchField.height) / 2,
-                    left: (width - searchWidth) / 2,
-                    width: searchWidth,
-                    height: TitleBarSearchField.height,
-                    child: TitleBarSearchField(
-                      search: search,
-                      showShortcutHint: width >= WindowsChrome.wideWidth,
-                    ),
-                  ),
-                if (signedIn)
-                  Positioned(
-                    top: (WindowsChrome.height - WindowsChrome.avatarSize) / 2,
-                    right: WindowsChrome.avatarInset,
-                    width: WindowsChrome.avatarSize,
-                    height: WindowsChrome.avatarSize,
-                    child: TitleBarAccountButton(
-                      search: search,
-                      size: WindowsChrome.avatarSize,
-                    ),
-                  ),
-                const Positioned(top: 0, right: 0, child: WindowButtons()),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         );
