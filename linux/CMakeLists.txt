@@ -91,6 +91,11 @@ set_target_properties(${BINARY_NAME}
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/intermediates_do_not_run"
 )
 
+# The jni plugin (pulled in by path_provider_android) builds libdartjni.so
+# whenever CMake finds a JDK, linked against that JDK's libjvm.so with its
+# path as the runpath. Nothing on Linux loads it, and the bundle must not
+# depend on the build machine's JDK, so the build does not look for one.
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
