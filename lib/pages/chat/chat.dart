@@ -2333,11 +2333,13 @@ class ChatController extends State<ChatPageWithRoom>
   }
 
   /// Whether the single selected message can be reported to the account's
-  /// server: one that was sent, and not by someone on a bridged network,
-  /// whose network the report would not reach.
+  /// server: one that was sent, by someone other than the user, and not by
+  /// someone on a bridged network, whose network the report would not
+  /// reach.
   bool get canReportSelectedEvent =>
       actionEvents.length == 1 &&
       actionEvents.single.status.isSent &&
+      actionEvents.single.senderId != actionEvents.single.room.client.userID &&
       !NetworkColors.isFromBridge(actionEvents.single);
 
   /// Blocks the selected message's sender after a confirmation: the same

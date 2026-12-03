@@ -306,6 +306,26 @@ void main() {
     );
   });
 
+  testWidgets('Report is offered on someone else\'s message, not on the '
+      'user\'s own', (tester) async {
+    final chat = await open(tester);
+    final report = find.descendant(
+      of: card,
+      matching: find.text(L10n.of(chat.context).reportMessage),
+    );
+    await rightClick(tester, 'Mine');
+    expect(card, findsOneWidget);
+    expect(report, findsNothing);
+    await tester.tapAt(const Offset(4, 4));
+    await settle(tester);
+    await rightClick(tester, 'Second message');
+    expect(report, findsNothing);
+    await tester.tapAt(const Offset(4, 4));
+    await settle(tester);
+    await rightClick(tester, 'Third message');
+    expect(report, findsOneWidget);
+  });
+
   testWidgets('with less motion the menu opens at once, the bubble already '
       'in its place', (tester) async {
     await open(tester, reduceMotion: true);
