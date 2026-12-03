@@ -1050,11 +1050,16 @@ class ChatController extends State<ChatPageWithRoom>
     if (evt is KeyDownEvent &&
         (HardwareKeyboard.instance.isControlPressed ||
             HardwareKeyboard.instance.isMetaPressed)) {
-      if (evt.logicalKey == LogicalKeyboardKey.keyB) {
+      // Bold and italic only where the composer's room keeps them; in a
+      // bridged chat whose network drops them the keys do nothing.
+      final composerFeatures = RoomFeatures.of(composerRoom);
+      if (evt.logicalKey == LogicalKeyboardKey.keyB &&
+          composerFeatures.allowsFormatting(FormattingFeature.bold)) {
         _wrapSelectedText('**', '**');
         return KeyEventResult.handled;
       }
-      if (evt.logicalKey == LogicalKeyboardKey.keyI) {
+      if (evt.logicalKey == LogicalKeyboardKey.keyI &&
+          composerFeatures.allowsFormatting(FormattingFeature.italic)) {
         _wrapSelectedText('*', '*');
         return KeyEventResult.handled;
       }
@@ -2470,12 +2475,19 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
-  Future<void> redactEventsAction() async {
+  /// Redacts [actionEvents] after asking for a reason, under the title of
+  /// [redactLabel], or, [forMe], after a question that says the message
+  /// goes for the user alone (the Delete action, see
+  /// [canDeleteSelectedEventsForMe]).
+  Future<void> redactEventsAction({bool forMe = false}) async {
     final events = List<Event>.of(actionEvents);
-    final reasonInput = events.any((event) => event.status.isSent)
+    final title = redactLabel(L10n.of(context));
+    final reasonInput = forMe
+        ? await _confirmDeleteForMe()
+        : events.any((event) => event.status.isSent)
         ? await showTextInputDialog(
             context: context,
-            title: L10n.of(context).redactMessage,
+            title: title,
             message: L10n.of(context).redactMessageDescription,
             isDestructive: true,
             hintText: L10n.of(context).optionalRedactReason,
@@ -2529,13 +2541,56 @@ class ChatController extends State<ChatPageWithRoom>
     });
   }
 
+  /// Asks before deleting for the user alone: an empty reason once the user
+  /// agrees, null when they do not.
+  Future<String?> _confirmDeleteForMe() async {
+    final l10n = L10n.of(context);
+    final consent = await showOkCancelAlertDialog(
+      context: context,
+      title: l10n.deleteForMe,
+      message: l10n.deleteForMeDescription,
+      okLabel: l10n.delete,
+      cancelLabel: l10n.cancel,
+      isDestructive: true,
+    );
+    return consent == OkCancelResult.ok ? '' : null;
+  }
+
   List<Client?> get currentRoomBundle {
     final clients = Matrix.of(context).currentBundle!;
     clients.removeWhere((c) => c!.getRoomById(roomId) == null);
     return clients;
   }
 
-  bool get canRedactSelectedEvents {
+  /// Whether Undo send (Remove, on someone else's message) is offered for
+  /// [actionEvents]: each is sent, the user may redact it, and its room's
+  /// bridge deletes it for everyone on the network now (see
+  /// [RoomFeatures.allowsDeleteOf]).
+  bool get canRedactSelectedEvents => _mayRedactSelectedEvents(
+    (event) => RoomFeatures.of(event.room).allowsDeleteOf(event.originServerTs),
+  );
+
+  /// What the redaction of [actionEvents] is called: Undo send when they
+  /// are all the user's own messages, Remove when any is someone else's,
+  /// which only a moderator may redact.
+  String redactLabel(L10n l10n) =>
+      actionEvents.every(
+        (event) => currentRoomBundle.any((cl) => cl?.userID == event.senderId),
+      )
+      ? l10n.undoSend
+      : l10n.removeMessage;
+
+  /// Whether Delete, for the user alone, is offered for [actionEvents]:
+  /// each is sent, the user may redact it, and its room's bridge deletes
+  /// messages for the user alone rather than for everyone (see
+  /// [RoomFeatures.allowsDeleteForMe]). It redacts, as Undo send does.
+  bool get canDeleteSelectedEventsForMe => _mayRedactSelectedEvents(
+    (event) => RoomFeatures.of(event.room).allowsDeleteForMe,
+  );
+
+  /// Whether every one of [actionEvents] is sent, the user may redact it,
+  /// and [bridgeTakes] it.
+  bool _mayRedactSelectedEvents(bool Function(Event event) bridgeTakes) {
     if (isArchived) return false;
     final clients = Matrix.of(context).currentBundle;
     for (final event in actionEvents) {
@@ -2544,6 +2599,7 @@ class ChatController extends State<ChatPageWithRoom>
           !(clients!.any((cl) => event.senderId == cl!.userID))) {
         return false;
       }
+      if (!bridgeTakes(event)) return false;
     }
     return true;
   }
@@ -2563,12 +2619,33 @@ class ChatController extends State<ChatPageWithRoom>
     return true;
   }
 
+  /// Whether Edit is offered for [actionEvents]: one sent message of the
+  /// user's that its room's bridge takes an edit of now (see
+  /// [bridgeAllowsEdit]).
   bool get canEditSelectedEvents {
     final events = actionEvents;
     if (isArchived || events.length != 1 || !events.first.status.isSent) {
       return false;
     }
-    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID);
+    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID) &&
+        bridgeAllowsEdit(events.first);
+  }
+
+  /// Whether the bridge of [event]'s room takes an edit of it now: edits
+  /// are supported, and [event] is within the room's `edit_max_age` and
+  /// has had fewer than `edit_max_count` edits from its sender (see
+  /// [RoomFeatures.allowsEditOf]). True in a room without a bridge's
+  /// features.
+  bool bridgeAllowsEdit(Event event) {
+    final features = RoomFeatures.of(event.room);
+    final timeline = this.timeline;
+    final editCount = features.editMaxCount == null || timeline == null
+        ? 0
+        : event
+              .aggregatedEvents(timeline, RelationshipTypes.edit)
+              .where((edit) => edit.senderId == event.senderId)
+              .length;
+    return features.allowsEditOf(event.originServerTs, editCount: editCount);
   }
 
   Future<void> forwardEventsAction() async {
@@ -3016,7 +3093,9 @@ class ChatController extends State<ChatPageWithRoom>
           currentRoomBundle.any((c) => c?.userID == e.senderId),
     );
 
-    if (lastOwnMessage == null) return;
+    // Where the bridge takes no edit of it, Up does nothing, as the
+    // message's menu then has no Edit.
+    if (lastOwnMessage == null || !bridgeAllowsEdit(lastOwnMessage)) return;
 
     _startEditingEvent(lastOwnMessage);
   }

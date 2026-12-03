@@ -348,7 +348,7 @@ class _BottomBar extends StatelessWidget {
                     ),
                     onPressed: () => controller.saveFileAction(context),
                   ),
-                  if (controller.widget.onReply != null)
+                  if (controller.canReply)
                     IconButton(
                       tooltip: l10n.reply,
                       icon: const Icon(Icons.reply_outlined),

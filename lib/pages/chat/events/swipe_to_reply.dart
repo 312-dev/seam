@@ -12,7 +12,10 @@ import 'package:material_ui/material_ui.dart';
 
 class SwipeToReply extends StatefulWidget {
   final Widget child;
-  final void Function() onReply;
+
+  /// What a swipe past the threshold does, or null where replying is not
+  /// offered: [child] then does not move, and no reply mark shows.
+  final void Function()? onReply;
   final bool rightToLeft;
 
   /// The colour of the network the reply goes out on, for the reply mark;
@@ -62,7 +65,7 @@ class _SwipeToReplyState extends State<SwipeToReply>
   }
 
   void _onDragEnd([_]) {
-    if (_thresholdReached) widget.onReply();
+    if (_thresholdReached) widget.onReply?.call();
     _thresholdReached = false;
     _controller.animateTo(0, curve: Curves.easeOut);
   }
@@ -74,12 +77,13 @@ class _SwipeToReplyState extends State<SwipeToReply>
     final onMarkColor = widget.color == null
         ? theme.colorScheme.onPrimaryContainer
         : NetworkColors.foregroundOn(widget.color!);
+    final swipes = widget.onReply != null;
     return GestureDetector(
       // Mouse drags are left to text selection.
       supportedDevices: const {PointerDeviceKind.touch},
-      onHorizontalDragUpdate: _onDragUpdate,
-      onHorizontalDragEnd: _onDragEnd,
-      onHorizontalDragCancel: _onDragEnd,
+      onHorizontalDragUpdate: swipes ? _onDragUpdate : null,
+      onHorizontalDragEnd: swipes ? _onDragEnd : null,
+      onHorizontalDragCancel: swipes ? _onDragEnd : null,
       child: AnimatedBuilder(
         animation: _controller,
         child: widget.child,
@@ -100,10 +104,7 @@ class _SwipeToReplyState extends State<SwipeToReply>
                         borderRadius: BorderRadius.circular(64),
                         child: Padding(
                           padding: const EdgeInsets.all(8.0),
-                          child: Icon(
-                            Icons.reply_outlined,
-                            color: onMarkColor,
-                          ),
+                          child: Icon(Icons.reply_outlined, color: onMarkColor),
                         ),
                       ),
                     ),

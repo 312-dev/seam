@@ -16,6 +16,7 @@ import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -31,6 +32,7 @@ enum _MessageAction {
   pin,
   download,
   delete,
+  deleteForMe,
   info,
   report,
   block,
@@ -68,6 +70,14 @@ class _PickReaction {
 /// selection made before stays as it is. Replying and editing end it, as
 /// they need the composer that selection mode hides. Select, the last
 /// action, checks the message, which starts selection mode.
+///
+/// What the bridge of the message's room does not support, as its
+/// `com.beeper.room_features` says when the menu opens (see
+/// [RoomFeatures]), is left out: Reply, Reply in thread, Edit and Undo
+/// send (Remove on someone else's message) rows, and the reactions it does
+/// not take. Where the network deletes a message only for the user, Delete
+/// stands in for Undo send. A plain Matrix room offers them all, and no
+/// Delete.
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
@@ -102,6 +112,7 @@ Future<void> showMessageContextMenu(
             .toSet();
 
   final canSend = room.canSendDefaultMessages;
+  final features = RoomFeatures.of(room);
   final fallbackNetwork = controller.fallbackNetworkName(event);
   final selected = controller.selectedEvents.any(
     (e) => e.eventId == event.eventId,
@@ -123,10 +134,17 @@ Future<void> showMessageContextMenu(
     context,
     bubble,
     focusFirst: byKeyboard,
-    pill: canSend ? _ReactionPill(sent: sentReactions) : null,
+    pill: canSend && features.allowsReactions
+        ? _ReactionPill(
+            sent: sentReactions,
+            emoji: features.quickReactions(AppConfig.defaultReactions),
+            pickAny: features.allowsAnyReaction,
+          )
+        : null,
     items: [
-      if (canSend) item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
-      if (canSend && controller.activeThreadId == null)
+      if (canSend && features.allowsReply)
+        item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
+      if (canSend && controller.activeThreadId == null && features.allowsThread)
         item(_MessageAction.thread, Icons.message_outlined, l10n.replyInThread),
       if (controller.canEditSelectedEvents)
         item(_MessageAction.edit, Icons.edit_outlined, l10n.edit),
@@ -138,10 +156,22 @@ Future<void> showMessageContextMenu(
         item(
           _MessageAction.download,
           Icons.download_outlined,
-          l10n.downloadFile,
+          l10n.saveAttachment,
         ),
       if (controller.canRedactSelectedEvents)
-        item(_MessageAction.delete, Icons.delete_outlined, l10n.redactMessage),
+        item(
+          _MessageAction.delete,
+          Icons.delete_outlined,
+          controller.redactLabel(l10n),
+          destructive: true,
+        ),
+      if (controller.canDeleteSelectedEventsForMe)
+        item(
+          _MessageAction.deleteForMe,
+          Icons.delete_outlined,
+          l10n.deleteForMe,
+          destructive: true,
+        ),
       if (fallbackNetwork != null)
         item(
           _MessageAction.resendViaFallback,
@@ -157,7 +187,7 @@ Future<void> showMessageContextMenu(
         ),
       if (timeline != null && event.showsEditedMarkIn(timeline))
         item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
-      item(_MessageAction.info, Icons.info_outlined, l10n.messageInfo),
+      item(_MessageAction.info, Icons.info_outlined, l10n.info),
       if (controller.canReportSelectedEvent)
         item(
           _MessageAction.report,
@@ -169,7 +199,7 @@ Future<void> showMessageContextMenu(
         item(
           _MessageAction.block,
           Icons.block_outlined,
-          l10n.blockUser,
+          l10n.blockName(event.senderFromMemoryOrFallback.calcDisplayname()),
           destructive: true,
         ),
       // Checks the message: outside selection mode it starts one, and in
@@ -211,6 +241,8 @@ Future<void> showMessageContextMenu(
         event.saveFileFromMenu(controller.context);
       case _MessageAction.delete:
         await controller.redactEventsAction();
+      case _MessageAction.deleteForMe:
+        await controller.redactEventsAction(forMe: true);
       case _MessageAction.info:
         controller.showEventInfo(event);
       case _MessageAction.report:
@@ -653,12 +685,23 @@ class _Panel extends StatelessWidget {
 }
 
 /// The quick reactions above the lifted bubble, those already sent faded
-/// and off, then a button for any other emoji, as the reaction bar under a
-/// message selected in selection mode offers.
+/// and off, then a button for any other emoji when [pickAny], as the
+/// reaction bar under a message selected in selection mode offers.
 class _ReactionPill extends StatelessWidget {
   final Set<String> sent;
 
-  const _ReactionPill({required this.sent});
+  /// The quick reactions, in order.
+  final List<String> emoji;
+
+  /// Whether the button for any other emoji shows: not where the room
+  /// takes only the reactions it lists.
+  final bool pickAny;
+
+  const _ReactionPill({
+    required this.sent,
+    required this.emoji,
+    required this.pickAny,
+  });
 
   @override
   Widget build(BuildContext context) => _Panel(
@@ -672,7 +715,7 @@ class _ReactionPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final emoji in AppConfig.defaultReactions)
+            for (final emoji in this.emoji)
               IconButton(
                 padding: EdgeInsets.zero,
                 onPressed: sent.contains(emoji)
@@ -683,21 +726,22 @@ class _ReactionPill extends StatelessWidget {
                   child: Text(emoji, style: const TextStyle(fontSize: 20)),
                 ),
               ),
-            Builder(
-              builder: (button) => IconButton(
-                padding: EdgeInsets.zero,
-                tooltip: L10n.of(context).customReaction,
-                icon: const Icon(Icons.add_reaction_outlined),
-                onPressed: () {
-                  final box = button.findRenderObject()! as RenderBox;
-                  Navigator.of(context).pop(
-                    _PickReaction(
-                      box.localToGlobal(box.size.center(Offset.zero)),
-                    ),
-                  );
-                },
+            if (pickAny)
+              Builder(
+                builder: (button) => IconButton(
+                  padding: EdgeInsets.zero,
+                  tooltip: L10n.of(context).addReaction,
+                  icon: const Icon(Icons.add_reaction_outlined),
+                  onPressed: () {
+                    final box = button.findRenderObject()! as RenderBox;
+                    Navigator.of(context).pop(
+                      _PickReaction(
+                        box.localToGlobal(box.size.center(Offset.zero)),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
           ],
         ),
       ),

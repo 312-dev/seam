@@ -929,6 +929,50 @@ reason, the ones added leave the chips, and the page stays. A refusal the
 bridge makes after the invite (a carrier group on the iMessage bridge) is
 a notice in the chat, not seen by the page.
 
+### What a bridged chat offers
+
+A chat offers only the actions its bridge says the network supports, from
+the room's `com.beeper.room_features` event (`RoomFeatures` in
+`lib/utils/room_features.dart`, after mautrix-go's `RoomFeatures` struct);
+one it does not support is left out, never shown disabled. A room without
+the event (a plain Matrix room, or a bridge that publishes none, such as
+the legacy Discord bridge) offers everything. In a room with the event, an
+action shows at level 1 (partial) or 2 (full); a member the event leaves
+out is mautrix-go's zero value, 0, and hides it, while a missing `max_*`
+member means no limit. The features are read on every build and each time
+a menu opens, so a new declaration shows in the open chat, and the time
+limits count from the message's `origin_server_ts` when the menu opens. An
+action on a message follows that message's own room, which in a merged
+contact need not be the composer's; the attachment panel and the
+formatting keys follow the composer's room.
+
+| Action | Where | Member |
+|---|---|---|
+| Reply | message menu, selection bar, swipe, media viewer | `reply` |
+| Reply in thread | message menu, selection app bar | `thread` |
+| Edit | message menu, selection app bar, Up in an empty composer | `edit`, `edit_max_age`, `edit_max_count` |
+| Undo send (the user's message), Remove (a moderator, someone else's) | message menu, selection app bar | `delete`, `delete_max_age` |
+| Delete (for the user alone) | message menu, selection app bar | `delete_for_me` where `delete` is not offered |
+| Reactions | menu pill, reaction row under a selected message, double tap | `reaction`; `allowed_reactions` (only those emoji, no any-emoji button); `custom_emoji_reactions` (the Stickers tab) |
+| Location, Poll | attachment panel | `location_message`, `poll` |
+| Ctrl/Cmd+B, Ctrl/Cmd+I | composer | `formatting` `bold`, `italic` |
+
+Delete redacts, as Undo send does: a redaction is all a bridge is sent,
+and it does with one what its network does, which on Google Messages is to
+remove the message from the user's phone while the other person keeps
+theirs. So a room that deletes for everyone offers Undo send alone, even if
+it also declares `delete_for_me`, and a plain Matrix room offers Undo send
+(or Remove) and no Delete.
+
+Seam-wide actions stay in every bridged chat, whatever the event says:
+Pin (a message or a chat) and Mark as unread sync across the user's Seam
+devices through the homeserver and are not network actions. Archive and
+Delete conversation in the chat list are Seam's own account data markers
+(`lib/utils/chat_visibility.dart`), which no bridge sees, so the event's
+`archive` and `delete_chat` do not apply to them either. `mark_as_unread`,
+`read_receipts`, `typing_notifications`, `max_text_length` and
+`reaction_count` are read, and nothing in the app acts on them.
+
 ### Sharing and forwarding
 
 Messages forwarded from a chat and an image forwarded from the image viewer

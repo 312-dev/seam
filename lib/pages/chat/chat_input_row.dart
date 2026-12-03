@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
@@ -149,19 +150,27 @@ class ChatInputRow extends StatelessWidget {
                                 .getDisplayEvent(controller.timeline!)
                                 .status
                                 .isSent
-                            ? SizedBox(
-                                height: height,
-                                child: TextButton(
-                                  style: selectedTextButtonStyle,
-                                  onPressed: controller.replyAction,
-                                  child: Row(
-                                    children: <Widget>[
-                                      Text(L10n.of(context).reply),
-                                      const Icon(Icons.keyboard_arrow_right),
-                                    ],
-                                  ),
-                                ),
-                              )
+                            // Reply only where the message's bridge takes
+                            // replies.
+                            ? RoomFeatures.of(
+                                    controller.selectedEvents.first.room,
+                                  ).allowsReply
+                                  ? SizedBox(
+                                      height: height,
+                                      child: TextButton(
+                                        style: selectedTextButtonStyle,
+                                        onPressed: controller.replyAction,
+                                        child: Row(
+                                          children: <Widget>[
+                                            Text(L10n.of(context).reply),
+                                            const Icon(
+                                              Icons.keyboard_arrow_right,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink()
                             : Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
