@@ -4,6 +4,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/effects/played_message_effects.dart';
+import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -199,7 +200,10 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
               child: child,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              padding: const EdgeInsets.symmetric(
+                horizontal: _pillPadding,
+                vertical: 1,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -249,9 +253,9 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // The pill's padding puts the arrow 4dp in; the time starts as
-              // far in as the arrow does.
-              const SizedBox(width: 4),
+              // The pill's padding puts the arrow its width in; the time
+              // starts as far in as the arrow does.
+              const SizedBox(width: _pillPadding),
               Text(_lastTime ?? '', style: widget.timeStyle),
               const SizedBox(width: MessageEffectReplayLink.dotGap),
               Text(
@@ -269,10 +273,12 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
       key: const ValueKey('message_effect_replay_row'),
       below: widget.bottomPadding,
       child: Padding(
-        // The arrow lines up with the text inside the bubble, just under it.
+        // The arrow, or the time before it, starts where the bubble's
+        // corner curve does, as the line under any bubble (see
+        // Message.bubbleRadius); the pill's padding takes the rest.
         padding: EdgeInsets.only(
-          left: 12 + (rtl ? 0 : widget.indent),
-          right: 12 + (rtl ? widget.indent : 0),
+          left: _edge + (rtl ? 0 : widget.indent),
+          right: _edge + (rtl ? widget.indent : 0),
           top: _top,
           bottom: widget.bottomPadding,
         ),
@@ -294,9 +300,10 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
               KeyedSubtree(key: const ValueKey('link'), child: link(shown)),
               if (widget.status.isNotEmpty) const SizedBox(width: 2),
               ...widget.status,
-              // The status ends 16dp in on the user's own side, as the arrow
-              // and the time do.
-              if (own && widget.status.isNotEmpty) const SizedBox(width: 4),
+              // The status ends as far in on the user's own side as the
+              // arrow and the time start.
+              if (own && widget.status.isNotEmpty)
+                const SizedBox(width: _pillPadding),
             ],
           ),
         ),
@@ -307,6 +314,13 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
   /// The space between the bubble and the line: the pill's own 1dp of
   /// padding puts the label 4dp under the bubble, as under any status line.
   static const _top = 3.0;
+
+  /// The pill's padding at its sides, before the arrow and after the label.
+  static const _pillPadding = 4.0;
+
+  /// The row's inset from the bubble's edge, so that the arrow inside the
+  /// pill starts where the bubble's corner curve does.
+  static const _edge = Message.bubbleRadius - _pillPadding;
 }
 
 /// The line's box, which takes taps over all of it, the space above and

@@ -55,6 +55,10 @@ class Message extends StatelessWidget {
   /// inset (see ChatKeyline).
   static const double rowInset = 8;
 
+  /// The radius of a bubble's corners, but where it joins a neighbour from
+  /// the same sender. The line under a bubble ends where this curve starts.
+  static const double bubbleRadius = 20;
+
   final Event event;
   final Event? nextEvent;
   final Event? previousEvent;
@@ -322,7 +326,7 @@ class Message extends StatelessWidget {
     // Bubbles in a run from one sender join on the sender's side: the two
     // corners facing a neighbor in the run are tight, the rest fully round.
     const hardCorner = Radius.circular(4);
-    const roundedCorner = Radius.circular(20);
+    const roundedCorner = Radius.circular(bubbleRadius);
     // A line under a bubble keeps the next bubble apart: the corners facing
     // each other across it round, by how far the line is open.
     final joinAbove = nextEventSameSender
@@ -606,8 +610,9 @@ class Message extends StatelessWidget {
         gap: true,
       );
     }
-    // The line sits 4dp under the bubble, its text in line with the
-    // bubble's own (16dp in from its edge).
+    // The line sits 4dp under the bubble and ends where the bubble's outer
+    // corner curve starts, [bubbleRadius] in from its edge, as iMessage and
+    // Google Messages place theirs.
     // The bubbles sit on the left or the right of the screen whatever the
     // text direction, so the line does too; the avatar's room is on the
     // bubble's start side.
@@ -619,13 +624,13 @@ class Message extends StatelessWidget {
       padding: compact
           ? EdgeInsets.only(
               top: 4,
-              left: ownMessage ? 0 : 16 + (rtl ? 0 : bubbleIndent),
-              right: ownMessage ? 16 : 0,
+              left: ownMessage ? 0 : bubbleRadius + (rtl ? 0 : bubbleIndent),
+              right: ownMessage ? bubbleRadius : 0,
             )
           : EdgeInsets.only(
               top: 4,
-              left: 16 + (rtl ? 0 : bubbleIndent),
-              right: 16 + (rtl ? bubbleIndent : 0),
+              left: bubbleRadius + (rtl ? 0 : bubbleIndent),
+              right: bubbleRadius + (rtl ? bubbleIndent : 0),
             ),
       child: Row(
         textDirection: TextDirection.ltr,
