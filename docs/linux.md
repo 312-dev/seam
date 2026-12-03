@@ -1,0 +1,129 @@
+# Seam on Linux
+
+Four packages, all x86_64, all from one `flutter build linux --release`:
+
+| Package | Made by | Updated by | `SEAM_DISTRIBUTION` |
+|---|---|---|---|
+| `.tar.gz` | `linux/packaging/make-tarball.sh` | Seam tells, the user downloads (Settings > Updates) | `tarball` |
+| AppImage | `linux/packaging/make-appimage.sh` | AppImageUpdate, from Seam (Settings > Updates) | `appimage` |
+| Snap | `snap/snapcraft.yaml` | the Snap Store | `snap` |
+| Flatpak | `flatpak/flatpak-flutter.yml` | Flathub | `flatpak` |
+
+The executable is `seam`. The application ID, `dev._312.seam.Seam`, is the GTK application ID
+(`linux/CMakeLists.txt`), the Flathub ID, the name of the desktop entry, metainfo and icons in
+`linux/packaging/`, and so the Wayland app ID that ties the window to its icon. It maps to
+seam.312.dev: Flathub IDs turn a domain component that starts with a digit into `_312`
+([Flathub requirements](https://docs.flathub.org/docs/for-app-authors/requirements), "Application
+ID"). Seam's data lives in `~/.local/share/dev._312.seam.Seam`.
+
+`linux/packaging/install-data.sh PREFIX` installs the desktop entry, the AppStream metainfo and the
+hicolor icons (`brand/png/seam-app-icon-*.png` and `brand/svg/seam-app-icon.svg`); every package
+calls it. The metainfo's screenshots are `linux/packaging/screenshots/`, linked by their
+raw.githubusercontent.com URL on this branch: point them at the release tag before publishing.
+
+## Building
+
+Ubuntu 24.04 packages for the build:
+
+    sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
+      libsecret-1-dev libjsoncpp-dev libmpv-dev libjack-jackd2-dev libhandy-1-dev \
+      libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
+
+(`libjack-jackd2-dev` only stops `libmpv-dev` from swapping JACK 2 for JACK 1.) Rust for
+`flutter_vodozemac`: `rustup` with the minimal profile is enough. Flutter is the release in
+`.fvmrc`. Then `flutter pub get`, `flutter gen-l10n` and the package script.
+
+The build does not look for a JDK (`CMAKE_DISABLE_FIND_PACKAGE_JNI` in `linux/CMakeLists.txt`):
+otherwise the `jni` plugin builds `libdartjni.so` against the build machine's `libjvm.so`.
+
+## What the machine needs
+
+The tarball uses the system's libraries: GTK 3, WebKitGTK 4.1, libmpv 2, libsecret, libhandy 1
+and libayatana-appindicator3 (on Ubuntu and Debian: `libgtk-3-0 libwebkit2gtk-4.1-0 libmpv2
+libsecret-1-0 libhandy-1-0 libayatana-appindicator3-1`). The AppImage carries everything except
+GTK 3 and WebKitGTK 4.1 and what they link (`make-appimage.sh` says why). Both need:
+
+- a Secret Service (GNOME Keyring, KWallet 5.97 or later) for the database key; without one, or
+  with the keyring locked, Seam keeps its database unencrypted and says so in a notification;
+- xdg-desktop-portal for saving a file (file_picker asks the portal);
+- FUSE 2 (`libfuse2`) to run the AppImage, or `--appimage-extract-and-run`.
+
+## Updates of the direct downloads
+
+`lib/utils/self_update/` decides per build: `SelfUpdater.instance` is the AppImage, tarball,
+Windows direct download or macOS Developer ID backend, or `UnavailableUpdater` for every store
+build. The snap and Flatpak are built with `SEAM_DISTRIBUTION=snap` and `flatpak`, constants under
+which both Linux backends are compiled out; a Linux build without the define counts as a store
+build too. Settings > Updates (shown only when `isAvailable`) has "Check for updates
+automatically" (`AppSettings.checkForUpdates`) and "Check now". With automatic checks on, the
+chat list checks once a day at start and shows a banner for a new version.
+
+Both Linux backends ask GitHub for the latest release of Seam's repository and offer it when its
+version differs from the running one and it carries the package's file (`seam-*-linux-x86_64.tar.gz`
+or `Seam-*x86_64.AppImage`). The tarball only opens the release page. The AppImage carries the
+update information `gh-releases-zsync|GraysonCAdams|fluffychat|latest|Seam-*x86_64.AppImage.zsync`
+([AppImage update information](https://docs.appimage.org/packaging-guide/optional/updates.html),
+[spec](https://github.com/AppImage/AppImageSpec/blob/master/draft.md#update-information)), and the
+release must carry the `.zsync` file `make-appimage.sh` writes next to it. To update, Seam runs
+`appimageupdatetool -O` on its own file (found on PATH, or as an AppImage in ~/Applications or
+next to Seam's file): zsync downloads only the changed blocks, checks every block and the whole
+file against the `.zsync`, and writes the result over the old file. A mismatch leaves the old
+file alone. Seam then offers to restart into it. Without `appimageupdatetool` it starts the
+AppImageUpdate window if it finds one, or opens AppImageUpdate's download page.
+
+The AppImage is not signed. Signing (`appimagetool --sign`) makes AppImageUpdate refuse an update
+signed by another key; that needs a GPG key kept for releases.
+
+### Testing updates
+
+Two defines point a build at a local feed instead of GitHub: `SEAM_UPDATE_FEED_URL` (a copy of the
+release JSON) and, for the AppImage, `SEAM_APPIMAGE_UPDATE_INFO` in `make-appimage.sh`'s
+environment (a `zsync|http://...` URL). Build version N and version N+1 (`--build-name`), serve
+N+1's AppImage, its `.zsync` and a `releases/latest.json` naming it with
+`python3 -m http.server`, start N and take the update.
+
+## Snap
+
+    sudo snap install snapcraft --classic
+    snapcraft pack --destructive-mode   # on Ubuntu 24.04; otherwise `snapcraft pack` in an LXD or Multipass VM
+    sudo snap install --dangerous seam_*.snap
+    snap connect seam:password-manager-service
+
+The part clones the Flutter release in `.fvmrc` and installs Rust unless `cargo` is on PATH;
+`SEAM_FLUTTER_SDK` points it at an existing SDK. GTK, WebKitGTK and most libraries come from the
+gnome-46-2404 content snap (the `gnome` extension); libmpv is staged.
+
+Publishing: a Snapcraft account (Ubuntu One), `snapcraft register seam` (or `seam-messenger` if
+`seam` is taken), `snapcraft upload --release=edge seam_*.snap`, and a request in the Snapcraft
+forum for `password-manager-service` to connect automatically.
+
+## Flathub
+
+Flathub builds from source with no network ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements)),
+so every pub package, crate and the Flutter SDK must be a manifest source. flatpak-flutter
+([repository](https://github.com/TheAppgineer/flatpak-flutter), listed in
+[Flutter's Linux deployment guide](https://docs.flutter.dev/deployment/linux)) writes them:
+
+    flatpak-flutter.py --app-module seam flatpak/flatpak-flutter.yml
+
+It produces `dev._312.seam.Seam.yml`, `pubspec-sources.json`, `cargo-sources.json` (vodozemac
+through cargokit) and a rustup module, and patches the downloads it knows about (media_kit's
+mimalloc). Seam's own module builds SQLCipher from source and points the sqlite3 build hook at it
+(`source: system`), instead of the prebuilt library the hook downloads elsewhere.
+
+Publishing: the generated manifest and its source files go to a pull request against
+flathub/flathub (new-pr branch), with `flathub.json`. After it is accepted, verify the app in the
+Flathub developer portal: seam.312.dev serves the token at
+`https://seam.312.dev/.well-known/org.flathub.VerifiedApps.txt`
+([verification](https://docs.flathub.org/docs/for-app-authors/verification)).
+
+## Linux gaps
+
+- No inline video player: `PlatformInfos.supportsVideoPlayer` is false on Linux, so a video shows
+  its poster and a download button.
+- No voice recording (`platformCanRecord` is mobile and macOS only), no app lock, no push: like
+  Windows, notifications come only while Seam runs.
+- Several copies can run at once (`G_APPLICATION_NON_UNIQUE` in `linux/my_application.cc`); the
+  Windows build has a single-instance lock.
+- The tray (`tray_manager`) is Windows-only, but its library links libayatana-appindicator3, so
+  that library must be present.
