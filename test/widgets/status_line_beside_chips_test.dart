@@ -268,7 +268,7 @@ void main() {
       expect(line.top - two.bottom, 4, reason: 'not pushed under the chip');
       expect(chip.bottom, greaterThan(line.top), reason: 'chip overhangs');
       expect(line.right + 8, lessThanOrEqualTo(chip.left));
-      expect(line.left - two.left, Message.bubbleRadius);
+      expect(line.left - two.left, Message.statusLineInset);
     });
 
     testWidgets('the next bubble is 16dp under the lower of the two', (
@@ -299,7 +299,7 @@ void main() {
       final chip = chips(tester)!;
       expect(line.top - two.bottom, 4);
       expect(chip.right, lessThan(line.left - 7));
-      expect(two.right - line.right, Message.bubbleRadius);
+      expect(two.right - line.right, Message.statusLineInset);
       final three = rectOf(tester, bubble('three'));
       expect(three.top - max(line.bottom, chip.bottom), 16);
     });

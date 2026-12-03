@@ -32,10 +32,14 @@ class _FakeMatrix extends MatrixState {
   Client get client => fakeClient;
 }
 
+/// How far in from the bubble's outer edge the line sits, in dp. Written out
+/// here, not read from Message.statusLineInset, so that changing the constant
+/// fails these tests.
+const _inset = 8.0;
+
 /// The line under a bubble (its time, its read mark, or the Replay link of
-/// an effect) ends where the bubble's corner curve starts, as many in from
-/// the bubble's outer edge as its corner's radius: the user's on the right,
-/// someone else's on the left.
+/// an effect) sits 8dp in from the bubble's outer edge: the user's on the
+/// right, someone else's on the left.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Client client;
@@ -101,8 +105,8 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   }
 
-  /// The bubble around [event]'s text, and the radius of its outer corners.
-  (Rect, double) bubbleOf(WidgetTester tester, Event event) {
+  /// The bubble around [event]'s text.
+  Rect bubbleOf(WidgetTester tester, Event event) {
     final finder = find
         .ancestor(
           of: find.text(event.body, findRichText: true),
@@ -115,35 +119,29 @@ void main() {
           ),
         )
         .first;
-    final radius =
-        (tester.widget<Container>(finder).decoration! as BoxDecoration)
-                .borderRadius!
-            as BorderRadius;
-    // The corner on the bubble's own side away from any neighbour.
-    return (tester.getRect(finder), radius.topLeft.x);
+    return tester.getRect(finder);
   }
 
   Finder timeOf(Event event) => find.textContaining(RegExp(r'\d:\d\d'));
 
-  testWidgets('the user\'s line ends where the bubble\'s curve starts', (
+  testWidgets('the user\'s line ends 8dp in from the bubble\'s edge', (
     tester,
   ) async {
     final event = message(r'$own', own: true);
     await pump(tester, event);
-    final (bubble, radius) = bubbleOf(tester, event);
+    final bubble = bubbleOf(tester, event);
     final mark = tester.getRect(find.byType(StatusMark));
-    expect(mark.right, moreOrLessEquals(bubble.right - radius, epsilon: 0.5));
-    expect(radius, greaterThan(0));
+    expect(mark.right, moreOrLessEquals(bubble.right - _inset, epsilon: 0.5));
   });
 
-  testWidgets('someone else\'s line starts where the bubble\'s curve starts', (
+  testWidgets('someone else\'s line starts 8dp in from the bubble\'s edge', (
     tester,
   ) async {
     final event = message(r'$theirs', own: false);
     await pump(tester, event);
-    final (bubble, radius) = bubbleOf(tester, event);
+    final bubble = bubbleOf(tester, event);
     final time = tester.getRect(timeOf(event).first);
-    expect(time.left, moreOrLessEquals(bubble.left + radius, epsilon: 0.5));
+    expect(time.left, moreOrLessEquals(bubble.left + _inset, epsilon: 0.5));
   });
 
   for (final own in [true, false]) {
@@ -158,7 +156,7 @@ void main() {
       );
       PlayedMessageEffects.markPlayed(event);
       await pump(tester, event);
-      final (bubble, radius) = bubbleOf(tester, event);
+      final bubble = bubbleOf(tester, event);
       final line = find.byKey(const ValueKey('message_effect_replay_line'));
       expect(line, findsOneWidget);
       if (own) {
@@ -167,17 +165,17 @@ void main() {
         );
         expect(
           mark.right,
-          moreOrLessEquals(bubble.right - radius, epsilon: 0.5),
+          moreOrLessEquals(bubble.right - _inset, epsilon: 0.5),
         );
       } else {
-        // The time leads the line, as far in as the arrow is when alone.
+        // The time leads the line, as far in as the mark is when alone.
         final time = tester.getRect(
           find.descendant(
             of: line,
             matching: find.textContaining(RegExp(r'\d:\d\d')),
           ),
         );
-        expect(time.left, moreOrLessEquals(bubble.left + radius, epsilon: 0.5));
+        expect(time.left, moreOrLessEquals(bubble.left + _inset, epsilon: 0.5));
       }
     });
   }

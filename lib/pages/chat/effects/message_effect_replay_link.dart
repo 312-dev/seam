@@ -273,9 +273,9 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
       key: const ValueKey('message_effect_replay_row'),
       below: widget.bottomPadding,
       child: Padding(
-        // The arrow, or the time before it, starts where the bubble's
-        // corner curve does, as the line under any bubble (see
-        // Message.bubbleRadius); the pill's padding takes the rest.
+        // The arrow, or the time before it, starts Message.statusLineInset
+        // in from the bubble's edge, as the line under any bubble; the
+        // pill's padding takes the rest.
         padding: EdgeInsets.only(
           left: _edge + (rtl ? 0 : widget.indent),
           right: _edge + (rtl ? widget.indent : 0),
@@ -319,8 +319,8 @@ class _MessageEffectReplayLinkState extends State<MessageEffectReplayLink> {
   static const _pillPadding = 4.0;
 
   /// The row's inset from the bubble's edge, so that the arrow inside the
-  /// pill starts where the bubble's corner curve does.
-  static const _edge = Message.bubbleRadius - _pillPadding;
+  /// pill starts Message.statusLineInset in from it.
+  static const _edge = Message.statusLineInset - _pillPadding;
 }
 
 /// The line's box, which takes taps over all of it, the space above and

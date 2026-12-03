@@ -65,8 +65,14 @@ class Message extends StatelessWidget {
   static const double rowInset = 8;
 
   /// The radius of a bubble's corners, but where it joins a neighbour from
-  /// the same sender. The line under a bubble ends where this curve starts.
+  /// the same sender.
   static const double bubbleRadius = 20;
+
+  /// The distance from a bubble's outer edge to where the line under it
+  /// (time, read mark, badges, edited mark, Replay link) starts or ends: the
+  /// user's line ends this far in from the bubble's right edge, someone
+  /// else's starts this far in from its left edge.
+  static const double statusLineInset = 8;
 
   final Event event;
   final Event? nextEvent;
@@ -515,7 +521,7 @@ class Message extends StatelessWidget {
       shadows: wallpaperTextShadow,
     );
     final failedNetworkName = this.failedNetworkName;
-    // The line starts where the bubble's corner curve ends, so no item opens
+    // The line starts at its inset from the bubble's edge, so no item opens
     // with a space; the gap between items is one a space wide.
     const itemGap = SizedBox(width: 4);
     final statusItems = <Widget>[];
@@ -622,9 +628,8 @@ class Message extends StatelessWidget {
         gap: true,
       );
     }
-    // The line sits 4dp under the bubble and ends where the bubble's outer
-    // corner curve starts, [bubbleRadius] in from its edge, as iMessage and
-    // Google Messages place theirs.
+    // The line sits 4dp under the bubble and [statusLineInset] in from its
+    // outer edge.
     // The bubbles sit on the left or the right of the screen whatever the
     // text direction, so the line does too; the avatar's room is on the
     // bubble's start side.
@@ -636,13 +641,13 @@ class Message extends StatelessWidget {
       padding: compact
           ? EdgeInsets.only(
               top: 4,
-              left: ownMessage ? 0 : bubbleRadius + (rtl ? 0 : bubbleIndent),
-              right: ownMessage ? bubbleRadius : 0,
+              left: ownMessage ? 0 : statusLineInset + (rtl ? 0 : bubbleIndent),
+              right: ownMessage ? statusLineInset : 0,
             )
           : EdgeInsets.only(
               top: 4,
-              left: bubbleRadius + (rtl ? 0 : bubbleIndent),
-              right: bubbleRadius + (rtl ? bubbleIndent : 0),
+              left: statusLineInset + (rtl ? 0 : bubbleIndent),
+              right: statusLineInset + (rtl ? bubbleIndent : 0),
             ),
       child: Row(
         textDirection: TextDirection.ltr,
@@ -1275,7 +1280,7 @@ class Message extends StatelessWidget {
                               ),
                               // Under an effect message the Replay link
                               // carries the status line, right under the
-                              // bubble, as iMessage puts Replay there.
+                              // bubble.
                               if (effectOf(event) != null)
                                 MessageEffectReplayLink(
                                   event: event,
