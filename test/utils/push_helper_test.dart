@@ -1075,6 +1075,39 @@ void main() {
     });
   });
 
+  test(
+    'a photo\'s line says Photo under its sender, not who sent it',
+    () async {
+      final room = _knownRoom(client);
+      client.loadEvent = () async => Event(
+        content: {
+          'msgtype': MessageTypes.Image,
+          'body': 'PXL_1.jpg',
+          'url': 'mxc://example.org/photo',
+          'info': {'mimetype': 'image/jpeg'},
+        },
+        type: EventTypes.Message,
+        eventId: r'$photo',
+        senderId: _drew,
+        originServerTs: DateTime(2026, 12, 1, 11, 30),
+        room: room,
+      );
+      await push(
+        const PushNotification(
+          devices: _devices,
+          roomId: _roomId,
+          eventId: r'$photo',
+        ),
+      );
+      final style =
+          plugin.notifications.single.details!.android!.styleInformation!
+              as MessagingStyleInformation;
+      final line = style.messages!.single;
+      expect(line.text, '🖼️ Photo');
+      expect(line.person!.name, 'Drew');
+    },
+  );
+
   group('push with an event', () {
     test('shows the fallback when loading the event fails', () async {
       client.loadEvent = () => Future.error(StateError('boom'));

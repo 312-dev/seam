@@ -129,12 +129,14 @@ extension LocalNotificationsExtension on MatrixState {
           MatrixLocals(L10n.of(context)),
         ) ??
         event.room.chatDisplayname(MatrixLocals(L10n.of(context)));
-    var body = notificationBodyOf(event, l10n);
-    if (!event.room.isOneToOne) {
-      final sender =
-          await event.fetchSenderUser() ?? event.senderFromMemoryOrFallback;
-      body = l10n.senderMessage(sender.calcDisplayname(), body);
-    }
+    final body = notificationToastBody(
+      event,
+      l10n,
+      sender: event.room.isOneToOne
+          ? null
+          : (await event.fetchSenderUser() ?? event.senderFromMemoryOrFallback)
+                .calcDisplayname(),
+    );
     final avatarUrl = event.room.chatAvatar;
 
     const size = 128;
