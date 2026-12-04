@@ -139,6 +139,8 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
+    # Seam's release notes, read by What's new and Settings > About
+    - CHANGELOG.md
     - assets/
     # Seam brand images; FluffyChat's logo, mascot and banner are not bundled
     - assets/seam/

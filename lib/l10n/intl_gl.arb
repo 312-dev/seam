@@ -2188,17 +2188,7 @@
     "changeTheCanonicalRoomAlias": "Cambiar o enderezo público principal da charla",
     "sendRoomNotifications": "Enviar notificacións a @room",
     "changeTheDescriptionOfTheGroup": "Cambiar a descrición da charla",
-    "changelog": "Novidades na versión",
     "chatPermissionsDescription": "Define que nivel de permisos son necesarios para realizar certas accións nesta charla. Os niveis de permiso 0, 50 e 100 normalmente representan, usuarias, moderadoras e administradoras, pero son posibles outras escalas.",
-    "updateInstalled": "🎉 Instalouse a actualización a {version}!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "Cancelouse o envío",
     "noChatsFoundHere": "Aínda non hai conversas. Comeza a conversar con alguén premendo no botón de abaixo. ⤵️",
     "loginWithMatrixId": "Acceder co ID-Matrix",

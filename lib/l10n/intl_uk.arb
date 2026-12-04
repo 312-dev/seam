@@ -2186,16 +2186,6 @@
     },
     "markAsUnread": "Позначити непрочитаним",
     "changeTheDescriptionOfTheGroup": "Змінити опис чату",
-    "updateInstalled": "🎉 Оновлення {version} встановлено!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Зміни",
     "chatPermissionsDescription": "Визначте, який рівень повноважень необхідний для певних дій у цьому чаті. Рівні повноважень 0, 50 і 100 зазвичай представляють користувачів, модераторів та адміністраторів, але можливі будь-які градації.",
     "noMoreChatsFound": "Більше чатів не знайдено...",
     "unread": "Непрочитані",

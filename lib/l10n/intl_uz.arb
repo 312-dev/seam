@@ -2185,16 +2185,6 @@
         }
     },
     "sendRoomNotifications": "@room bildirishnomalarini yuborish",
-    "updateInstalled": "🎉 {version} versiyasiga yangilandi!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "O‘zgarishlar jurnali",
     "sendCanceled": "Yuborish bekor qilindi",
     "loginWithMatrixId": "Matriks-ID bilan kirish",
     "doesNotSeemToBeAValidHomeserver": "Uy serveri mos emasga o‘xshaydi. URL xato kiritilganmi?",

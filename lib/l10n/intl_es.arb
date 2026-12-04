@@ -1950,16 +1950,6 @@
     "thisDevice": "Este dispositivo:",
     "verifyOtherDevice": "🔐 Verificar otro dispositivo",
     "chatPermissionsDescription": "Definir el nivel necesario para ciertas acciones en este chat. Los niveles 0, 50 y 100 habitualmente representan usuarios, moderadores y administradores, pero se puede establecer cualquier escala.",
-    "updateInstalled": "¡🎉 Actualización {version} instalada!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Cambios",
     "sendCanceled": "Envío cancelado",
     "invite": "Invitar",
     "searchIn": "Buscar en chat \"{chat}\"...",

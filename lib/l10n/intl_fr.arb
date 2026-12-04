@@ -2199,21 +2199,11 @@
     "changeTheChatPermissions": "Modifier les permissions de cette discussion",
     "changeTheVisibilityOfChatHistory": "Modifier la visibilité de l'historique de la discussion",
     "changeTheCanonicalRoomAlias": "Modifier l'adresse publique principale de la discussion",
-    "changelog": "Journal des modifications",
     "synchronizingPleaseWaitCounter": " Synchronisation… ({percentage} %)",
     "@synchronizingPleaseWaitCounter": {
         "type": "String",
         "placeholders": {
             "percentage": {
-                "type": "String"
-            }
-        }
-    },
-    "updateInstalled": "🎉 La mise à niveau {version} est installée !",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
                 "type": "String"
             }
         }

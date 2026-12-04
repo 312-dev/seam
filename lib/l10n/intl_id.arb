@@ -2190,17 +2190,7 @@
     "unread": "Tidak dibaca",
     "space": "Space",
     "noMoreChatsFound": "Tidak ada chat lagi yang ditemukan...",
-    "changelog": "Catatan perubahan",
     "sendRoomNotifications": "Kirim notifikasi @room",
-    "updateInstalled": "🎉 Pembaruan {version} terpasang!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "inviteOtherUsers": "Undang pengguna lain ke chat ini",
     "chatPermissionsDescription": "Tentukan tingkat kekuasaan yang diperlukan untuk tindakan tertentu dalam chat ini. Tingkat kekuasaan 0, 50 dan 100 biasanya mewakili pengguna, moderator dan admin, tetapi gradasi apa pun dimungkinkan.",
     "oneOfYourDevicesIsNotVerified": "Salah satu perangkat Anda tidak terverifikasi",

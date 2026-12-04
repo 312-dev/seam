@@ -2157,16 +2157,6 @@
         }
     },
     "changeGeneralChatSettings": "Általános csevegés beállítások módosítása",
-    "updateInstalled": "🎉 {version} verziójú frissítés telepítve!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Változásnapló",
     "sendCanceled": "Küldés visszavonva",
     "noChatsFoundHere": "Itt még nem található csevegés. Kezdjen egy új csevegést valakivel a lenti gomb segítéségvel. ⤵️",
     "goToSpace": "Ugrás a {space} térre",

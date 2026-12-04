@@ -104,12 +104,17 @@ abstract class AppConfig {
   static const String windowsNotificationGuid =
       '6f3c1a5e-8d24-4b7a-9c0e-5a2d7e41b9f3';
 
-  // Seam's own repository: source, issues, releases and changelog. The app is
-  // a modified FluffyChat, so the About screen also credits the original.
+  // Seam's own repository: source, issues, releases and release notes. The
+  // app is a modified FluffyChat, so the About screen also credits the
+  // original.
   static const String sourceCodeUrl = 'https://github.com/312-dev/seam';
   static const String supportUrl = 'https://github.com/312-dev/seam/issues';
-  static const String changelogUrl =
-      'https://github.com/312-dev/seam/commits/main';
+
+  /// The release notes as they stand at the tag of [version]: what a
+  /// direct download's update prompt shows before updating to it.
+  static Uri changelogAtTag(String version) => Uri.parse(
+    'https://raw.githubusercontent.com/312-dev/seam/v$version/CHANGELOG.md',
+  );
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/312-dev/seam/releases/latest';
   static const String upstreamSourceCodeUrl =

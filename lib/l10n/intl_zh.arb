@@ -2189,16 +2189,6 @@
     "changeTheDescriptionOfTheGroup": "更改聊天描述",
     "changeGeneralChatSettings": "更改常规聊天设置",
     "chatPermissionsDescription": "定义此聊天中哪个权限等级对特定操作是必需的。权限等级 0、50 和 100 通常代表用户、主持人和管理员，但你可以自定义任何等级。",
-    "changelog": "更新记录",
-    "updateInstalled": "🎉 已安装更新 {version} ！",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "发送被取消",
     "noChatsFoundHere": "此处尚未找到聊天。使用下方按钮 ⤵️ 开始和某人的新聊天",
     "loginWithMatrixId": "使用 Matrix-ID 登录",

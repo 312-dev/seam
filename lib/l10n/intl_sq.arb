@@ -608,14 +608,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "@needPantalaimonWarning": {
         "type": "String",
         "placeholders": {}

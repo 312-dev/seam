@@ -2463,15 +2463,6 @@
     "sendRoomNotifications": "Posílat oznámení pro @room",
     "changeTheDescriptionOfTheGroup": "Změnit popis chatu",
     "chatPermissionsDescription": "Určete, jaká úroveň oprávnění je v tomto chatu nutná pro určité akce. Úrovně 0, 50 a 100 obvykle odpovídají uživatelům, moderátorům a administrátorům, ale je možné použít i libovolné jiné rozdělení.",
-    "updateInstalled": "🎉 Aktualizace {version} byla instalována!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "updateAvailable": "Je dostupná aktualizace {version}",
     "@updateAvailable": {
         "type": "String",

@@ -1540,15 +1540,6 @@
             }
         }
     },
-    "updateInstalled": "🎉 Oppdatering {version} installert!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "calculatingFileSize": "Beregner filstørrelse...",
     "continueText": "Fortsett",
     "serverInformation": "Serverinformasjon:",
@@ -1564,7 +1555,6 @@
     "manageAccount": "Administrer konto",
     "nothingFound": "Ingenting funnet...",
     "incomingMessages": "Innkommende meldinger",
-    "changelog": "Endringslogg",
     "contactServerAdmin": "Kontakt serveradministrator",
     "setWallpaper": "Sett bakgrunnsbilde",
     "unsupportedAndroidVersion": "Usupportert Android-versjon",

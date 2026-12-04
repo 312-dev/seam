@@ -1982,7 +1982,6 @@
     "commandHint_ignore": "Ignoruj podany identyfikator Matrix",
     "commandHint_unignore": "Przestań ignorować podany identyfikator Matrix",
     "changeTheChatPermissions": "Zmień uprawnienia w czacie",
-    "changelog": "Lista zmian",
     "inviteOtherUsers": "Zaproś innych użytkowników do tego czatu",
     "blockListDescription": "Możesz zablokować uciążliwych użytkowników. Nie będziesz widzieć ani otrzymywać wiadomości oraz zaproszeń od nich.",
     "formattedMessages": "Sformatowane wiadomości",
@@ -2102,15 +2101,6 @@
         "type": "String",
         "placeholders": {
             "homeserver": {
-                "type": "String"
-            }
-        }
-    },
-    "updateInstalled": "🎉 Zainstalowano aktualizację do wersji {version}!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
                 "type": "String"
             }
         }

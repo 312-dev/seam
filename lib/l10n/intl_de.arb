@@ -2188,16 +2188,6 @@
     "changeTheCanonicalRoomAlias": "Ändern der Hauptadresse für den öffentlichen Chat",
     "sendRoomNotifications": "Sende eine @room-Benachrichtigung",
     "changeTheDescriptionOfTheGroup": "Chat-Beschreibung ändern",
-    "updateInstalled": "🎉 Update {version} installiert!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Änderungsprotokoll",
     "sendCanceled": "Senden abgebrochen",
     "noChatsFoundHere": "Hier wurden noch keine Chats gefunden. Starte einen neuen Chat mit jemandem, indem du die Schaltfläche unten verwenden. ⤵️",
     "doesNotSeemToBeAValidHomeserver": "Scheint kein kompatibler Homeserver zu sein. Falsche URL?",

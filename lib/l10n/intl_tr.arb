@@ -2189,16 +2189,6 @@
     "changeGeneralChatSettings": "Genel sohbet ayarlarını değiştir",
     "changeTheVisibilityOfChatHistory": "Sohbet geçmişinin görünürlüğünü değiştir",
     "chatPermissionsDescription": "Bu sohbette belirli eylemler için hangi güç düzeyinin gerekli olduğunu tanımlayın. 0, 50 ve 100 güç düzeyleri genellikle kullanıcıları, moderatörleri ve yöneticileri temsil eder, ancak herhangi bir derecelendirme mümkündür.",
-    "changelog": "Değişiklik günlüğü",
-    "updateInstalled": "🎉 Güncelleme {version} kuruldu!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "Gönderme iptal edildi",
     "noChatsFoundHere": "Burada henüz sohbet bulunamadı. Aşağıdaki düğmeyi kullanarak biriyle yeni bir sohbet başlatın. ⤵️",
     "loginWithMatrixId": "Matrix kimliği ile oturum aç",

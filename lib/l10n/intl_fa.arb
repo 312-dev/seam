@@ -2226,16 +2226,6 @@
     "sendRoomNotifications": "فرستادن آگاه‌سازهای @room",
     "changeTheDescriptionOfTheGroup": "تغییر توضیح چت",
     "chatPermissionsDescription": "مشخص کنید کدام سطح دسترسی برای اقدامات خاصی در این چت لازم است. سطح‌های دسترسی ۰، ۵۰ و ۱۰۰ معمولاً نشان‌دهنده کاربران، ناظران و مدیران هستند، اما هر درجه‌بندی ممکن است.",
-    "updateInstalled": "🎉 به‌روزرسانی {version} نصب شد!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "فهرست تغییرات",
     "sendCanceled": "فرستادن رد شد",
     "loginWithMatrixId": "ورود با شناسه ماتریکس",
     "doesNotSeemToBeAValidHomeserver": "به نظر نمیرسد سرور خانگی سازگاری داشته باشد. نشانی اشتباه است؟",

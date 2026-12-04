@@ -2290,16 +2290,6 @@
     "sendRoomNotifications": "Дасылаць паведамленні @room",
     "changeTheDescriptionOfTheGroup": "Змяніць апісанне чату",
     "chatPermissionsDescription": "Задаць узровень дазволаў, які неабходны для некаторых дзеянняў у чаце. Узроўні 0, 50 і 100 звычайна адлюстроўваюць карыстальнікаў, мадэратараў і адміністратараў, але любая градацыя магчыма.",
-    "updateInstalled": "🎉 Абнаўленне {version} усталявана!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Спіс змен",
     "sendCanceled": "Адпраўка скасавана",
     "loginWithMatrixId": "Увайсці з Matrix-ID",
     "doesNotSeemToBeAValidHomeserver": "Гэта не выглядае як дамашні сервер. Няслушны URL?",

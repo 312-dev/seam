@@ -2109,7 +2109,6 @@
     "changeGeneralChatSettings": "Canvia les opcions generals de xat",
     "sendRoomNotifications": "Envia notificacions @room",
     "changeTheDescriptionOfTheGroup": "Canvia la descripció del xat",
-    "changelog": "Registre de canvis",
     "userLevel": "{level} - Usuàriï",
     "@userLevel": {
         "type": "String",
@@ -2155,15 +2154,6 @@
     },
     "markAsUnread": "Marca com a no llegit",
     "chatPermissionsDescription": "Defineix quin nivell de permisos cal per cada acció en aquest xat. Els nivells 0, 50 i 100 normalment representen usuàriïs, mods i admins, però es pot canviar.",
-    "updateInstalled": "🎉 S'ha actualitzat a la versió {version}!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "appLockDescription": "Bloca l'app amb un pin quan no la facis servir",
     "swipeRightToLeftToReply": "Llisca de dreta esquerra per respondre",
     "globalChatId": "Identificador global de xat",

@@ -2183,7 +2183,6 @@
     "doesNotSeemToBeAValidHomeserver": "似乎不是能匹配的歸屬伺服器。伺服器域名打錯了嗎？",
     "noticeChatBackupDeviceVerification": "注意：當您將所有裝置連線到聊天備份時，它們會自動驗證。",
     "sendCanceled": "傳送取消",
-    "changelog": "變更日誌",
     "changeTheCanonicalRoomAlias": "變更公開聊天室的主要地址",
     "sendImages": "傳送{count}張圖片",
     "@sendImages": {
@@ -2197,15 +2196,6 @@
     "loginWithMatrixId": "以Matrix-ID登入",
     "inviteOtherUsers": "邀請其他用戶進入本聊天",
     "sendRoomNotifications": "傳送一條 @room 群提醒",
-    "updateInstalled": "🎉已成功安裝{version}版本!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "oneOfYourDevicesIsNotVerified": "你的其中一個裝置尚未驗證",
     "chatPermissionsDescription": "定義此聊天中某些操作需要哪個權限等級。 權限等級0、50和100通常代表使用者、版主和管理員，但任何分級都是可能的。",
     "changeGeneralChatSettings": "變更一般聊天設定",

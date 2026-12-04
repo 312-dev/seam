@@ -2467,16 +2467,6 @@
   "sendRoomNotifications": "Send a @room notifications",
   "changeTheDescriptionOfTheGroup": "Change the description of the chat",
   "chatPermissionsDescription": "Define which power level is necessary for certain actions in this chat. The power levels 0, 50 and 100 are usually representing users, moderators and admins, but any gradation is possible.",
-  "updateInstalled": "🎉 Update {version} installed!",
-  "@updateInstalled": {
-    "type": "String",
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
-  "changelog": "Changelog",
   "updateAvailable": "Update {version} available",
   "@updateAvailable": {
     "type": "String",
@@ -2487,6 +2477,73 @@
     }
   },
   "download": "Download",
+  "whatsNew": "What's new",
+  "seamWasUpdated": "Seam was updated to {version}",
+  "@seamWasUpdated": {
+    "type": "String",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "seeWhatsNew": "See what's new",
+  "earlierVersions": "Earlier versions",
+  "releaseNotesVersion": "Version {version}",
+  "@releaseNotesVersion": {
+    "type": "String",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsNewSubtitle": "Version {version}, {date}",
+  "@whatsNewSubtitle": {
+    "type": "String",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "seamVersionIsAvailable": "Seam {version} is available",
+  "@seamVersionIsAvailable": {
+    "type": "String",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateYouHave": "You have {version}.",
+  "@updateYouHave": {
+    "type": "String",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateYouHaveWithSize": "You have {version}. The download is {size}.",
+  "@updateYouHaveWithSize": {
+    "type": "String",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "skipThisVersion": "Skip this version",
+  "later": "Later",
+  "installAndRestart": "Install and restart",
+  "updateNow": "Update",
   "sendCanceled": "Sending canceled",
   "loginWithMatrixId": "Login with Matrix-ID",
   "doesNotSeemToBeAValidHomeserver": "Doesn't seem to be a compatible homeserver. Wrong URL?",

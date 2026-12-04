@@ -1748,7 +1748,6 @@
     "gallery": "Timidelt",
     "files": "Ifuyla",
     "discover": "Snirem",
-    "changelog": "Aɣmis n ibeddilen",
     "notificationRuleCall": "Asiwel",
     "notificationRuleMessage": "Izen",
     "notificationRuleEncrypted": "Yettwawgelhen",
@@ -1985,14 +1984,6 @@
                 "type": "String"
             },
             "rules": {
-                "type": "String"
-            }
-        }
-    },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
                 "type": "String"
             }
         }

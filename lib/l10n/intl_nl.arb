@@ -2224,16 +2224,6 @@
     },
     "contactServerSecurity": "Contact opnemen met serverbeveiliger",
     "newChatRequest": "📩 Nieuw chat verzoek",
-    "updateInstalled": "🎉 Update {version} geïnstalleerd!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Wijzigingengeschiedenis",
     "loginWithMatrixId": "Inloggen met Matrix-ID",
     "calculatingFileSize": "Bestandsgrootte berekenen...",
     "version": "Versie",

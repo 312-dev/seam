@@ -711,14 +711,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "@loadMore": {
         "type": "String",
         "placeholders": {}

@@ -1713,14 +1713,6 @@
             }
         }
     },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "@synchronizingPleaseWait": {
         "type": "String",
         "placeholders": {}

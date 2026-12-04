@@ -1763,14 +1763,6 @@
             }
         }
     },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "@commandHint_clearcache": {
         "type": "String",
         "description": "Usage hint for the command /clearcache"

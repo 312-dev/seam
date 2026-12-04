@@ -40,13 +40,13 @@ import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/release_notes/whats_new.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/shared_media_intake.dart';
 import 'package:fluffychat/utils/self_update/update_prompt.dart';
-import 'package:fluffychat/utils/show_update_snackbar.dart';
 import 'package:fluffychat/utils/windows_activation.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
@@ -1117,7 +1117,6 @@ class ChatListController extends State<ChatList>
           context,
         ).store.getString(_serverStoreNamespace);
         Matrix.of(context).backgroundPush?.setupPush(context);
-        UpdateNotifier.showUpdateDialog(context);
         UpdatePrompt.checkAtStart(context);
         // matrix: links Windows opened Seam with, and what its share sheet
         // handed Seam, now and later.
@@ -1369,6 +1368,11 @@ class ChatListController extends State<ChatList>
     setState(() {
       waitForFirstSync = true;
     });
+
+    // What's new after an update waits for the list to be ready, and for a
+    // start the user made rather than one a notification, link or share
+    // made.
+    WhatsNew.checkAtStart(context);
 
     // Other sessions being unverified is not something this install can act
     // on, so only its own device is checked.

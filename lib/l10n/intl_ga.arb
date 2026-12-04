@@ -1974,7 +1974,6 @@
     "changeTheChatPermissions": "Athraigh na ceadanna comhrá",
     "changeTheVisibilityOfChatHistory": "Athraigh infheictheacht stair an chomhrá",
     "chatPermissionsDescription": "Sainmhínigh cén leibhéal cumhachta is gá le haghaidh gníomhartha áirithe sa chomhrá seo. De ghnáth bíonn na leibhéil chumhachta 0, 50 agus 100 ag déanamh ionadaíochta d'úsáideoirí, do mhodhnóirí agus do riarthóirí, ach is féidir aon ghrádú a dhéanamh.",
-    "changelog": "ChangelogName",
     "sendCanceled": "Cealaíodh seoladh",
     "loginWithMatrixId": "Logáil isteach le Matrix-ID",
     "calculatingFileSize": "Méid an chomhaid á ríomh...",
@@ -2090,15 +2089,6 @@
         "placeholders": {
             "level": {
                 "type": "int"
-            }
-        }
-    },
-    "updateInstalled": "🎉 Nuashonraigh {version} suiteáilte!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
             }
         }
     },
