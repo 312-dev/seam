@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/pages/chat_list/navigation_rail.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
+import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,16 +52,23 @@ class ChatListView extends StatelessWidget {
               duration: FluffyThemes.animationDuration,
               curve: FluffyThemes.animationCurve,
               child: FluffyThemes.isColumnMode(context)
-                  // Under the Windows title bar, which starts after the
-                  // rail, the rail runs from the top of the window.
-                  ? MediaQuery.removePadding(
-                      context: context,
-                      removeTop: controller.titleBarSearch != null,
-                      child: SpacesNavigationRail(
-                        controller: controller,
-                        activeSpaceId: controller.activeSpaceId,
-                        onGoToChats: controller.clearActiveSpace,
-                        onGoToSpaceId: controller.setActiveSpace,
+                  // Under the app-drawn title bar, which starts after the
+                  // rail, the rail runs from the top of the window, unless
+                  // the bar's window buttons sit at its start, over the
+                  // rail's column: then its tiles start below the bar.
+                  ? ListenableBuilder(
+                      listenable: WindowsChrome.buttonsChanged,
+                      builder: (context, _) => MediaQuery.removePadding(
+                        context: context,
+                        removeTop:
+                            controller.titleBarSearch != null &&
+                            WindowsChrome.startButtonsWidth == 0,
+                        child: SpacesNavigationRail(
+                          controller: controller,
+                          activeSpaceId: controller.activeSpaceId,
+                          onGoToChats: controller.clearActiveSpace,
+                          onGoToSpaceId: controller.setActiveSpace,
+                        ),
                       ),
                     )
                   : SizedBox(
@@ -76,7 +84,7 @@ class ChatListView extends StatelessWidget {
               behavior: HitTestBehavior.translucent,
               child: Scaffold(
                 body: Material(child: ChatListViewBody(controller)),
-                // Under the Windows title bar a selection's controls float
+                // Under the app-drawn title bar a selection's controls float
                 // at the bottom middle of the list, in New chat's place.
                 floatingActionButtonLocation: selectionToolbar
                     ? FloatingActionButtonLocation.centerFloat

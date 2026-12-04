@@ -330,10 +330,18 @@ class _TopBar extends StatelessWidget {
 
   /// The narrowest bar that holds every action, and the narrowest that
   /// holds the zoom and the count beside the More menu, both without the
-  /// window buttons Windows adds ([windowButtonsWidth]).
+  /// window buttons the app draws ([windowButtonsWidth]).
   static const double actionsWidth = 700;
   static const double zoomWidth = 450;
-  static const double windowButtonsWidth = 184;
+
+  /// The room the window buttons take in the bar: Windows' three, or on
+  /// Linux the GNOME buttons the desktop's layout puts at either end; none
+  /// on macOS, whose buttons sit above the bar.
+  static double get windowButtonsWidth => PlatformInfos.isWindows
+      ? 184
+      : WindowsChrome.drawsTitleBar
+      ? WindowsChrome.startButtonsWidth + WindowsChrome.endButtonsWidth
+      : 0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -341,7 +349,7 @@ class _TopBar extends StatelessWidget {
   );
 
   Widget _build(BuildContext context, double width) {
-    final buttons = PlatformInfos.isWindows ? windowButtonsWidth : 0.0;
+    final buttons = windowButtonsWidth;
     final actionsInBar = width >= actionsWidth + buttons;
     final roomForZoom = width >= zoomWidth + buttons;
     final theme = Theme.of(context);
@@ -378,6 +386,9 @@ class _TopBar extends StatelessWidget {
       height: DesktopImageViewerView.barHeight,
       child: Row(
         children: [
+          // Linux: the window buttons the desktop puts at the left end.
+          if (WindowsChrome.startButtonsWidth > 0)
+            const WindowButtons(atStart: true),
           const SizedBox(width: 4),
           _BarButton(
             icon: Icons.close,
@@ -406,11 +417,11 @@ class _TopBar extends StatelessWidget {
               style: subtle,
             ),
           ],
-          // Windows: the bar stands in for the covered title bar. On macOS the
-          // band above the bar, where the window buttons are, moves the
-          // window itself.
+          // Windows and Linux: the bar stands in for the covered title bar.
+          // On macOS the band above the bar, where the window buttons are,
+          // moves the window itself.
           Expanded(
-            child: PlatformInfos.isWindows
+            child: WindowsChrome.drawsTitleBar
                 ? const WindowMoveArea(child: SizedBox.expand())
                 : const SizedBox.expand(),
           ),
@@ -516,10 +527,10 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           const SizedBox(width: 8),
-          // Windows: the window's own buttons, which the viewer covers. On
-          // macOS AppKit keeps the traffic lights, and window_manager, which
-          // these buttons use, is never set up there.
-          if (PlatformInfos.isWindows) const WindowButtons(),
+          // Windows and Linux: the window's own buttons, which the viewer
+          // covers. On macOS AppKit keeps the traffic lights, and
+          // window_manager, which these buttons use, is never set up there.
+          if (WindowsChrome.drawsTitleBar) const WindowButtons(),
         ],
       ),
     );

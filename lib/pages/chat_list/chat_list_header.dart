@@ -111,7 +111,7 @@ class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
 /// the Search in button at the field's start (see [SearchScopeButton]), and
 /// a close button in the account button's place.
 ///
-/// It opens and closes in [SearchOpenMotion], as the Windows title bar's
+/// It opens and closes in [SearchOpenMotion], as the app-drawn title bar's
 /// search does: the field appears behind the search icon and grows
 /// leftwards to the start of the bar, the title fades and drifts, and the
 /// account button gives way to the close button. The close behind a chat

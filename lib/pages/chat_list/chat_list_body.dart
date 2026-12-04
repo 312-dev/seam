@@ -166,7 +166,7 @@ class ChatListViewBody extends StatelessWidget {
         if (header != null)
           KeyedSubtree(key: controller.headerKey, child: header)
         else
-          // Under the Windows title bar, which pads the app's top: the
+          // Under the app-drawn title bar, which pads the app's top: the
           // chats start below it.
           SliverToBoxAdapter(
             child: SizedBox(height: MediaQuery.paddingOf(context).top),

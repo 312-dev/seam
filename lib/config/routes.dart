@@ -742,8 +742,8 @@ abstract class AppRoutes {
   /// [defaultPageBuilder]'s pages do. The page is a [SharedAxisPage] in
   /// both layouts, so a step and what it holds (the agreement to the terms
   /// on the welcome page) stay when the window crosses the two-column
-  /// width. On Windows the title bar over it is clear (see
-  /// [WindowsTitleBarSeeThrough]).
+  /// width. Where the app draws the title bar (Windows, GNOME) the bar over
+  /// it is clear (see [WindowsTitleBarSeeThrough]).
   static Page onboardingPageBuilder(
     BuildContext context,
     GoRouterState state,
@@ -752,7 +752,7 @@ abstract class AppRoutes {
     key: state.pageKey,
     restorationId: state.pageKey.value,
     instant: FluffyThemes.isColumnMode(context),
-    // Its background runs up under the Windows title bar.
+    // Its background runs up under the app-drawn title bar.
     child: WindowsTitleBarSeeThrough(child: child),
   );
 

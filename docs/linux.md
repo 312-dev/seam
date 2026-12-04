@@ -21,6 +21,32 @@ hicolor icons (`brand/png/seam-app-icon-*.png` and `brand/svg/seam-app-icon.svg`
 calls it. The metainfo's screenshots are `linux/packaging/screenshots/`, linked by their
 raw.githubusercontent.com URL on this branch: point them at the release tag before publishing.
 
+## Title bar
+
+Where the desktop expects windows to decorate themselves, Seam's own header is the title bar, as
+on Windows: the window has no GTK title bar, and the app draws the window buttons in its header
+(`WindowsChrome` with `LinuxTitleBar`, `lib/utils/linux_title_bar.dart`). That is GNOME Shell on
+X11, and on Wayland any compositor that does not offer server-side decorations (Mutter does not,
+KWin does), the same test GTK makes for a window without a title bar of its own
+(`title_bar_use_client_side` in `linux/title_bar.cc`). Everywhere else, and whenever `GTK_CSD` is
+set to anything but `1`, the window manager draws its usual title bar and the app draws no buttons.
+
+In the self-decorated case:
+
+- The buttons are GNOME's (libadwaita's `windowcontrols`: 24 round, faint fill, 16 symbolic
+  glyph) and follow `gtk-decoration-layout`: which of minimize, maximize and close show, and at
+  which end. Buttons at the left end sit in the window's top left corner, before the chat list's
+  title; with the spaces rail showing they sit over its column, centred while they fit in it, and
+  its tiles start below the header. A change of the setting applies at once.
+- Dragging an empty part of the header moves the window; a double, middle or right click does what
+  `gtk-titlebar-double-click`, `-middle-click` and `-right-click` say (by default maximize or
+  restore, nothing, and GNOME's window menu).
+- The handy_window plugin turns the window into a libhandy `HdyWindow`: rounded corners, the
+  shadow, and GTK's resize borders around the window.
+
+The runner reads the settings and opens the window menu over the `dev.seam/title_bar` channel.
+`test/mockups/linux_title_bar_built_test.dart` renders the header for three layouts.
+
 ## Building
 
 Ubuntu 24.04 packages for the build:

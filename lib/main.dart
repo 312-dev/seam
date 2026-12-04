@@ -222,6 +222,9 @@ Future<void> startGui(
   // Before the first frame, so the app never draws under the window buttons.
   if (PlatformInfos.isMacOS) await MacWindowChrome.init();
 
+  // Whether the app draws the title bar, which its layout depends on.
+  if (PlatformInfos.isLinux) await initLinuxTitleBar();
+
   Future<Widget> loadApp() async {
     // Fetch the pin for the applock if existing for mobile applications.
     String? pin;

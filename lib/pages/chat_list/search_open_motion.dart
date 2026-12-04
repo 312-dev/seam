@@ -7,7 +7,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 /// How a search field opens out of its search button and folds back into
-/// it, alike in the phone's chat list header and the Windows title bar.
+/// it, alike in the phone's chat list header and the app-drawn title bar.
 ///
 /// Opening takes 400 ms (medium 4) in Material's emphasized decelerate
 /// easing: the field grows from the button, its fill showing at once and

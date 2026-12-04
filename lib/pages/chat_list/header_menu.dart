@@ -4,11 +4,11 @@
 
 import 'package:material_ui/material_ui.dart';
 
-/// The one menu open from the chat list's header or the Windows title bar:
+/// The one menu open from the chat list's header or the app-drawn title bar:
 /// the chat filter, the account menu and the Search in menu.
 ///
 /// These menus open on the chat list's navigator, whose modal barrier
-/// covers the app's pages but not the Windows title bar drawn above them.
+/// covers the app's pages but not the title bar the app draws above them.
 /// So a click on the bar would reach the bar: its anchor would open a
 /// second menu over the first, and the part that moves the window would
 /// leave the menu open. Opening every such menu through [show] keeps one
