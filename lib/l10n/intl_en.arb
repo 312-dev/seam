@@ -3032,6 +3032,14 @@
   "messageNotDecryptable": "Message not decryptable",
   "today": "Today",
   "sending": "Sending",
+  "queued": "Queued",
+  "@queued": {
+    "description": "Status line under the user's own message that waits for an earlier message to finish sending before it is sent."
+  },
+  "cancelSending": "Cancel sending",
+  "@cancelSending": {
+    "description": "Message menu action that stops a message the server has not accepted yet from being sent."
+  },
   "sent": "Sent",
   "generatingThumbnail": "Generating thumbnail",
   "encrypting": "Encrypting",

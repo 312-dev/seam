@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/chat/status_mark.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_status_extension.dart';
+import 'package:fluffychat/utils/send_queue.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -92,6 +93,7 @@ class _ReadStatusMarkState extends State<ReadStatusMark> {
         };
         final label = switch (state) {
           StatusMarkState.failed => l10n.couldNotBeSent,
+          StatusMarkState.sending when SendQueue.isQueued(event) => l10n.queued,
           StatusMarkState.sending => l10n.sending,
           StatusMarkState.read => l10n.messageRead,
           _ => l10n.sent,
@@ -116,7 +118,15 @@ class _ReadStatusMarkState extends State<ReadStatusMark> {
           ],
           child: Tooltip(
             message: label,
-            child: StatusMark(state: state, color: widget.color),
+            child: StatusMark(
+              state: state,
+              color: widget.color,
+              // A queued message waits its turn: the clock, as in the chat
+              // list, where the spinner says it is on its way.
+              sending: SendQueue.isQueued(event)
+                  ? StatusMarkSending.clock
+                  : StatusMarkSending.spinner,
+            ),
           ),
         );
         if (!group) return mark;

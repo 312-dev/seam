@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/room_features.dart';
+import 'package:fluffychat/utils/send_queue.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -40,6 +41,7 @@ enum _MessageAction {
   replayEffect,
   editHistory,
   select,
+  cancelSending,
 }
 
 /// A quick reaction picked from the pill above the bubble.
@@ -130,84 +132,124 @@ Future<void> showMessageContextMenu(
     destructive: destructive,
   );
 
+  // A message the server has not accepted yet has no event to reply to,
+  // react to or forward: its menu copies it or calls it back.
+  final unsent = SendQueue.canCancel(event);
   final picked = await _showLiftedMenu(
     context,
     bubble,
     focusFirst: byKeyboard,
-    pill: canSend && features.allowsReactions
+    pill: unsent
+        ? null
+        : canSend && features.allowsReactions
         ? _ReactionPill(
             sent: sentReactions,
             emoji: features.quickReactions(AppConfig.defaultReactions),
             pickAny: features.allowsAnyReaction,
           )
         : null,
-    items: [
-      if (canSend && features.allowsReply)
-        item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
-      if (canSend && controller.activeThreadId == null && features.allowsThread)
-        item(_MessageAction.thread, Icons.message_outlined, l10n.replyInThread),
-      if (controller.canEditSelectedEvents)
-        item(_MessageAction.edit, Icons.edit_outlined, l10n.edit),
-      item(_MessageAction.copy, Icons.copy_outlined, l10n.copyToClipboard),
-      item(_MessageAction.forward, Icons.forward_outlined, l10n.forward),
-      if (controller.canPinSelectedEvents)
-        item(_MessageAction.pin, Icons.push_pin_outlined, l10n.pinMessage),
-      if (controller.canSaveSelectedEvent)
-        item(
-          _MessageAction.download,
-          Icons.download_outlined,
-          l10n.saveAttachment,
-        ),
-      if (controller.canRedactSelectedEvents)
-        item(
-          _MessageAction.delete,
-          Icons.delete_outlined,
-          controller.redactLabel(l10n),
-          destructive: true,
-        ),
-      if (controller.canDeleteSelectedEventsForMe)
-        item(
-          _MessageAction.deleteForMe,
-          Icons.delete_outlined,
-          l10n.deleteForMe,
-          destructive: true,
-        ),
-      if (fallbackNetwork != null)
-        item(
-          _MessageAction.resendViaFallback,
-          Icons.alt_route_outlined,
-          l10n.sendViaInstead(fallbackNetwork),
-        ),
-      if (effectOf(event) case final effect?
-          when effect != MessageEffect.invisibleInk)
-        item(
-          _MessageAction.replayEffect,
-          Icons.replay_outlined,
-          l10n.replayEffect,
-        ),
-      if (timeline != null && event.showsEditedMarkIn(timeline))
-        item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
-      item(_MessageAction.info, Icons.info_outlined, l10n.info),
-      if (controller.canReportSelectedEvent)
-        item(
-          _MessageAction.report,
-          Icons.shield_outlined,
-          l10n.reportMessage,
-          destructive: true,
-        ),
-      if (controller.canBlockSelectedSender)
-        item(
-          _MessageAction.block,
-          Icons.block_outlined,
-          l10n.blockName(event.senderFromMemoryOrFallback.calcDisplayname()),
-          destructive: true,
-        ),
-      // Checks the message: outside selection mode it starts one, and in
-      // it the message joins the selection. Left out for a message checked
-      // already.
-      if (!selected)
-        item(_MessageAction.select, Icons.check_circle_outline, l10n.select),
-    ],
+    items: unsent
+        ? [
+            if (event.messageType == MessageTypes.Text)
+              item(
+                _MessageAction.copy,
+                Icons.copy_outlined,
+                l10n.copyToClipboard,
+              ),
+            item(
+              _MessageAction.cancelSending,
+              Icons.cancel_outlined,
+              l10n.cancelSending,
+              destructive: true,
+            ),
+          ]
+        : [
+            if (canSend && features.allowsReply)
+              item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
+            if (canSend &&
+                controller.activeThreadId == null &&
+                features.allowsThread)
+              item(
+                _MessageAction.thread,
+                Icons.message_outlined,
+                l10n.replyInThread,
+              ),
+            if (controller.canEditSelectedEvents)
+              item(_MessageAction.edit, Icons.edit_outlined, l10n.edit),
+            item(
+              _MessageAction.copy,
+              Icons.copy_outlined,
+              l10n.copyToClipboard,
+            ),
+            item(_MessageAction.forward, Icons.forward_outlined, l10n.forward),
+            if (controller.canPinSelectedEvents)
+              item(
+                _MessageAction.pin,
+                Icons.push_pin_outlined,
+                l10n.pinMessage,
+              ),
+            if (controller.canSaveSelectedEvent)
+              item(
+                _MessageAction.download,
+                Icons.download_outlined,
+                l10n.saveAttachment,
+              ),
+            if (controller.canRedactSelectedEvents)
+              item(
+                _MessageAction.delete,
+                Icons.delete_outlined,
+                controller.redactLabel(l10n),
+                destructive: true,
+              ),
+            if (controller.canDeleteSelectedEventsForMe)
+              item(
+                _MessageAction.deleteForMe,
+                Icons.delete_outlined,
+                l10n.deleteForMe,
+                destructive: true,
+              ),
+            if (fallbackNetwork != null)
+              item(
+                _MessageAction.resendViaFallback,
+                Icons.alt_route_outlined,
+                l10n.sendViaInstead(fallbackNetwork),
+              ),
+            if (effectOf(event) case final effect?
+                when effect != MessageEffect.invisibleInk)
+              item(
+                _MessageAction.replayEffect,
+                Icons.replay_outlined,
+                l10n.replayEffect,
+              ),
+            if (timeline != null && event.showsEditedMarkIn(timeline))
+              item(_MessageAction.editHistory, Icons.history, l10n.editHistory),
+            item(_MessageAction.info, Icons.info_outlined, l10n.info),
+            if (controller.canReportSelectedEvent)
+              item(
+                _MessageAction.report,
+                Icons.shield_outlined,
+                l10n.reportMessage,
+                destructive: true,
+              ),
+            if (controller.canBlockSelectedSender)
+              item(
+                _MessageAction.block,
+                Icons.block_outlined,
+                l10n.blockName(
+                  event.senderFromMemoryOrFallback.calcDisplayname(),
+                ),
+                destructive: true,
+              ),
+            // Checks the message: outside selection mode it starts one, and in
+            // it the message joins the selection. Left out for a message checked
+            // already.
+            if (!selected)
+              item(
+                _MessageAction.select,
+                Icons.check_circle_outline,
+                l10n.select,
+              ),
+          ],
   );
 
   if (!controller.mounted) return;
@@ -257,6 +299,10 @@ Future<void> showMessageContextMenu(
         replayMessageEffect(event);
       case _MessageAction.select:
         controller.onSelectMessage(event);
+      case _MessageAction.cancelSending:
+        // Prototype: the send queue that withdraws the message is not
+        // built yet.
+        break;
     }
   } finally {
     // Also when an action was turned down halfway, as in its dialog.
