@@ -101,6 +101,14 @@ set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# tray_manager calls app_indicator_new, which libayatana-appindicator 0.5.94
+# and later mark deprecated. The GNOME SDKs the snap and the Flatpak build
+# against ship such a version, and the plugin builds with -Werror, so the
+# warning stays a warning there.
+if(TARGET tray_manager_plugin)
+  target_compile_options(tray_manager_plugin PRIVATE
+    -Wno-error=deprecated-declarations)
+endif()
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build
