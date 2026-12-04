@@ -464,10 +464,11 @@ pass.
   number"), then, for a group, other networks' groups that share people
   with it (see "People in both groups" below), most people shared first,
   then most recently active, with no line under their name. Every row's
-  avatar is the chat list's: a group without a picture shows its members
-  (`GroupAvatar`, for a merged contact its `sendViaRoom`). Its networks
-  (`NetworkBadges`) are always in the avatar's bottom right corner, even
-  with the chat list's network badges turned off. A
+  avatar (`JoinAvatar`, also the question's below) is the chat list's: a
+  group without a picture shows its members (`GroupAvatar`, for a merged
+  contact its `sendViaRoom`). Its networks (`NetworkBadges`) are always in
+  the avatar's bottom right corner, even with the chat list's network
+  badges turned off. A
   query lists under "All chats" every joined chat of the same kind (one-to-one
   or group) whose name, merged contact name, other person's user ID, phone
   number (however it is typed) or email matches. Never listed: the
@@ -511,7 +512,8 @@ pass.
   Groups go by name alone; the people in them are shown, never weighed. An
   unlikely pair, a pair in
   `dismissed_suggestions`, and a chat that brings another contact along are
-  asked about first: "Same person?" ("Same group?") with both avatars,
+  asked about first: "Same person?" ("Same group?") with both avatars
+  (`JoinAvatar`, as in the sheet),
   names and networks, the reasons that hold ("Their names are different",
   "No name to compare", "No phone number or email in common" when both
   sides have some, "No phone number or email to compare" when a side has

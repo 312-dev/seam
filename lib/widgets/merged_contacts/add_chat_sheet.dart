@@ -15,11 +15,8 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggester.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
-import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/merged_contacts/join_chat_dialog.dart';
-import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -195,44 +192,6 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     );
   }
 
-  /// The avatar of [plan]'s row: a group without a picture shows its
-  /// members ([GroupAvatar]), as in the chat list, else the picture or
-  /// initials of [title]. Its networks are always in the bottom right
-  /// corner, even with the chat list's network badges turned off, as which
-  /// network a chat is on is what this sheet is about. [background] is
-  /// the sheet's colour, which the badge is outlined in.
-  Widget _avatar(JoinPlan plan, String title, Color background) {
-    final contact = plan.from;
-    final room = contact?.sendViaRoom ?? plan.incoming.first;
-    const size = 48.0;
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          GroupAvatar.shows(room)
-              ? GroupAvatar(room: room, name: title, size: size)
-              : Avatar(
-                  name: title,
-                  mxContent: contact?.avatar ?? room.chatAvatar,
-                  size: size,
-                ),
-          Positioned(
-            right: -4,
-            bottom: -4,
-            child: NetworkBadges(
-              networks: [
-                for (final room in plan.incoming) _rules.spaces[room.id],
-              ],
-              size: size * 0.42,
-              outlineColor: background,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
@@ -283,7 +242,13 @@ class _AddChatSheetState extends State<_AddChatSheet> {
         minTileHeight: 72,
         horizontalTitleGap: 16,
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-        leading: _avatar(plan, title, background),
+        leading: JoinAvatar(
+          rooms: plan.incoming,
+          contact: contact,
+          name: title,
+          spaces: _rules.spaces,
+          background: background,
+        ),
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         // A group suggested for the people it shares has no line under its
         // name: its network is in the avatar's corner.

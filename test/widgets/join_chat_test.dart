@@ -31,6 +31,33 @@ void main() {
   // A subclass on this platform, so not by type.
   final dialog = find.byWidgetPredicate((w) => w is AlertDialog);
 
+  /// The networks badged on the question's two avatars, current side
+  /// first, each badge checked to sit in its avatar's bottom right corner.
+  List<String> dialogBadges(WidgetTester tester) {
+    final badges = find.descendant(
+      of: dialog,
+      matching: find.byType(NetworkBadges),
+    );
+    final avatars = find.descendant(
+      of: dialog,
+      matching: find.byWidgetPredicate(
+        (w) => '${w.key}'.contains('join-avatar-'),
+      ),
+    );
+    expect(badges, findsNWidgets(2));
+    expect(avatars, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      final avatar = tester.getRect(avatars.at(i));
+      final corner = tester.getRect(badges.at(i));
+      expect(corner.right, closeTo(avatar.right + 4, 2));
+      expect(corner.bottom, closeTo(avatar.bottom + 4, 2));
+    }
+    return [
+      for (final badge in tester.widgetList<NetworkBadges>(badges))
+        for (final network in badge.distinct) network.name,
+    ];
+  }
+
   String nextRoom(WidgetTester tester) => tester
       .state<ChatController>(find.byType(ChatPageWithRoom))
       .composerRoom
@@ -614,6 +641,12 @@ void main() {
       }
       // One conversation already, so its rooms are not listed one by one.
       expect(find.textContaining('chats will be added'), findsNothing);
+      expect(
+        find.descendant(of: dialog, matching: find.byType(GroupAvatar)),
+        findsNWidgets(2),
+        reason: 'both groups show their members, not initials',
+      );
+      expect(dialogBadges(tester), ['iMessage', 'Xbox']);
     });
 
     testWidgets('unlinked, the question names everyone as unmatched', (
@@ -645,6 +678,11 @@ void main() {
     await fix.settle(tester);
     expect(find.text('You said they are not the same person'), findsOneWidget);
     expect(find.text('Their names are different'), findsNothing);
+    expect(
+      find.descendant(of: dialog, matching: find.byType(GroupAvatar)),
+      findsNothing,
+    );
+    expect(dialogBadges(tester), ['iMessage', 'Google Messages']);
     expect(store.stored.dismissedSuggestions, hasLength(1));
     await fix.tapText(tester, 'Same person');
     expect(store.stored.dismissedSuggestions, isEmpty);
