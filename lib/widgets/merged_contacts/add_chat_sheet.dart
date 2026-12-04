@@ -8,6 +8,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/merged_contacts/group_people.dart';
 import 'package:fluffychat/utils/merged_contacts/join_rules.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
@@ -23,9 +24,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 /// Lets the user pick a chat to join to the conversation [room] is part of:
-/// a suggested one, or any other found by search. Asks first where the pair
-/// calls for it (see [JoinPlan.needsConfirmation]). Returns what to join,
-/// or null when cancelled.
+/// a suggested one ([ChatJoinRules.suggestions]: the same number or name,
+/// or for a group, people in common), or any other found by search. Asks
+/// first where the pair calls for it (see [JoinPlan.needsConfirmation]).
+/// Returns what to join, or null when cancelled.
 ///
 /// A merged contact whose chats cannot all join is greyed with the reason,
 /// and tapping it offers to unmerge it: once unmerged, the search lists its
@@ -96,7 +98,7 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     widget.room.client,
   );
   late ChatJoinRules _rules = ChatJoinRules.of(widget.room);
-  List<JoinPlan>? _suggested;
+  List<({JoinPlan plan, bool byPeople})>? _suggested;
 
   /// The chats to search, gathered at the first keystroke.
   List<_Entry>? _entries;
@@ -122,19 +124,6 @@ class _AddChatSheetState extends State<_AddChatSheet> {
       _suggested = null;
       _entries = null;
     });
-  }
-
-  List<JoinPlan> _findSuggested() {
-    final seen = <String>{};
-    final plans = <JoinPlan>[];
-    for (final room in widget.room.client.rooms) {
-      if (seen.contains(room.id) || !_rules.isSuggested(room)) continue;
-      final plan = _rules.planFor(room);
-      if (plan == null || plan.obstacle != null) continue;
-      seen.addAll(plan.incoming.map((room) => room.id));
-      plans.add(plan);
-    }
-    return plans;
   }
 
   Future<void> _pick(JoinPlan shown) async {
@@ -205,6 +194,17 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     );
   }
 
+  /// Why a group suggested for the people it shares is: "Xbox, Drew and
+  /// Nick in common".
+  static String _inCommon(JoinPlan plan, String networks, L10n l10n) {
+    final both = plan.people!.both;
+    final short = shortPeopleNames(both);
+    return l10n.networkPeopleInCommon(
+      networks,
+      peopleListText(l10n, [for (final name in both) short[name]!]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
@@ -215,8 +215,14 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     final query = _query.text.trim().toLowerCase();
 
     final List<JoinPlan> plans;
+    final byPeople = <JoinPlan>{};
     if (query.isEmpty) {
-      plans = _suggested ??= _findSuggested();
+      final suggested = _suggested ??= _rules.suggestions();
+      plans = [for (final s in suggested) s.plan];
+      byPeople.addAll([
+        for (final s in suggested)
+          if (s.byPeople) s.plan,
+      ]);
     } else {
       final entries = _entries ??= [
         for (final plan in _rules.plans()) _Entry(plan, locals),
@@ -253,6 +259,8 @@ class _AddChatSheetState extends State<_AddChatSheet> {
               ? _obstacle(plan, name, l10n, locals)
               : query.isNotEmpty
               ? networks
+              : byPeople.contains(plan)
+              ? _inCommon(plan, networks, l10n)
               : _rules.isGroup
               ? l10n.networkSameName(networks)
               : l10n.networkSameNumber(networks),

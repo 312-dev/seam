@@ -578,20 +578,34 @@ FakeChatListRoom addFakeChat(
   return room;
 }
 
-/// A group DM as a bridgev2 bridge sets one up, such as an Xbox group: no
-/// name of its own, the user, [people] (user ID to display name) and the
-/// bridge [bot] joined, and bridge state saying `dm` in the legacy
-/// `com.beeper.room_type` key and `group_dm` in `com.beeper.room_type.v2`.
-/// Listed in `m.direct` under the first person when [listed].
-FakeChatListRoom addFakeGroupDm(
+/// A bridged group chat as a bridge sets one up: the user, [people] (user
+/// ID to display name) and the bridge [bot] joined, named [name] or, with
+/// none, after its people. With [groupDm] its bridge state says `dm` in the
+/// legacy `com.beeper.room_type` key and `group_dm` in
+/// `com.beeper.room_type.v2`, as a bridgev2 bridge writes it for a group DM
+/// such as an Xbox group; without, it names no type. Listed in `m.direct`
+/// under the first person when [listed].
+FakeChatListRoom addFakeBridgedGroup(
   Client client,
   String id, {
   required Map<String, String> people,
+  String? name,
   String bot = '@xboxbot:x',
   String network = 'Xbox',
+  bool groupDm = true,
   bool listed = false,
 }) {
   final room = FakeChatListRoom(id: id, client: client);
+  if (name != null) {
+    room.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomName,
+        content: {'name': name},
+        senderId: bot,
+        stateKey: '',
+      ),
+    );
+  }
   for (final MapEntry(key: user, value: name) in {
     ...people,
     bot: '$network bridge bot',
@@ -617,8 +631,10 @@ FakeChatListRoom addFakeGroupDm(
       content: {
         'bridgebot': bot,
         'protocol': {'id': network.toLowerCase(), 'displayname': network},
-        'com.beeper.room_type': 'dm',
-        'com.beeper.room_type.v2': 'group_dm',
+        if (groupDm) ...{
+          'com.beeper.room_type': 'dm',
+          'com.beeper.room_type.v2': 'group_dm',
+        },
       },
       senderId: bot,
       stateKey: 'net/$id',

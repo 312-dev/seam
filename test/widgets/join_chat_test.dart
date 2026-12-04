@@ -464,29 +464,24 @@ void main() {
   });
 
   group('an Xbox group DM in a group\'s sheet', () {
-    const drew = '@xbox_2535400000000001:x';
-    const yelow = '@xbox_2535400000000002:x';
-    const xboxPeople = {
-      drew: 'Drewster2461',
-      yelow: 'yelowjackets',
-      '@xbox_2535400000000003:x': 'runnerkid777',
-    };
+    final shown = find.byWidgetPredicate(
+      (w) => w is ListTile && '${w.key}'.contains('join-'),
+    );
 
-    /// Squad Goals on iMessage, and on Xbox the group with Drewster2461,
-    /// yelowjackets and runnerkid777 beside one-to-one chats with the first
-    /// two.
-    void squadAndXbox({bool listed = false}) {
-      fix.add('!squad:x', 'Squad Goals', 'iMessage');
-      fix.add('!drew:x', 'Drewster2461', 'Xbox', partner: drew);
-      fix.add('!yelow:x', 'yelowjackets', 'Xbox', partner: yelow);
-      fix.addXboxGroupDm('!xg:x', xboxPeople, listed: listed);
+    Future<void> squadAndXbox({
+      bool listed = false,
+      bool twice = false,
+      bool linked = false,
+    }) async {
+      await fix.squadAndXbox(listed: listed, twice: twice, linked: linked);
+      store = fix.store;
     }
 
     for (final listed in [false, true]) {
       testWidgets('is listed${listed ? ', though m.direct lists it' : ''}', (
         tester,
       ) async {
-        squadAndXbox(listed: listed);
+        await squadAndXbox(listed: listed);
         await fix.open(tester, room: '!squad:x');
         await fix.tapPlus(tester);
         await fix.search(tester, 'yelow');
@@ -501,27 +496,86 @@ void main() {
       });
     }
 
-    testWidgets('two with the same people are listed once, greyed', (
-      tester,
-    ) async {
-      squadAndXbox();
-      fix.addXboxGroupDm('!xg2:x', xboxPeople);
-      // A store that looks for same-people groups among the rooms now, as
-      // one does when the app starts.
-      MergedContactsStore.disposeFor(fix.client);
+    testWidgets('two with the same people join as one', (tester) async {
+      await squadAndXbox(twice: true);
       await fix.open(tester, room: '!squad:x');
       await fix.tapPlus(tester);
       await fix.search(tester, 'yelow');
-      final shown = find.byWidgetPredicate(
-        (w) => w is ListTile && '${w.key}'.contains('join-'),
-      );
       expect(shown, findsOneWidget);
       expect(
         find.text('Drewster2461, runnerkid777, yelowjackets'),
         findsOneWidget,
       );
-      expect(find.text('Has two Xbox chats'), findsOneWidget);
-      expect(find.text('Add'), findsNothing);
+      expect(find.text('Has two Xbox chats'), findsNothing);
+      await fix.tapText(tester, 'Add');
+      expect(find.text('Same group?'), findsOneWidget);
+      await fix.tapText(tester, 'Same group');
+      expect(store.contactForRoom('!squad:x')?.rooms.toSet(), {
+        '!squad:x',
+        '!xg:x',
+        '!xg2:x',
+      });
+    });
+
+    testWidgets('is suggested by the people it shares once Drew is linked', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true, linked: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      expect(find.text('Suggested'), findsOneWidget);
+      expect(shown, findsOneWidget);
+      expect(
+        find.text('Drewster2461, runnerkid777, yelowjackets'),
+        findsOneWidget,
+      );
+      expect(find.text('Xbox, Drew in common'), findsOneWidget);
+      expect(find.text('Add'), findsOneWidget);
+    });
+
+    testWidgets('is not suggested while no one is known to be in both', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      expect(find.text('No suggestions'), findsOneWidget);
+    });
+
+    testWidgets('the question says who is in both and who is not', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true, linked: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      await fix.tapText(tester, 'Add');
+      for (final text in [
+        'Same group?',
+        'In both: Drew ✓',
+        'The iMessage group also has Nick',
+        'The Xbox group also has runnerkid777 and yelowjackets',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      // One conversation already, so its rooms are not listed one by one.
+      expect(find.textContaining('chats will be added'), findsNothing);
+    });
+
+    testWidgets('unlinked, the question names everyone as unmatched', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'yelow');
+      await fix.tapText(tester, 'Add');
+      for (final text in [
+        'No one known to be in both',
+        'The iMessage group also has Drew and Nick',
+        'The Xbox group also has Drewster2461, runnerkid777 and yelowjackets',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
     });
   });
 
