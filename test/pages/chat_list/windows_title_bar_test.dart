@@ -526,7 +526,7 @@ void main() {
       findsOneWidget,
     );
     // Leaving is in the toolbar's overflow menu.
-    for (final action in ['Archive', 'Delete chat', 'More']) {
+    for (final action in ['Archive', 'Delete conversation', 'More']) {
       expect(
         find.descendant(of: toolbar, matching: find.byTooltip(action)),
         findsOneWidget,

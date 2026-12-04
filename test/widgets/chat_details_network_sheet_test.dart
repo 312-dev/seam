@@ -145,7 +145,7 @@ void main() {
     }
     expect(find.byIcon(Icons.chevron_right), findsNWidgets(4));
     // The iMessage ghost carries the number, shown in place of the name.
-    expect(find.text('+1 404 555 1234'), findsOneWidget);
+    expect(find.text('(404) 555-1234'), findsOneWidget);
     expect(find.text('Harry Y'), findsOneWidget);
     expect(find.text('Linked chats'), findsOneWidget);
     expect(find.text('Add, remove or unlink'), findsOneWidget);

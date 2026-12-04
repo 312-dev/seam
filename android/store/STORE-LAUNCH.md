@@ -229,7 +229,7 @@ dataSync `SendingService` (attachments sending in the background); the table lis
 | `RECORD_AUDIO` | app | Voice messages | none (runtime) |
 | `CAMERA` | app | Taking a photo or video to send, QR codes | none (runtime) |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | app | Sharing a location once, on the user's action | none; no background location |
-| `READ_CONTACTS` | app | Contacts in New Chat, matched on the device; a picked contact's number or email goes to the user's server and bridges | data safety; contacts policy from 2027-01-27 |
+| `READ_CONTACTS` | app | Contacts in New Chat, matched on the device; their photos, kept on the device as thumbnails, are people's pictures in the app and its notifications; a picked contact's number or email goes to the user's server and bridges | data safety; contacts policy from 2027-01-27 |
 | `USE_BIOMETRIC`, `USE_FINGERPRINT` | app, plugin | Unlocking the app lock | none |
 | `POST_NOTIFICATIONS` | plugins | Notifications | none (runtime) |
 | `FOREGROUND_SERVICE` | app | `flutter_foreground_task` service, type `shortService` only | none (short service is not a declared type) |

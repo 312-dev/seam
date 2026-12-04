@@ -356,7 +356,7 @@ void main() {
       fill();
       await openDetails(tester);
       expect(find.text('3 other people'), findsOneWidget);
-      expect(subtitle(tester, 'Sam'), '+1 312 555 0187');
+      expect(subtitle(tester, 'Sam'), '(312) 555-0187');
       expect(dot(tester, 'Sam'), isNull);
 
       sam(online, game: 'Halo Infinite');
@@ -366,7 +366,7 @@ void main() {
       expect(subtitle(tester, 'Sam'), 'Playing Halo Infinite on Xbox');
       expect(dot(tester, 'Sam'), Colors.green);
       expect(subtitle(tester, 'Alex'), 'Online on Xbox');
-      expect(subtitle(tester, 'Jo'), '+1 312 555 0199');
+      expect(subtitle(tester, 'Jo'), '(312) 555-0199');
       expect(dot(tester, 'Jo'), isNull);
       expect(dot(tester, 'You'), isNull);
       final avatar = find.descendant(
@@ -389,7 +389,7 @@ void main() {
       sam(PresenceType.offline);
       await fix.settle(tester);
       expect(find.text('3 other people'), findsOneWidget);
-      expect(subtitle(tester, 'Sam'), '+1 312 555 0187');
+      expect(subtitle(tester, 'Sam'), '(312) 555-0187');
       expect(dot(tester, 'Sam'), isNull);
     });
 
@@ -451,7 +451,7 @@ void main() {
       group.summary.mJoinedMemberCount = 51;
       sam(online);
       await openDetails(tester);
-      expect(subtitle(tester, 'Sam'), '+1 312 555 0187');
+      expect(subtitle(tester, 'Sam'), '(312) 555-0187');
       expect(dot(tester, 'Sam'), isNull);
       expect(fix.client.fetched, isEmpty);
     });

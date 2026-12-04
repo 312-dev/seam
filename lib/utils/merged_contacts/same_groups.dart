@@ -65,6 +65,31 @@ List<Room> sortByRecency(List<Room> rooms) => rooms
     (a, b) => b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
   );
 
+/// Whether [rooms] are group chats of one bridge with the same people, as
+/// [findSameGroups] makes one conversation of. False when a member list is
+/// not all in memory.
+bool haveSamePeople(List<Room> rooms) {
+  if (rooms.isEmpty) return false;
+  final features = MatrixFeatures.forClient(rooms.first.client);
+  String? bot;
+  Set<String>? people;
+  for (final room in rooms) {
+    if (!room.isGroupChat) return false;
+    final roomBot = features.bridgeOf(room)?.bot;
+    final roomPeople = groupPeopleOf(room, roomBot);
+    if (roomPeople == null || roomPeople.isEmpty) return false;
+    if (people == null) {
+      bot = roomBot;
+      people = roomPeople;
+    } else if (roomBot != bot ||
+        roomPeople.length != people.length ||
+        !roomPeople.containsAll(people)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// The people of [room] besides the user and the bridge [bot], joined or
 /// invited; null when the room counts more members than are in memory.
 Set<String>? groupPeopleOf(Room room, String? bot) {

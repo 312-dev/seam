@@ -15,8 +15,8 @@ import 'package:fluffychat/widgets/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// What a suggestion matched on, as shown with it: "Same number: +1 404
-/// 555 1234".
+/// What a suggestion matched on, as shown with it: "Same number: (404)
+/// 555-1234".
 String describeMatch(L10n l10n, ContactIdentifier identifier) =>
     switch (identifier.type) {
       IdentifierType.phone => l10n.sameNumber(

@@ -22,20 +22,9 @@ void main() {
   tearDown(() => tearDownFakeChatList(client));
 
   var spaces = 0;
-  Room chat(
-    String id,
-    String name,
-    String network, {
-    String? partner,
-    Membership membership = Membership.join,
-  }) {
-    final room = addFakeChat(
-      client,
-      id,
-      name,
-      partner: partner,
-      membership: membership,
-    );
+
+  /// Puts the room [id] in the space of [network], made when there is none.
+  void file(String id, String network) {
     final space = client.rooms
         .where((r) => r.isSpace && r.name == network)
         .firstOrNull;
@@ -53,6 +42,23 @@ void main() {
         ),
       );
     }
+  }
+
+  Room chat(
+    String id,
+    String name,
+    String network, {
+    String? partner,
+    Membership membership = Membership.join,
+  }) {
+    final room = addFakeChat(
+      client,
+      id,
+      name,
+      partner: partner,
+      membership: membership,
+    );
+    file(id, network);
     return room;
   }
 
@@ -314,6 +320,80 @@ void main() {
       expect(plan(nick, space), isNull);
       expect(plan(group, space), isNull);
     }
+  });
+
+  group('a group DM of a bridge', () {
+    const xboxPeople = {
+      '@xbox_2535400000000001:x': 'Drewster2461',
+      '@xbox_2535400000000002:x': 'yelowjackets',
+      '@xbox_2535400000000003:x': 'runnerkid777',
+    };
+
+    Room xboxGroup(
+      String id, {
+      bool listed = false,
+      Map<String, String> people = xboxPeople,
+    }) {
+      final room = addFakeBridgedGroup(
+        client,
+        id,
+        people: people,
+        listed: listed,
+      );
+      file(id, 'Xbox');
+      return room;
+    }
+
+    /// A store that looks for same-people groups among the rooms now, as
+    /// one does when the app starts.
+    void restartStore() {
+      MergedContactsStore.disposeFor(client);
+      store = MergedContactsStore.forClient(client);
+    }
+
+    for (final listed in [false, true]) {
+      test('can join a group${listed ? ', though m.direct lists it' : ''}', () {
+        final squad = chat('!squad:x', 'Squad Goals', 'iMessage');
+        final nick = person('Nick', 'iMessage');
+        final xbox = xboxGroup('!xg:x', listed: listed);
+        final p = plan(squad, xbox);
+        expect(p, isNotNull);
+        expect(p!.isGroup, isTrue);
+        expect(p.obstacle, isNull);
+        expect(p.names, NameMatch.different);
+        expect(p.needsConfirmation, isTrue);
+        expect(plan(nick, xbox), isNull, reason: 'not one-to-one');
+      });
+    }
+
+    test('two with the same people join as one', () async {
+      final squad = chat('!squad:x', 'Squad Goals', 'iMessage');
+      xboxGroup('!xg1:x');
+      final second = xboxGroup('!xg2:x');
+      restartStore();
+      expect(store.contactForRoom(second.id)?.automatic, isTrue);
+      final p = plan(squad, second)!;
+      expect(p.incoming.map((room) => room.id).toSet(), {'!xg1:x', '!xg2:x'});
+      expect(p.obstacle, isNull);
+      expect(p.needsConfirmation, isTrue);
+      final (result, id) = await joinChat(squad, p);
+      expect(result, JoinResult.joined);
+      expect(store.contactById(id!)!.rooms.toSet(), {
+        '!squad:x',
+        '!xg1:x',
+        '!xg2:x',
+      });
+    });
+
+    test('two on one network with different people stay refused', () async {
+      final squad = chat('!squad:x', 'Squad Goals', 'iMessage');
+      xboxGroup('!xg1:x');
+      xboxGroup('!xg2:x', people: {...xboxPeople, '@xbox_4:x': 'Mia'});
+      await store.merge(['!xg1:x', '!xg2:x']);
+      final p = plan(squad, client.getRoomById('!xg2:x')!)!;
+      expect(p.obstacle, JoinObstacle.networkTwice);
+      expect(p.obstacleNetwork!.name, 'Xbox');
+    });
   });
 
   group('one room per network', () {

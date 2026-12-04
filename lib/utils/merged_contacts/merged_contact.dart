@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:matrix/matrix.dart';
@@ -88,7 +89,11 @@ class MergedContact {
     return shown ? null : name;
   }
 
-  Uri? get avatar => sendViaRoom.chatAvatar;
+  /// The picture of the network the user last talked on with the contact
+  /// that has one ([networkPictureOf]). The contact's photo in the phone's
+  /// address book comes before it where a person's picture shows (see
+  /// `person_photo.dart`).
+  Uri? get avatar => networkPictureOf(rooms);
 
   /// The newest last event across the rooms.
   Event? get lastEvent {

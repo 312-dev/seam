@@ -104,6 +104,11 @@ class NewChatPerson<C> {
   /// Whether the person is in the phone's address book.
   bool inPhoneBook = false;
 
+  /// Whether only the phone's address book knows the person: no chat and
+  /// no bridge lists them, so their number has not been to the bridges.
+  bool get onlyInPhoneBook =>
+      inPhoneBook && chat == null && bridgeUsers.isEmpty;
+
   /// Whether this row is only the number (or email) typed into the
   /// search.
   bool typed = false;
@@ -216,15 +221,19 @@ String? _normalizeEmail(String raw) {
 
 /// The rows New Chat lists for [query] from the three sources.
 ///
-/// Rows are only ever one person where the user linked them: a merged
-/// contact is one chat, and so one row with all its networks. Nothing else
-/// is joined on a shared phone number, email or name, which only suggest
-/// the same person; linking them is offered in the chat list, where the
-/// user confirms it. So each other chat is a row of its own, and so is each
-/// address book entry. A bridge contact is a row of its own too, unless it
-/// is a chat's own ghost (the same Matrix ID), which gives that chat's row
-/// the ghost's number and the bridge's entry for it. That also keeps rows
-/// as they are when the bridges' lists arrive after the chats.
+/// A merged contact is one chat, and so one row with all its networks.
+/// Other chats are never joined to each other: chats with the same number
+/// on different networks are linked only by the user, in the chat list,
+/// so each is a row of its own. A bridge contact joins the chat that is
+/// the same account on its network: the chat with its own ghost (the same
+/// Matrix ID), else a chat on that bridge's network with the same number
+/// or email, as a network may know one person by more than one ID; it
+/// gives that chat's row the number and the bridge's entry for it, and
+/// keeps rows as they are when the bridges' lists arrive after the chats.
+/// Any other bridge contact is a row of its own. An address book entry
+/// joins the one row that has its number or email; when several do, as
+/// unlinked chats on different networks may, it is a row of its own
+/// rather than picking one of them.
 ///
 /// A bridge contact's network is [networkOf] its bridge. Its name is the
 /// bridge's, when that names someone ([personName]), else what the user's
@@ -275,6 +284,16 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
       byUserId.putIfAbsent(userId, () => person);
     }
   }
+
+  /// The people rows, group chats left out, with any of [phones] or
+  /// [emails].
+  Set<NewChatPerson<C>> rowsWith(List<String> phones, List<String> emails) => {
+    for (final person in [...withChat, ...others])
+      if (!person.group &&
+          (phones.any(person.phones.contains) ||
+              emails.any(person.emails.contains)))
+        person,
+  };
 
   for (final input in chats) {
     final person = NewChatPerson<C>(input.name)
@@ -347,23 +366,34 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
       continue;
     }
     // Only the same account joins a row: a chat with this ghost, or an
-    // entry for it on another of the bridge's lists.
-    var person = user.mxid == null ? null : byUserId[user.mxid];
+    // entry for it on another of the bridge's lists; else a chat on this
+    // bridge's own network with the same number or email, as a network
+    // may know one person by more than one ID (Google Messages gives a
+    // contact list entry and the chat with them different participants).
+    final network = networkOf(contact.bridge);
+    var person =
+        (user.mxid == null ? null : byUserId[user.mxid]) ??
+        withChat
+            .where(
+              (chat) =>
+                  !chat.group &&
+                  chat.networks.any((known) => known.key == network.key) &&
+                  (phones.any(chat.phones.contains) ||
+                      emails.any(chat.emails.contains)),
+            )
+            .firstOrNull;
     final bridgeRank = rank(contact.bridge.name);
     if (person == null) {
-      person = NewChatPerson<C>(name)
-        ..avatar = user.avatarUrl
-        .._sourceRank = bridgeRank;
+      person = NewChatPerson<C>(name).._sourceRank = bridgeRank;
       others.add(person);
     } else if (bridgeRank < person._sourceRank) {
       person._sourceRank = bridgeRank;
     }
-    person.avatar ??= user.avatarUrl;
     phones.forEach(person._addPhone);
     emails.forEach(person._addEmail);
     if (user.mxid case final mxid?) person.userIds.add(mxid);
     person.bridgeUsers.putIfAbsent(contact.bridge.name, () => user);
-    person._addNetwork(networkOf(contact.bridge));
+    person._addNetwork(network);
     index(person);
   }
 
@@ -389,12 +419,37 @@ List<NewChatPerson<C>> mergeNewChatPeople<C>({
     )) {
       continue;
     }
-    final person = NewChatPerson<C>(name).._sourceRank = rank(phoneBookSource);
-    others.add(person);
+    // An entry joins the one row with its number or email; one that
+    // several rows share, unlinked chats on different networks, stays a
+    // row of its own rather than picking one of them.
+    final same = rowsWith(phones, emails);
+    final bookRank = rank(phoneBookSource);
+    final NewChatPerson<C> person;
+    if (same.length == 1) {
+      person = same.single;
+      if (bookRank < person._sourceRank) person._sourceRank = bookRank;
+    } else {
+      person = NewChatPerson<C>(name).._sourceRank = bookRank;
+      others.add(person);
+    }
     person.inPhoneBook = true;
     phones.forEach(person._addPhone);
     emails.forEach(person._addEmail);
     index(person);
+  }
+
+  // A row without a chat picture takes a bridge's picture of the person, in
+  // the switcher's order of networks: none of them has a chat to say which
+  // the user last talked on (see person_photo.dart).
+  for (final person in [...withChat, ...others]) {
+    if (person.avatar != null) continue;
+    for (final bridge in _switcherOrder(person.bridgeUsers.keys)) {
+      final picture = person.bridgeUsers[bridge]!.avatarUrl;
+      if (picture != null) {
+        person.avatar = picture;
+        break;
+      }
+    }
   }
 
   others.sort((a, b) {
@@ -426,17 +481,24 @@ const String phoneBookSource = 'phone book';
 /// [bridges] in the order the compose screen's network switcher lists
 /// them: iMessage, then Google Messages, then the rest as given.
 List<BridgeInfo> orderBridgesForSwitcher(List<BridgeInfo> bridges) {
-  int rank(BridgeInfo bridge) => switch (bridge.name) {
+  final order = _switcherOrder([for (final bridge in bridges) bridge.name]);
+  return [for (final name in order) bridges.firstWhere((b) => b.name == name)];
+}
+
+/// Bridge [names] in the switcher's order: iMessage, then Google
+/// Messages, then the rest as given.
+List<String> _switcherOrder(Iterable<String> names) {
+  int rank(String name) => switch (name) {
     'imessage' => 0,
     'gmessages' => 1,
     _ => 2,
   };
-  final indexed = bridges.indexed.toList()
+  final indexed = names.indexed.toList()
     ..sort((a, b) {
       final byRank = rank(a.$2).compareTo(rank(b.$2));
       return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
     });
-  return [for (final (_, bridge) in indexed) bridge];
+  return [for (final (_, name) in indexed) name];
 }
 
 /// What to pass [bridge]'s `resolve_identifier` and `create_dm` for

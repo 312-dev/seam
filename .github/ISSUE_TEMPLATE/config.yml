@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 👬 FluffyChat Community
-    url: https://matrix.to/#/#fluffy-space:matrix.org
-    about: Please ask and answer questions here.
+  - name: Report a security problem
+    url: https://github.com/312-dev/seam/security/advisories/new
+    about: Privately, through GitHub. Please do not open a public issue.
+  - name: Help with a bridge
+    url: https://docs.mau.fi/bridges/
+    about: Seam shows what your bridges send it. Setting up and fixing a bridge is covered by the bridge's own documentation.
+  - name: Privacy policy and terms
+    url: https://seam.312.dev/privacy
+    about: What Seam does with data, and who to contact about it.

@@ -651,7 +651,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "copyToClipboard": "Copy to clipboard",
+  "copyToClipboard": "Copy",
   "@copyToClipboard": {
     "type": "String",
     "placeholders": {}
@@ -770,6 +770,10 @@
   "@downloadFile": {
     "type": "String",
     "placeholders": {}
+  },
+  "saveAttachment": "Save",
+  "@saveAttachment": {
+    "description": "Message menu action that saves the message's photo, video, audio or file to the device"
   },
   "edit": "Edit",
   "@edit": {
@@ -1166,7 +1170,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "muteChat": "Mute chat",
+  "muteChat": "Hide alerts",
   "@muteChat": {
     "type": "String",
     "placeholders": {}
@@ -1456,6 +1460,11 @@
   "@blockUser": {
     "description": "Message menu item that blocks the message's sender."
   },
+  "blockName": "Block {name}",
+  "@blockName": {
+    "description": "Message menu action that blocks the message's sender, named by their display name",
+    "placeholders": {"name": {"type": "String"}}
+  },
   "blockUserQuestion": "Block {user}?",
   "@blockUserQuestion": {
     "description": "Title of the dialog confirming that a message's sender should be blocked.",
@@ -1511,6 +1520,22 @@
     "type": "String",
     "placeholders": {}
   },
+  "undoSend": "Undo send",
+  "@undoSend": {
+    "description": "Message menu action on the user's own message: removes it for everyone in the chat (a redaction)"
+  },
+  "removeMessage": "Remove",
+  "@removeMessage": {
+    "description": "Message menu action on someone else's message, for a moderator: removes it for everyone in the chat (a redaction)"
+  },
+  "deleteForMe": "Delete",
+  "@deleteForMe": {
+    "description": "Message menu action in a bridged chat whose network deletes a message only for the user, not for the other people in the chat"
+  },
+  "deleteForMeDescription": "The message is removed for you. The other people in the chat keep it. This cannot be undone.",
+  "@deleteForMeDescription": {
+    "description": "Question before Delete for me"
+  },
   "reject": "Reject",
   "@reject": {
     "type": "String",
@@ -1550,7 +1575,7 @@
     "type": "String",
     "placeholders": {}
   },
-  "reportMessage": "Report message",
+  "reportMessage": "Report",
   "@reportMessage": {
     "type": "String",
     "placeholders": {}
@@ -1863,7 +1888,7 @@
       }
     }
   },
-  "unmuteChat": "Unmute chat",
+  "unmuteChat": "Show alerts",
   "@unmuteChat": {
     "type": "String",
     "placeholders": {}
@@ -2039,6 +2064,10 @@
     "placeholders": {}
   },
   "messageInfo": "Message info",
+  "info": "Info",
+  "@info": {
+    "description": "Message menu action that shows the message's details"
+  },
   "time": "Time",
   "sender": "Sender",
   "openGallery": "Open gallery",
@@ -2057,7 +2086,7 @@
       }
     }
   },
-  "pinMessage": "Pin to room",
+  "pinMessage": "Pin",
   "confirmEventUnpin": "Are you sure to permanently unpin the event?",
   "emojis": "Emojis",
   "chatListWidth": "Chat list width",
@@ -2600,6 +2629,10 @@
   "commandHint_logoutall": "Logout all active devices",
   "displayNavigationRail": "Show navigation rail on mobile",
   "customReaction": "Custom reaction",
+  "addReaction": "Add reaction",
+  "@addReaction": {
+    "description": "Screen reader label and tooltip of the button after the quick reactions that picks any emoji"
+  },
   "moreEvents": "More events",
   "showMore": "Show more",
   "showLess": "Show less",
@@ -2767,7 +2800,7 @@
   "reset": "Reset",
   "supportFluffyChat": "Support FluffyChat",
   "support": "Support",
-  "setLowPriority": "Set low priority",
+  "setLowPriority": "Move to low priority",
   "unsetLowPriority": "Unset low priority",
   "playSoundOnNotification": "Play sound on notification",
   "addTag": "Add tag",
@@ -3413,7 +3446,6 @@
   "noIdentifierInCommon": "No phone number or email in common",
   "noIdentifierToCompare": "No phone number or email to compare",
   "markedNotSamePerson": "You said they are not the same person",
-  "markedNotSameGroup": "You said they are not the same group",
   "nameOnNetwork": "{name} ({network})",
   "@nameOnNetwork": {
     "type": "String",
@@ -3435,6 +3467,7 @@
       }
     }
   },
+  "joinGroupsDescription": "Their messages will show together. You can separate them later.",
   "joinChatsDescription": "Their messages will show together as one conversation, and your replies may go to either one. You can separate them later.",
   "joinChatsChanged": "These chats have changed, so nothing was added. Try again.",
   "addChat": "Add",
@@ -5431,8 +5464,12 @@
     "type": "String",
     "placeholders": {"count": {"type": "int"}}
   },
-  "deleteChat": "Delete chat",
+  "deleteChat": "Delete conversation",
   "@deleteChat": {"description": "Menu entry and button that deletes a chat for the user only: its messages are hidden on all of the user's devices, and it comes back with the next new message"},
+  "leaveConversation": "Leave conversation",
+  "@leaveConversation": {
+    "description": "Chat list menu entry that leaves the chat"
+  },
   "deleteChatForYouQuestion": "Delete this chat for you?",
   "@deleteChatForYouQuestion": {"description": "Title of the confirmation before deleting one chat for the user only"},
   "deleteChatsForYouQuestion": "{count, plural, =1{Delete 1 chat for you?} other{Delete {count} chats for you?}}",
@@ -5490,6 +5527,54 @@
     "description": "The user's homeserver refused an attachment as too large although it advertises a higher limit, and the attachment could not be made smaller. server is the homeserver's name (matrix.org), size the smallest size it refused, such as 9.5 MB",
     "placeholders": {"server": {"type": "String"}, "size": {"type": "String"}}
   },
+  "settingsSending": "Sending",
+  "@settingsSending": {"description": "Header of the group in chat settings about where messages are sent from, above Writing"},
+  "askBeforeSwitching": "Ask before switching",
+  "@askBeforeSwitching": {"description": "Switch in chat settings for the question asked before a message goes out on another network, or from another address of the user's, than the one the other person last used to reach them"},
+  "askBeforeSwitchingDescription": "Seam asks first when a message would go out on a different network or from a different address than the one someone last used to reach you.",
+  "@askBeforeSwitchingDescription": {"description": "Under the switch Ask before switching in chat settings"},
+  "sendWithNetworkQuestion": "Send with {network}?",
+  "@sendWithNetworkQuestion": {
+    "description": "Title of the question asked before a message goes out on another network than the one the other person last wrote on. network is the name of the network the message would go out on, such as Google Messages",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "lastMessageCameFrom": "{name}'s last message came from {network}.",
+  "@lastMessageCameFrom": {
+    "description": "Body of the network question. name is the other person, network the name of the network their last message came from, such as iMessage",
+    "placeholders": {"name": {"type": "String"}, "network": {"type": "String"}}
+  },
+  "sendWithNetwork": "Send with {network}",
+  "@sendWithNetwork": {
+    "description": "Buttons of the network question: one sends on the network the other person last wrote on, switching to it; the other sends on the network the message would have gone out on. network is the network's name",
+    "placeholders": {"network": {"type": "String"}}
+  },
+  "dontAskAgain": "Don't ask again",
+  "@dontAskAgain": {"description": "Checkbox in the network and address questions; ticked, it turns off Ask before switching"},
+  "differentAddress": "Different address",
+  "@differentAddress": {"description": "Title of the question asked before a message goes out from another of the user's addresses (phone number or email) than the one the other person wrote to"},
+  "differentAddressWarning": "{name} messaged you at {addressed}, but this reply would come from {sendFrom}.",
+  "@differentAddressWarning": {
+    "description": "Body of the address question. name is the other person; addressed is the user's address they wrote to and sendFrom the one the reply would come from, each a phone number as the app formats them, such as (404) 555-0112, or an email address",
+    "placeholders": {"name": {"type": "String"}, "addressed": {"type": "String"}, "sendFrom": {"type": "String"}}
+  },
+  "useAddress": "Use {address}",
+  "@useAddress": {
+    "description": "Buttons of the address question: one sends from the address the other person wrote to, switching to it; the other sends from the address the reply would have come from. address is a phone number as the app formats them, or an email address",
+    "placeholders": {"address": {"type": "String"}}
+  },
+  "sendFromAddressFailed": "Couldn't send from {address}: {reason}. Nothing was sent.",
+  "@sendFromAddressFailed": {
+    "description": "Snackbar when the bridge did not switch the address a chat sends from; the message stays in the composer. reason is one of the sendFromAddressFailed... reasons or the bridge's own message",
+    "placeholders": {"address": {"type": "String"}, "reason": {"type": "String"}}
+  },
+  "sendFromAddressRefused": "the bridge can't send from that address here",
+  "@sendFromAddressRefused": {"description": "Reason in sendFromAddressFailed: the address is not registered with the account, or is an email in an SMS chat"},
+  "sendFromAddressUnknownChat": "the bridge doesn't know this chat",
+  "@sendFromAddressUnknownChat": {"description": "Reason in sendFromAddressFailed: the bridge has no such chat"},
+  "sendFromAddressNotApplied": "the chat still sends from another address",
+  "@sendFromAddressNotApplied": {"description": "Reason in sendFromAddressFailed: the bridge answered but did not switch"},
+  "sendFromAddressNoAnswer": "the bridge didn't answer",
+  "@sendFromAddressNoAnswer": {"description": "Reason in sendFromAddressFailed: no answer from the bridge, or an error without a message"},
   "updates": "Updates",
   "@updates": {"description": "Settings section title for how a directly downloaded build updates itself"},
   "checkForUpdatesAutomatically": "Check for updates automatically",

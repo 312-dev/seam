@@ -104,6 +104,12 @@ void main() {
     await settle(tester);
   }
 
+  /// The name the menu's Block names the sender of From Alex by.
+  String senderName(ChatController chat) => chat.timeline!.events
+      .firstWhere((e) => e.body == 'From Alex')
+      .senderFromMemoryOrFallback
+      .calcDisplayname();
+
   for (final bridged in [true, false]) {
     final who = bridged ? 'a bridged contact' : 'a Matrix user';
     final offered = bridged ? findsNothing : findsOneWidget;
@@ -114,7 +120,7 @@ void main() {
       await rightClick(tester, 'From Alex');
       final l10n = L10n.of(chat.context);
       expect(find.text(l10n.reportMessage), offered);
-      expect(find.text(l10n.blockUser), offered);
+      expect(find.text(l10n.blockName(senderName(chat))), offered);
     });
 
     testWidgets('the selection bar ${bridged ? 'leaves out' : 'offers'} '
@@ -136,9 +142,9 @@ void main() {
       );
       await settle(tester);
       final l10n = L10n.of(chat.context);
-      expect(find.text(l10n.messageInfo), findsOneWidget);
+      expect(find.text(l10n.info), findsOneWidget);
       expect(find.text(l10n.reportMessage), offered);
-      expect(find.text(l10n.blockUser), offered);
+      expect(find.text(l10n.blockName(senderName(chat))), offered);
     });
   }
 
@@ -146,7 +152,7 @@ void main() {
     final (chat, room) = await open(tester, bridged: true);
     room.recordEvents = true;
     await rightClick(tester, 'From Alex');
-    await tester.tap(find.byTooltip(L10n.of(chat.context).customReaction));
+    await tester.tap(find.byTooltip(L10n.of(chat.context).addReaction));
     await settle(tester);
     final picker = find.byType(EmojiPicker);
     expect(picker, findsOneWidget);

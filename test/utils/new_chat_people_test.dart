@@ -137,8 +137,9 @@ void main() {
   group('mergeNewChatPeople', () {
     final gmessages = _bridge('gmessages', space: '!gm-space:hs');
 
-    test('a row per chat, bridge contact and address book entry, even when '
-        'they share a number', () {
+    test('a row per chat and bridge contact on different networks, even '
+        'when they share a number; an address book entry joins the one row '
+        'with its number', () {
       final people = mergeNewChatPeople<String>(
         query: 'ali',
         chats: [
@@ -181,14 +182,16 @@ void main() {
         ],
       );
 
-      // Nothing here is linked, so a shared number joins nothing: the chat
-      // first, then the rest by name. Alvin has no number or email.
+      // The iMessage chat and the Google Messages contact share a number
+      // but are on different networks and not linked: two rows, and Alice
+      // S, with the number both have, a third. Alina Phone has the number
+      // of Alina alone and joins her. The chat first, then the rest by
+      // name. Alvin has no number or email.
       expect(people.map((p) => p.name), [
         'Alice',
         'Alice S',
         'Alice Smith',
         'Alina',
-        'Alina Phone',
         'Alix',
       ]);
       final alice = people[0];
@@ -200,13 +203,14 @@ void main() {
       expect(aliceSmith.chat, isNull);
       expect(aliceSmith.phones, ['+14045551234']);
       expect(aliceSmith.networks.map((n) => n.key), ['!gm-space:hs']);
-      final alinaPhone = people[4];
-      expect(alinaPhone.chat, isNull);
-      expect(alinaPhone.inPhoneBook, isTrue);
-      expect(alinaPhone.phones, ['+15551230000']);
-      expect(alinaPhone.emails, ['alina@example.com']);
-      expect(alinaPhone.networks, isEmpty);
-      expect(people[3].networks.map((n) => n.name), ['GMESSAGES']);
+      final alina = people[3];
+      expect(alina.chat, isNull);
+      expect(alina.inPhoneBook, isTrue);
+      expect(alina.onlyInPhoneBook, isFalse);
+      expect(alina.phones, ['+15551230000']);
+      expect(alina.emails, ['alina@example.com']);
+      expect(alina.networks.map((n) => n.name), ['GMESSAGES']);
+      expect(people[1].onlyInPhoneBook, isTrue);
     });
 
     test('a bridge contact joins a chat by ghost ID without a number', () {
@@ -245,7 +249,7 @@ void main() {
       final unknown = mergeNewChatPeople<String>(query: '404 555 9999');
       expect(unknown.single.typed, isTrue);
       expect(unknown.single.phone, '+14045559999');
-      expect(unknown.single.name, '+1 404 555 9999');
+      expect(unknown.single.name, '(404) 555-9999');
 
       final known = mergeNewChatPeople<String>(
         query: '(404) 555-1234',
@@ -264,7 +268,7 @@ void main() {
           PhoneBookEntry(name: '', phones: ['4045551234']),
         ],
       );
-      expect(people.single.name, '+1 404 555 1234');
+      expect(people.single.name, '(404) 555-1234');
     });
 
     group('a gamertag on Xbox', () {

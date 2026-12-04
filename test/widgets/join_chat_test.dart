@@ -2,8 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +30,62 @@ void main() {
   Finder row(String roomId) => find.byKey(ValueKey('join-$roomId'));
   // A subclass on this platform, so not by type.
   final dialog = find.byWidgetPredicate((w) => w is AlertDialog);
+
+  /// Checks that the open "Same group?" holds the two groups' [names] (with
+  /// their networks) and one line about joining, and nothing else: no
+  /// reasons, no people, no chats listed one by one (no bullets at all).
+  void expectPlainGroupQuestion(List<String> names) {
+    expect(find.text('Same group?'), findsOneWidget);
+    for (final name in names) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(
+      find.text(
+        'Their messages will show together. You can separate them later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: dialog, matching: find.text('•')), findsNothing);
+    for (final text in [
+      'names are different',
+      'No name to compare',
+      'not the same group',
+      'In both',
+      'also has',
+      'known to be in both',
+      'will be added',
+      'one conversation',
+    ]) {
+      expect(find.textContaining(text), findsNothing, reason: text);
+    }
+  }
+
+  /// The networks badged on the question's two avatars, current side
+  /// first, each badge checked to sit in its avatar's bottom right corner.
+  List<String> dialogBadges(WidgetTester tester) {
+    final badges = find.descendant(
+      of: dialog,
+      matching: find.byType(NetworkBadges),
+    );
+    final avatars = find.descendant(
+      of: dialog,
+      matching: find.byWidgetPredicate(
+        (w) => '${w.key}'.contains('join-avatar-'),
+      ),
+    );
+    expect(badges, findsNWidgets(2));
+    expect(avatars, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      final avatar = tester.getRect(avatars.at(i));
+      final corner = tester.getRect(badges.at(i));
+      expect(corner.right, closeTo(avatar.right + 4, 2));
+      expect(corner.bottom, closeTo(avatar.bottom + 4, 2));
+    }
+    return [
+      for (final badge in tester.widgetList<NetworkBadges>(badges))
+        for (final network in badge.distinct) network.name,
+    ];
+  }
 
   String nextRoom(WidgetTester tester) => tester
       .state<ChatController>(find.byType(ChatPageWithRoom))
@@ -67,6 +127,32 @@ void main() {
     expect(roomsOfNick(), {'!nick:x', '!sms:x'});
     expect(nextRoom(tester), '!nick:x');
   });
+
+  for (final badges in [true, false]) {
+    testWidgets('a row has its network in the avatar\'s corner'
+        '${badges ? '' : ', though the chat list shows none'}', (tester) async {
+      await AppSettings.chatListNetworkBadges.setItem(badges);
+      fix.addNicksSms();
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      final badge = find.descendant(
+        of: row('!sms:x'),
+        matching: find.byType(NetworkBadges),
+      );
+      expect(badge, findsOneWidget);
+      expect(tester.widget<NetworkBadges>(badge).distinct.map((n) => n.name), [
+        'Google Messages',
+      ]);
+      final avatar = tester.getRect(
+        find.descendant(of: row('!sms:x'), matching: find.byType(Avatar)).first,
+      );
+      final corner = tester.getRect(badge);
+      expect(corner.center.dx, greaterThan(avatar.center.dx));
+      expect(corner.center.dy, greaterThan(avatar.center.dy));
+      expect(corner.right, closeTo(avatar.right, 6));
+      expect(corner.bottom, closeTo(avatar.bottom, 6));
+    });
+  }
 
   testWidgets('a query lists every chat of the kind that matches', (
     tester,
@@ -456,11 +542,148 @@ void main() {
     await fix.search(tester, 'lake');
     await tester.tap(find.text('Add'));
     await fix.settle(tester);
-    expect(find.text('Same group?'), findsOneWidget);
-    expect(find.text('Their names are different'), findsOneWidget);
+    expectPlainGroupQuestion(['Weekend crew (iMessage)', 'Lake house (Xbox)']);
     expect(find.textContaining('phone number'), findsNothing);
     await fix.tapText(tester, 'Same group');
     expect(store.contactForRoom('!g1:x')!.rooms, ['!g1:x', '!g2:x']);
+  });
+
+  group('an Xbox group DM in a group\'s sheet', () {
+    final shown = find.byWidgetPredicate(
+      (w) => w is ListTile && '${w.key}'.contains('join-'),
+    );
+
+    Future<void> squadAndXbox({
+      bool listed = false,
+      bool twice = false,
+      bool linked = false,
+    }) async {
+      await fix.squadAndXbox(listed: listed, twice: twice, linked: linked);
+      store = fix.store;
+    }
+
+    for (final listed in [false, true]) {
+      testWidgets('is listed${listed ? ', though m.direct lists it' : ''}', (
+        tester,
+      ) async {
+        await squadAndXbox(listed: listed);
+        await fix.open(tester, room: '!squad:x');
+        await fix.tapPlus(tester);
+        await fix.search(tester, 'yelow');
+        expect(row('!xg:x'), findsOneWidget);
+        expect(
+          find.text('Group with Drewster2461, yelowjackets, runnerkid777'),
+          findsOneWidget,
+        );
+        expect(tester.widget<ListTile>(row('!xg:x')).enabled, isTrue);
+        expect(
+          find.descendant(of: row('!xg:x'), matching: find.byType(GroupAvatar)),
+          findsOneWidget,
+          reason: 'a group shows its members, not initials',
+        );
+        expect(find.text('Add'), findsOneWidget);
+        expect(row('!yelow:x'), findsNothing, reason: 'one-to-one');
+      });
+    }
+
+    testWidgets('two with the same people join as one', (tester) async {
+      await squadAndXbox(twice: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'yelow');
+      expect(shown, findsOneWidget);
+      expect(
+        find.text('Drewster2461, runnerkid777, yelowjackets'),
+        findsOneWidget,
+      );
+      expect(find.text('Has two Xbox chats'), findsNothing);
+      await fix.tapText(tester, 'Add');
+      expect(find.text('Same group?'), findsOneWidget);
+      await fix.tapText(tester, 'Same group');
+      expect(store.contactForRoom('!squad:x')?.rooms.toSet(), {
+        '!squad:x',
+        '!xg:x',
+        '!xg2:x',
+      });
+    });
+
+    testWidgets('is suggested by the people it shares once Drew is linked', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true, linked: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      expect(find.text('Suggested'), findsOneWidget);
+      expect(shown, findsOneWidget);
+      expect(
+        find.text('Drewster2461, runnerkid777, yelowjackets'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: shown, matching: find.byType(GroupAvatar)),
+        findsOneWidget,
+      );
+      expect(tester.widget<ListTile>(shown).subtitle, isNull);
+      expect(find.textContaining('in common'), findsNothing);
+      expect(find.text('Add'), findsOneWidget);
+    });
+
+    testWidgets('a group suggested by name shows its members', (tester) async {
+      fix.addBridgedGroup('!gm:x', 'Google Messages', {
+        '@gmessages_tel=3a+14045550142:x': 'Drew',
+        '@gmessages_tel=3a+14045550101:x': 'Nick',
+      }, name: 'Squad Goals');
+      await squadAndXbox();
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      expect(find.text('Google Messages, same name'), findsOneWidget);
+      expect(
+        find.descendant(of: row('!gm:x'), matching: find.byType(GroupAvatar)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('is not suggested while no one is known to be in both', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      expect(find.text('No suggestions'), findsOneWidget);
+    });
+
+    testWidgets('the question names the two groups and nothing more', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true, linked: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      await fix.tapText(tester, 'Add');
+      expectPlainGroupQuestion([
+        'Squad Goals (iMessage)',
+        'Drewster2461, runnerkid777, yelowjackets (Xbox)',
+      ]);
+      expect(
+        find.descendant(of: dialog, matching: find.byType(GroupAvatar)),
+        findsNWidgets(2),
+        reason: 'both groups show their members, not initials',
+      );
+      expect(dialogBadges(tester), ['iMessage', 'Xbox']);
+    });
+
+    testWidgets('unlinked, the question says nothing about people either', (
+      tester,
+    ) async {
+      await squadAndXbox(twice: true);
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      await fix.search(tester, 'yelow');
+      await fix.tapText(tester, 'Add');
+      expectPlainGroupQuestion([
+        'Squad Goals (iMessage)',
+        'Drewster2461, runnerkid777, yelowjackets (Xbox)',
+      ]);
+    });
   });
 
   testWidgets('a pair marked as different people is asked about', (
@@ -474,6 +697,11 @@ void main() {
     await fix.settle(tester);
     expect(find.text('You said they are not the same person'), findsOneWidget);
     expect(find.text('Their names are different'), findsNothing);
+    expect(
+      find.descendant(of: dialog, matching: find.byType(GroupAvatar)),
+      findsNothing,
+    );
+    expect(dialogBadges(tester), ['iMessage', 'Google Messages']);
     expect(store.stored.dismissedSuggestions, hasLength(1));
     await fix.tapText(tester, 'Same person');
     expect(store.stored.dismissedSuggestions, isEmpty);

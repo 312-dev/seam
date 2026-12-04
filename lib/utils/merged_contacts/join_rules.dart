@@ -4,10 +4,12 @@
 
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/contact_identifiers.dart';
+import 'package:fluffychat/utils/merged_contacts/group_people.dart';
 import 'package:fluffychat/utils/merged_contacts/merge_rules.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/phone_number.dart';
+import 'package:fluffychat/utils/merged_contacts/same_groups.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggester.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
@@ -38,8 +40,8 @@ enum JoinObstacle {
   /// The conversation already has a room on one of the chat's networks.
   networkTaken,
 
-  /// The chat's own merged contact has two rooms on one network, as groups
-  /// with the same people have.
+  /// The chat's own merged contact has two rooms on one network that are
+  /// not groups with the same people (see [haveSamePeople]).
   networkTwice,
 }
 
@@ -69,6 +71,10 @@ class JoinPlan {
   final NameMatch names;
   final IdentifierMatch identifiers;
 
+  /// For groups, who is in both, for [ChatJoinRules.suggestions]; null for
+  /// one-to-one chats and when a member list is not all in memory.
+  final GroupPeople? people;
+
   /// Whether the user said the two are not the same.
   final bool dismissed;
 
@@ -82,6 +88,7 @@ class JoinPlan {
     required this.obstacleNetwork,
     required this.names,
     required this.identifiers,
+    required this.people,
     required this.dismissed,
   });
 
@@ -110,8 +117,10 @@ class JoinPlan {
 /// A chat can be picked when it is joined, bridged (in a network's space),
 /// of the same kind (one-to-one or group) and with someone other than the
 /// user and the bridge bots. It can join when that leaves the conversation
-/// with one room per network. A chat of another merged contact brings all
-/// of that contact's rooms, so every one of them has to pass.
+/// with one room per network, where group rooms with the same people on
+/// one network count as one, as [findSameGroups] makes them one
+/// conversation. A chat of another merged contact brings all of that
+/// contact's rooms, so every one of them has to pass.
 class ChatJoinRules {
   final Client client;
   final Room room;
@@ -133,6 +142,12 @@ class ChatJoinRules {
   late final Set<ContactIdentifier> _currentIdentifiers = _identifiersOf(
     current,
     into,
+  );
+  late final PeopleIndex _people = PeopleIndex(
+    client,
+    spaces: spaces,
+    identifiersOf: _suggestions.identifiersOfUser,
+    contacts: _store.contacts,
   );
 
   /// Whether a chat is suggested for the conversation.
@@ -204,14 +219,18 @@ class ChatJoinRules {
     if (!incoming.every(_canPick)) return null;
 
     final taken = {for (final room in current) spaces[room.id]?.id};
-    final own = <String>{};
+    final own = <String, List<Room>>{};
+    for (final room in incoming) {
+      (own[spaces[room.id]!.id] ??= []).add(room);
+    }
     JoinObstacle? obstacle;
     Room? obstacleNetwork;
     for (final room in incoming) {
       final network = spaces[room.id]!;
+      final there = own[network.id]!;
       if (taken.contains(network.id)) {
         obstacle = JoinObstacle.networkTaken;
-      } else if (!own.add(network.id)) {
+      } else if (there.length > 1 && !haveSamePeople(there)) {
         obstacle = JoinObstacle.networkTwice;
       } else {
         continue;
@@ -240,12 +259,48 @@ class ChatJoinRules {
           : identifiers.any(_currentIdentifiers.contains)
           ? IdentifierMatch.common
           : IdentifierMatch.different,
+      people: isGroup ? _people.compare(current, incoming) : null,
       dismissed: current.any(
         (a) => incoming.any(
           (b) => _dismissed.contains(dismissedPairKey(a.id, b.id)),
         ),
       ),
     );
+  }
+
+  /// The chats suggested for the conversation, as their plans, best first:
+  /// those [isSuggested] names (the same phone number, or a group's same
+  /// name), then, for a group, other groups it shares people with (see
+  /// [GroupPeople.suggests]), most people shared first, then most recent.
+  /// [byPeople] tells the second kind. Chats that cannot join are left out;
+  /// a merged contact comes once.
+  List<({JoinPlan plan, bool byPeople})> suggestions() {
+    final seen = <String>{};
+    final named = <JoinPlan>[];
+    final sharing = <JoinPlan>[];
+    for (final (byPeople, found) in [(false, named), (true, sharing)]) {
+      if (byPeople && !isGroup) break;
+      for (final room in client.rooms) {
+        if (seen.contains(room.id)) continue;
+        if (!byPeople && !isSuggested(room)) continue;
+        final plan = planFor(room);
+        if (plan == null || plan.obstacle != null) continue;
+        if (byPeople && !(plan.people?.suggests ?? false)) continue;
+        seen.addAll(plan.incoming.map((room) => room.id));
+        found.add(plan);
+      }
+    }
+    sharing.sort((a, b) {
+      final shared = b.people!.both.length.compareTo(a.people!.both.length);
+      if (shared != 0) return shared;
+      return b.incoming.first.latestEventReceivedTime.compareTo(
+        a.incoming.first.latestEventReceivedTime,
+      );
+    });
+    return [
+      for (final plan in named) (plan: plan, byPeople: false),
+      for (final plan in sharing) (plan: plan, byPeople: true),
+    ];
   }
 
   /// Every chat that can be picked, as its plan: a merged contact once, and

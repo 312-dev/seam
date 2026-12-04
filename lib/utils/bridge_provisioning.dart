@@ -5,7 +5,8 @@
 /// A client for the provisioning API of the user's own mautrix bridges
 /// (bridgev2, `/_matrix/provision/v3`), which the homeserver's front end
 /// proxies at `{homeserver}/_matrix/client/unstable/net.graysons.bridge/
-/// {name}/v3/...`.
+/// {name}/v3/...`, and for a bridge's own APIs proxied beside it
+/// (`{name}/{api}/...`, see [BridgeProvisioning.request]).
 ///
 /// Requests carry the user's Matrix access token and `user_id`; the bridge
 /// checks the token against the homeserver itself. Plain Dart over
@@ -370,10 +371,13 @@ class BridgeProvisioning {
 
   static const Duration timeout = Duration(seconds: 20);
 
+  /// The proxy's URL for [path] on [bridge]: under the provisioning API's
+  /// `v3` unless [api] names another of the bridge's APIs.
   Uri _url(
     String bridge,
     List<String> path, [
     Map<String, String> query = const {},
+    List<String> api = const ['v3'],
   ]) => homeserver.replace(
     // Every segment is fully escaped, `+` included, so a phone number
     // reaches the bridge as written whatever decodes the path on the way.
@@ -384,7 +388,7 @@ class BridgeProvisioning {
       'unstable',
       'net.graysons.bridge',
       bridge,
-      'v3',
+      ...api,
       ...path,
     ].map(Uri.encodeComponent).join('/'),
     queryParameters: {'user_id': userId, ...query},
@@ -392,7 +396,8 @@ class BridgeProvisioning {
 
   /// Sends one request to [bridge] and reads its JSON answer, giving up
   /// after [limit] ([timeout] by default). Completing [abortTrigger] drops
-  /// the request with an [http.RequestAbortedException].
+  /// the request with an [http.RequestAbortedException]. [path] is under
+  /// the provisioning API unless [api] names another (see [_url]).
   Future<Map<String, Object?>> _send(
     String bridge,
     String method,
@@ -401,12 +406,13 @@ class BridgeProvisioning {
     Object? body,
     Duration limit = timeout,
     Future<void>? abortTrigger,
+    List<String> api = const ['v3'],
   }) async {
     final http.Response response;
     try {
       final request = http.AbortableRequest(
         method,
-        _url(bridge, path, query),
+        _url(bridge, path, query, api),
         abortTrigger: abortTrigger,
       )..headers['Authorization'] = 'Bearer $accessToken';
       if (body != null) {
@@ -606,4 +612,18 @@ class BridgeProvisioning {
       },
     );
   }
+
+  /// One request to an API of [bridge] other than provisioning, which the
+  /// proxy routes the same way (`{bridge}/{api...}/{path...}`) and which
+  /// takes the same token: [api] then [path] follow the bridge's name, and
+  /// the answer is read as a JSON object, an error status throwing a
+  /// [BridgeProvisioningException].
+  Future<Map<String, Object?>> request(
+    String bridge,
+    String method, {
+    required List<String> api,
+    required List<String> path,
+    Map<String, String> query = const {},
+    Object? body,
+  }) => _send(bridge, method, path, query: query, body: body, api: api);
 }

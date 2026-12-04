@@ -67,6 +67,10 @@ import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/utils/scheduled_messages.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
+import 'package:fluffychat/utils/send_warning/inbound.dart';
+import 'package:fluffychat/utils/send_warning/network_warning.dart';
+import 'package:fluffychat/utils/send_warning/send_choices.dart';
+import 'package:fluffychat/utils/send_warning/send_warnings.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/unread_start.dart';
 import 'package:fluffychat/utils/windows_clipboard.dart';
@@ -414,6 +418,74 @@ class ChatController extends State<ChatPageWithRoom>
     ).setSendVia(contact.id, roomId);
   }
 
+  /// The key the send warnings keep this chat's choices under.
+  String get _conversationKey => SendChoices.conversationKey(
+    contactId: widget.contactId,
+    roomId: widget.room.id,
+  );
+
+  /// The user picked [roomId], one of the merged contact's networks, in the
+  /// network button or with the network warning's filled button: the next
+  /// message goes out on it and it becomes the contact's default. For a
+  /// one-to-one contact it also counts as chosen on purpose, which keeps
+  /// the network warning quiet about it until the other person writes
+  /// again (see [confirmSendTarget]).
+  void switchNetwork(String roomId) {
+    final contact = mergedContact;
+    if (contact != null && !contact.isGroup) {
+      SendChoices.recordNetwork(
+        _conversationKey,
+        roomId,
+        lastInboundInMemory(
+          contact.rooms,
+          loaded: timeline?.events ?? const [],
+        ),
+      );
+    }
+    setMergedSendVia(roomId);
+    pickSendViaRoom(roomId);
+  }
+
+  /// Asks the send warnings about a message the composer would send to
+  /// [target] (see [confirmSendTarget]), and returns the room to send it
+  /// to: [target], or the other person's network when the user switched to
+  /// it. Null when nothing may be sent, and the composer keeps what it
+  /// holds. An edit is never asked about. Only a new message in a merged
+  /// one-to-one contact is asked about its network: an answer to a message
+  /// goes out on that message's network, which no other can take.
+  Future<Room?> askBeforeSending(Room target) async {
+    if (editEvent != null) return target;
+    final locals = MatrixLocals(L10n.of(context));
+    final contact = isMerged ? mergedContact : null;
+    final networks = contact == null || contact.isGroup || composerTarget.locked
+        ? null
+        : mergedNetworks(locals);
+    final sendOn = await confirmSendTarget(
+      context,
+      target: target.id,
+      name: contact?.displayName(locals) ?? target.chatDisplayname(locals),
+      roomOf: (id) => id == target.id ? target : sendingClient.getRoomById(id),
+      switchNetwork: switchNetwork,
+      subject: contact == null || networks == null || networks.length < 2
+          ? null
+          : NetworkSubject(
+              conversation: _conversationKey,
+              name: contact.displayName(locals),
+              networks: [
+                for (final network in networks)
+                  SendNetwork(
+                    id: network.room.id,
+                    room: network.room,
+                    name: network.name,
+                  ),
+              ],
+            ),
+      loaded: timeline?.events ?? const [],
+    );
+    if (sendOn == null || !mounted) return null;
+    return sendOn == target.id ? target : _resolveRoom(sendOn);
+  }
+
   final AutoScrollController scrollController = AutoScrollController();
 
   late final FocusNode inputFocus;
@@ -521,7 +593,8 @@ class ChatController extends State<ChatPageWithRoom>
   /// composer stays there and nothing staged goes with it. A reply being
   /// written is answered with it.
   Future<void> sendKeyboardContent(XFile file) async {
-    final target = composerRoom;
+    final target = await askBeforeSending(composerRoom);
+    if (target == null || !mounted) return;
     final inReplyTo = editEvent == null ? replyEvent : null;
     FeedbackCues.instance.messageSent();
     if (inReplyTo != null) setState(() => replyEvent = null);
@@ -977,11 +1050,16 @@ class ChatController extends State<ChatPageWithRoom>
     if (evt is KeyDownEvent &&
         (HardwareKeyboard.instance.isControlPressed ||
             HardwareKeyboard.instance.isMetaPressed)) {
-      if (evt.logicalKey == LogicalKeyboardKey.keyB) {
+      // Bold and italic only where the composer's room keeps them; in a
+      // bridged chat whose network drops them the keys do nothing.
+      final composerFeatures = RoomFeatures.of(composerRoom);
+      if (evt.logicalKey == LogicalKeyboardKey.keyB &&
+          composerFeatures.allowsFormatting(FormattingFeature.bold)) {
         _wrapSelectedText('**', '**');
         return KeyEventResult.handled;
       }
-      if (evt.logicalKey == LogicalKeyboardKey.keyI) {
+      if (evt.logicalKey == LogicalKeyboardKey.keyI &&
+          composerFeatures.allowsFormatting(FormattingFeature.italic)) {
         _wrapSelectedText('*', '*');
         return KeyEventResult.handled;
       }
@@ -1783,10 +1861,22 @@ class ChatController extends State<ChatPageWithRoom>
         canSchedule: () => room.client.canScheduleMessages,
       );
 
-  /// Sends what is in the composer, with [effect] when one is given. Text
-  /// typed with staged attachments is their caption and goes out on the
-  /// last of them, with the reply, as one message (see [sendAttachments]).
+  /// Sends what is in the composer, with [effect] when one is given, once
+  /// the send warnings allow it ([askBeforeSending]). Text typed with
+  /// staged attachments is their caption and goes out on the last of them,
+  /// with the reply, as one message (see [sendAttachments]).
   Future<void> send({MessageEffect? effect}) async {
+    // Taken once: the reply, edit or picked network can change while the
+    // dialogs below are open, and the message must go where the composer
+    // showed when the user pressed send, or where a send warning switched
+    // it to. The warnings come first, so one dismissed leaves the composer
+    // as it was.
+    final hasContent =
+        sendController.text.trim().isNotEmpty || pendingAttachments.isNotEmpty;
+    final target = hasContent
+        ? await askBeforeSending(composerRoom)
+        : composerRoom;
+    if (target == null || !mounted) return;
     // An emoticon the message ends with, which no space after it has
     // converted yet.
     if (AppSettings.convertEmoticons.value) {
@@ -1798,10 +1888,6 @@ class ChatController extends State<ChatPageWithRoom>
         );
       }
     }
-    // Taken once: the reply, edit or picked network can change while the
-    // dialogs below are open, and the message must go where the composer
-    // showed when the user pressed send.
-    final target = composerRoom;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
     final sentAttachments = pendingAttachments.isNotEmpty;
@@ -2102,7 +2188,8 @@ class ChatController extends State<ChatPageWithRoom>
     List<int> waveform,
     String fileName,
   ) async {
-    final target = composerRoom;
+    final target = await askBeforeSending(composerRoom);
+    if (target == null || !mounted) return;
     final proceed = await showTrustUserInRoomDialog(context, target);
     if (!mounted || !proceed) return;
     final scaffoldMessenger = ScaffoldMessenger.of(context);
@@ -2388,12 +2475,19 @@ class ChatController extends State<ChatPageWithRoom>
     }
   }
 
-  Future<void> redactEventsAction() async {
+  /// Redacts [actionEvents] after asking for a reason, under the title of
+  /// [redactLabel], or, [forMe], after a question that says the message
+  /// goes for the user alone (the Delete action, see
+  /// [canDeleteSelectedEventsForMe]).
+  Future<void> redactEventsAction({bool forMe = false}) async {
     final events = List<Event>.of(actionEvents);
-    final reasonInput = events.any((event) => event.status.isSent)
+    final title = redactLabel(L10n.of(context));
+    final reasonInput = forMe
+        ? await _confirmDeleteForMe()
+        : events.any((event) => event.status.isSent)
         ? await showTextInputDialog(
             context: context,
-            title: L10n.of(context).redactMessage,
+            title: title,
             message: L10n.of(context).redactMessageDescription,
             isDestructive: true,
             hintText: L10n.of(context).optionalRedactReason,
@@ -2447,13 +2541,56 @@ class ChatController extends State<ChatPageWithRoom>
     });
   }
 
+  /// Asks before deleting for the user alone: an empty reason once the user
+  /// agrees, null when they do not.
+  Future<String?> _confirmDeleteForMe() async {
+    final l10n = L10n.of(context);
+    final consent = await showOkCancelAlertDialog(
+      context: context,
+      title: l10n.deleteForMe,
+      message: l10n.deleteForMeDescription,
+      okLabel: l10n.delete,
+      cancelLabel: l10n.cancel,
+      isDestructive: true,
+    );
+    return consent == OkCancelResult.ok ? '' : null;
+  }
+
   List<Client?> get currentRoomBundle {
     final clients = Matrix.of(context).currentBundle!;
     clients.removeWhere((c) => c!.getRoomById(roomId) == null);
     return clients;
   }
 
-  bool get canRedactSelectedEvents {
+  /// Whether Undo send (Remove, on someone else's message) is offered for
+  /// [actionEvents]: each is sent, the user may redact it, and its room's
+  /// bridge deletes it for everyone on the network now (see
+  /// [RoomFeatures.allowsDeleteOf]).
+  bool get canRedactSelectedEvents => _mayRedactSelectedEvents(
+    (event) => RoomFeatures.of(event.room).allowsDeleteOf(event.originServerTs),
+  );
+
+  /// What the redaction of [actionEvents] is called: Undo send when they
+  /// are all the user's own messages, Remove when any is someone else's,
+  /// which only a moderator may redact.
+  String redactLabel(L10n l10n) =>
+      actionEvents.every(
+        (event) => currentRoomBundle.any((cl) => cl?.userID == event.senderId),
+      )
+      ? l10n.undoSend
+      : l10n.removeMessage;
+
+  /// Whether Delete, for the user alone, is offered for [actionEvents]:
+  /// each is sent, the user may redact it, and its room's bridge deletes
+  /// messages for the user alone rather than for everyone (see
+  /// [RoomFeatures.allowsDeleteForMe]). It redacts, as Undo send does.
+  bool get canDeleteSelectedEventsForMe => _mayRedactSelectedEvents(
+    (event) => RoomFeatures.of(event.room).allowsDeleteForMe,
+  );
+
+  /// Whether every one of [actionEvents] is sent, the user may redact it,
+  /// and [bridgeTakes] it.
+  bool _mayRedactSelectedEvents(bool Function(Event event) bridgeTakes) {
     if (isArchived) return false;
     final clients = Matrix.of(context).currentBundle;
     for (final event in actionEvents) {
@@ -2462,6 +2599,7 @@ class ChatController extends State<ChatPageWithRoom>
           !(clients!.any((cl) => event.senderId == cl!.userID))) {
         return false;
       }
+      if (!bridgeTakes(event)) return false;
     }
     return true;
   }
@@ -2481,12 +2619,33 @@ class ChatController extends State<ChatPageWithRoom>
     return true;
   }
 
+  /// Whether Edit is offered for [actionEvents]: one sent message of the
+  /// user's that its room's bridge takes an edit of now (see
+  /// [bridgeAllowsEdit]).
   bool get canEditSelectedEvents {
     final events = actionEvents;
     if (isArchived || events.length != 1 || !events.first.status.isSent) {
       return false;
     }
-    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID);
+    return currentRoomBundle.any((cl) => events.first.senderId == cl!.userID) &&
+        bridgeAllowsEdit(events.first);
+  }
+
+  /// Whether the bridge of [event]'s room takes an edit of it now: edits
+  /// are supported, and [event] is within the room's `edit_max_age` and
+  /// has had fewer than `edit_max_count` edits from its sender (see
+  /// [RoomFeatures.allowsEditOf]). True in a room without a bridge's
+  /// features.
+  bool bridgeAllowsEdit(Event event) {
+    final features = RoomFeatures.of(event.room);
+    final timeline = this.timeline;
+    final editCount = features.editMaxCount == null || timeline == null
+        ? 0
+        : event
+              .aggregatedEvents(timeline, RelationshipTypes.edit)
+              .where((edit) => edit.senderId == event.senderId)
+              .length;
+    return features.allowsEditOf(event.originServerTs, editCount: editCount);
   }
 
   Future<void> forwardEventsAction() async {
@@ -2934,7 +3093,9 @@ class ChatController extends State<ChatPageWithRoom>
           currentRoomBundle.any((c) => c?.userID == e.senderId),
     );
 
-    if (lastOwnMessage == null) return;
+    // Where the bridge takes no edit of it, Up does nothing, as the
+    // message's menu then has no Edit.
+    if (lastOwnMessage == null || !bridgeAllowsEdit(lastOwnMessage)) return;
 
     _startEditingEvent(lastOwnMessage);
   }

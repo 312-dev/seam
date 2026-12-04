@@ -1318,7 +1318,7 @@ void main() {
       // Google Messages answered it does not reach them, but iMessage
       // failing is no "not found": nothing is picked and send stays off.
       expect(
-        find.text("Couldn't check +1 404 555 0199 on iMessage: lookup refused"),
+        find.text("Couldn't check (404) 555-0199 on iMessage: lookup refused"),
         findsOneWidget,
       );
       expect(find.text("Couldn't check this person"), findsOneWidget);
@@ -1377,7 +1377,7 @@ void main() {
       expect(delivery.resolved, contains('gmessages +14045550199'));
       expect(
         find.text(
-          "Couldn't check +1 404 555 0199 on iMessage: you left your chat "
+          "Couldn't check (404) 555-0199 on iMessage: you left your chat "
           'with them. Try again to start a new one',
         ),
         findsOneWidget,
@@ -1467,7 +1467,7 @@ void main() {
         find.descendant(
           of: line,
           matching: find.textContaining(
-            "Couldn't check +1 404 555 0199 on Google Messages: ",
+            "Couldn't check (404) 555-0199 on Google Messages: ",
           ),
         ),
         findsOneWidget,

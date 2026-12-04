@@ -14,6 +14,7 @@ import 'package:fluffychat/utils/group_members_collage.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -307,11 +308,7 @@ class CarAppBridge {
       'group': newest.isGroupChat,
       // Pictures and names are looked up in [_finish] once the
       // conversation makes the list.
-      'icon': (
-        client,
-        newest.avatar,
-        GroupAvatar.shows(newest) ? newest : null,
-      ),
+      'icon': (client, newest, GroupAvatar.shows(newest) ? newest : null),
       'self': {'name': newest, 'key': client.userID},
       'messages': [
         for (final CarMessage(:event, :body, :read) in shown)
@@ -331,11 +328,11 @@ class CarAppBridge {
   /// yet, so names come from the database (or the server) instead of
   /// showing bare user IDs.
   static Future<void> _finish(Map<String, Object?> conversation) async {
-    final (client, avatar, collageRoom) =
-        conversation['icon'] as (Client, Uri?, Room?);
+    final (client, iconRoom, collageRoom) =
+        conversation['icon'] as (Client, Room, Room?);
     conversation['icon'] = await _icon(
       client,
-      avatar,
+      iconRoom,
       conversation['title'] as String,
       collageRoom,
     );
@@ -359,25 +356,32 @@ class CarAppBridge {
       .requestUser(userId, ignoreErrors: true, requestProfile: false)
       .timeout(const Duration(seconds: 2), onTimeout: () => null);
 
-  /// The conversation's picture: its avatar, else for a group without one
-  /// (given as [collageRoom]) a collage of its members as the app shows,
-  /// else its initials.
+  /// The conversation's picture, as its notifications show it: for a
+  /// person their address book photo, else the picture of the network last
+  /// talked on that has one ([personPictureBytes]); for a group its avatar,
+  /// else (given as [collageRoom]) a collage of its members as the app
+  /// shows; else its initials.
   static Future<Uint8List?> _icon(
     Client client,
-    Uri? avatar,
+    Room room,
     String title,
     Room? collageRoom,
   ) async {
-    if (avatar == null && collageRoom != null) {
+    if (collageRoom != null) {
       final collage = await _collage(client, collageRoom);
       if (collage != null) return collage;
     }
-    final key = avatar?.toString() ?? 'initials:$title';
+    final picture = await personPictureBytes(
+      room,
+      client.tryDownloadNotificationAvatar,
+    );
+    if (picture != null) return picture;
+    final key = 'initials:$title';
     if (_iconCache.containsKey(key)) return _iconCache[key];
-    final bytes = await (avatar == null
-        ? renderFallbackAvatar(title, size: notificationAvatarDimension)
-        : client.tryDownloadNotificationAvatar(avatar));
-    return _iconCache[key] = bytes;
+    return _iconCache[key] = await renderFallbackAvatar(
+      title,
+      size: notificationAvatarDimension,
+    );
   }
 
   /// The member collage of [room], or null when fewer than two members can
@@ -416,6 +420,7 @@ class CarAppBridge {
             : room.lastEvent?.originServerTs,
     }, sendVia: contact?.sendViaIn(rooms.map((r) => r.id).toList()));
     final target = client.getRoomById(targetId) ?? rooms.first;
+    // Sent at once: the car has no screen for the send warnings.
     await target.sendTextWithMentions(
       text,
       parseCommands: false,

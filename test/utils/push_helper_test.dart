@@ -5,14 +5,17 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_conversation_notifications.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
@@ -1107,6 +1110,78 @@ void main() {
       expect(line.person!.name, 'Drew');
     },
   );
+
+  group('a one-to-one chat\'s notification', () {
+    late Directory photos;
+    final photo = Uint8List.fromList(List.generate(48, (i) => i * 5));
+
+    setUp(() async {
+      photos = Directory.systemTemp.createTempSync('address_book_photos');
+      AddressBookPhotos.debugDirectory = photos;
+      AddressBookPhotos.debugReset();
+      final room = _knownRoom(client);
+      // Drew's chat, with a picture of its own on the network.
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomAvatar,
+          content: {'url': 'mxc://example.org/drew'},
+          senderId: _drew,
+          stateKey: '',
+        ),
+      );
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          _drew: [_roomId],
+        },
+      );
+      // The bridge's profile gives Drew's number, as the app cached it.
+      await (await AppSettings.init(loadWebConfigFile: false)).setString(
+        'chat.fluffy.merged_contacts.profile.$_drew',
+        jsonEncode({
+          'fetched': DateTime.now().millisecondsSinceEpoch,
+          'value': ['tel:+14045550123'],
+        }),
+      );
+      client.loadEvent = () async => _message(room, 'On my way');
+    });
+
+    tearDown(() {
+      AddressBookPhotos.debugDirectory = null;
+      AddressBookPhotos.debugReset();
+      photos.deleteSync(recursive: true);
+    });
+
+    const withEvent = PushNotification(
+      devices: _devices,
+      roomId: _roomId,
+      eventId: r'$event',
+    );
+
+    Uint8List? senderIcon() =>
+        ((plugin.notifications.single.details!.android!.styleInformation!
+                        as MessagingStyleInformation)
+                    .messages!
+                    .single
+                    .person!
+                    .icon
+                as ByteArrayAndroidIcon?)
+            ?.data;
+
+    test('shows the person\'s address book photo, read from the app\'s '
+        'storage in a fresh isolate', () async {
+      await AddressBookPhotos.keep({'+14045550123': photo});
+      AddressBookPhotos.debugReset();
+      await push(withEvent);
+      expect(senderIcon(), photo);
+    });
+
+    test('without one, the network\'s picture or initials', () async {
+      await push(withEvent);
+      expect(senderIcon(), isNotNull);
+      expect(senderIcon(), isNot(photo));
+    });
+  });
 
   group('push with an event', () {
     test('shows the fallback when loading the event fails', () async {

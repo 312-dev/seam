@@ -100,12 +100,44 @@ Derived, never stored:
 
 - last event: newest `lastEvent` across rooms
 - unread and highlight counts: sums; `isUnread` if any room is
-- avatar: from the `send_via` room
+- avatar: the picture of the network last talked on that has one: the
+  rooms newest activity first, either direction, the first with a picture
+  (`networkPictureOf` in `lib/utils/merged_contacts/person_photo.dart`)
 - name: `name` when the user set it, else the `send_via` room's name, or
   for group chats the live name (`liveGroupName`)
 - networks: the bridge each room belongs to, for badges (from the room's
   parent space, the same source as the chat list's corner badge)
 - muted: only if every room is muted
+
+### Whose picture shows for a person (`lib/utils/merged_contacts/person_photo.dart`)
+
+One rule wherever a person's picture shows: New Chat's rows, the chat
+list, a chat's header and details, Android notifications (the
+MessagingStyle people, the conversation shortcut, so the bubble and
+Android Auto too), the iOS notifications the app shows itself, and Windows
+toasts.
+
+1. Their photo in the phone's address book. `PhoneContacts.load` reads
+   each entry's thumbnail with the same permission as its numbers, at the
+   app's start and each time New Chat opens, and `AddressBookPhotos` keeps
+   them in the app's own support directory under each of the entry's
+   numbers (E.164) and emails (lower case), with those read into memory
+   for the screens. A notification in a background isolate reads the file,
+   never the address book. They are dropped when the permission is gone or
+   the user declines it, and never leave the device. A person is matched
+   by every number and email Seam knows them by (`personIdentifiersOf`:
+   the bridges' profile identifiers, as the merge suggestions use, and a
+   merged contact's stored identifier).
+2. Else the picture of the network last talked on that has one, then the
+   older networks: `networkPictureOf` over a merged contact's rooms, or the
+   one chat. In New Chat, a row with no chat picture takes a bridge's
+   picture of the person in the switcher's network order.
+3. Else their initials.
+
+Group chats have no address book photo; a merged group's picture follows
+rule 2. On Windows there is no address book, so rule 2 decides. The iOS
+notification service extension, which shows pushes while the app is not
+running, does not read the address book or the app's photos yet.
 
 ### MergedTimeline (`lib/utils/merged_contacts/merged_timeline.dart`)
 
@@ -210,6 +242,79 @@ otherwise, or over the room's `max_size`, nothing is sent and a snackbar names
 what the chat accepts. A caption the room refuses is sent as its own text
 message after the media. A room without the event behaves as before.
 
+### Send warnings (`lib/utils/send_warning/`)
+
+Before a message goes out, `confirmSendTarget` (`send_warnings.dart`) asks
+when it would leave somewhere the other person did not last reach the
+user: a Material dialog (`lib/widgets/send_warning_dialog.dart`) with three
+buttons, the filled one sending where they reached the user, one sending
+as it would have gone, and Cancel, and a "Don't ask again" checkbox. Side
+by side they read Cancel, then the other two with the filled one at the
+trailing edge; stacked, as on a phone, the filled one is on top and Cancel
+last. Its text names networks and addresses in words, with no logos. Both
+warnings are one switch, "Ask before switching" (Settings > Chat >
+Sending, `AppSettings.warnBeforeSendingElsewhere`, on by default), which
+either dialog's checkbox turns off whichever button is pressed. Cancel, or
+the dialog dismissed (Escape, Back, a tap outside), sends nothing, and the
+composer keeps the message.
+
+- Network warning: a new message in a merged one-to-one contact, or to
+  one person in New chat, going out on another network than that of the
+  person's newest message across their chats (`lastInboundMessage` in
+  `inbound.dart`: their messages, stickers and polls, not the user's own
+  from any device nor the bridge bot's; a chat whose last event is the
+  user's own is looked up in the timeline loaded, then in the events
+  stored on the device). The dialog reads "Send with Google Messages?",
+  "Sal's last message came from iMessage.", with "Send with iMessage",
+  which switches to their network as the network button does (as the
+  contact's default too) and sends there, "Send with Google Messages",
+  which sends as it would have gone, and Cancel. A reply, thread reply or
+  edit is not asked about, as it goes out on its message's network; nor is
+  a group, a chat that is not merged, or a room shown on its own
+  (`?single=1`), each of which has one network.
+- On purpose: a network picked in the chat's network button (a tap in
+  the menu or the long-press flip), in New chat's switcher or a row's
+  network pill, or sent on with the warning's "Send with" it, is noted
+  for the
+  conversation (`SendChoices`, by merged contact, else by chat) with the
+  person's newest message known then. It keeps the warning quiet about
+  that network until they write again from any network: a message other
+  than that one, and newer. A network that became the one used some other
+  way is not on purpose and still asks: the default set in the manage
+  sheet, New chat's latest-activity default after the user wrote from
+  another app, `last_received` mode. The notes are kept on the device
+  (`AppSettings.sendWarningChoices`), not synced.
+- Address warning: an iMessage chat can send from either of the user's
+  addresses, a phone number or an email. The bridge says which in the
+  `net.graysons.imessage.handles` room state (a draft contract; every name
+  it defines is in `imessage_handles_contract.dart`, sent by the bridge
+  bot): `addressed_handle`, the user's address the person last wrote to,
+  and `send_handle`, the one the next message goes out from. A message in
+  a one-to-one chat, replies included, asks when both are known and
+  differ, unless `chosen_by` is `client` or Seam noted that address for
+  the chat since the person last wrote there ("Use" with that address
+  notes it). The dialog reads "Different address", "Sal messaged you at
+  (404) 555-0112, but this reply would come from gray@example.com.", with
+  "Use (404) 555-0112", "Use gray@example.com" and Cancel; phone numbers
+  show as the app formats them everywhere (`formatPhoneForDisplay`, below).
+  "Use" with the address they wrote to sends `PUT .../net.graysons.bridge/
+  imessage/net.graysons.imessage/v1/send_handle?room_id=...` with the address
+  (the provisioning proxy and token) and sends once it answers 200: the
+  bridge stores the choice before answering and reads it for each message,
+  so the message goes out from the new address without waiting for the
+  changed state event, and until that event syncs the answer stands in for
+  it. A 400 (an address the account cannot send from, or an email in an SMS
+  chat), a 404 (a chat the bridge does not know), an answer that still
+  sends from the other address, or no answer shows a snackbar and sends
+  nothing.
+- Asked from the chat's send (text, attachments, effects), voice messages,
+  stickers and keyboard-inserted GIFs, and New chat's send. Never asked,
+  so never held up: a reply from a notification (Android, which Android
+  Auto and Google Assistant reply through; iOS; macOS; a Windows toast),
+  Mark as read, a reply from the car app, a failed message tried again,
+  and a scheduled message (sent by the homeserver, or at once from its
+  sheet). Locations and polls are not asked about either.
+
 ### Same-people groups (`lib/utils/merged_contacts/same_groups.dart`)
 
 A network can keep several threads with the same people (iMessage does),
@@ -252,7 +357,8 @@ conversation without the user doing anything (`findSameGroups`):
 - Adding a chat to it with the chat's "+" stores a contact made of its
   rooms and the added one, with no name of its own, and the conversation
   opens under the new contact's route. The automatic one is not made again,
-  as its rooms now belong to a contact the user made.
+  as its rooms now belong to a contact the user made. Added the other way,
+  to another network's group, it joins whole, all its rooms together.
 - The chat list badges it as its one network, and the chat's network
   switcher shows that network once, for the room the next message goes
   to. A group conversation without a picture shows its members, as a
@@ -262,12 +368,16 @@ conversation without the user doing anything (`findSameGroups`):
 
 Groups direct chats that share an identifier and never merges without the
 user. A direct chat here is a one-to-one chat by `RoomKind.isOneToOne`
-(`lib/utils/room_kind.dart`), the rule every screen uses: the bridge's
-`com.beeper.room_type` (`dm` or `group`) in its `m.bridge` state when it
-names one, else `m.direct`. Suggestions take only `isMergeableOneToOne`
-chats: the bridge says `dm`, or `m.direct` lists the chat and exactly one
-other person is in it, so a group that `m.direct` lists by mistake is never
-suggested. Service members (`io.element.functional_members`, and the bridge
+(`lib/utils/room_kind.dart`), the rule every screen uses: what the bridge
+says in its `m.bridge` state when it names a type, else `m.direct`. A
+bridgev2 bridge writes `com.beeper.room_type.v2` (`dm`, `group_dm`, ...)
+and also the legacy `com.beeper.room_type: dm` for a group DM such as an
+Xbox group, so v2 decides when it is there, and only its `dm` is
+one-to-one; else the legacy key, `dm` or `group`
+(`RoomBridge.oneToOne`). Suggestions take only `isMergeableOneToOne`
+chats: the bridge says one-to-one, or `m.direct` lists the chat and
+exactly one other person is in it, so a group that `m.direct` lists by
+mistake is never suggested. Service members (`io.element.functional_members`, and the bridge
 bot, which stays joined in every portal) are not people: they never count,
 name a chat, type or read. Each chat is matched on two things: its display name, and a primary
 identifier, the first one available in this order:
@@ -294,7 +404,7 @@ the number in the user ID, another shows only the contact's name. A group
 that shares a phone number or email is a strong suggestion; one that shares
 only a name is weak, since two people can share a name. Both are offered in
 the banner, strong ones first. The identifier a suggestion matched on is
-shown with it ("Same number: +1 404 ..."). Dismissals are stored in
+shown with it ("Same number: (404) 555-..."). Dismissals are stored in
 `dismissed_suggestions`; joining such a pair from the chat's "+" takes the dismissal back.
 
 #### Phone number normalisation
@@ -321,6 +431,23 @@ read.
 Comparison is exact on the normalised form. A full library (libphonenumber)
 is not needed for this and would add size; the function is small and unit
 tested with each bridge's real formats.
+
+Numbers are shown to people through one function, `formatPhoneForDisplay`:
+in the national format when the number is from the user's own region, in
+the international format otherwise. The region is the one picked in the
+merged contacts settings, else the device locale's country
+(`phoneDisplayRegion`); with neither, every number is international. Only
++1 numbers have their layout here: "(404) 555-0122" at home, "+1
+404-555-0122" from elsewhere. Other countries group their digits in ways
+that would need per-country tables, so they show the international way
+with the country code apart and the rest as is ("+44 2079460958"). A
+number that is not E.164 is shown as given. Stored and sent numbers stay
+E.164. It feeds every number shown: New chat's rows (the name of a number
+typed or of an unnamed address book entry, the second line, the "Couldn't
+check" lines) and Add people's, the chat's network menu and Chat
+details' network rows, the "Same number" of a merge suggestion, the line
+under a bridged person's name (member lists, the group's people), and the
+address warning.
 
 The matched identifier is also saved on the contact as `identifier`
 (`{"type": "phone", "value": "+1404..."}`), so a new chat with the same
@@ -453,8 +580,17 @@ pass.
 - "Add network", the dashed "+" at the end of the app bar's network menu,
   opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
   a dialog in a wide window). It always opens: a search field on top, not
-  focused, and with an empty query the chats `mergeCandidateTest` suggests,
-  each saying why ("Google Messages, same number"), or "No suggestions". A
+  focused, and with an empty query the suggestions of
+  `ChatJoinRules.suggestions`, or "No suggestions": first the chats
+  `mergeCandidateTest` names, each saying why ("Google Messages, same
+  number"), then, for a group, other networks' groups that share people
+  with it (see "People in both groups" below), most people shared first,
+  then most recently active, with no line under their name. Every row's
+  avatar (`JoinAvatar`, also the question's below) is the chat list's: a
+  group without a picture shows its members (`GroupAvatar`, for a merged
+  contact its `sendViaRoom`). Its networks (`NetworkBadges`) are always in
+  the avatar's bottom right corner, even with the chat list's network
+  badges turned off. A
   query lists under "All chats" every joined chat of the same kind (one-to-one
   or group) whose name, merged contact name, other person's user ID, phone
   number (however it is typed) or email matches. Never listed: the
@@ -470,7 +606,11 @@ pass.
   chat of another merged contact is listed once, under that contact's name,
   and brings all of that contact's rooms; it is greyed when any of them is
   on a network the conversation has, or when the contact has two rooms on
-  one network (same-people groups), "Has two Xbox chats". Such a greyed
+  one network that are not groups with the same people, "Has two Xbox
+  chats". Groups on one bridge with the same people (`haveSamePeople`, the
+  rule of "Same-people groups") count as that network's one room, so an
+  automatic same-people contact joins whole and its rooms stay one
+  conversation together. Such a greyed
   contact can still be tapped: it asks to unmerge it (the same question and
   `unmerge(contactId)` as everywhere, see below) and, once
   unmerged, the search lists its chats one by one, those the query matches,
@@ -493,17 +633,33 @@ pass.
   an address, punctuation or what an unnamed chat shows never matches.
   Groups go by name alone. An unlikely pair, a pair in
   `dismissed_suggestions`, and a chat that brings another contact along are
-  asked about first: "Same person?" ("Same group?") with both avatars,
-  names and networks, the reasons that hold ("Their names are different",
-  "No name to compare", "No phone number or email in common" when both
-  sides have some, "No phone number or email to compare" when a side has
-  none, "You said they are not the same person"), every chat that comes
-  along, and Cancel / Same person. Nothing is focused, so Enter does not
+  asked about first: "Same person?" with both avatars (`JoinAvatar`, as in
+  the sheet), names and networks, the reasons that hold ("Their names are
+  different", "No name to compare", "No phone number or email in common"
+  when both sides have some, "No phone number or email to compare" when a
+  side has none, "You said they are not the same person"), every chat that
+  comes along, and Cancel / Same person. "Same group?" is shorter: both
+  avatars, both names with their networks, "Their messages will show
+  together. You can separate them later." and Cancel / Same group, with no
+  reasons, people or chats listed. Nothing is focused, so Enter does not
   confirm, and the confirming button ignores presses for 400 ms after the
   dialog opens, so the second press of a double press on Add confirms
   nothing. A likely pair joins at once. A join stores no `identifier`, and
   drops the dismissed pairs among the contact's rooms in the same write;
   `MergedContactsData.reconcile` keeps them dropped against an older copy.
+- People in both groups (`lib/utils/merged_contacts/group_people.dart`):
+  `PeopleIndex` decides who is the same person across networks: the same
+  user ID, the other people of one-to-one chats merged into one contact,
+  users who share a phone number or email (`identifiersOfUser`), and
+  failing those one leftover on each side with the same normalized name,
+  unique on both. `compare` gives a `GroupPeople` (`JoinPlan.people`):
+  `both`, the people in both groups by display name, and `knownThere`, how
+  many of the current group are in both or have a one-to-one chat on the
+  other group's network. It decides suggestions only; nothing shows it. A group is suggested by people (`suggests`) when it
+  shares two or more, or one or more when that is everyone of the current
+  group known on its network: one shared friend is common to many groups,
+  so one counts only when no one else could have been checked. Members
+  not all in memory give no comparison.
 - Joining keeps the network the next message goes out on for a contact in
   `preferred` mode and for a single chat (its room becomes `send_via`). In
   `last_received` mode the next message follows the newest incoming
@@ -629,12 +785,18 @@ same `id`) is one entry, the record with more fields
 (`BridgeUser.fullerWith`), since the contact list may leave out an
 avatar the search has.
 
-Rows are only joined where the user linked them: a merged contact is
-one row, and a bridge contact joins the chat with its own ghost (the
-same Matrix ID). Other chats and address book entries with the same
-number, email or name stay rows of their own; linking them is offered
-in the chat list. Each row ends with the logos of the networks that
-reach the person. A typed phone number nobody has gets a row of its own
+A merged contact is one row. Chats are never joined to each other:
+chats with the same number on different networks are linked only by the
+user, in the chat list, so each stays a row of its own. A bridge contact
+joins the chat that is the same account on its network: the chat with
+its own ghost (the same Matrix ID), else a chat on that bridge's network
+with the same number or email, since a network may know one person by
+more than one ID (Google Messages can give a person's contact list
+entry and the chat with them different participants). An
+address book entry joins the one row with its number or email, and is a
+row of its own when several rows have it. Every person row shows the
+person's number, else their email, under the name, a chat's included.
+Each row ends with the logos of the networks that reach the person. A typed phone number nobody has gets a row of its own
 (Add people also gives a typed email one).
 
 While nobody is in the To field, the first three rows with a phone number
@@ -671,6 +833,8 @@ as its logo and name with the one a tap starts on checked; then, faded,
 A tap on the row starts the conversation on the pill's network; a
 network picked in the menu starts it on that network, and for a merged
 contact makes it the contact's default, as the header's switcher does.
+A network picked in the menu or the switcher is chosen on purpose for the
+network warning (see "Send warnings"); the one a tap starts on is not.
 
 While a name is typed, the suggestions cover the conversation. A tap on
 a row, or Enter (the top row for the typed text, a typed number or email
@@ -725,7 +889,8 @@ default), else the first; picking another moves the conversation,
 the composer's hint and the send button's network colour to it, and for a
 merged contact makes it the contact's default as in the chat. With one
 network there is no switcher and no line under the To field; the
-composer's hint names the network. Nothing asks for a network on send.
+composer's hint names the network. Send asks about the network only when
+the person last wrote on another one (see "Send warnings").
 
 #### One person
 
@@ -836,6 +1001,50 @@ reason, the ones added leave the chips, and the page stays. A refusal the
 bridge makes after the invite (a carrier group on the iMessage bridge) is
 a notice in the chat, not seen by the page.
 
+### What a bridged chat offers
+
+A chat offers only the actions its bridge says the network supports, from
+the room's `com.beeper.room_features` event (`RoomFeatures` in
+`lib/utils/room_features.dart`, after mautrix-go's `RoomFeatures` struct);
+one it does not support is left out, never shown disabled. A room without
+the event (a plain Matrix room, or a bridge that publishes none, such as
+the legacy Discord bridge) offers everything. In a room with the event, an
+action shows at level 1 (partial) or 2 (full); a member the event leaves
+out is mautrix-go's zero value, 0, and hides it, while a missing `max_*`
+member means no limit. The features are read on every build and each time
+a menu opens, so a new declaration shows in the open chat, and the time
+limits count from the message's `origin_server_ts` when the menu opens. An
+action on a message follows that message's own room, which in a merged
+contact need not be the composer's; the attachment panel and the
+formatting keys follow the composer's room.
+
+| Action | Where | Member |
+|---|---|---|
+| Reply | message menu, selection bar, swipe, media viewer | `reply` |
+| Reply in thread | message menu, selection app bar | `thread` |
+| Edit | message menu, selection app bar, Up in an empty composer | `edit`, `edit_max_age`, `edit_max_count` |
+| Undo send (the user's message), Remove (a moderator, someone else's) | message menu, selection app bar | `delete`, `delete_max_age` |
+| Delete (for the user alone) | message menu, selection app bar | `delete_for_me` where `delete` is not offered |
+| Reactions | menu pill, reaction row under a selected message, double tap | `reaction`; `allowed_reactions` (only those emoji, no any-emoji button); `custom_emoji_reactions` (the Stickers tab) |
+| Location, Poll | attachment panel | `location_message`, `poll` |
+| Ctrl/Cmd+B, Ctrl/Cmd+I | composer | `formatting` `bold`, `italic` |
+
+Delete redacts, as Undo send does: a redaction is all a bridge is sent,
+and it does with one what its network does, which on Google Messages is to
+remove the message from the user's phone while the other person keeps
+theirs. So a room that deletes for everyone offers Undo send alone, even if
+it also declares `delete_for_me`, and a plain Matrix room offers Undo send
+(or Remove) and no Delete.
+
+Seam-wide actions stay in every bridged chat, whatever the event says:
+Pin (a message or a chat) and Mark as unread sync across the user's Seam
+devices through the homeserver and are not network actions. Archive and
+Delete conversation in the chat list are Seam's own account data markers
+(`lib/utils/chat_visibility.dart`), which no bridge sees, so the event's
+`archive` and `delete_chat` do not apply to them either. `mark_as_unread`,
+`read_receipts`, `typing_notifications`, `max_text_length` and
+`reaction_count` are read, and nothing in the app acts on them.
+
 ### Sharing and forwarding
 
 Messages forwarded from a chat and an image forwarded from the image viewer
@@ -935,10 +1144,11 @@ The share sheet:
   reaches there (the phone number, email address or name Chat details
   shows, or a group's number of people), the current one checked and the
   contact's default marked "Default", then "Add network", which opens the
-  sheet to join another chat. Picking a network switches to it and keeps it
-  as the contact's network. With exactly two networks a long press flips
-  straight to the other one, with a selection tick (`docs/haptics.md`);
-  otherwise a long press opens the menu. A chat that is not merged shows
+  sheet to join another chat. Picking a network switches to it, keeps it
+  as the contact's network, and counts as chosen on purpose for the
+  network warning (see "Send warnings"). With exactly two networks a long
+  press flips straight to the other one, with a selection tick
+  (`docs/haptics.md`); otherwise a long press opens the menu. A chat that is not merged shows
   its own network the same way, and a member room opened on its own
   (`?single=1`) has a network menu under its title that switches to the
   contact's other rooms.
@@ -978,6 +1188,9 @@ The share sheet:
 "Merged contacts" under Chat (`/rooms/settings/chat/merged_contacts`): list
 of contacts (each opens the manage sheet), pending suggestions strong and
 weak, a switch to turn suggestions off, and the phone number region.
+
+"Ask before switching", under Chat > Sending, turns both send warnings on
+and off (see "Send warnings").
 
 The chat list shows the first suggestion as a banner under the filter
 chips, with a link to the rest.
@@ -1070,6 +1283,15 @@ is the largest and carries the risk.
   and sharing (recent chats, staging, the network switcher, returning to
   the sharing app) in `test/widgets/compose_chat_test.dart`; a Direct
   Share staged in a chat in `test/widgets/chat_share_staging_test.dart`.
+- Send warnings: the decisions, the choices kept, finding the other
+  person's newest message and the bridge's handles against a fake HTTP
+  client in `test/utils/send_warning/send_warning_logic_test.dart`; both
+  dialogs on the chat page, from fake state events and a fake bridge, in
+  `test/widgets/send_warning_test.dart`; New chat's latest-activity
+  default and its pill in `test/widgets/new_chat_network_pill_test.dart`;
+  the sends that never ask in
+  `test/utils/send_warning/background_sends_test.dart`; renders in
+  `test/mockups/send_warning_test.dart`.
 
 They live in `test/utils/merged_contacts/` (store, chat list collapse,
 `MergedOrder`, `MergedTimeline`, `SendRouter`, phone numbers, identifiers,

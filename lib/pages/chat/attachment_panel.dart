@@ -6,10 +6,14 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The panel the composer's add button opens in place of the keyboard: a
 /// grid of round tonal buttons for gallery, camera, files, location and poll.
+/// Location and poll show only where the composer's room takes them: in a
+/// bridged chat, where its `com.beeper.room_features` supports them (see
+/// [RoomFeatures]), read on every build.
 ///
 /// Every action here opens a full-screen route, a sheet or a system picker
 /// that covers the panel, so the panel stays open underneath. That keeps the
@@ -28,6 +32,7 @@ class AttachmentPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final isOpen = controller.showAttachmentPanel;
+    final features = RoomFeatures.of(controller.composerRoom);
 
     final items = <_AttachmentItem>[
       _AttachmentItem(
@@ -64,18 +69,19 @@ class AttachmentPanel extends StatelessWidget {
           media: true,
         ),
       ),
-      if (PlatformInfos.isMobile)
+      if (PlatformInfos.isMobile && features.allowsLocation)
         _AttachmentItem(
           icon: Icons.location_on_outlined,
           label: l10n.location,
           onTap: () =>
               controller.attachFromPanel(controller.sendLocationAction),
         ),
-      _AttachmentItem(
-        icon: Icons.poll_outlined,
-        label: l10n.poll,
-        onTap: () => controller.attachFromPanel(controller.startPollAction),
-      ),
+      if (features.allowsPolls)
+        _AttachmentItem(
+          icon: Icons.poll_outlined,
+          label: l10n.poll,
+          onTap: () => controller.attachFromPanel(controller.startPollAction),
+        ),
     ];
 
     return AnimatedContainer(

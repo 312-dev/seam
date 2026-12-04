@@ -34,6 +34,10 @@ import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_kind.dart';
+import 'package:fluffychat/utils/send_warning/inbound.dart';
+import 'package:fluffychat/utils/send_warning/network_warning.dart';
+import 'package:fluffychat/utils/send_warning/send_choices.dart';
+import 'package:fluffychat/utils/send_warning/send_warnings.dart';
 import 'package:fluffychat/utils/share_items.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
@@ -283,12 +287,23 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     return null;
   }
 
-  /// A network was picked in the switcher: the conversation moves to it,
-  /// and a group is made there. For a merged contact it becomes the
-  /// contact's default, as it does in the chat.
+  /// A network was picked in the switcher or a row's network pill: the
+  /// conversation moves to it, and a group is made there. For a merged
+  /// contact it becomes the contact's default, as it does in the chat. For
+  /// one person it counts as chosen on purpose, which keeps the network
+  /// warning quiet about it until they write again (see
+  /// [confirmSendTarget]).
   void selectNetwork(String id) {
     final network = networks.where((network) => network.id == id).firstOrNull;
     if (network == null || networkBlockOf(network) != null) return;
+    final conversation = _conversationKey;
+    if (conversation != null) {
+      SendChoices.recordNetwork(
+        conversation,
+        id,
+        lastInboundInMemory(networks.map((network) => network.room).nonNulls),
+      );
+    }
     setState(() {
       _selectedNetworkId = id;
       _networkPicked = true;
@@ -302,6 +317,67 @@ class NewPrivateChatController extends State<NewPrivateChat> {
         Matrix.of(context).client,
       ).setSendVia(contact.id, room.id);
     }
+  }
+
+  /// The key the send warnings keep the conversation with the one person
+  /// in the To field under ([SendChoices.conversationKey]): their merged
+  /// contact, else their chat. Null for a group, or a person the user has
+  /// no chat with yet.
+  String? get _conversationKey {
+    final chat = _personChat;
+    if (recipients.length != 1 || recipients.single.group || chat == null) {
+      return null;
+    }
+    return SendChoices.conversationKey(
+      contactId: chat.contact?.id,
+      roomId: chat.room.id,
+    );
+  }
+
+  /// Asks the send warnings about a message to the one person in the To
+  /// field on the selected network (see [confirmSendTarget]); false when
+  /// nothing may be sent. "Send with" their network moves the conversation
+  /// there as the switcher does. A group is never asked about.
+  Future<bool> _askBeforeSending() async {
+    final selected = selectedNetwork;
+    if (recipients.length != 1 || recipients.single.group || selected == null) {
+      return true;
+    }
+    final name = recipients.single.name;
+    final conversation = _conversationKey;
+    final sendOn = await confirmSendTarget(
+      context,
+      target: selected.id,
+      name: name,
+      roomOf: (id) =>
+          networks.where((network) => network.id == id).firstOrNull?.room,
+      switchNetwork: selectNetwork,
+      subject: conversation == null
+          ? null
+          : NetworkSubject(
+              conversation: conversation,
+              name: name,
+              networks: [
+                for (final network in networks)
+                  SendNetwork(
+                    id: network.id,
+                    room: network.room,
+                    name: network.name,
+                  ),
+              ],
+            ),
+    );
+    if (sendOn == null || !mounted) return false;
+    if (selectedNetwork?.id == sendOn) return true;
+    // An answer that came in while a warning was open moved the selection;
+    // the message goes where the warning left it.
+    if (!networks.any((network) => network.id == sendOn)) return false;
+    setState(() {
+      _selectedNetworkId = sendOn;
+      _networkPicked = true;
+      _findConversation();
+    });
+    return true;
   }
 
   /// A faded network was tapped: says why it cannot be picked, with a retry
@@ -417,7 +493,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     final rows = people
         .where(
           (person) =>
-              !person.group && !person.inPhoneBook && person.phone != null,
+              !person.group && !person.onlyInPhoneBook && person.phone != null,
         )
         .take(lookupRows);
     for (final person in rows) {
@@ -1331,9 +1407,11 @@ class NewPrivateChatController extends State<NewPrivateChat> {
   /// group created through the selected network's bridge, named when a name
   /// was typed. The message is sent once the
   /// room is there. A share waits until everything staged went out; one
-  /// from the Android share sheet then returns to the app that shared.
+  /// from the Android share sheet then returns to the app that shared. For
+  /// one person the send warnings are asked first ([_askBeforeSending]).
   Future<void> send({MessageEffect? effect}) async {
     if (!canSend) return;
+    if (!await _askBeforeSending() || !mounted || !canSend) return;
     final payload = _payload;
     final client = Matrix.of(context).client;
     final personChat = _personChat;

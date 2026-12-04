@@ -86,20 +86,90 @@ class JoinFixture {
       network: network,
     );
     room.setMessages(const ['hey'], partner: partner ?? '@someone:x');
-    client.rooms
-        .firstWhere((space) => space.isSpace && space.name == network)
-        .setState(
-          StrippedStateEvent(
-            type: EventTypes.SpaceChild,
-            content: {
-              'via': ['x'],
-            },
-            senderId: '@bridge:x',
-            stateKey: id,
-          ),
-        );
+    _file(id, network);
     return room;
   }
+
+  /// A group with [people] (user ID to display name) on [network], as
+  /// [addFakeBridgedGroup] makes one, in the network's space.
+  FakeChatListRoom addBridgedGroup(
+    String id,
+    String network,
+    Map<String, String> people, {
+    String? name,
+    bool groupDm = false,
+    bool listed = false,
+  }) {
+    final room = addFakeBridgedGroup(
+      client,
+      id,
+      people: people,
+      name: name,
+      bot: '@${network.toLowerCase().split(' ').first}bot:x',
+      network: network,
+      groupDm: groupDm,
+      listed: listed,
+    );
+    _file(id, network);
+    return room;
+  }
+
+  static const drewIm = '@imessage_tel=3a+14045550142:x';
+  // Nick's iMessage ghost, as in his chat.
+  static const nickIm = '@imessage_tel=3a+14045550101:x';
+  static const drewXbox = '@xbox_2535400000000001:x';
+  static const yelowXbox = '@xbox_2535400000000002:x';
+  static const xboxPeople = {
+    drewXbox: 'Drewster2461',
+    yelowXbox: 'yelowjackets',
+    '@xbox_2535400000000003:x': 'runnerkid777',
+  };
+
+  /// Grayson's chats as they are: Squad Goals on iMessage with Drew and
+  /// Nick, his chat with Drew there, and on Xbox the group with
+  /// Drewster2461, yelowjackets and runnerkid777 (`!xg:x`, and with [twice]
+  /// `!xg2:x` too, as the bridge made two) beside one-to-one chats with the
+  /// first two. With [linked] Drew's two one-to-one chats are merged, so
+  /// Drewster2461 is known to be him. The store is made anew afterwards, as
+  /// when the app starts, so it finds the same-people groups.
+  Future<void> squadAndXbox({
+    bool listed = false,
+    bool twice = false,
+    bool linked = false,
+  }) async {
+    addBridgedGroup('!squad:x', 'iMessage', {
+      drewIm: 'Drew Andersen',
+      nickIm: 'Nick Andrist',
+    }, name: 'Squad Goals');
+    add('!drewim:x', 'Drew Andersen', 'iMessage', partner: drewIm);
+    add('!drew:x', 'Drewster2461', 'Xbox', partner: drewXbox);
+    add('!yelow:x', 'yelowjackets', 'Xbox', partner: yelowXbox);
+    addXboxGroupDm('!xg:x', xboxPeople, listed: listed);
+    if (twice) addXboxGroupDm('!xg2:x', xboxPeople);
+    if (linked) await store.merge(['!drewim:x', '!drew:x']);
+    MergedContactsStore.disposeFor(client);
+    await store.loaded;
+  }
+
+  /// An Xbox group DM with [people] (see [addBridgedGroup]).
+  FakeChatListRoom addXboxGroupDm(
+    String id,
+    Map<String, String> people, {
+    bool listed = false,
+  }) => addBridgedGroup(id, 'Xbox', people, groupDm: true, listed: listed);
+
+  void _file(String id, String network) => client.rooms
+      .firstWhere((space) => space.isSpace && space.name == network)
+      .setState(
+        StrippedStateEvent(
+          type: EventTypes.SpaceChild,
+          content: {
+            'via': ['x'],
+          },
+          senderId: '@bridge:x',
+          stateKey: id,
+        ),
+      );
 
   /// A chat of Nick's on Google Messages, with the same number.
   FakeChatListRoom addNicksSms() => add(

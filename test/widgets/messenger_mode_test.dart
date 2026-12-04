@@ -143,7 +143,7 @@ void main() {
         expect(find.text('Search'), findsOneWidget);
         expect(find.text('Encryption'), findsNothing);
         expect(find.text('Leave'), findsNothing);
-        expect(find.text('Delete chat'), findsOneWidget);
+        expect(find.text('Delete conversation'), findsOneWidget);
         await closeMenu(tester);
       },
     );
@@ -158,7 +158,7 @@ void main() {
       await openChatMenu(tester, room);
       expect(find.text('Encryption'), findsOneWidget);
       expect(find.text('Leave'), findsOneWidget);
-      expect(find.text('Delete chat'), findsNothing);
+      expect(find.text('Delete conversation'), findsNothing);
       await closeMenu(tester);
     });
 

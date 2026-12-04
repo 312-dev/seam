@@ -134,15 +134,15 @@ void main() {
             tester,
             height: 44,
             icon: 20,
-            destructive: {'Delete chat', 'Leave'},
+            destructive: {'Delete conversation', 'Leave conversation'},
           ),
           containsAllInOrder([
             'Pin',
-            'Mute chat',
+            'Hide alerts',
             'Archive',
             'Merge with…',
-            'Delete chat',
-            'Leave',
+            'Delete conversation',
+            'Leave conversation',
           ]),
         );
         await finishFakeChatList(tester, client);
@@ -157,12 +157,17 @@ void main() {
       await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
       expect(
-        _expectRows(tester, height: 48, icon: 24, destructive: {'Leave'}),
+        _expectRows(
+          tester,
+          height: 48,
+          icon: 24,
+          destructive: {'Leave conversation'},
+        ),
         containsAllInOrder([
           'Merge with…',
-          'Set low priority',
+          'Move to low priority',
           'Add tag',
-          'Leave',
+          'Leave conversation',
         ]),
       );
       await finishFakeChatList(tester, client);
@@ -278,14 +283,9 @@ void main() {
             tester,
             height: 44,
             icon: 20,
-            destructive: {'Report message', 'Block user'},
+            destructive: {'Report', 'Block Parla'},
           ),
-          containsAllInOrder([
-            'Reply',
-            'Copy to clipboard',
-            'Message info',
-            'Select',
-          ]),
+          containsAllInOrder(['Reply', 'Copy', 'Info', 'Select']),
         );
       },
     );
@@ -300,9 +300,9 @@ void main() {
           tester,
           height: 48,
           icon: 24,
-          destructive: {'Report message', 'Block user'},
+          destructive: {'Report', 'Block Parla'},
         ),
-        containsAllInOrder(['Reply', 'Message info', 'Report message']),
+        containsAllInOrder(['Reply', 'Info', 'Report']),
       );
     });
 
@@ -327,9 +327,9 @@ void main() {
           tester,
           height: 48,
           icon: 24,
-          destructive: {'Report message', 'Block user'},
+          destructive: {'Report', 'Block Parla'},
         ),
-        containsAllInOrder(['Message info', 'Report message']),
+        containsAllInOrder(['Info', 'Report']),
       );
     });
   });

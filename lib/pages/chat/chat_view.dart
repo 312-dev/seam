@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
+import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/chat_settings_popup_menu.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
@@ -167,7 +168,10 @@ class ChatView extends StatelessWidget {
                               ),
                             if (controller.selectedEvents.length == 1 &&
                                 controller.activeThreadId == null &&
-                                controller.room.canSendDefaultMessages)
+                                controller.room.canSendDefaultMessages &&
+                                RoomFeatures.of(
+                                  controller.selectedEvents.single.room,
+                                ).allowsThread)
                               IconButton(
                                 icon: const Icon(Icons.message_outlined),
                                 tooltip: L10n.of(context).replyInThread,
@@ -183,8 +187,17 @@ class ChatView extends StatelessWidget {
                             if (controller.canRedactSelectedEvents)
                               IconButton(
                                 icon: const Icon(Icons.delete_outlined),
-                                tooltip: L10n.of(context).redactMessage,
+                                tooltip: controller.redactLabel(
+                                  L10n.of(context),
+                                ),
                                 onPressed: controller.redactEventsAction,
+                              ),
+                            if (controller.canDeleteSelectedEventsForMe)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outlined),
+                                tooltip: L10n.of(context).deleteForMe,
+                                onPressed: () =>
+                                    controller.redactEventsAction(forMe: true),
                               ),
                             if (controller.selectedEvents.length == 1)
                               PopupMenuButton<_EventContextAction>(
@@ -223,7 +236,7 @@ class ChatView extends StatelessWidget {
                                           .single
                                           .saveFileFromMenu(context),
                                       icon: Icons.download_outlined,
-                                      label: L10n.of(context).downloadFile,
+                                      label: L10n.of(context).saveAttachment,
                                     ),
                                   if (controller.timeline case final timeline?
                                       when controller.selectedEvents.single
@@ -236,7 +249,7 @@ class ChatView extends StatelessWidget {
                                   menuRow(
                                     value: _EventContextAction.info,
                                     icon: Icons.info_outlined,
-                                    label: L10n.of(context).messageInfo,
+                                    label: L10n.of(context).info,
                                   ),
                                   if (controller.canReportSelectedEvent)
                                     menuRow(
@@ -249,7 +262,13 @@ class ChatView extends StatelessWidget {
                                     menuRow(
                                       value: _EventContextAction.block,
                                       icon: Icons.block_outlined,
-                                      label: L10n.of(context).blockUser,
+                                      label: L10n.of(context).blockName(
+                                        controller
+                                            .selectedEvents
+                                            .single
+                                            .senderFromMemoryOrFallback
+                                            .calcDisplayname(),
+                                      ),
                                       destructive: true,
                                     ),
                                 ],

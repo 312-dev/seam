@@ -193,7 +193,7 @@ void main() {
       l10n.reply,
       l10n.copyToClipboard,
       l10n.forward,
-      l10n.messageInfo,
+      l10n.info,
       l10n.select,
     ];
     final tops = [
@@ -206,7 +206,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: pill, matching: find.byTooltip(l10n.customReaction)),
+      find.descendant(of: pill, matching: find.byTooltip(l10n.addReaction)),
       findsOneWidget,
     );
     expect(haptics.menusOpened, 0);

@@ -375,7 +375,7 @@ void main() {
       await tester.tap(find.text('Phone number'));
       await tester.pumpAndSettle();
       expect(
-        find.text('You left your chat with +1 404 555 0199'),
+        find.text('You left your chat with (404) 555-0199'),
         findsOneWidget,
       );
       expect(delivery.resolved, isEmpty);
@@ -427,7 +427,7 @@ void main() {
       await tester.tap(find.text('Phone number'));
       await tester.pumpAndSettle();
       expect(delivery.resolved, ['imessage +14045550177']);
-      expect(find.text('+1 404 555 0177: Not on iMessage'), findsOneWidget);
+      expect(find.text('(404) 555-0177: Not on iMessage'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('group-chip-+14045550177')),
         findsNothing,
@@ -456,7 +456,7 @@ void main() {
       expect(delivery.invited, isEmpty);
       expect(find.text('Not added'), findsOneWidget);
       expect(
-        find.textContaining('+1 404 555 0199: ', findRichText: true),
+        find.textContaining('(404) 555-0199: ', findRichText: true),
         findsOneWidget,
       );
       expect(find.text('chat !group:x'), findsNothing);
@@ -490,7 +490,7 @@ void main() {
       await tester.tap(find.text('Phone number'));
       await tester.pumpAndSettle();
       expect(
-        find.text('+1 404 555 0142: Already in this group'),
+        find.text('(404) 555-0142: Already in this group'),
         findsOneWidget,
       );
       expect(find.byType(FloatingActionButton), findsNothing);
