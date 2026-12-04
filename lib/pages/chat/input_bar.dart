@@ -130,8 +130,8 @@ class InputBar extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<Uint8List?>? onSubmitImage;
 
-  /// Receives an image or GIF the keyboard inserted, for the chat to send
-  /// on its own. Without it the bar sends the file to [room] itself.
+  /// Receives an image or GIF the keyboard inserted, to stage it as an
+  /// attachment. Without it the file is sent to [room] at once.
   final ValueChanged<XFile>? onInsertFile;
   final FocusNode? focusNode;
   final TextEditingController? controller;

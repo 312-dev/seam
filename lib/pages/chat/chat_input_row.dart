@@ -248,7 +248,8 @@ class ChatInputRow extends StatelessWidget {
                         textInputAction: controller.composerInputAction,
                         onSubmitted: controller.onInputBarSubmitted,
                         onSubmitImage: controller.sendImageFromClipBoard,
-                        onInsertFile: controller.sendKeyboardContent,
+                        onInsertFile: (file) =>
+                            controller.addPendingAttachments([file]),
                         focusNode: controller.inputFocus,
                         controller: controller.sendController,
                         decoration: InputDecoration(
