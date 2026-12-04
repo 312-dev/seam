@@ -578,6 +578,91 @@ FakeChatListRoom addFakeChat(
   return room;
 }
 
+/// A bridged group chat as a bridge sets one up: the user, [people] (user
+/// ID to display name) and the bridge [bot] joined, named [name] or, with
+/// none, after its people. With [groupDm] its bridge state says `dm` in the
+/// legacy `com.beeper.room_type` key and `group_dm` in
+/// `com.beeper.room_type.v2`, as a bridgev2 bridge writes it for a group DM
+/// such as an Xbox group; without, it names no type. Listed in `m.direct`
+/// under the first person when [listed].
+FakeChatListRoom addFakeBridgedGroup(
+  Client client,
+  String id, {
+  required Map<String, String> people,
+  String? name,
+  String bot = '@xboxbot:x',
+  String network = 'Xbox',
+  bool groupDm = true,
+  bool listed = false,
+}) {
+  final room = FakeChatListRoom(id: id, client: client);
+  if (name != null) {
+    room.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomName,
+        content: {'name': name},
+        senderId: bot,
+        stateKey: '',
+      ),
+    );
+  }
+  for (final MapEntry(key: user, value: name) in {
+    ...people,
+    bot: '$network bridge bot',
+    client.userID!: 'Me',
+  }.entries) {
+    room.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'join', 'displayname': name},
+        senderId: user,
+        stateKey: user,
+      ),
+    );
+  }
+  room.summary = RoomSummary.fromJson({
+    'm.heroes': [...people.keys, bot],
+    'm.joined_member_count': people.length + 2,
+    'm.invited_member_count': 0,
+  });
+  room.setState(
+    StrippedStateEvent(
+      type: 'm.bridge',
+      content: {
+        'bridgebot': bot,
+        'protocol': {'id': network.toLowerCase(), 'displayname': network},
+        if (groupDm) ...{
+          'com.beeper.room_type': 'dm',
+          'com.beeper.room_type.v2': 'group_dm',
+        },
+      },
+      senderId: bot,
+      stateKey: 'net/$id',
+    ),
+  );
+  room.lastEvent = Event(
+    content: {'msgtype': 'm.text', 'body': 'gg'},
+    type: EventTypes.Message,
+    eventId: '\$$id-last',
+    senderId: people.keys.first,
+    originServerTs: DateTime(2026),
+    room: room,
+  );
+  client.rooms.add(room);
+  if (listed) {
+    final first = people.keys.first;
+    final direct = Map<String, Object?>.from(
+      client.accountData['m.direct']?.content ?? {},
+    );
+    direct[first] = [...?(direct[first] as List?), id];
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: direct,
+    );
+  }
+  return room;
+}
+
 /// A one-to-one chat with [partner] that has no name of its own, so it is
 /// named after [partner], its summary's hero, whose member event is neither
 /// in memory nor in the database: as lazy loading leaves a chat whose

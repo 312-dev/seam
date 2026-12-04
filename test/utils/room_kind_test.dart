@@ -34,18 +34,20 @@ void main() {
         ),
       );
 
-  void bridge(Room room, {String? roomType}) => room.setState(
-    StrippedStateEvent(
-      type: 'm.bridge',
-      content: {
-        'bridgebot': _bot,
-        'protocol': {'id': 'imessage', 'displayname': 'iMessage'},
-        'com.beeper.room_type': ?roomType,
-      },
-      senderId: _bot,
-      stateKey: 'imessage',
-    ),
-  );
+  void bridge(Room room, {String? roomType, String? roomTypeV2}) =>
+      room.setState(
+        StrippedStateEvent(
+          type: 'm.bridge',
+          content: {
+            'bridgebot': _bot,
+            'protocol': {'id': 'imessage', 'displayname': 'iMessage'},
+            'com.beeper.room_type': ?roomType,
+            'com.beeper.room_type.v2': ?roomTypeV2,
+          },
+          senderId: _bot,
+          stateKey: 'imessage',
+        ),
+      );
 
   void functionalMembers(Room room, List<String> ids) => room.setState(
     StrippedStateEvent(
@@ -131,6 +133,89 @@ void main() {
       expect(room.isGroupChat, isTrue);
       expect(room.isMergeableOneToOne, isFalse);
     });
+  });
+
+  // bridgev2 writes `com.beeper.room_type.v2` with the room's own type and
+  // the legacy `com.beeper.room_type: dm` for both `dm` and `group_dm`.
+  group('the bridge room type keys', () {
+    for (final (label, legacy, v2, listed, oneToOne) in [
+      ('v2 dm', 'dm', 'dm', false, true),
+      ('v2 dm without the legacy key', null, 'dm', false, true),
+      ('v2 group_dm beside the legacy dm', 'dm', 'group_dm', false, false),
+      ('v2 group_dm listed in m.direct', 'dm', 'group_dm', true, false),
+      ('a v2 type not known yet', null, 'broadcast', true, false),
+      ('an empty v2 beside the legacy dm', 'dm', '', false, true),
+      ('the legacy dm alone', 'dm', null, false, true),
+      (
+        'the legacy group alone, listed in m.direct',
+        'group',
+        null,
+        true,
+        false,
+      ),
+      ('neither, listed in m.direct', null, null, true, true),
+      ('neither, not listed in m.direct', null, null, false, false),
+    ]) {
+      test('$label: ${oneToOne ? 'one-to-one' : 'a group'}', () {
+        final room = portal('!room:x');
+        bridge(room, roomType: legacy, roomTypeV2: v2);
+        if (listed) markDirect(room, _gloria);
+        expect(room.isOneToOne, oneToOne);
+        expect(room.isGroupChat, !oneToOne);
+      });
+    }
+  });
+
+  group('a group DM of the Xbox bridge', () {
+    const drew = '@xbox_2535400000000001:x';
+    const yelow = '@xbox_2535400000000002:x';
+    const runner = '@xbox_2535400000000003:x';
+    const xboxBot = '@xboxbot:x';
+
+    /// A room with no name of its own and three ghosts and the bridge bot
+    /// joined, whose bridge state says `dm` in the legacy key and
+    /// `group_dm` in v2, as the bridge sets up an Xbox group.
+    Room xboxGroup() {
+      final room = Room(id: '!xboxgroup:x', client: client);
+      member(room, drew, 'Drewster2461');
+      member(room, yelow, 'yelowjackets');
+      member(room, runner, 'runnerkid777');
+      member(room, xboxBot, 'Xbox bridge bot');
+      room.summary
+        ..mHeroes = [drew, yelow, runner, xboxBot]
+        ..mJoinedMemberCount = 5;
+      room.setState(
+        StrippedStateEvent(
+          type: 'm.bridge',
+          content: {
+            'bridgebot': xboxBot,
+            'protocol': {'id': 'xbox', 'displayname': 'Xbox'},
+            'com.beeper.room_type': 'dm',
+            'com.beeper.room_type.v2': 'group_dm',
+          },
+          senderId: xboxBot,
+          stateKey: 'xbox',
+        ),
+      );
+      client.rooms.add(room);
+      return room;
+    }
+
+    for (final listed in [false, true]) {
+      test('is a group${listed ? ', though m.direct lists it' : ''}', () {
+        final room = xboxGroup();
+        if (listed) markDirect(room, drew);
+        expect(room.isOneToOne, isFalse);
+        expect(room.isGroupChat, isTrue);
+        expect(room.isMergeableOneToOne, isFalse);
+        expect(room.oneToOnePartnerId, isNull);
+        expect(room.otherPeopleCount, 3);
+        expect(
+          room.chatDisplayname(),
+          'Group with Drewster2461, yelowjackets, runnerkid777',
+        );
+      });
+    }
   });
 
   test('a room in m.direct with two other people is never mergeable', () {

@@ -182,6 +182,34 @@ void main() {
     expect(service.suggestions.value, isEmpty);
   });
 
+  test('a group DM is never suggested, though m.direct lists it', () async {
+    // A bridgev2 group DM: `dm` in the legacy room type key, `group_dm` in
+    // v2, with Parla and two others, still listed in m.direct under her.
+    final group = client.getRoomById('!sms-p:x')!;
+    group.setState(
+      StrippedStateEvent(
+        type: 'm.bridge',
+        content: {
+          'bridgebot': '@gmessagesbot:x',
+          'com.beeper.room_type': 'dm',
+          'com.beeper.room_type.v2': 'group_dm',
+        },
+        senderId: '@gmessagesbot:x',
+        stateKey: 'gmessages',
+      ),
+    );
+    group.summary
+      ..mHeroes = [
+        '@gmessages_1.2:x',
+        '@gmessages_1.3:x',
+        '@gmessages_1.4:x',
+        '@gmessagesbot:x',
+      ]
+      ..mJoinedMemberCount = 5;
+    await service.refresh();
+    expect(service.suggestions.value, isEmpty);
+  });
+
   test('a direct chat that keeps its bridge bot is still suggested', () async {
     final dm = client.getRoomById('!imsg-p:x')!;
     dm.setState(

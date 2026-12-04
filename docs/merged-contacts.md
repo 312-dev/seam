@@ -357,7 +357,8 @@ conversation without the user doing anything (`findSameGroups`):
 - Adding a chat to it with the chat's "+" stores a contact made of its
   rooms and the added one, with no name of its own, and the conversation
   opens under the new contact's route. The automatic one is not made again,
-  as its rooms now belong to a contact the user made.
+  as its rooms now belong to a contact the user made. Added the other way,
+  to another network's group, it joins whole, all its rooms together.
 - The chat list badges it as its one network, and the chat's network
   switcher shows that network once, for the room the next message goes
   to. A group conversation without a picture shows its members, as a
@@ -367,12 +368,16 @@ conversation without the user doing anything (`findSameGroups`):
 
 Groups direct chats that share an identifier and never merges without the
 user. A direct chat here is a one-to-one chat by `RoomKind.isOneToOne`
-(`lib/utils/room_kind.dart`), the rule every screen uses: the bridge's
-`com.beeper.room_type` (`dm` or `group`) in its `m.bridge` state when it
-names one, else `m.direct`. Suggestions take only `isMergeableOneToOne`
-chats: the bridge says `dm`, or `m.direct` lists the chat and exactly one
-other person is in it, so a group that `m.direct` lists by mistake is never
-suggested. Service members (`io.element.functional_members`, and the bridge
+(`lib/utils/room_kind.dart`), the rule every screen uses: what the bridge
+says in its `m.bridge` state when it names a type, else `m.direct`. A
+bridgev2 bridge writes `com.beeper.room_type.v2` (`dm`, `group_dm`, ...)
+and also the legacy `com.beeper.room_type: dm` for a group DM such as an
+Xbox group, so v2 decides when it is there, and only its `dm` is
+one-to-one; else the legacy key, `dm` or `group`
+(`RoomBridge.oneToOne`). Suggestions take only `isMergeableOneToOne`
+chats: the bridge says one-to-one, or `m.direct` lists the chat and
+exactly one other person is in it, so a group that `m.direct` lists by
+mistake is never suggested. Service members (`io.element.functional_members`, and the bridge
 bot, which stays joined in every portal) are not people: they never count,
 name a chat, type or read. Each chat is matched on two things: its display name, and a primary
 identifier, the first one available in this order:
@@ -575,8 +580,17 @@ pass.
 - "Add network", the dashed "+" at the end of the app bar's network menu,
   opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
   a dialog in a wide window). It always opens: a search field on top, not
-  focused, and with an empty query the chats `mergeCandidateTest` suggests,
-  each saying why ("Google Messages, same number"), or "No suggestions". A
+  focused, and with an empty query the suggestions of
+  `ChatJoinRules.suggestions`, or "No suggestions": first the chats
+  `mergeCandidateTest` names, each saying why ("Google Messages, same
+  number"), then, for a group, other networks' groups that share people
+  with it (see "People in both groups" below), most people shared first,
+  then most recently active, with no line under their name. Every row's
+  avatar (`JoinAvatar`, also the question's below) is the chat list's: a
+  group without a picture shows its members (`GroupAvatar`, for a merged
+  contact its `sendViaRoom`). Its networks (`NetworkBadges`) are always in
+  the avatar's bottom right corner, even with the chat list's network
+  badges turned off. A
   query lists under "All chats" every joined chat of the same kind (one-to-one
   or group) whose name, merged contact name, other person's user ID, phone
   number (however it is typed) or email matches. Never listed: the
@@ -592,7 +606,11 @@ pass.
   chat of another merged contact is listed once, under that contact's name,
   and brings all of that contact's rooms; it is greyed when any of them is
   on a network the conversation has, or when the contact has two rooms on
-  one network (same-people groups), "Has two Xbox chats". Such a greyed
+  one network that are not groups with the same people, "Has two Xbox
+  chats". Groups on one bridge with the same people (`haveSamePeople`, the
+  rule of "Same-people groups") count as that network's one room, so an
+  automatic same-people contact joins whole and its rooms stay one
+  conversation together. Such a greyed
   contact can still be tapped: it asks to unmerge it (the same question and
   `unmerge(contactId)` as everywhere, see below) and, once
   unmerged, the search lists its chats one by one, those the query matches,
@@ -613,19 +631,40 @@ pass.
   room of both sides, and the contact's stored identifier) and no name
   matches by the suggester's `normalizeName`. A name made only of a number,
   an address, punctuation or what an unnamed chat shows never matches.
-  Groups go by name alone. An unlikely pair, a pair in
+  Groups go by name alone; the people in them are shown, never weighed. An
+  unlikely pair, a pair in
   `dismissed_suggestions`, and a chat that brings another contact along are
-  asked about first: "Same person?" ("Same group?") with both avatars,
+  asked about first: "Same person?" ("Same group?") with both avatars
+  (`JoinAvatar`, as in the sheet),
   names and networks, the reasons that hold ("Their names are different",
   "No name to compare", "No phone number or email in common" when both
   sides have some, "No phone number or email to compare" when a side has
-  none, "You said they are not the same person"), every chat that comes
-  along, and Cancel / Same person. Nothing is focused, so Enter does not
+  none, "You said they are not the same person"), for groups who is in
+  both and who is not ("In both: Drew", "The Xbox group also has:
+  runnerkid777 and yelowjackets", or "No one known to be in both"), every
+  chat that comes along (not for an automatic same-people contact, which
+  already shows as one conversation), and Cancel / Same person. A count
+  that differs never refuses a join. Nothing is focused, so Enter does not
   confirm, and the confirming button ignores presses for 400 ms after the
   dialog opens, so the second press of a double press on Add confirms
   nothing. A likely pair joins at once. A join stores no `identifier`, and
   drops the dismissed pairs among the contact's rooms in the same write;
   `MergedContactsData.reconcile` keeps them dropped against an older copy.
+- People in both groups (`lib/utils/merged_contacts/group_people.dart`):
+  `PeopleIndex` decides who is the same person across networks: the same
+  user ID, the other people of one-to-one chats merged into one contact,
+  users who share a phone number or email (`identifiersOfUser`), and
+  failing those one leftover on each side with the same normalized name,
+  unique on both. `compare` gives a `GroupPeople` (`JoinPlan.people`):
+  `both`, `onlyCurrent`, `onlyIncoming`, each by display name (a contact
+  name by its first word where that is unique), and `knownThere`, how many
+  of the current group are in both or have a one-to-one chat on the other
+  group's network. A group is suggested by people (`suggests`) when it
+  shares two or more, or one or more when that is everyone of the current
+  group known on its network: one shared friend is common to many groups,
+  so one counts only when no one else could have been checked. A person
+  never linked to anyone shows under their own name there (a gamertag).
+  Members not all in memory give no comparison.
 - Joining keeps the network the next message goes out on for a contact in
   `preferred` mode and for a single chat (its room becomes `send_via`). In
   `last_received` mode the next message follows the newest incoming
