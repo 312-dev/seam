@@ -8,7 +8,6 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
-import 'package:fluffychat/utils/merged_contacts/group_people.dart';
 import 'package:fluffychat/utils/merged_contacts/join_rules.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
@@ -18,7 +17,9 @@ import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/merged_contacts/join_chat_dialog.dart';
+import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -194,14 +195,41 @@ class _AddChatSheetState extends State<_AddChatSheet> {
     );
   }
 
-  /// Why a group suggested for the people it shares is: "Xbox, Drew and
-  /// Nick in common".
-  static String _inCommon(JoinPlan plan, String networks, L10n l10n) {
-    final both = plan.people!.both;
-    final short = shortPeopleNames(both);
-    return l10n.networkPeopleInCommon(
-      networks,
-      peopleListText(l10n, [for (final name in both) short[name]!]),
+  /// The avatar of [plan]'s row: a group without a picture shows its
+  /// members ([GroupAvatar]), as in the chat list, else the picture or
+  /// initials of [title]. Its networks are always in the bottom right
+  /// corner, even with the chat list's network badges turned off, as which
+  /// network a chat is on is what this sheet is about. [background] is
+  /// the sheet's colour, which the badge is outlined in.
+  Widget _avatar(JoinPlan plan, String title, Color background) {
+    final contact = plan.from;
+    final room = contact?.sendViaRoom ?? plan.incoming.first;
+    const size = 48.0;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          GroupAvatar.shows(room)
+              ? GroupAvatar(room: room, name: title, size: size)
+              : Avatar(
+                  name: title,
+                  mxContent: contact?.avatar ?? room.chatAvatar,
+                  size: size,
+                ),
+          Positioned(
+            right: -4,
+            bottom: -4,
+            child: NetworkBadges(
+              networks: [
+                for (final room in plan.incoming) _rules.spaces[room.id],
+              ],
+              size: size * 0.42,
+              outlineColor: background,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -214,6 +242,13 @@ class _AddChatSheetState extends State<_AddChatSheet> {
         _rules.into?.displayName(locals) ?? widget.room.chatDisplayname(locals);
     final query = _query.text.trim().toLowerCase();
 
+    // As adaptive_bottom_sheet.dart shows the sheet: a dialog in a wide
+    // window, else a modal bottom sheet.
+    final background = FluffyThemes.isColumnMode(context)
+        ? theme.scaffoldBackgroundColor
+        : theme.bottomSheetTheme.modalBackgroundColor ??
+              theme.bottomSheetTheme.backgroundColor ??
+              theme.colorScheme.surfaceContainerLow;
     final List<JoinPlan> plans;
     final byPeople = <JoinPlan>{};
     if (query.isEmpty) {
@@ -248,25 +283,23 @@ class _AddChatSheetState extends State<_AddChatSheet> {
         minTileHeight: 72,
         horizontalTitleGap: 16,
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-        leading: Avatar(
-          name: title,
-          mxContent: contact?.avatar ?? room.chatAvatar,
-          size: 48,
-        ),
+        leading: _avatar(plan, title, background),
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          blocked
-              ? _obstacle(plan, name, l10n, locals)
-              : query.isNotEmpty
-              ? networks
-              : byPeople.contains(plan)
-              ? _inCommon(plan, networks, l10n)
-              : _rules.isGroup
-              ? l10n.networkSameName(networks)
-              : l10n.networkSameNumber(networks),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
+        // A group suggested for the people it shares has no line under its
+        // name: its network is in the avatar's corner.
+        subtitle: !blocked && query.isEmpty && byPeople.contains(plan)
+            ? null
+            : Text(
+                blocked
+                    ? _obstacle(plan, name, l10n, locals)
+                    : query.isNotEmpty
+                    ? networks
+                    : _rules.isGroup
+                    ? l10n.networkSameName(networks)
+                    : l10n.networkSameNumber(networks),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
         titleTextStyle: theme.textTheme.bodyLarge?.copyWith(
           color: theme.colorScheme.onSurface,
         ),

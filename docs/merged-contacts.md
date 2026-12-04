@@ -459,11 +459,15 @@ pass.
   opens the add-a-chat sheet (`lib/widgets/merged_contacts/add_chat_sheet.dart`,
   a dialog in a wide window). It always opens: a search field on top, not
   focused, and with an empty query the suggestions of
-  `ChatJoinRules.suggestions`, each saying why, or "No suggestions": first
-  the chats `mergeCandidateTest` names ("Google Messages, same number"),
-  then, for a group, other networks' groups that share people with it
-  ("Xbox, Drew in common"; see "People in both groups" below), most people
-  shared first, then most recently active. A
+  `ChatJoinRules.suggestions`, or "No suggestions": first the chats
+  `mergeCandidateTest` names, each saying why ("Google Messages, same
+  number"), then, for a group, other networks' groups that share people
+  with it (see "People in both groups" below), most people shared first,
+  then most recently active, with no line under their name. Every row's
+  avatar is the chat list's: a group without a picture shows its members
+  (`GroupAvatar`, for a merged contact its `sendViaRoom`). Its networks
+  (`NetworkBadges`) are always in the avatar's bottom right corner, even
+  with the chat list's network badges turned off. A
   query lists under "All chats" every joined chat of the same kind (one-to-one
   or group) whose name, merged contact name, other person's user ID, phone
   number (however it is typed) or email matches. Never listed: the
@@ -512,7 +516,7 @@ pass.
   "No name to compare", "No phone number or email in common" when both
   sides have some, "No phone number or email to compare" when a side has
   none, "You said they are not the same person"), for groups who is in
-  both and who is not ("In both: Drew ✓", "The Xbox group also has
+  both and who is not ("In both: Drew", "The Xbox group also has:
   runnerkid777 and yelowjackets", or "No one known to be in both"), every
   chat that comes along (not for an automatic same-people contact, which
   already shows as one conversation), and Cancel / Same person. A count

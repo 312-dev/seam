@@ -3395,19 +3395,6 @@
       }
     }
   },
-  "networkPeopleInCommon": "{network}, {people} in common",
-  "@networkPeopleInCommon": {
-    "description": "Why a group is suggested for the open group: the people both have. people is a list made by peopleList.",
-    "type": "String",
-    "placeholders": {
-      "network": {
-        "type": "String"
-      },
-      "people": {
-        "type": "String"
-      }
-    }
-  },
   "peopleList": "{size, select, one{{first}} two{{first} and {second}} three{{first}, {second} and {third}} other{{first}, {second} and {more} more}}",
   "@peopleList": {
     "description": "A list of people's names. size is one, two, three or other (four or more); first, second and third are names; with four or more, more is how many are not named",
@@ -3421,7 +3408,7 @@
   },
   "peopleInBoth": "In both: {people}",
   "@peopleInBoth": {
-    "description": "In the question before two groups are joined: the people in both groups, each name followed by a check mark.",
+    "description": "In the question before two groups are joined: the people in both groups. people is a list made by peopleList.",
     "type": "String",
     "placeholders": {
       "people": {
@@ -3430,7 +3417,7 @@
     }
   },
   "noOneKnownInBoth": "No one known to be in both",
-  "groupAlsoHas": "The {network} group also has {people}",
+  "groupAlsoHas": "The {network} group also has: {people}",
   "@groupAlsoHas": {
     "description": "In the question before two groups are joined: the people of one group not known to be in the other. people is a list made by peopleList.",
     "type": "String",

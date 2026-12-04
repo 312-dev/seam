@@ -2,8 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
+import 'package:fluffychat/widgets/merged_contacts/network_badges.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +71,32 @@ void main() {
     expect(roomsOfNick(), {'!nick:x', '!sms:x'});
     expect(nextRoom(tester), '!nick:x');
   });
+
+  for (final badges in [true, false]) {
+    testWidgets('a row has its network in the avatar\'s corner'
+        '${badges ? '' : ', though the chat list shows none'}', (tester) async {
+      await AppSettings.chatListNetworkBadges.setItem(badges);
+      fix.addNicksSms();
+      await fix.open(tester);
+      await fix.tapPlus(tester);
+      final badge = find.descendant(
+        of: row('!sms:x'),
+        matching: find.byType(NetworkBadges),
+      );
+      expect(badge, findsOneWidget);
+      expect(tester.widget<NetworkBadges>(badge).distinct.map((n) => n.name), [
+        'Google Messages',
+      ]);
+      final avatar = tester.getRect(
+        find.descendant(of: row('!sms:x'), matching: find.byType(Avatar)).first,
+      );
+      final corner = tester.getRect(badge);
+      expect(corner.center.dx, greaterThan(avatar.center.dx));
+      expect(corner.center.dy, greaterThan(avatar.center.dy));
+      expect(corner.right, closeTo(avatar.right, 6));
+      expect(corner.bottom, closeTo(avatar.bottom, 6));
+    });
+  }
 
   testWidgets('a query lists every chat of the kind that matches', (
     tester,
@@ -491,6 +521,11 @@ void main() {
           findsOneWidget,
         );
         expect(tester.widget<ListTile>(row('!xg:x')).enabled, isTrue);
+        expect(
+          find.descendant(of: row('!xg:x'), matching: find.byType(GroupAvatar)),
+          findsOneWidget,
+          reason: 'a group shows its members, not initials',
+        );
         expect(find.text('Add'), findsOneWidget);
         expect(row('!yelow:x'), findsNothing, reason: 'one-to-one');
       });
@@ -529,8 +564,28 @@ void main() {
         find.text('Drewster2461, runnerkid777, yelowjackets'),
         findsOneWidget,
       );
-      expect(find.text('Xbox, Drew in common'), findsOneWidget);
+      expect(
+        find.descendant(of: shown, matching: find.byType(GroupAvatar)),
+        findsOneWidget,
+      );
+      expect(tester.widget<ListTile>(shown).subtitle, isNull);
+      expect(find.textContaining('in common'), findsNothing);
       expect(find.text('Add'), findsOneWidget);
+    });
+
+    testWidgets('a group suggested by name shows its members', (tester) async {
+      fix.addBridgedGroup('!gm:x', 'Google Messages', {
+        '@gmessages_tel=3a+14045550142:x': 'Drew',
+        '@gmessages_tel=3a+14045550101:x': 'Nick',
+      }, name: 'Squad Goals');
+      await squadAndXbox();
+      await fix.open(tester, room: '!squad:x');
+      await fix.tapPlus(tester);
+      expect(find.text('Google Messages, same name'), findsOneWidget);
+      expect(
+        find.descendant(of: row('!gm:x'), matching: find.byType(GroupAvatar)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('is not suggested while no one is known to be in both', (
@@ -551,9 +606,9 @@ void main() {
       await fix.tapText(tester, 'Add');
       for (final text in [
         'Same group?',
-        'In both: Drew ✓',
-        'The iMessage group also has Nick',
-        'The Xbox group also has runnerkid777 and yelowjackets',
+        'In both: Drew',
+        'The iMessage group also has: Nick',
+        'The Xbox group also has: runnerkid777 and yelowjackets',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
@@ -571,8 +626,8 @@ void main() {
       await fix.tapText(tester, 'Add');
       for (final text in [
         'No one known to be in both',
-        'The iMessage group also has Drew and Nick',
-        'The Xbox group also has Drewster2461, runnerkid777 and yelowjackets',
+        'The iMessage group also has: Drew and Nick',
+        'The Xbox group also has: Drewster2461, runnerkid777 and yelowjackets',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }

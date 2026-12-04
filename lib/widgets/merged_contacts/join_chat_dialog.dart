@@ -126,9 +126,7 @@ class _JoinChatDialogState extends State<_JoinChatDialog> {
       if (people != null) ...[
         people.both.isEmpty
             ? l10n.noOneKnownInBoth
-            : l10n.peopleInBoth(
-                [for (final name in people.both) '${short[name]} ✓'].join(', '),
-              ),
+            : l10n.peopleInBoth(list(people.both)),
         if (people.onlyCurrent.isNotEmpty)
           l10n.groupAlsoHas(networks(plan.current), list(people.onlyCurrent)),
         if (people.onlyIncoming.isNotEmpty)
