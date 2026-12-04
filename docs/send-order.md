@@ -79,9 +79,12 @@ in that order. The usual rules apply: retries tapped while an earlier one is sti
 a cluster, and the 2 minute window keeps a stuck one from holding what is sent later. A failed
 file whose cached copy is gone cannot be sent again: the SDK removes it and the next retry goes on.
 
-While it waits its turn a retried message shows as sending (Queued for a text) where it is. The
-SDK keeps it in its place in the timeline when it is sent; the server, and the other person, have
-it where it was sent again.
+At the tap a retried message leaves its place and shows as sending (Queued for a text while it
+waits its turn) at the newest end of the timeline, below the messages already there, which is
+where the server and the other person will have it (`showRetriedAtNewestEnd`). It is stored with
+the time of the retry, which a merged contact's timeline sorts by; in a single room's timeline it
+is moved to the front, since the SDK updates a message in the place it already has. If it fails
+again it stays failed there. Several retries line up there in the order they were tapped.
 
 ## What does not go through the queue
 
@@ -91,6 +94,7 @@ and a new group's first message send as before, straight to the SDK.
 ## Tests
 
 `test/utils/send_order_test.dart` (the report's case and each rule above),
+`test/utils/retry_moves_down_test.dart` (where a retried message shows),
 `test/utils/send_queue_test.dart` (the queue's rules alone) and
 `test/utils/seam_client_upload_test.dart` (the client holding an early upload for its turn). Renders:
 `test/mockups/send_order_test.dart`.

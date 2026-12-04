@@ -222,14 +222,14 @@ bool isQueuedToSend(Event event) =>
 /// Sends the user's failed message [event] again, in a new place at the end
 /// of its room's send queue (see [SendQueue]), taken now: messages tried
 /// again go to the server in the order they were tried again, each once the
-/// one before it in its cluster is accepted. It shows as sending while it
-/// waits.
-Future<void> retryInQueue(Event event) async {
+/// one before it in its cluster is accepted. From the tap it shows as
+/// sending at the newest end of [roomTimeline], its room's open timeline,
+/// and stays there if it fails again ([showRetriedAtNewestEnd]).
+Future<void> retryInQueue(Event event, {Timeline? roomTimeline}) async {
   final room = event.room;
   final queue = SendQueue.of(room);
   final queued = queue.enqueue(sendTxidOf(event));
-  final waited = queued.waiting;
-  if (waited) await setSendStatus(room, queued.txid, EventStatus.sending);
+  await showRetriedAtNewestEnd(room, queued.txid, roomTimeline);
   switch (await queued.turn) {
     case SendTurn.cancelled:
       return;
@@ -256,7 +256,7 @@ Future<void> retryInQueue(Event event) async {
     await setSendStatus(room, queued.txid, EventStatus.error);
     return;
   } finally {
-    if (waited) releaseSendingPlaceholder(room, queued.txid);
+    releaseSendingPlaceholder(room, queued.txid);
   }
   queue.finish(
     queued,

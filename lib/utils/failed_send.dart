@@ -5,8 +5,10 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
@@ -30,11 +32,16 @@ abstract final class FailedSend {
 
   /// Sends [event] again through the room it failed in, in its turn in the
   /// room's send queue, taken now (see [retryInQueue]), and then its failed
-  /// edits.
+  /// edits. It moves to the newest end of [timeline] at once.
   static void retry(Event event, Timeline timeline) {
     final edits = failedEdits(event, timeline);
+    final roomTimeline = timeline is MergedTimeline
+        ? timeline.children.firstWhereOrNull((t) => t.room.id == event.roomId)
+        : timeline;
     unawaited(() async {
-      if (event.status.isError) await retryInQueue(event);
+      if (event.status.isError) {
+        await retryInQueue(event, roomTimeline: roomTimeline);
+      }
       for (final edit in edits) {
         await edit.sendAgain();
       }
