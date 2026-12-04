@@ -319,13 +319,31 @@ class _Scrim extends StatelessWidget {
 /// The top bar, as high as the app's title bar: close, the sender and time,
 /// which of the chat's media this is, then the zoom, the actions and the
 /// window buttons. Its empty middle moves the window.
+///
+/// A window too narrow for all of that, a chat window above all, moves the
+/// actions into the More menu ([actionsWidth]), and a narrower one still
+/// keeps only close, the sender's name and that menu ([zoomWidth]).
 class _TopBar extends StatelessWidget {
   final ImageViewerController controller;
 
   const _TopBar(this.controller);
 
+  /// The narrowest bar that holds every action, and the narrowest that
+  /// holds the zoom and the count beside the More menu, both without the
+  /// window buttons Windows adds ([windowButtonsWidth]).
+  static const double actionsWidth = 700;
+  static const double zoomWidth = 450;
+  static const double windowButtonsWidth = 184;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(context, constraints.maxWidth),
+  );
+
+  Widget _build(BuildContext context, double width) {
+    final buttons = PlatformInfos.isWindows ? windowButtonsWidth : 0.0;
+    final actionsInBar = width >= actionsWidth + buttons;
+    final roomForZoom = width >= zoomWidth + buttons;
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final event = controller.currentEvent;
@@ -337,6 +355,25 @@ class _TopBar extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final count = controller.allEvents.length;
+    final sentBy = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall,
+        ),
+        Text(
+          '${sent.localizedDate(context)} • '
+          '${sent.localizedTimeOfDay(context)}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: subtle,
+        ),
+      ],
+    );
     return SizedBox(
       height: DesktopImageViewerView.barHeight,
       child: Row(
@@ -348,35 +385,21 @@ class _TopBar extends StatelessWidget {
             onPressed: controller.close,
           ),
           const SizedBox(width: 4),
-          Avatar(mxContent: sender.avatarUrl, name: name, size: 28),
-          const SizedBox(width: 10),
-          // Capped, not flexible, so the move area alone takes the free
-          // space and the actions sit at the right edge.
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: (MediaQuery.sizeOf(context).width - 760).clamp(80, 320),
+          if (roomForZoom) ...[
+            Avatar(mxContent: sender.avatarUrl, name: name, size: 28),
+            const SizedBox(width: 10),
+            // Capped, not flexible, so the move area alone takes the free
+            // space and the actions sit at the right edge.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (width - 760).clamp(80, 320),
+              ),
+              child: sentBy,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                Text(
-                  '${sent.localizedDate(context)} • '
-                  '${sent.localizedTimeOfDay(context)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: subtle,
-                ),
-              ],
-            ),
-          ),
-          if (count > 1) ...[
+          ] else
+            // The narrowest bar: the name gives way before anything else.
+            Flexible(child: sentBy),
+          if (count > 1 && roomForZoom) ...[
             const SizedBox(width: 16),
             Text(
               l10n.mediaPosition(controller.currentIndex + 1, count),
@@ -391,70 +414,105 @@ class _TopBar extends StatelessWidget {
                 ? const WindowMoveArea(child: SizedBox.expand())
                 : const SizedBox.expand(),
           ),
-          if (event.messageType != MessageTypes.Video) ...[
+          if (event.messageType != MessageTypes.Video && roomForZoom) ...[
             _ZoomControl(controller),
             const SizedBox(width: 8),
           ],
-          if (count > 1)
-            _BarButton(
-              icon: Icons.view_carousel_outlined,
-              tooltip: controller.filmstripVisible
-                  ? l10n.hideThumbnails
-                  : l10n.showThumbnails,
-              selected: controller.filmstripVisible,
-              onPressed: controller.toggleFilmstrip,
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: SizedBox(
-              height: 24,
-              child: VerticalDivider(
-                width: 1,
-                color: theme.colorScheme.outlineVariant,
+          if (actionsInBar) ...[
+            if (count > 1)
+              _BarButton(
+                icon: Icons.view_carousel_outlined,
+                tooltip: controller.filmstripVisible
+                    ? l10n.hideThumbnails
+                    : l10n.showThumbnails,
+                selected: controller.filmstripVisible,
+                onPressed: controller.toggleFilmstrip,
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: SizedBox(
+                height: 24,
+                child: VerticalDivider(
+                  width: 1,
+                  color: theme.colorScheme.outlineVariant,
+                ),
               ),
             ),
-          ),
-          DownloadProgressBuilder(
-            downloadKey: DownloadProgressHub.saveKey(controller.currentEvent),
-            builder: (context, progress) => _BarButton(
-              icon: Icons.download_outlined,
-              tooltip: l10n.downloadFile,
-              downloading: progress != null,
-              progress: progress?.fraction,
-              onPressed: () => controller.saveFileAction(context),
+            DownloadProgressBuilder(
+              downloadKey: DownloadProgressHub.saveKey(controller.currentEvent),
+              builder: (context, progress) => _BarButton(
+                icon: Icons.download_outlined,
+                tooltip: l10n.downloadFile,
+                downloading: progress != null,
+                progress: progress?.fraction,
+                onPressed: () => controller.saveFileAction(context),
+              ),
             ),
-          ),
-          _BarButton(
-            icon: Icons.shortcut_outlined,
-            tooltip: l10n.forward,
-            onPressed: controller.forwardAction,
-          ),
-          if (controller.canReply)
             _BarButton(
-              icon: Icons.reply_outlined,
-              tooltip: l10n.reply,
-              onPressed: controller.replyAction,
+              icon: Icons.shortcut_outlined,
+              tooltip: l10n.forward,
+              onPressed: controller.forwardAction,
             ),
-          if (controller.widget.onShowInChat != null)
-            _BarButton(
-              icon: Icons.chat_outlined,
-              tooltip: l10n.showInChat,
-              onPressed: controller.showInChatAction,
-            ),
-          if (controller.canFullScreen)
+            if (controller.canReply)
+              _BarButton(
+                icon: Icons.reply_outlined,
+                tooltip: l10n.reply,
+                onPressed: controller.replyAction,
+              ),
+            if (controller.widget.onShowInChat != null)
+              _BarButton(
+                icon: Icons.chat_outlined,
+                tooltip: l10n.showInChat,
+                onPressed: controller.showInChatAction,
+              ),
+          ],
+          if (controller.canFullScreen || !actionsInBar)
             PopupMenuButton<void>(
               tooltip: l10n.more,
               icon: const Icon(Icons.more_vert, size: 22),
-              itemBuilder: (context) => [
-                menuRow(
-                  onTap: controller.toggleFullScreen,
-                  icon: controller.fullScreen
-                      ? Icons.fullscreen_exit
-                      : Icons.fullscreen,
-                  label: controller.fullScreen
-                      ? l10n.exitFullScreen
-                      : l10n.fullScreen,
-                ),
+              itemBuilder: (_) => [
+                if (!actionsInBar) ...[
+                  if (count > 1)
+                    menuRow(
+                      onTap: controller.toggleFilmstrip,
+                      icon: Icons.view_carousel_outlined,
+                      label: controller.filmstripVisible
+                          ? l10n.hideThumbnails
+                          : l10n.showThumbnails,
+                    ),
+                  menuRow(
+                    onTap: () => controller.saveFileAction(context),
+                    icon: Icons.download_outlined,
+                    label: l10n.downloadFile,
+                  ),
+                  menuRow(
+                    onTap: controller.forwardAction,
+                    icon: Icons.shortcut_outlined,
+                    label: l10n.forward,
+                  ),
+                  if (controller.canReply)
+                    menuRow(
+                      onTap: controller.replyAction,
+                      icon: Icons.reply_outlined,
+                      label: l10n.reply,
+                    ),
+                  if (controller.widget.onShowInChat != null)
+                    menuRow(
+                      onTap: controller.showInChatAction,
+                      icon: Icons.chat_outlined,
+                      label: l10n.showInChat,
+                    ),
+                ],
+                if (controller.canFullScreen)
+                  menuRow(
+                    onTap: controller.toggleFullScreen,
+                    icon: controller.fullScreen
+                        ? Icons.fullscreen_exit
+                        : Icons.fullscreen,
+                    label: controller.fullScreen
+                        ? l10n.exitFullScreen
+                        : l10n.fullScreen,
+                  ),
               ],
             ),
           const SizedBox(width: 8),
