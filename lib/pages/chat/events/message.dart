@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:collection/collection.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/setting_keys.dart';
@@ -378,7 +379,7 @@ class Message extends StatelessWidget {
     // placeholder is the message's text with a label, which sits in a
     // bubble like any text.
     final timedOut =
-        PendingMedia.of(displayEvent)?.isTimedOut(DateTime.now()) ?? false;
+        PendingMedia.of(displayEvent)?.isTimedOut(clock.now()) ?? false;
     // A reply shows the message it answers in the bubble, above its own.
     final quotesReply =
         event.inReplyToEventId(includingFallback: false) != null;

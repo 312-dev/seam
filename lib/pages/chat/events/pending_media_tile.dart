@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/image_bubble.dart';
@@ -244,7 +245,7 @@ class _PendingTimeoutBuilderState extends State<PendingTimeoutBuilder> {
       widget.event.getDisplayEvent(widget.timeline),
     );
     if (media == null) return;
-    final now = DateTime.now();
+    final now = clock.now();
     if (media.isTimedOut(now)) return;
     _timer = Timer(media.timeLeft(now) + _slack, () {
       if (!mounted) return;
