@@ -34,7 +34,8 @@ each one records how the feature works and why it was built that way.
 | [platform-parity.md](platform-parity.md) | What each platform has and lacks, feature by feature |
 | [windows-store.md](windows-store.md) | Building the Microsoft Store package, and how the packaged build differs from a plain one |
 | [releasing.md](releasing.md) | Making a release: the chat-driven steps, the draft release the workflow builds, its assets and secrets |
-| [release-notes.md](release-notes.md) | How CHANGELOG.md becomes What's new in the app and every store's and update feed's notes |
+| [release-notes.md](release-notes.md) | How the app shows CHANGELOG.md: the banner after an update, What's new, the update prompt |
+| [release-notes-style.md](release-notes-style.md) | How to write release notes, the grammar CHANGELOG.md keeps, and the `scripts/release-notes` tooling |
 | [dev-control.md](dev-control.md) | A debug-only HTTP server for driving the app from a script, used for screenshots and timing |
 
 Elsewhere in the repository:

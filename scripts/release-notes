@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Checks CHANGELOG.md and writes the release notes of every store and update
+# feed from it: `scripts/release-notes check` and
+# `scripts/release-notes build [--version X.Y.Z] [--out DIR]`, from the
+# repository root. See docs/release-notes-style.md, "Tooling".
+exec dart run scripts/release_notes.dart "$@"

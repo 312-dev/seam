@@ -2,7 +2,8 @@
 
 Seam's release notes are written once, in `CHANGELOG.md` at the root of the repository, and everything
 else is made from that file: what the app shows after an update and in Settings, and the notes of every
-store and update feed. The file's own header gives its format and the rules its words keep.
+store and update feed. This page is how the app shows them; how they are written, and the tooling, is
+[release-notes-style.md](release-notes-style.md).
 
 ## In the app
 
@@ -34,32 +35,6 @@ so a release is tagged `v<version>` with its entry already in the file.
 
 ## For the stores and feeds
 
-    dart run scripts/release_notes.dart --check      # CI runs this
-    dart run scripts/release_notes.dart              # the newest version
-    dart run scripts/release_notes.dart --version 2.12.0 --out <dir>
-
-The check exits 1 when any version breaks the rules: no em or en dash, smart quote or tab; none of the
-price and ranking words Play bars; no other network or company product by name; versions newest first;
-a summary that leaves room for an item in Play's 500 characters.
-
-The script writes to `build/release-notes/<version>/`:
-
-| File | Goes to | Cap |
-|---|---|---|
-| `play-release-notes.txt` | Google Play, Release notes | 500 |
-| `fdroid/<versionCode>.txt` | `fastlane/metadata/android/en-US/changelogs/`, read by F-Droid and fastlane supply | 500 |
-| `app-store-whats-new.txt` | App Store Connect, What's New in This Version (iOS and macOS) | 4000 |
-| `testflight-what-to-test.txt` | TestFlight, What to Test | |
-| `microsoft-store-whats-new.txt` | Partner Center, What's new in this version | 1500 |
-| `github-release.md` | The GitHub release's body, with a compare link to the last tag | |
-| `sparkle-notes.html` | The Mac appcast item's `<description>`: the fragment `sign-macos-update.sh --notes-html` takes before signing | |
-| `appstream-releases.xml` | The `<releases>` of the Linux metainfo | |
-
-Plain-text notes are the summary, then each section's heading and its items as "• " lines. When a cap
-is reached, items are dropped from the end, whole.
-
-The Sparkle fragment holds the newest version and the five before it, since the feed keeps one item.
-Each version is a `<div data-sparkle-version="<build>">`; Sparkle 2.5 and later marks the installed
-build's div `sparkle-installed-version`, which the fragment's style dims, and hides the older ones. A
-version's build number comes from `pubspec.yaml` when it has that version, else from `pubspec.yaml` at
-the tag `v<version>`; F-Droid's file name needs it too, and is `default.txt` without one.
+How to write an entry, the grammar the parser accepts, what each store and feed gets, and the
+`scripts/release-notes check` and `build` commands the release workflow runs are all in
+[release-notes-style.md](release-notes-style.md).

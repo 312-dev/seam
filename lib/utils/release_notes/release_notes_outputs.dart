@@ -3,41 +3,54 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /// The texts scripts/release_notes.dart writes from CHANGELOG.md for each
-/// store and update feed, and the rules every version's notes keep. Plain
-/// Dart, like the parser, so the script and the tests share it.
+/// store and update feed, and the rules every version's notes keep
+/// (docs/release-notes-style.md). Plain Dart, like the parser, so the
+/// script and the tests share it.
 library;
 
 import 'package:fluffychat/utils/release_notes/release_notes.dart';
+import 'package:html/parser.dart' as html_parser;
 
-/// The character caps of the store fields, counted in Unicode code points
-/// as the consoles count them.
+/// The character caps, counted in Unicode code points as the consoles
+/// count them.
 abstract class ReleaseNotesLimits {
-  /// Google Play's release notes, per language. F-Droid's changelogs have
-  /// the same cap.
+  /// Google Play's release notes, per language; F-Droid's changelogs have
+  /// the same cap. The one cap notes may be cut to, by whole items.
   static const int play = 500;
 
-  /// The Microsoft Store's "What's new in this version".
+  /// The Microsoft Store's "What's new in this version". A version's notes
+  /// fit it whole.
   static const int microsoftStore = 1500;
 
   /// App Store Connect's "What's New in This Version". TestFlight's "What
   /// to Test" gets the same text; Apple publishes no cap for it.
   static const int appStore = 4000;
+
+  /// The summary: one sentence, which the banner after an update shows.
+  static const int summary = 160;
+
+  /// A bold lead-in: a few words.
+  static const int lead = 40;
+
+  /// An item, lead-in and sentence together.
+  static const int item = 200;
 }
 
 int _length(String text) => text.runes.length;
 
 /// [note] as plain text of at most [limit] characters: the summary, then
-/// each section's heading and its items as "• " lines. When everything
-/// does not fit, items are dropped from the end, whole: the first item that
-/// would cross [limit] ends the text, with its section's heading left out
-/// when none of its items made it. Null when even the summary does not fit.
+/// each section's heading and its items as "• " lines, a lead-in followed
+/// by its sentence. When everything does not fit, items are dropped from
+/// the end, whole: the first item that would cross [limit] ends the text,
+/// with its section's heading left out when none of its items made it.
+/// Null when even the summary does not fit.
 String? plainReleaseNotes(ReleaseNote note, {required int limit}) {
   final buffer = StringBuffer(note.summary);
   if (_length(note.summary) > limit) return null;
   for (final section in note.sections) {
     var heading = '\n\n${section.title}';
     for (final item in section.items) {
-      final line = '$heading\n• $item';
+      final line = '$heading\n• ${item.plain}';
       if (_length(buffer.toString()) + _length(line) > limit) {
         return buffer.toString();
       }
@@ -48,27 +61,55 @@ String? plainReleaseNotes(ReleaseNote note, {required int limit}) {
   return buffer.toString();
 }
 
-/// [note] as the Markdown of a GitHub release: the summary, the sections,
-/// and a link to every commit since [previousTag] when one is given.
-String githubReleaseNotes(
-  ReleaseNote note, {
-  String? previousTag,
-  String repository = 'https://github.com/312-dev/seam',
-}) {
+/// [note] as Markdown: the summary, then each section's heading and its
+/// items, lead-ins in bold. The notes part of the GitHub release body and
+/// of a release post (`docs/releases/<version>.md`).
+String markdownReleaseNotes(ReleaseNote note) {
   final buffer = StringBuffer(note.summary);
   for (final section in note.sections) {
     buffer.write('\n\n### ${section.title}\n');
     for (final item in section.items) {
-      buffer.write('\n- $item');
+      final lead = item.lead;
+      buffer.write(
+        lead == null ? '\n- ${item.text}' : '\n- **$lead** ${item.text}',
+      );
     }
-  }
-  if (previousTag != null) {
-    buffer.write(
-      '\n\n**Every change:** $repository/compare/$previousTag...v${note.version}',
-    );
   }
   buffer.write('\n');
   return buffer.toString();
+}
+
+/// The mark in a release post template (`docs/releases/<version>.md`) where
+/// the version's notes go.
+const releasePostNotesMark = '<!-- release-notes -->';
+
+/// The body of [note]'s GitHub release. With a [post] template, the
+/// template, without its leading licence comment, with [note]'s notes in
+/// place of [releasePostNotesMark];
+/// without one, the notes and a link to every commit since [previousTag].
+String githubReleaseNotes(
+  ReleaseNote note, {
+  String? previousTag,
+  String? post,
+  String repository = 'https://github.com/312-dev/seam',
+}) {
+  final notes = markdownReleaseNotes(note);
+  if (post != null) {
+    if (!post.contains(releasePostNotesMark)) {
+      throw FormatException(
+        'The release post has no $releasePostNotesMark where the notes go',
+      );
+    }
+    // The licence comment at the top of the file stays out of the body.
+    final body = post.replaceFirst(
+      RegExp(r'^\s*<!--.*?-->\s*', dotAll: true),
+      '',
+    );
+    return body.replaceFirst(releasePostNotesMark, notes.trimRight());
+  }
+  if (previousTag == null) return notes;
+  return '$notes\n**Every change:** '
+      '$repository/compare/$previousTag...v${note.version}\n';
 }
 
 String _escapeHtml(String text) => text
@@ -111,7 +152,12 @@ String sparkleReleaseNotes(
     for (final section in note.sections) {
       buffer.write('<h3>${_escapeHtml(section.title)}</h3>\n<ul>\n');
       for (final item in section.items) {
-        buffer.write('<li>${_escapeHtml(item)}</li>\n');
+        final lead = item.lead;
+        buffer.write(
+          lead == null
+              ? '<li>${_escapeHtml(item.text)}</li>\n'
+              : '<li><b>${_escapeHtml(lead)}</b> ${_escapeHtml(item.text)}</li>\n',
+        );
       }
       buffer.write('</ul>\n');
     }
@@ -122,17 +168,14 @@ String sparkleReleaseNotes(
 
 /// The `<releases>` element of the AppStream metainfo
 /// (dev._312.seam.Seam.metainfo.xml) for [notes]: each version with its
-/// date, the summary and the items, which software centres such as GNOME
-/// Software and Discover show.
+/// date, the summary and the items as plain text, which software centres
+/// such as GNOME Software and Discover show.
 String appStreamReleases(List<ReleaseNote> notes) {
   final buffer = StringBuffer('<releases>\n');
   for (final note in notes) {
-    final date = note.date;
-    final day = date == null
-        ? ''
-        : ' date="${date.toIso8601String().substring(0, 10)}"';
+    final day = note.date.toIso8601String().substring(0, 10);
     buffer.write(
-      '  <release version="${_escapeHtml(note.version)}"$day>\n'
+      '  <release version="${_escapeHtml(note.version)}" date="$day">\n'
       '    <description>\n'
       '      <p>${_escapeHtml(note.summary)}</p>\n',
     );
@@ -140,7 +183,7 @@ String appStreamReleases(List<ReleaseNote> notes) {
     if (items.isNotEmpty) {
       buffer.write('      <ul>\n');
       for (final item in items) {
-        buffer.write('        <li>${_escapeHtml(item)}</li>\n');
+        buffer.write('        <li>${_escapeHtml(item.plain)}</li>\n');
       }
       buffer.write('      </ul>\n');
     }
@@ -154,14 +197,8 @@ String appStreamReleases(List<ReleaseNote> notes) {
   return buffer.toString();
 }
 
-/// House style, as android/store/check.js has it.
-final _bannedCharacters = {
-  RegExp('[—–]'): 'an em or en dash',
-  RegExp('[‘’“”]'): 'a smart quote',
-  RegExp('\t'): 'a tab',
-};
-
-/// Google Play's metadata policy bars price and ranking claims.
+/// Google Play's metadata policy bars price and ranking claims
+/// (android/store/check.js).
 final _ranking = RegExp(
   r'\b(free|best|top|new|#1|number one)\b',
   caseSensitive: false,
@@ -182,25 +219,27 @@ final _never = RegExp(
   caseSensitive: false,
 );
 
-/// Every way [notes] break the rules the stores' notes keep, one line
-/// each; empty when they keep them. Every version is checked, since the app
-/// shows them all: the characters, the words, versions newest first with
-/// dates that do not go forward, and a summary that fits Google Play's
-/// cap with room for at least one item.
+/// A version number in prose: the heading already says which version.
+final _versionInProse = RegExp(r'\b\d+\.\d+(\.\d+)?\b');
+
+/// Every way [notes] break the rules beyond the grammar, one line each;
+/// empty when they keep them. Every version is checked, since the app
+/// shows them all: the words the stores bar, the lengths, the shape of a
+/// headline (Added and Improved items have a lead-in, Fixed items do not),
+/// the order of versions and dates, and that every output renders.
 List<String> releaseNotesProblems(List<ReleaseNote> notes) {
   final problems = <String>[];
   for (final (index, note) in notes.indexed) {
     final where = 'Version ${note.version}';
-    for (final text in [note.summary, ...note.items]) {
-      for (final entry in _bannedCharacters.entries) {
-        if (entry.key.hasMatch(text)) {
-          problems.add('$where contains ${entry.value}: "$text"');
-        }
-      }
+    for (final text in [
+      note.summary,
+      for (final item in note.items) ...[?item.lead, item.text],
+    ]) {
       for (final (pattern, why) in [
         (_ranking, 'a price or ranking word Play bars'),
         (_networks, 'another network, which store notes never name'),
         (_never, 'a name the listing never uses'),
+        (_versionInProse, 'a version number; the heading says which version'),
       ]) {
         final hit = pattern.firstMatch(text);
         if (hit != null) {
@@ -208,22 +247,54 @@ List<String> releaseNotesProblems(List<ReleaseNote> notes) {
         }
       }
     }
-    if (note.date == null) problems.add('$where has no date');
-    if (note.sections.every((section) => section.items.isEmpty)) {
-      problems.add('$where has no items');
-    }
-    final play = plainReleaseNotes(note, limit: ReleaseNotesLimits.play);
-    if (play == null) {
+
+    if (_length(note.summary) > ReleaseNotesLimits.summary) {
       problems.add(
-        "$where's summary is over the ${ReleaseNotesLimits.play} "
-        'characters Google Play allows',
-      );
-    } else if (play == note.summary && note.items.isNotEmpty) {
-      problems.add(
-        "$where's summary leaves no room for an item in Google Play's "
-        '${ReleaseNotesLimits.play} characters',
+        "$where's summary is ${_length(note.summary)} characters, over "
+        '${ReleaseNotesLimits.summary}',
       );
     }
+    for (final section in note.sections) {
+      for (final item in section.items) {
+        final lead = item.lead;
+        final headline = section.title != 'Fixed';
+        if (headline && lead == null) {
+          problems.add(
+            '$where: an item under ${section.title} needs a bold lead-in: '
+            '"${item.text}"',
+          );
+        }
+        if (!headline && lead != null) {
+          problems.add('$where: a fix takes no lead-in: "$lead"');
+        }
+        if (lead != null && !RegExp(r'[.?!]$').hasMatch(lead)) {
+          problems.add('$where: the lead-in "$lead" ends without a full stop');
+        }
+        if (lead != null && _length(lead) > ReleaseNotesLimits.lead) {
+          problems.add(
+            '$where: the lead-in "$lead" is over '
+            '${ReleaseNotesLimits.lead} characters',
+          );
+        }
+        if (_length(item.plain) > ReleaseNotesLimits.item) {
+          problems.add(
+            '$where: an item is over ${ReleaseNotesLimits.item} characters: '
+            '"${item.plain}"',
+          );
+        }
+        if (!RegExp(r'[.?!]$').hasMatch(item.text)) {
+          problems.add(
+            '$where: an item ends without a full stop: "${item.text}"',
+          );
+        }
+      }
+    }
+    if (!RegExp(r'[.?!]$').hasMatch(note.summary)) {
+      problems.add("$where's summary ends without a full stop");
+    }
+
+    problems.addAll(_renderProblems(note, where));
+
     if (index > 0) {
       final newer = notes[index - 1];
       if (compareVersions(newer.version, note.version) <= 0) {
@@ -232,14 +303,66 @@ List<String> releaseNotesProblems(List<ReleaseNote> notes) {
           'is not older',
         );
       }
-      final newerDate = newer.date;
-      final date = note.date;
-      if (newerDate != null && date != null && newerDate.isBefore(date)) {
+      if (newer.date.isBefore(note.date)) {
         problems.add(
           'Version ${newer.version} is dated before ${note.version}',
         );
       }
     }
+  }
+  return problems;
+}
+
+/// Renders every output of [note] and says what does not come out whole:
+/// Play's text must hold the summary and at least one item, the Microsoft
+/// and App Store texts every item, and the Sparkle fragment and AppStream
+/// element must parse with one block per version and one list entry per
+/// item.
+List<String> _renderProblems(ReleaseNote note, String where) {
+  final problems = <String>[];
+  final itemCount = note.items.length;
+  final play = plainReleaseNotes(note, limit: ReleaseNotesLimits.play);
+  if (play == null) {
+    problems.add("$where's summary is over Google Play's 500 characters");
+  } else if (itemCount > 0 && !play.contains('•')) {
+    problems.add(
+      "$where's summary leaves no room for an item in Google Play's 500 "
+      'characters',
+    );
+  }
+  for (final (limit, store) in [
+    (ReleaseNotesLimits.microsoftStore, 'the Microsoft Store'),
+    (ReleaseNotesLimits.appStore, 'the App Store'),
+  ]) {
+    final text = plainReleaseNotes(note, limit: limit);
+    if (text == null || '•'.allMatches(text).length != itemCount) {
+      problems.add("$where's notes do not fit $store's $limit characters");
+    }
+  }
+
+  final sparkle = html_parser.parseFragment(
+    sparkleReleaseNotes([note], buildNumbers: {note.version: 1}),
+  );
+  if (sparkle.querySelectorAll('div[data-sparkle-version]').length != 1 ||
+      sparkle.querySelectorAll('li').length != itemCount) {
+    problems.add("$where's Sparkle notes do not render one block per version");
+  }
+  final appStream = html_parser.parseFragment(appStreamReleases([note]));
+  if (appStream.querySelectorAll('release').length != 1 ||
+      appStream.querySelectorAll('li').length != itemCount) {
+    problems.add("$where's AppStream release does not render");
+  }
+  final markdown = markdownReleaseNotes(note);
+  try {
+    final reparsed = parseReleaseNotes(
+      '## [${note.version}] - ${note.date.toIso8601String().substring(0, 10)}'
+      '\n\n$markdown',
+    );
+    if (reparsed.single.items.length != itemCount) {
+      problems.add("$where's Markdown notes lose items");
+    }
+  } on FormatException catch (e) {
+    problems.add("$where's Markdown notes do not parse back: ${e.message}");
   }
   return problems;
 }

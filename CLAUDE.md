@@ -42,6 +42,8 @@ rule or gotcha below changes, change it here in the same commit.
 - UI follows Material 3 and the app's real tokens (`FluffyThemes.buildTheme`). Quote spec values
   from the spec, not from memory.
 - No em dashes in code, comments, docs or commit messages.
+- Release notes: follow `docs/release-notes-style.md`; Grayson approves every entry. They are
+  written once, in `CHANGELOG.md`, and `scripts/release-notes check` must pass.
 
 ## Git
 - Conventional Commits, imperative, lowercase, no period, subject under 72 characters. No trailers

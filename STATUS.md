@@ -21,16 +21,28 @@ How it works: `docs/release-notes.md`.
 - UI: `lib/widgets/release_notes_view.dart` (list, sheet/dialog, Settings row),
   `lib/widgets/update_notes_prompt.dart` (direct-update prompt). Banner from the chat list after
   first sync; `UpdateNotifier.showUpdateDialog` removed with its strings.
-- `scripts/release_notes.dart` (generate, `--check` in CI next to `node android/store/check.js`).
+- `scripts/release_notes.dart` and its wrapper `scripts/release-notes` (CI runs `check` next to
+  `node android/store/check.js`).
 - Tests: `test/utils/release_notes_test.dart`, `test/widgets/whats_new_test.dart`; renders
   `test/mockups/whats_new_built_test.dart` (compares to the approved mockups in `build/whats_new`).
+
+## Done (style and one grammar, 2026-12-04 10:55 and 10:57 requests)
+
+- `docs/release-notes-style.md`: Apple-like voice, never-list, structure, the one grammar (parser
+  refuses anything else with line and reason), outputs, lengths, Tooling (CLI contract), checklist.
+  `CLAUDE.md` points to it.
+- Parser strict, item model `ReleaseNoteItem{lead, text}`; check covers words, lengths, lead-in shape
+  and renders every output. CLI: `scripts/release-notes check|build` (exit 0/1/2); CI runs `check`.
+- 2.12.0 entry rewritten to the standard (DRAFT). First release post `docs/releases/2.12.0.md`
+  (DRAFT): hand-written intro, downloads, credits; notes filled from CHANGELOG.md by `build`.
 
 ## TODO
 
 - Version bump rides the first release: `pubspec.yaml` stays `2.11.6+3581` until then. At release:
   set `version: 2.12.0+<build>`, date the 2.12.0 entry, tag `v2.12.0` (the update prompt reads
-  CHANGELOG.md at that tag), run `dart run scripts/release_notes.dart` and route the outputs.
-- Grayson approves the 2.12.0 copy in CHANGELOG.md.
+  CHANGELOG.md at that tag), run `scripts/release-notes build` and route the outputs.
+- Grayson approves the 2.12.0 entry in CHANGELOG.md and the release post `docs/releases/2.12.0.md`
+  (its download list assumes Play, TestFlight, Microsoft Store, the DMG and the AppImage).
 - Wire the direct-update prompt once `feat/linux-desktop` merges (below).
 
 ## Hook-up for lib/utils/self_update/ (do after feat/linux-desktop merges)

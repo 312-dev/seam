@@ -36,19 +36,17 @@ class ReleaseNotesList extends StatelessWidget {
           ),
         );
       }
-      final date = release.date;
       children.addAll([
         Text(
           l10n.releaseNotesVersion(release.version),
           style: theme.textTheme.titleMedium,
         ),
-        if (date != null)
-          Text(
-            dateFormat.format(date),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+        Text(
+          dateFormat.format(release.date),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
           ),
+        ),
         const SizedBox(height: 12),
         Text(release.summary, style: theme.textTheme.bodyLarge),
       ]);
@@ -83,7 +81,21 @@ class ReleaseNotesList extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: Text(item, style: theme.textTheme.bodyMedium),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          if (item.lead case final lead?)
+                            TextSpan(
+                              text: '$lead ',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          TextSpan(text: item.text),
+                        ],
+                      ),
+                      style: theme.textTheme.bodyMedium,
+                    ),
                   ),
                 ],
               ),
@@ -305,18 +317,15 @@ class _WhatsNewSettingsTileState extends State<WhatsNewSettingsTile> {
           if (notes.isEmpty) return const SizedBox.shrink();
           final l10n = L10n.of(context);
           final newest = notes.first;
-          final date = newest.date;
           return SettingsTile(
             key: const ValueKey('whats-new-row'),
             leading: const Icon(Icons.new_releases_outlined),
             title: Text(l10n.whatsNew),
             subtitle: Text(
-              date == null
-                  ? l10n.releaseNotesVersion(newest.version)
-                  : l10n.whatsNewSubtitle(
-                      newest.version,
-                      DateFormat.MMMMd(l10n.localeName).format(date),
-                    ),
+              l10n.whatsNewSubtitle(
+                newest.version,
+                DateFormat.MMMMd(l10n.localeName).format(newest.date),
+              ),
             ),
             onTap: () => showReleaseNotes(context, notes: notes),
           );

@@ -63,40 +63,32 @@ const _mockups = 'build/whats_new';
 const _seed = Color(0xFF1A5AD7);
 const _shortcuts = MethodChannel('im.fluffychat.flutter_shortcuts_new');
 
-const _sample = '''
+/// A next version in the style of docs/release-notes-style.md, above the
+/// real CHANGELOG.md from 2.12.0 down, so the sheet shows the 2.12.0 entry
+/// exactly as it ships.
+final _sample = '''
 ## [2.13.0] - 2026-12-18
 
-Reply from a notification on every platform, and choose which sounds Seam plays.
+Reply from a notification, and choose which sounds Seam plays.
 
 ### Added
 
-- Reply and Mark as read in notifications on Windows and Linux.
-- Settings > Sounds: turn send, receive and reaction sounds on or off.
+- **Reply from notifications.** Reply or mark a chat as read without
+  opening Seam, on your phone and your computer.
+- **Your sounds, your way.** Turn send, receive and reaction sounds on or
+  off in Settings.
 
 ### Fixed
 
-- Photos shared from another app no longer send twice.
+- Photos shared from another app send once.
 
-## [2.12.0] - 2026-12-04
+${_shipped()}''';
 
-Read voice messages as text, find any photo a chat has shared, and send long videos without waiting.
-
-### Added
-
-- Show transcript under a voice message. Transcription happens on your device.
-- Media in chat details: every photo, video and file in the chat, by month.
-- Add to Calendar on dates and times in messages.
-
-### Improved
-
-- Long videos are compressed before they send, and keep sending with Seam in the background.
-- Tap Edited under a message to see its earlier versions.
-
-### Fixed
-
-- Copying a message leaves the chat unread.
-- The latest message stays in view when the keyboard opens.
-''';
+/// CHANGELOG.md from the 2.12.0 entry down.
+String _shipped() {
+  final text = File('CHANGELOG.md').readAsStringSync().replaceAll('\r\n', '\n');
+  return text.substring(text.indexOf('## [2.12.0]'));
+}
 
 class _Matrix extends FakeMatrix {
   _Matrix(super.fakeClient, super.prefs);
@@ -332,6 +324,9 @@ void main() {
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 600));
             await settle(tester);
+            if (shot == _Shot.sheet || shot == _Shot.desktopWhatsNew) {
+              _expectApprovedLayout(tester, v2120.single);
+            }
           } else {
             await tester.scrollUntilVisible(
               find.byKey(const ValueKey('whats-new-row')),
@@ -384,6 +379,55 @@ void main() {
           shot.desktop ? TargetPlatform.windows : TargetPlatform.android,
         ),
       );
+    }
+  }
+}
+
+/// The approved What's new layout, checked on the real 2.12.0 entry: the
+/// title, then the version, date and summary, then Added, Improved and
+/// Fixed in order, every item under its own section with its lead-in in
+/// bold, all at the sheet's 24 inset.
+void _expectApprovedLayout(WidgetTester tester, ReleaseNote note) {
+  double top(Finder finder) => tester.getTopLeft(finder.first).dy;
+  final title = find.text("What's new");
+  final version = find.text('Version ${note.version}');
+  final summary = find.text(note.summary);
+  for (final finder in [title, version, summary]) {
+    expect(finder, findsOneWidget);
+  }
+  expect(top(title), lessThan(top(version)));
+  expect(top(version), lessThan(top(summary)));
+  final sheetLeft = tester.getTopLeft(find.byType(ReleaseNotesList)).dx;
+  expect(tester.getTopLeft(version).dx - sheetLeft, 24);
+
+  var previous = top(summary);
+  for (final section in note.sections) {
+    final heading = find.text(section.title);
+    expect(heading, findsOneWidget);
+    expect(top(heading), greaterThan(previous));
+    previous = top(heading);
+    for (final item in section.items) {
+      final line = find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText && widget.text.toPlainText() == item.plain,
+      );
+      expect(line, findsOneWidget, reason: item.plain);
+      expect(top(line), greaterThan(previous));
+      previous = top(line);
+      // Text.rich wraps the item's spans in one carrying the default
+      // style, so the leaves are collected rather than read off the top.
+      final spans = <TextSpan>[];
+      tester.widget<RichText>(line).text.visitChildren((span) {
+        if (span is TextSpan && span.text != null) spans.add(span);
+        return true;
+      });
+      final lead = item.lead;
+      if (lead == null) {
+        expect(spans, hasLength(1));
+      } else {
+        expect(spans.first.text, '$lead ');
+        expect(spans.first.style?.fontWeight, FontWeight.w600);
+      }
     }
   }
 }

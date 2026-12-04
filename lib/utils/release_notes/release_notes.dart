@@ -5,22 +5,14 @@
 /// Seam's release notes: the user-facing CHANGELOG.md at the root of the
 /// repository, parsed into one [ReleaseNote] per version.
 ///
+/// The grammar is defined once, in docs/release-notes-style.md ("The
+/// grammar"); this parser accepts exactly that and throws a
+/// [ReleaseNotesFormatException] naming the line and the reason for
+/// anything else, so an entry the app could not show fails the check and
+/// the build instead of reaching a release.
+///
 /// Plain Dart, with no Flutter import, so that scripts/release_notes.dart
 /// reads the file with the same parser the app does.
-///
-/// The file follows Keep a Changelog (https://keepachangelog.com/en/1.1.0/),
-/// held to a strict subset:
-///
-///     ## [Unreleased]                  skipped until it gets a version
-///     ## [2.12.0] - 2026-12-04         a version and its ISO date
-///     One summary paragraph.           what the release is about
-///     ### Added                        Added, Improved or Fixed
-///     - One item per line,             a "- " bullet; an indented line
-///       continued when indented.       continues it
-///
-/// An HTML comment (the licence header) and link reference lines
-/// (`[2.12.0]: https://...`) are ignored, and so is anything above the
-/// first version heading.
 library;
 
 /// One version's notes.
@@ -28,13 +20,14 @@ class ReleaseNote {
   /// The version, without a leading `v`, such as `2.12.0`.
   final String version;
 
-  /// The release date, or null when the heading gives none.
-  final DateTime? date;
+  /// The release date.
+  final DateTime date;
 
-  /// The one paragraph that says what the release is about.
+  /// The one sentence that says what the release is about.
   final String summary;
 
-  /// The sections in the order the file gives them.
+  /// The sections in the order the file gives them; empty for a release
+  /// that is its summary alone.
   final List<ReleaseNoteSection> sections;
 
   const ReleaseNote({
@@ -45,119 +38,318 @@ class ReleaseNote {
   });
 
   /// Every item, section after section.
-  Iterable<String> get items => sections.expand((section) => section.items);
+  Iterable<ReleaseNoteItem> get items =>
+      sections.expand((section) => section.items);
 }
 
-/// A section of a version's notes: its heading and its bullets.
+/// A section of a version's notes: its heading and its items.
 class ReleaseNoteSection {
   /// Added, Improved or Fixed.
   final String title;
-  final List<String> items;
+  final List<ReleaseNoteItem> items;
 
   const ReleaseNoteSection(this.title, this.items);
 }
 
-/// The section headings a version may use, in the order they are written.
+/// One item: a feature's bold lead-in and its sentence, or a sentence alone.
+class ReleaseNoteItem {
+  /// The bold lead-in, such as "One thread per person.", or null.
+  final String? lead;
+
+  /// The sentence after the lead-in, or the whole item without one.
+  final String text;
+
+  const ReleaseNoteItem(this.text, {this.lead});
+
+  /// The item as one line of plain text: the lead-in, a space, the text.
+  String get plain => lead == null ? text : '$lead $text';
+}
+
+/// The section headings, in the order a version gives them.
 const releaseNoteSectionTitles = ['Added', 'Improved', 'Fixed'];
 
+/// A line of CHANGELOG.md outside the grammar.
+class ReleaseNotesFormatException extends FormatException {
+  /// The line, counted from 1.
+  final int line;
+
+  /// Why the line is refused.
+  final String reason;
+
+  ReleaseNotesFormatException(this.line, this.reason)
+    : super('CHANGELOG.md line $line: $reason');
+}
+
 final _versionHeading = RegExp(
-  r'^##\s+\[?v?([0-9]+\.[0-9]+\.[0-9]+[^\]\s]*)\]?(?:\s+-\s+(\d{4}-\d{2}-\d{2}))?\s*$',
+  r'^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$',
 );
-final _sectionHeading = RegExp(r'^###\s+(.+?)\s*$');
-final _bullet = RegExp(r'^[-*]\s+(.*)$');
-final _linkReference = RegExp(r'^\[[^\]]+\]:\s');
+final _unreleasedHeading = RegExp(r'^## \[Unreleased\]$');
+final _sectionHeading = RegExp(r'^### (\S.*)$');
+final _item = RegExp(r'^- (\S.*)$');
+final _leadIn = RegExp(r'^\*\*([^*]+)\*\* (\S.*)$');
 
-/// Parses [markdown] into its versions, newest first as the file lists
-/// them. Throws a [FormatException] naming the line when a version breaks
-/// the subset described above, so a bad entry fails the release script and
-/// the tests rather than showing half its notes.
-List<ReleaseNote> parseReleaseNotes(String markdown) {
-  final notes = <ReleaseNote>[];
-  final text = markdown
-      .replaceAll('\r\n', '\n')
-      .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+/// The inline constructs the grammar has no place for, with the reason a
+/// line holding one is refused. Text is plain; the only markup is an
+/// item's bold lead-in, which is taken off before these are looked for.
+final _inlineRefusals = <RegExp, String>{
+  RegExp(r'\[[^\]]*\]\([^)]*\)'): 'a Markdown link; notes carry no links',
+  RegExp(r'https?://|www\.', caseSensitive: false):
+      'a raw link; notes carry no links',
+  RegExp(r'<[a-zA-Z/!]'): 'HTML; notes are plain text',
+  RegExp('`'): 'code formatting; notes are plain text',
+  RegExp(r'\*|(^|\s)_\S|\S_(\s|$)'):
+      "emphasis outside a lead-in; the only bold is an item's lead-in",
+  RegExp('[\u2014\u2013]'): 'an em or en dash; use a comma, colon or full stop',
+  RegExp('[\u2018\u2019\u201c\u201d]'): 'a smart quote; use straight quotes',
+  RegExp('\t'): 'a tab',
+  RegExp('[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]', unicode: true):
+      'an emoji',
+};
 
-  String? version;
-  DateTime? date;
-  var summary = <String>[];
-  var sections = <ReleaseNoteSection>[];
-  List<String>? items;
-  var skipping = true;
-  var lineNumber = 0;
-
-  void finish() {
-    final current = version;
-    if (current == null) return;
-    if (summary.isEmpty) {
-      throw FormatException('Version $current has no summary paragraph');
+void _refuseInline(String text, int line) {
+  for (final entry in _inlineRefusals.entries) {
+    if (entry.key.hasMatch(text)) {
+      throw ReleaseNotesFormatException(line, 'it holds ${entry.value}');
     }
-    notes.add(
-      ReleaseNote(
-        version: current,
-        date: date,
-        summary: summary.join(' '),
-        sections: sections,
-      ),
-    );
-    version = null;
+  }
+}
+
+/// The block constructs the grammar has no place for.
+final _blockRefusals = <RegExp, String>{
+  RegExp(r'^[*+] '): 'a "*" or "+" bullet; items start with "- "',
+  RegExp(r'^\d+[.)] '): 'a numbered list; items start with "- "',
+  RegExp(r'^>'): 'a quote',
+  RegExp(r'^\|'): 'a table',
+  RegExp(r'^(```|~~~)'): 'a code block',
+  RegExp(r'^\[[^\]]+\]:'): 'a link reference; notes carry no links',
+  RegExp(r'^(---|\*\*\*|___)$'): 'a rule',
+  RegExp(r'^<'): 'HTML; notes are plain text',
+};
+
+/// Parses [markdown] into its versions, in the order the file lists them
+/// (newest first). Throws a [ReleaseNotesFormatException] at the first line
+/// outside the grammar.
+List<ReleaseNote> parseReleaseNotes(String markdown) {
+  final lines = markdown.replaceAll('\r\n', '\n').split('\n');
+  final notes = <ReleaseNote>[];
+
+  // The licence comment and the file's own header, above the first
+  // `## ` heading, are not notes and are not parsed.
+  var index = 0;
+  while (index < lines.length && !lines[index].startsWith('## ')) {
+    index++;
   }
 
-  for (final raw in text.split('\n')) {
-    lineNumber++;
-    final line = raw.trimRight();
-    if (line.startsWith('## ')) {
-      finish();
-      final match = _versionHeading.firstMatch(line);
-      // [Unreleased], or any heading that names no version, is skipped
-      // with everything under it.
-      skipping = match == null;
-      if (match == null) continue;
-      version = match.group(1);
-      final day = match.group(2);
-      date = day == null ? null : DateTime.parse(day);
-      summary = [];
-      sections = [];
-      items = null;
-      continue;
-    }
-    if (skipping || line.isEmpty || _linkReference.hasMatch(line)) continue;
+  String? version;
+  late DateTime date;
+  var headingLine = 0;
+  var unreleased = false;
+  final summary = <String>[];
+  var sections = <ReleaseNoteSection>[];
+  List<ReleaseNoteItem>? items;
+  var lastWasItem = false;
 
-    final section = _sectionHeading.firstMatch(line);
-    if (section != null) {
-      final title = section.group(1)!;
-      if (!releaseNoteSectionTitles.contains(title)) {
-        throw FormatException(
-          'Line $lineNumber: "$title" is not one of '
-          '${releaseNoteSectionTitles.join(', ')}',
-        );
-      }
-      final sectionItems = <String>[];
-      items = sectionItems;
-      sections.add(ReleaseNoteSection(title, sectionItems));
-      continue;
-    }
-
-    final bullet = _bullet.firstMatch(line);
-    final currentItems = items;
-    if (currentItems == null) {
-      if (bullet != null) {
-        throw FormatException(
-          'Line $lineNumber: a bullet before any Added, Improved or Fixed '
-          'heading',
-        );
-      }
-      summary.add(line.trim());
-    } else if (bullet != null) {
-      currentItems.add(bullet.group(1)!.trim());
-    } else if (raw.startsWith(' ') && currentItems.isNotEmpty) {
-      currentItems.last = '${currentItems.last} ${line.trim()}';
-    } else {
-      throw FormatException(
-        'Line $lineNumber: text under a section must be a "- " bullet',
+  void refuseEmptySection(int line) {
+    if (items?.isEmpty ?? false) {
+      throw ReleaseNotesFormatException(
+        line,
+        'the ${sections.last.title} section above has no items',
       );
     }
   }
-  finish();
+
+  void finish(int line) {
+    if (version == null && !unreleased) return;
+    refuseEmptySection(line);
+    final current = version;
+    if (current != null) {
+      if (summary.isEmpty) {
+        throw ReleaseNotesFormatException(
+          headingLine,
+          'version $current has no summary sentence under its heading',
+        );
+      }
+      notes.add(
+        ReleaseNote(
+          version: current,
+          date: date,
+          summary: summary.join(' '),
+          sections: sections,
+        ),
+      );
+    }
+    version = null;
+    unreleased = false;
+  }
+
+  for (; index < lines.length; index++) {
+    final lineNumber = index + 1;
+    final raw = lines[index];
+    if (raw.trim().isEmpty) {
+      lastWasItem = false;
+      continue;
+    }
+    if (raw != raw.trimRight()) {
+      throw ReleaseNotesFormatException(lineNumber, 'trailing spaces');
+    }
+
+    if (raw.startsWith('#')) {
+      final versionMatch = _versionHeading.firstMatch(raw);
+      if (versionMatch != null || _unreleasedHeading.hasMatch(raw)) {
+        finish(lineNumber);
+        if (versionMatch != null) {
+          final named = versionMatch.group(1)!;
+          final day = DateTime.tryParse(versionMatch.group(2)!);
+          if (day == null) {
+            throw ReleaseNotesFormatException(
+              lineNumber,
+              '${versionMatch.group(2)} is not a date',
+            );
+          }
+          if (notes.any((note) => note.version == named)) {
+            throw ReleaseNotesFormatException(
+              lineNumber,
+              'version $named is listed twice',
+            );
+          }
+          version = named;
+          date = day;
+          headingLine = lineNumber;
+        } else {
+          if (notes.isNotEmpty) {
+            throw ReleaseNotesFormatException(
+              lineNumber,
+              'Unreleased goes above every version',
+            );
+          }
+          unreleased = true;
+        }
+        summary.clear();
+        sections = [];
+        items = null;
+        lastWasItem = false;
+        continue;
+      }
+      final section = _sectionHeading.firstMatch(raw);
+      if (section == null) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          'a heading the grammar does not have; a version is '
+          '"## [x.y.z] - YYYY-MM-DD" and a section "### Added", '
+          '"### Improved" or "### Fixed"',
+        );
+      }
+      final title = section.group(1)!;
+      final order = releaseNoteSectionTitles.indexOf(title);
+      if (order < 0) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          '"$title" is not a section; use Added, Improved or Fixed',
+        );
+      }
+      if (version == null && !unreleased) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          'a section outside a version',
+        );
+      }
+      final previous = sections.isEmpty
+          ? -1
+          : releaseNoteSectionTitles.indexOf(sections.last.title);
+      if (order <= previous) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          '$title comes after ${sections.last.title}; sections go Added, '
+          'Improved, Fixed, each once',
+        );
+      }
+      refuseEmptySection(lineNumber);
+      final sectionItems = <ReleaseNoteItem>[];
+      items = sectionItems;
+      sections.add(ReleaseNoteSection(title, sectionItems));
+      lastWasItem = false;
+      continue;
+    }
+
+    if (version == null && !unreleased) {
+      throw ReleaseNotesFormatException(lineNumber, 'text outside a version');
+    }
+
+    // A continuation: two spaces, then text, right under an item's line.
+    if (raw.startsWith('  ') && !raw.startsWith('   ')) {
+      final text = raw.substring(2);
+      final currentItems = items;
+      if (_item.hasMatch(text) || RegExp(r'^\d+[.)] ').hasMatch(text)) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          'a nested list; items are one level',
+        );
+      }
+      if (!lastWasItem || currentItems == null) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          'an indented line that does not continue an item',
+        );
+      }
+      _refuseInline(text, lineNumber);
+      final last = currentItems.last;
+      currentItems.last = ReleaseNoteItem(
+        '${last.text} $text',
+        lead: last.lead,
+      );
+      continue;
+    }
+    if (raw.startsWith(' ')) {
+      throw ReleaseNotesFormatException(
+        lineNumber,
+        raw.trimLeft().startsWith('- ')
+            ? 'a nested list; items are one level'
+            : 'indentation the grammar does not have; a continued item is '
+                  'indented two spaces',
+      );
+    }
+
+    final item = _item.firstMatch(raw);
+    if (item != null) {
+      final currentItems = items;
+      if (currentItems == null) {
+        throw ReleaseNotesFormatException(
+          lineNumber,
+          'an item before any Added, Improved or Fixed heading',
+        );
+      }
+      final body = item.group(1)!;
+      final lead = _leadIn.firstMatch(body);
+      if (lead != null) {
+        _refuseInline(lead.group(1)!, lineNumber);
+        _refuseInline(lead.group(2)!, lineNumber);
+        currentItems.add(
+          ReleaseNoteItem(lead.group(2)!, lead: lead.group(1)!.trim()),
+        );
+      } else {
+        _refuseInline(body, lineNumber);
+        currentItems.add(ReleaseNoteItem(body));
+      }
+      lastWasItem = true;
+      continue;
+    }
+
+    for (final entry in _blockRefusals.entries) {
+      if (entry.key.hasMatch(raw)) {
+        throw ReleaseNotesFormatException(lineNumber, 'it is ${entry.value}');
+      }
+    }
+    if (items != null) {
+      throw ReleaseNotesFormatException(
+        lineNumber,
+        'text under a section must be a "- " item',
+      );
+    }
+    _refuseInline(raw, lineNumber);
+    summary.add(raw);
+    lastWasItem = false;
+  }
+  finish(lines.length);
   return notes;
 }
 
