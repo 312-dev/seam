@@ -3395,41 +3395,6 @@
       }
     }
   },
-  "peopleList": "{size, select, one{{first}} two{{first} and {second}} three{{first}, {second} and {third}} other{{first}, {second} and {more} more}}",
-  "@peopleList": {
-    "description": "A list of people's names. size is one, two, three or other (four or more); first, second and third are names; with four or more, more is how many are not named",
-    "placeholders": {
-      "size": {"type": "String"},
-      "first": {"type": "String"},
-      "second": {"type": "String"},
-      "third": {"type": "String"},
-      "more": {"type": "int"}
-    }
-  },
-  "peopleInBoth": "In both: {people}",
-  "@peopleInBoth": {
-    "description": "In the question before two groups are joined: the people in both groups. people is a list made by peopleList.",
-    "type": "String",
-    "placeholders": {
-      "people": {
-        "type": "String"
-      }
-    }
-  },
-  "noOneKnownInBoth": "No one known to be in both",
-  "groupAlsoHas": "The {network} group also has: {people}",
-  "@groupAlsoHas": {
-    "description": "In the question before two groups are joined: the people of one group not known to be in the other. people is a list made by peopleList.",
-    "type": "String",
-    "placeholders": {
-      "network": {
-        "type": "String"
-      },
-      "people": {
-        "type": "String"
-      }
-    }
-  },
   "hasTwoNetworkChats": "Has two {network} chats",
   "@hasTwoNetworkChats": {
     "description": "Why a merged contact cannot join the open chat.",
@@ -3448,7 +3413,6 @@
   "noIdentifierInCommon": "No phone number or email in common",
   "noIdentifierToCompare": "No phone number or email to compare",
   "markedNotSamePerson": "You said they are not the same person",
-  "markedNotSameGroup": "You said they are not the same group",
   "nameOnNetwork": "{name} ({network})",
   "@nameOnNetwork": {
     "type": "String",
@@ -3470,6 +3434,7 @@
       }
     }
   },
+  "joinGroupsDescription": "Their messages will show together. You can separate them later.",
   "joinChatsDescription": "Their messages will show together as one conversation, and your replies may go to either one. You can separate them later.",
   "joinChatsChanged": "These chats have changed, so nothing was added. Try again.",
   "addChat": "Add",

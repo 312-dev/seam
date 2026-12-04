@@ -6,7 +6,6 @@ import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
-import 'package:fluffychat/utils/merged_contacts/group_people.dart';
 import 'package:fluffychat/utils/merged_contacts/join_rules.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
@@ -74,25 +73,10 @@ class JoinAvatar extends StatelessWidget {
   }
 }
 
-/// [names] as a list for a sentence: "A", "A and B", "A, B and C", and from
-/// four on "A, B and 2 more".
-String peopleListText(L10n l10n, List<String> names) => l10n.peopleList(
-  switch (names.length) {
-    1 => 'one',
-    2 => 'two',
-    3 => 'three',
-    _ => 'other',
-  },
-  names.isEmpty ? '' : names[0],
-  names.length > 1 ? names[1] : '',
-  names.length > 2 ? names[2] : '',
-  names.length - 2,
-);
-
-/// Asks whether the two sides of [plan] are the same person (or group),
-/// saying what speaks against it and which chats would join; for groups,
-/// also who is in both and who in only one ([JoinPlan.people]). [spaces]
-/// is [spacesByChild] of the client. Anything but the confirming button is
+/// Asks whether the two sides of [plan] are the same person, saying what
+/// speaks against it and which chats would join, or for groups whether
+/// they are the same group, by their names alone. [spaces] is
+/// [spacesByChild] of the client. Anything but the confirming button is
 /// a no.
 Future<bool> showJoinChatDialog(
   BuildContext context,
@@ -160,36 +144,21 @@ class _JoinChatDialogState extends State<_JoinChatDialog> {
     final incomingName =
         plan.from?.displayName(locals) ??
         plan.incoming.first.chatDisplayname(locals);
-    final people = plan.people;
-    final short = shortPeopleNames([
-      ...?people?.both,
-      ...?people?.onlyCurrent,
-      ...?people?.onlyIncoming,
-    ]);
-    String list(List<String> names) =>
-        peopleListText(l10n, [for (final name in names) short[name]!]);
+    // Groups are asked about with their names alone: what speaks against
+    // a pair of people does not tell groups apart.
     final reasons = <String>[
-      if (plan.dismissed)
-        plan.isGroup ? l10n.markedNotSameGroup : l10n.markedNotSamePerson,
-      ...switch (plan.names) {
-        NameMatch.same => const <String>[],
-        NameMatch.different => [l10n.namesAreDifferent],
-        NameMatch.missing => [l10n.noNameToCompare],
-      },
-      if (!plan.isGroup)
+      if (!plan.isGroup) ...[
+        if (plan.dismissed) l10n.markedNotSamePerson,
+        ...switch (plan.names) {
+          NameMatch.same => const <String>[],
+          NameMatch.different => [l10n.namesAreDifferent],
+          NameMatch.missing => [l10n.noNameToCompare],
+        },
         ...switch (plan.identifiers) {
           IdentifierMatch.common => const <String>[],
           IdentifierMatch.different => [l10n.noIdentifierInCommon],
           IdentifierMatch.missing => [l10n.noIdentifierToCompare],
         },
-      if (people != null) ...[
-        people.both.isEmpty
-            ? l10n.noOneKnownInBoth
-            : l10n.peopleInBoth(list(people.both)),
-        if (people.onlyCurrent.isNotEmpty)
-          l10n.groupAlsoHas(networks(plan.current), list(people.onlyCurrent)),
-        if (people.onlyIncoming.isNotEmpty)
-          l10n.groupAlsoHas(networks(plan.incoming), list(people.onlyIncoming)),
       ],
     ];
     final detail = theme.textTheme.bodyMedium?.copyWith(
@@ -262,9 +231,7 @@ class _JoinChatDialogState extends State<_JoinChatDialog> {
               const SizedBox(height: 16),
               ...reasons.map(bullet),
               if (reasons.isNotEmpty) const SizedBox(height: 12),
-              // Same-people groups found on their own already show as one
-              // conversation, so their rooms are not listed one by one.
-              if (plan.from case final from? when !from.entry.automatic) ...[
+              if (plan.from != null && !plan.isGroup) ...[
                 Text(l10n.allChatsOfContactJoin(incomingName), style: detail),
                 const SizedBox(height: 2),
                 for (final room in plan.incoming)
@@ -276,7 +243,12 @@ class _JoinChatDialogState extends State<_JoinChatDialog> {
                   ),
                 const SizedBox(height: 12),
               ],
-              Text(l10n.joinChatsDescription, style: detail),
+              Text(
+                plan.isGroup
+                    ? l10n.joinGroupsDescription
+                    : l10n.joinChatsDescription,
+                style: detail,
+              ),
             ],
           ),
         ),

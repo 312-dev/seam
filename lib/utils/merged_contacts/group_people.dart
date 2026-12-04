@@ -10,29 +10,20 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/contact_identifiers.dart';
 import 'package:fluffychat/utils/merged_contacts/model.dart';
 import 'package:fluffychat/utils/merged_contacts/same_groups.dart';
-import 'package:fluffychat/utils/merged_contacts/suggester.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:matrix/matrix.dart';
 
-/// Who two group conversations have in common, each person by their
-/// display name: in the conversation joined to for [both] and
-/// [onlyCurrent], in the joining one for [onlyIncoming]. Names are sorted.
+/// Who two group conversations have in common: [both] holds each person
+/// in both by their display name in the conversation joined to, sorted.
 class GroupPeople {
   final List<String> both;
-  final List<String> onlyCurrent;
-  final List<String> onlyIncoming;
 
   /// How many people of the current conversation are known on the joining
   /// one's networks: those in [both], and those with a one-to-one chat
   /// there.
   final int knownThere;
 
-  const GroupPeople({
-    required this.both,
-    required this.onlyCurrent,
-    required this.onlyIncoming,
-    required this.knownThere,
-  });
+  const GroupPeople({required this.both, required this.knownThere});
 
   /// Whether the two share enough people for the joining one to be
   /// suggested: two or more, or one or more when that is everyone of the
@@ -165,8 +156,6 @@ class PeopleIndex {
     );
     return GroupPeople(
       both: _sorted(both),
-      onlyCurrent: _sorted(onlyMine.values),
-      onlyIncoming: _sorted(onlyTheirs.values),
       knownThere: both.length + knownElsewhere.length,
     );
   }
@@ -223,21 +212,4 @@ class PeopleIndex {
   static List<String> _sorted(Iterable<String> names) =>
       names.toList()
         ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-}
-
-/// Short names for [names], for listing people: a person's first name
-/// ("Drew" for "Drew Andersen") when no other of [names] starts with it,
-/// else the whole name. Names that are no person's name, such as a phone
-/// number, stay whole.
-Map<String, String> shortPeopleNames(Iterable<String> names) {
-  String first(String name) =>
-      isContactName(name) ? name.trim().split(RegExp(r'\s+')).first : name;
-  final counts = <String, int>{};
-  for (final name in names.toSet()) {
-    counts.update(first(name), (n) => n + 1, ifAbsent: () => 1);
-  }
-  return {
-    for (final name in names)
-      name: counts[first(name)] == 1 ? first(name) : name,
-  };
 }

@@ -106,8 +106,6 @@ void main() {
     test('no one, before Drew is linked', () {
       final p = compare(squad(), xbox())!;
       expect(p.both, isEmpty);
-      expect(p.onlyCurrent, ['Drew Andersen', 'Nick Andrist']);
-      expect(p.onlyIncoming, ['Drewster2461', 'runnerkid777', 'yelowjackets']);
       expect(p.knownThere, 0);
       expect(p.suggests, isFalse);
     });
@@ -116,8 +114,6 @@ void main() {
       await linkDrew();
       final p = compare(squad(), xbox())!;
       expect(p.both, ['Drew Andersen']);
-      expect(p.onlyCurrent, ['Nick Andrist']);
-      expect(p.onlyIncoming, ['runnerkid777', 'yelowjackets']);
       expect(p.knownThere, 1);
     });
 
@@ -126,9 +122,7 @@ void main() {
         '@gmessages_tel=3a+14045550142:x': 'Drew A',
         '@gmessages_7:x': 'Mia',
       });
-      final p = compare(squad(), sms)!;
-      expect(p.both, ['Drew Andersen']);
-      expect(p.onlyIncoming, ['Mia']);
+      expect(compare(squad(), sms)!.both, ['Drew Andersen']);
     });
 
     test('the same user ID', () {
@@ -147,10 +141,7 @@ void main() {
         '@beta_1:x': 'sam  lee',
         '@beta_2:x': 'Kim',
       });
-      final p = compare(a, b)!;
-      expect(p.both, ['Sam Lee']);
-      expect(p.onlyCurrent, ['Kim', 'Kim']);
-      expect(p.onlyIncoming, ['Kim']);
+      expect(compare(a, b)!.both, ['Sam Lee'], reason: 'Kim is two people');
     });
 
     test('nothing while a member list is not all in memory', () {
@@ -240,22 +231,6 @@ void main() {
         client.getRoomById('!drewim:x')!,
       ).suggestions();
       expect(suggested.where((s) => s.byPeople), isEmpty);
-    });
-  });
-
-  test('first names where they tell people apart', () {
-    expect(
-      shortPeopleNames(['Drew Andersen', 'Nick Andrist', 'runnerkid777']),
-      {
-        'Drew Andersen': 'Drew',
-        'Nick Andrist': 'Nick',
-        'runnerkid777': 'runnerkid777',
-      },
-    );
-    expect(shortPeopleNames(['Drew Andersen', 'Drew Smith', '+1 404 555']), {
-      'Drew Andersen': 'Drew Andersen',
-      'Drew Smith': 'Drew Smith',
-      '+1 404 555': '+1 404 555',
     });
   });
 }

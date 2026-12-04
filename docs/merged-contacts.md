@@ -509,20 +509,17 @@ pass.
   room of both sides, and the contact's stored identifier) and no name
   matches by the suggester's `normalizeName`. A name made only of a number,
   an address, punctuation or what an unnamed chat shows never matches.
-  Groups go by name alone; the people in them are shown, never weighed. An
-  unlikely pair, a pair in
+  Groups go by name alone. An unlikely pair, a pair in
   `dismissed_suggestions`, and a chat that brings another contact along are
-  asked about first: "Same person?" ("Same group?") with both avatars
-  (`JoinAvatar`, as in the sheet),
-  names and networks, the reasons that hold ("Their names are different",
-  "No name to compare", "No phone number or email in common" when both
-  sides have some, "No phone number or email to compare" when a side has
-  none, "You said they are not the same person"), for groups who is in
-  both and who is not ("In both: Drew", "The Xbox group also has:
-  runnerkid777 and yelowjackets", or "No one known to be in both"), every
-  chat that comes along (not for an automatic same-people contact, which
-  already shows as one conversation), and Cancel / Same person. A count
-  that differs never refuses a join. Nothing is focused, so Enter does not
+  asked about first: "Same person?" with both avatars (`JoinAvatar`, as in
+  the sheet), names and networks, the reasons that hold ("Their names are
+  different", "No name to compare", "No phone number or email in common"
+  when both sides have some, "No phone number or email to compare" when a
+  side has none, "You said they are not the same person"), every chat that
+  comes along, and Cancel / Same person. "Same group?" is shorter: both
+  avatars, both names with their networks, "Their messages will show
+  together. You can separate them later." and Cancel / Same group, with no
+  reasons, people or chats listed. Nothing is focused, so Enter does not
   confirm, and the confirming button ignores presses for 400 ms after the
   dialog opens, so the second press of a double press on Add confirms
   nothing. A likely pair joins at once. A join stores no `identifier`, and
@@ -534,15 +531,13 @@ pass.
   users who share a phone number or email (`identifiersOfUser`), and
   failing those one leftover on each side with the same normalized name,
   unique on both. `compare` gives a `GroupPeople` (`JoinPlan.people`):
-  `both`, `onlyCurrent`, `onlyIncoming`, each by display name (a contact
-  name by its first word where that is unique), and `knownThere`, how many
-  of the current group are in both or have a one-to-one chat on the other
-  group's network. A group is suggested by people (`suggests`) when it
+  `both`, the people in both groups by display name, and `knownThere`, how
+  many of the current group are in both or have a one-to-one chat on the
+  other group's network. It decides suggestions only; nothing shows it. A group is suggested by people (`suggests`) when it
   shares two or more, or one or more when that is everyone of the current
   group known on its network: one shared friend is common to many groups,
-  so one counts only when no one else could have been checked. A person
-  never linked to anyone shows under their own name there (a gamertag).
-  Members not all in memory give no comparison.
+  so one counts only when no one else could have been checked. Members
+  not all in memory give no comparison.
 - Joining keeps the network the next message goes out on for a contact in
   `preferred` mode and for a single chat (its room becomes `send_via`). In
   `last_received` mode the next message follows the newest incoming

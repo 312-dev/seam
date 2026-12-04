@@ -71,8 +71,8 @@ class JoinPlan {
   final NameMatch names;
   final IdentifierMatch identifiers;
 
-  /// For groups, who is in both and who in only one; null for one-to-one
-  /// chats and when a member list is not all in memory.
+  /// For groups, who is in both, for [ChatJoinRules.suggestions]; null for
+  /// one-to-one chats and when a member list is not all in memory.
   final GroupPeople? people;
 
   /// Whether the user said the two are not the same.
