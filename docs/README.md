@@ -33,6 +33,7 @@ each one records how the feature works and why it was built that way.
 | [sounds.md](sounds.md) | The interface and notification sounds, when each plays, and their licence |
 | [platform-parity.md](platform-parity.md) | What each platform has and lacks, feature by feature |
 | [windows-store.md](windows-store.md) | Building the Microsoft Store package, and how the packaged build differs from a plain one |
+| [releasing.md](releasing.md) | Making a release: the chat-driven steps, the draft release the workflow builds, its assets and secrets |
 | [dev-control.md](dev-control.md) | A debug-only HTTP server for driving the app from a script, used for screenshots and timing |
 
 Elsewhere in the repository:
