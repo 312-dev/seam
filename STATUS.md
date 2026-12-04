@@ -42,9 +42,9 @@ How it works: `docs/release-notes.md`.
   set `version: 2.12.0+<build>`, date the 2.12.0 entry, tag `v2.12.0` (the update prompt reads
   CHANGELOG.md at that tag), run `scripts/release-notes build` and route the outputs.
 - Wording of the 2.12.0 entry and the release post approved by Grayson (2026-12-04 11:42, "wording
-  looks good"). Still open on the post: its download list must match the release workflow's real
-  asset names (coordinator sends them after the pipeline test run). The Microsoft Store line is
-  dropped until that listing is live.
+  looks good"). The post's download list matches the release workflow's asset names
+  (`docs/release-post-assets` 56df4079a, off main e47e1f5c3); the Microsoft Store stays out until
+  that listing is live.
 
 ## Direct-update hook-up (done after feat/linux-desktop merged)
 
