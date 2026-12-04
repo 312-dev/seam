@@ -92,7 +92,7 @@ modules:
       - linux/packaging/install-data.sh /app
     sources:
       - type: git
-        url: https://github.com/GraysonCAdams/fluffychat.git
+        url: https://github.com/312-dev/seam.git
         # The release's tag and commit go here.
         branch: feat/linux-desktop
       - type: git

@@ -29,7 +29,7 @@ set -eu
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 linuxdeploy=${LINUXDEPLOY:-linuxdeploy-x86_64.AppImage}
 appimagetool=${APPIMAGETOOL:-appimagetool-x86_64.AppImage}
-update_info=${SEAM_APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|GraysonCAdams|fluffychat|latest|Seam-*x86_64.AppImage.zsync"}
+update_info=${SEAM_APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|312-dev|seam|latest|Seam-*x86_64.AppImage.zsync"}
 id=dev._312.seam.Seam
 command -v zsyncmake >/dev/null || { echo "zsyncmake is missing (apt install zsync)" >&2; exit 1; }
 

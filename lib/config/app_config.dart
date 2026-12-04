@@ -113,7 +113,7 @@ abstract class AppConfig {
   static const String changelogUrl =
       'https://github.com/GraysonCAdams/fluffychat/commits/main';
   static const String latestReleaseApiUrl =
-      'https://api.github.com/repos/GraysonCAdams/fluffychat/releases/latest';
+      'https://api.github.com/repos/312-dev/seam/releases/latest';
   static const String upstreamSourceCodeUrl =
       'https://github.com/krille-chan/fluffychat';
 

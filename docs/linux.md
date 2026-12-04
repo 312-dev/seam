@@ -61,7 +61,7 @@ chat list checks once a day at start and shows a banner for a new version.
 Both Linux backends ask GitHub for the latest release of Seam's repository and offer it when its
 version differs from the running one and it carries the package's file (`seam-*-linux-x86_64.tar.gz`
 or `Seam-*x86_64.AppImage`). The tarball only opens the release page. The AppImage carries the
-update information `gh-releases-zsync|GraysonCAdams|fluffychat|latest|Seam-*x86_64.AppImage.zsync`
+update information `gh-releases-zsync|312-dev|seam|latest|Seam-*x86_64.AppImage.zsync`
 ([AppImage update information](https://docs.appimage.org/packaging-guide/optional/updates.html),
 [spec](https://github.com/AppImage/AppImageSpec/blob/master/draft.md#update-information)), and the
 release must carry the `.zsync` file `make-appimage.sh` writes next to it. To update, Seam runs
