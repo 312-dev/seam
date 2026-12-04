@@ -4,6 +4,6 @@
 
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 
-/// Web build stand-in for `win32_backend.dart`, which needs `dart:ffi`: the
-/// web app has no windows of its own.
-ChatWindowBackend? createChatWindowBackend() => null;
+/// Web build stand-in for `native_backend.dart`, whose backends need
+/// `dart:ffi`: the web app has no windows of its own.
+Future<ChatWindowBackend?> createChatWindowBackend() async => null;

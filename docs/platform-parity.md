@@ -25,7 +25,7 @@ What each gap is measured against, per platform:
 | Suggested conversations in the system share UI | Direct Share shortcuts | `INSendMessageIntent` donations | the same donations, where the Share menu shows them | the share sheet's contacts row (contacts registered with the package) |
 | Firm press peek | pressure from the touchscreen, a haptic that follows it | long press (Haptic Touch), Core Haptics | Force Touch on a trackpad, or a long press | right-click or hover opening the preview |
 | Sending in the background | a foreground service (`dataSync`) | background time for the upload (`BGContinuedProcessingTask` on iOS 26 and later, `beginBackgroundTask` before), or a background `URLSession` if uploads move to native code | nothing: the process stays alive with no window | nothing: the process stays alive in the tray |
-| Bubbles | the system's chat bubbles | none (no such system feature) | chat windows | chat windows (built) |
+| Bubbles | the system's chat bubbles | none (no such system feature) | chat windows (built) | chat windows (built) |
 | Launch | the splash screen, its icon handed to the Dart stitch loader | the launch screen, ideally matching the loader's first pose | none: desktop apps open a window | none: the window shows with its first frame |
 
 ## The table
@@ -37,7 +37,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 |---|---|---|---|---|---|
 | Share sheet v2: sharing into Seam opens New chat as a sheet (To field, recent chats, the picked chat's real page, composer) | yes, over the app that shared | yes, by hand-off: the extension saves the share to the app group and opens Seam, which shows the same sheet (`ShareSheetPage.presentInApp`); the sharing app is not visible above it. The extension is on `feat/apple`, the Dart side on `feat/integration2` | yes, by hand-off into a dialog in the main window, as on iOS: the AppKit extension is on `feat/apple`, the Dart side on `feat/integration2`. Open With is seen working; a share from another app is unverified (needs a signed build) | yes in the packaged build: a dialog in the main window; no in the direct download build | macOS: a share from another app, checked on a signed build, owner seam-apple. Windows direct download build: cannot be a share target (needs package identity); a package with external location would give it one, not planned |
 | Suggested conversations in the system share UI | yes (Direct Share) | iOS conversation suggestions in the system share sheet: plumbing built, unverified on device, owner seam-apple | no | no | iOS: plumbing done on `feat/apple` 545ae8cc5: the share extension declares `INSendMessageIntent` and leaves the suggested conversation's room id in the app group, and Runner answers `takeShareTarget` once, which fills the sheet's To field; seen on the simulator with a planted room id. The device check is pending (Device checks, below); iOS may want sent messages donated, not just incoming (seam-apple). macOS: not assessed (seam-apple). Windows: the contacts row needs contacts registered with the package, Windows |
-| Chat bubbles | yes | n/a | no chat windows | yes, as chat windows | macOS: one `NSWindow` per chat, seam-apple |
+| Chat bubbles | yes | n/a | yes, as chat windows | yes, as chat windows | macOS rests on a private engine switch, checked by hand on each Flutter upgrade (`docs/apple/STATUS.md`) |
 | Firm press peek with pressure and haptics | yes; a screen whose pressure does not vary peeks after the long hold, with the ramp during the hold | partial: peeks after a long hold, the ramp (`peekRamp` in `EffectHaptics.swift`, a Core Haptics pattern) rising over the hold's 600 ms and the heavy haptic at the peek; on a 3D Touch iPhone the press arms on pressure as on Android (item 5). The calls were seen on the simulator; unfelt on a device | partial on `feat/apple`: a click held on peeks after the long hold (`FirmPressGate.holdsPointerPresses`), as on an iPhone without 3D Touch; no Force Touch, as Flutter's macOS embedding reports no pressure; right-click opens the menu without the preview. Seen in the running app | partial: no peek with a mouse; right-click opens the menu without the preview; a touchscreen's long hold is unverified | iOS: the feel needs a device. macOS: Force Touch pressure needs a native bridge (item 5), seam-apple. Windows: a preview on right-click or hover is a design choice, Grayson, then Windows |
 | Sending in the background (`SendingService`) | yes | yes: `SendKeepAlive` uses the native host on iOS too (`feat/integration2`), and `SendingTask.swift` on `feat/apple` holds a UIKit background task, plus a `BGContinuedProcessingTask` from iOS 26. The UIKit task was seen on the simulator; the continued task cannot run there. Tapping the system's progress UI opens nothing | yes, nothing needed | yes, nothing needed | iOS: a large upload surviving backgrounding needs a device (Device checks, below), seam-apple |
 | Splash with the stitch animation | yes | partial: the launch screen is the loader's first pose (the mark at the same size and place, measured on the simulator in light and dark), then the Dart loader if loading takes over 300 ms; on the simulator the launch screen's cobalt is more saturated than the loader's | yes, nothing needed (Dart loader if slow) | yes, nothing needed (Dart loader if slow) | iOS: see on a physical iPhone whether the cobalt shifts too (item 6), seam-apple |
@@ -224,17 +224,19 @@ and the constraints, and where it stands. Dart contracts are on
    enter on, so the composer types that line break itself
    (`ComposerEnter.typesLineBreak`). Seen on the iPhone simulator with HID
    key events; still to see on an iPad.
-9. **macOS gaps that are Dart or AppKit.** Open: chat windows (one
-   `NSWindow` per chat behind `ChatWindows`' backend). Flutter 3.47.9 has
-   the macOS twin of the API the Windows backend uses
-   (`RegularWindowControllerMacOS`, `WindowingOwnerMacOS`), but its engine
-   side turns on multi-view (`enableMultiView` in `FlutterEngine.mm`), which
-   asserts that no view controller exists yet, and Seam's main window is a
-   `FlutterViewController` made in `MainFlutterWindow.awakeFromNib`. So the
-   main window would also have to come from the windowing API, with every
-   plugin that reads `registrar.view` (ShareIntake, window_manager) and the
-   runner's channels moved to the engine; a second engine cannot share the
-   Matrix clients or open the encrypted database twice. Not started. Done on
+9. **macOS gaps that are Dart or AppKit.** Done: chat windows, one
+   `NSWindow` per chat behind `ChatWindows`' backend
+   (`lib/utils/chat_windows/macos_backend.dart`), drawn by the main
+   window's engine through the macOS twin of the API the Windows backend
+   uses (`RegularWindowControllerMacOS`, `WindowingOwnerMacOS`). The
+   engine's own switch for more views (`enableMultiView` in
+   `FlutterEngine.mm`) asserts that no view exists yet, and Seam's main
+   window is a `FlutterViewController` made in
+   `MainFlutterWindow.awakeFromNib`, which every plugin reads as
+   `registrar.view`. So the runner sets the field behind that switch
+   directly (`macos/Runner/ChatWindowsChannel.swift`), and the main window
+   stays as it is. Where the field is missing the Mac has no chat windows
+   and nothing else changes. Done on
    `feat/apple`: viewer full screen, the window's native full screen
    through `macos/Runner/FullScreenChannel.swift` (`MacFullScreen` in Dart),
    which follows the window however it changes; Escape leaves full screen

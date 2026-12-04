@@ -7,7 +7,6 @@
 // ignore_for_file: implementation_imports, invalid_use_of_internal_member
 
 import 'dart:ffi' hide Size;
-import 'dart:io';
 import 'dart:ui' show Brightness, Color, FlutterView, Size;
 
 import 'package:ffi/ffi.dart';
@@ -16,10 +15,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/src/foundation/_features.dart' as features;
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/src/widgets/_window_win32.dart';
-
-/// The backend for this platform: Win32 windows on Windows, none elsewhere.
-ChatWindowBackend? createChatWindowBackend() =>
-    Platform.isWindows ? Win32ChatWindowBackend() : null;
 
 /// Opens chat windows through the Windows engine's windowing API, in this
 /// engine and isolate, so every window shares the app's Matrix clients.
