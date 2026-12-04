@@ -13,6 +13,11 @@ import 'package:go_router/go_router.dart';
 
 /// The Seam menu has Check for Updates… only in a build with an updater, and
 /// the item starts a check.
+///
+/// [SelfUpdater.instance] picks its backend by the operating system the test
+/// runs on, so each test hands the menu the macOS backend itself
+/// ([SelfUpdater.debugInstance]), made over a channel that stands for the
+/// build's native side.
 void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -50,6 +55,14 @@ void main() {
     };
   }
 
+  /// Makes the menu's updater the macOS backend over the channel as it
+  /// stands. The channel answers outside the test's fake clock when nothing
+  /// handles it, hence runAsync.
+  Future<void> useMacosBackend(WidgetTester tester) async {
+    final updater = await tester.runAsync(MacosUpdater.create);
+    SelfUpdater.debugInstance = updater!;
+  }
+
   testWidgets('a build with Sparkle has the item, and it starts a check', (
     tester,
   ) async {
@@ -58,6 +71,7 @@ void main() {
       calls.add(call.method);
       return call.method == 'isAvailable' ? true : null;
     });
+    await useMacosBackend(tester);
     final items = await appMenu(tester);
     expect(items.keys, contains('Check for Updates…'));
     items['Check for Updates…']!.onSelected!();
@@ -69,6 +83,7 @@ void main() {
   testWidgets('a build without an updater has no such item', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     // No handler on the channel: the App Store build.
+    await useMacosBackend(tester);
     final items = await appMenu(tester);
     expect(items.keys, isNot(contains('Check for Updates…')));
     debugDefaultTargetPlatformOverride = null;
