@@ -1384,6 +1384,8 @@ class ChatListController extends State<ChatList>
       controller = ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 15),
+          // A snack bar with an action stays until dismissed unless told.
+          persist: false,
           showCloseIcon: true,
           backgroundColor: theme.colorScheme.errorContainer,
           closeIconColor: theme.colorScheme.onErrorContainer,

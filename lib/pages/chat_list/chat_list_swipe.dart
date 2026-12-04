@@ -222,6 +222,8 @@ Future<void> _swipeLowPriority(
             ? l10n.chatMovedToLowPriority(name)
             : l10n.chatNoLongerLowPriority(name),
       ),
+      // A snack bar with an action stays until dismissed unless told.
+      persist: false,
       action: SnackBarAction(
         label: l10n.undo,
         onPressed: () {

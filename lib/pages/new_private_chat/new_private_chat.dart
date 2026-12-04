@@ -396,6 +396,8 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(reason),
+        // A snack bar with an action stays until dismissed unless told.
+        persist: false,
         action: failed.isEmpty
             ? null
             : SnackBarAction(
