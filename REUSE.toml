@@ -86,6 +86,7 @@ path = [
     "android/store/icon-512.png",
     "android/store/play/*.png",
     "android/store/play/screenshots/*.png",
+    "docs/assets/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 312.dev LLC"
