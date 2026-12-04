@@ -622,6 +622,21 @@ void main() {
       await done(tester);
     });
 
+    testWidgets('the confirmation goes on its own and the window closes', (
+      tester,
+    ) async {
+      await open(tester, link, target: '!mia:x');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      expect(find.text('Sent to Mia Chen'), findsOneWidget);
+      // A snack bar's four seconds, then its exit.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Sent to Mia Chen'), findsNothing);
+      expect(calls.map((c) => c.method), ['confirm', 'finish']);
+      await done(tester);
+    });
+
     testWidgets('a file folds the sheet away as its upload starts, and the '
         'upload goes on behind it', (tester) async {
       mia.recordFiles = true;
@@ -867,6 +882,18 @@ void main() {
       expect(opened, ['/rooms/!mia:x']);
       // The sheet's Android window is not asked for anything.
       expect(calls, isEmpty);
+      await done(tester);
+    });
+
+    testWidgets('the confirmation goes on its own', (tester) async {
+      await openInApp(tester, target: '!mia:x');
+      await tester.tap(find.byKey(const Key('send_button')));
+      await settle(tester);
+      expect(find.text('Sent to Mia Chen'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Sent to Mia Chen'), findsNothing);
+      expect(opened, isEmpty);
       await done(tester);
     });
 

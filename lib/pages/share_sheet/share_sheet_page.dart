@@ -158,6 +158,8 @@ class ShareSheetPage extends StatefulWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(l10n.sentToName(sent.name)),
+        // A snack bar with an action stays until dismissed unless told.
+        persist: false,
         action: SnackBarAction(
           label: l10n.shareSheetView,
           onPressed: () => openChat(sent.route),
@@ -228,6 +230,9 @@ class _ShareSheetPageState extends State<ShareSheetPage> {
     final snackBar = ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(l10n.sentToName(name)),
+        // A snack bar with an action stays until dismissed unless told,
+        // and the window stays open as long as it shows.
+        persist: false,
         action: SnackBarAction(
           label: l10n.shareSheetView,
           onPressed: () => ShareSheet.openChat(route),
