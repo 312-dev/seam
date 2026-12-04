@@ -4,8 +4,9 @@
 #   gh workflow run release.yml --repo 312-dev/seam -f version=2.12.0
 #
 # `version` must be the version in pubspec.yaml, and CHANGELOG.md must have
-# an entry for it: scripts/release_notes.dart checks the file and writes the
-# release body and the Sparkle notes, so nothing here writes notes itself.
+# an entry for it: scripts/release-notes (docs/release-notes-style.md,
+# "Tooling") checks the file and writes the release body and the Sparkle
+# notes, so nothing here writes notes itself.
 # The draft gets its tag, v<version>, only when a person publishes it.
 #
 # Assets (the names are what the apps' updaters look for in the latest
@@ -91,7 +92,7 @@ jobs:
           MACOS: ${{ inputs.macos }}
         run: |
           need() { [[ -f "$1" ]] || { echo "::error::$1 is missing: $2"; exit 1; }; }
-          need scripts/release_notes.dart "merge feat/in-app-changelog"
+          need scripts/release-notes "merge feat/in-app-changelog"
           if [[ "$LINUX" == true ]]; then
             need linux/packaging/make-appimage.sh "merge feat/linux-desktop"
             need linux/packaging/make-tarball.sh "merge feat/linux-desktop"
@@ -107,12 +108,12 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Check CHANGELOG.md
-        run: dart run scripts/release_notes.dart --check
+        run: scripts/release-notes check
       - name: Write the release notes
         run: |
-          dart run scripts/release_notes.dart --version "$VERSION" --out build/release-notes
+          scripts/release-notes build --version "$VERSION" --out build/release-notes
           for f in github-release.md sparkle-notes.html; do
-            [[ -s "build/release-notes/$f" ]] || { echo "::error::release_notes.dart wrote no $f"; exit 1; }
+            [[ -s "build/release-notes/$f" ]] || { echo "::error::scripts/release-notes wrote no $f"; exit 1; }
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

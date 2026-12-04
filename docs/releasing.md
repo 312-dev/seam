@@ -36,11 +36,12 @@ app requires a signed feed (`SURequireSignedFeed`) and the signature covers ever
 
 ## Release notes
 
-Release notes are written once, in `CHANGELOG.md` (`docs/release-notes.md`). The workflow runs
-`dart run scripts/release_notes.dart --check` and stops when the file breaks a rule or has no entry
-for the version. It then takes the release body (`github-release.md`) and the appcast's notes
-(`sparkle-notes.html`) from `scripts/release_notes.dart --version <version>`; it writes no notes of
-its own.
+Release notes are written once, in `CHANGELOG.md` (`docs/release-notes.md`, and
+`docs/release-notes-style.md` for how). The workflow runs `scripts/release-notes check` and stops
+when the file breaks a rule or has no entry for the version. It then takes the release body
+(`github-release.md`) and the appcast's notes (`sparkle-notes.html`) from
+`scripts/release-notes build --version <version>`; it writes no notes of its own. When
+`docs/releases/<version>.md` exists, the release body is that post with the notes filled in.
 
 ## Steps
 
@@ -48,7 +49,7 @@ its own.
    shared with the Android builds (`tools/release/README.md`, "versionCode"): take the next one,
    never reuse one. Set `version: <version>+<build>` in `pubspec.yaml`.
 2. **Changelog.** Move the `## [Unreleased]` items into `## [<version>] - <date>` with a summary
-   line, and run `dart run scripts/release_notes.dart --check`. Grayson approves the entry's wording
+   line, and run `scripts/release-notes check`. Grayson approves the entry's wording
    before anything is built.
 3. **Merge.** Both changes reach `main` through a pull request. The workflow runs from `main`, and
    only `main` can use the `release` environment that holds the macOS secrets.
@@ -69,7 +70,7 @@ its own.
    for byte at `https://seam.312.dev/updates/macos/appcast.xml`. Mac users are offered the update
    from that moment; publish the appcast after the release, as its download link points into it.
 8. **Stores.** Build and upload the store versions by hand, with the notes
-   `scripts/release_notes.dart` writes for each store.
+   `scripts/release-notes build` writes for each store.
 
 The workflow refuses a version whose tag or release (draft included) exists already. To redo a
 failed release, delete its draft first: `gh release delete v<version> --repo 312-dev/seam`.
