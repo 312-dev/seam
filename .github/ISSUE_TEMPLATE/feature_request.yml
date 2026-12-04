@@ -1,34 +1,38 @@
-name: 💡 Feature Request
-description: Suggest an idea for this project
+name: Feature request
+description: Suggest something Seam should do
 labels: enhancement
 body:
   - type: textarea
-    id: feature-description
+    id: problem
     attributes:
-      label: "Feature Description"
-      description: "Provide a clear and concise description of the feature."
-      placeholder: "Describe the feature here..."
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
     validations:
       required: true
   - type: textarea
-    id: rationale
+    id: proposal
     attributes:
-      label: "Rationale"
-      description: "Explain why this feature should be added."
-      placeholder: "Describe the rationale for the feature here..."
+      label: What you would like
+      description: Describe it from the user's side. A sketch or a screenshot from another app is welcome.
     validations:
       required: true
-  - type: textarea
-    id: mockup
+  - type: dropdown
+    id: platforms
     attributes:
-      label: "Mockup"
-      description: "If applicable, add any visual mock-ups of the feature."
+      label: Platforms it matters on
+      multiple: true
+      options:
+        - Android
+        - iOS and iPadOS
+        - macOS
+        - Windows
+        - Linux
     validations:
       required: false
   - type: textarea
-    id: additional-context
+    id: context
     attributes:
-      label: "Additional Context"
-      description: "Add any other context or screenshots about the feature request here."
+      label: Anything else
+      description: Bridges involved, alternatives you considered, links.
     validations:
       required: false

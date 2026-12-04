@@ -1,186 +1,117 @@
 <!--
 SPDX-FileCopyrightText: 2019-Present Christian Kußowski
 SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+SPDX-FileCopyrightText: 2026 312.dev LLC
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Contributing to FluffyChat
-Contributions are always welcome but limited to collaborators only for now duo to spam. You can request collaboration access to the repository in an issue. Further collaboration will then be decided on the quality of your first pull request.
+# Contributing to Seam
 
-To improve the process please make sure that you read the following guidelines carefully:
+Thanks for taking the time. This page covers what to send where, how to get a build running, what
+a pull request should look like, and the terms contributions are accepted under.
 
-## Contributing Guidelines
+## Where things go
 
-1. Always create a Pull Request for any changes.
-2. We do not vibe code! You are required to understand and be able to explain every single line of code of your contribution.
-3. Whenever possible please make sure that your Pull Request only contains **one** commit. Cases where multiple commits make sense are very rare.
-4. Do not add merge commits. Use rebases.
-5. Every Pull Request should change only one thing. For bigger changes it is often better to split them up in multiple Pull Requests.
-6. [Sign your commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits).
-7. Format the commit message as [Conventional Commits](https://www.conventionalcommits.org).
-8. For bigger or complex changes (more than a couple of code lines) write an issue or refer to an existing issue and ask for approval from the maintainers (@krille-chan) **before** starting to implement it. This way you reduce the risk that your Pull Request get's declined.
-9. Prefer simple and easy to maintain solutions over complexity and fancy ones.
-10. Translations in the .arb files are managed in [Weblate](https://hosted.weblate.org/projects/fluffychat/) and not here.
-11. Do not comment your code! Code comments are a sign that the code is not self-explanatory. Instead use comments to mark workarounds (always with a link to the upstream problem!) or explain **why** something is done in an unusual way.
-12. Do not fire&forget a pull request! Contributing also means taking over responsibility, reacting on comments and reviews and be able to collaborate.
-13. Do not overengineer something. Not everything needs to be abstracted, if it isn't used in more than one place. Code must fit in the current architecture.
-14. Avoid using `else` and prefer function guards, early returns and `switch`.
-15. Do not add functionality in the platform-directories. We try to not differ from the default as these creates huge conflicts on upgrading Flutter versions. We do not have our own platform channels but abstracted them in external packages. We must try to get rid of existing workarounds and not extend them! Exceptions are for edge cases like the Notification Service Extension on iOS.
-16. Keep all dependencies and external packages minimal. Make sure that new packages are well maintained and no threat to future dependency hell.
+- **A bug in Seam:** [open an issue](https://github.com/312-dev/seam/issues/new/choose). Say which
+  platform and version, and for anything in a bridged chat, which bridge.
+- **A security problem:** not an issue. See [SECURITY.md](SECURITY.md).
+- **A bug that FluffyChat has too:** it is still welcome here, and worth reporting
+  [upstream](https://github.com/krille-chan/fluffychat/issues) as well, since a fix there reaches
+  more people.
+- **A problem with a bridge or a homeserver:** that project's own tracker. Seam shows what the
+  bridge sends it.
+- **A feature idea:** open an issue before writing code. A short conversation first saves a pull
+  request that cannot be merged.
 
-# Code Style
+## Getting a build running
 
-FluffyChat tries to be as minimal as possible even in the code style. We try to keep the code clean, simple and easy to read. The source code of the app is under `/lib` with the main entry point `/lib/main.dart`.
+You need Flutter at the version in `.fvmrc` and a Rust toolchain.
 
-<!-- editorconfig-checker-disable -->
-<!-- prettier-ignore-start -->
-
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-**Table of Contents**
-
-- [Directory Structure:](#directory-structure)
-- [Separation of Controllers and Views](#separation-of-controllers-and-views)
-- [Formatting](#formatting)
-- [Code Analyzis](#code-analyzis)
-
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
-<!-- prettier-ignore-end -->
-<!-- editorconfig-checker-enable -->
-
-### Directory Structure:
-
-
-- /lib
-  - /config
-    - app_config.dart
-    - ...Constants, styles and other configurations
-  - /utils
-    - handy_function.dart
-    - ...Helper functions and extensions
-  - /pages
-    - /chat
-      - chat.dart
-      - chat_view.dart
-    - /chat_list
-      - chat_list.dart
-      - chat_list_view.dart
-    - ...The pages of the app separated in Controllers and Views
-  - /widgets
-    - /layouts
-    - ...Custom widgets created for this project
-  - main.dart
-
-
-Most of the business model is in the Matrix Dart SDK. We try to not keep a model inside of the source code but extend it under `/utils`.
-
-### Separation of Controllers and Views
-
-We split views and controller logic with stateful widgets as controller where the build method just builds a stateless widget which receives the state as the only parameter. A common controller would look like this:
-
-```dart
-// /lib/controller/enter_name_controller.dart
-import 'package:flutter/material.dart';
-
-class EnterName extends StatefulWidget {
-  @override
-  EnterNameController createState() => EnterNameController();
-}
-
-class EnterNameController extends State<EnterName> {
-  final TextEditingController textEditingController = TextEditingController();
-  String name = 'Unknown';
-
-  /// Changes the name with the content in the textfield. If the textfield is
-  /// empty, this breaks up and displays a SnackBar.
-  void setNameAction() {
-    if (textEditingController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('You have not entered your name'),
-        ),
-      );
-      return;
-    }
-    setState(() => name = textEditingController.text);
-  }
-
-  @override
-  Widget build(BuildContext context) => EnterNameView(this);
-}
+```sh
+flutter pub get
+flutter gen-l10n
+flutter run
 ```
 
-So we have a controller for a `EnterName` view which as a `TextEditingController`, a state `name` and an action `void setNameAction()`. Actions must always be methods of a type, that we dont need to pass parameters in the corresponding view class.
+The generated localization classes are not checked in, so run `flutter gen-l10n` again after
+editing anything in `lib/l10n/` or switching branches. Stale ones show up as "isn't defined for the
+type 'L10n'".
 
-The view class could look like this:
+Before you push:
 
-```dart
-// /lib/views/enter_name_view.dart
-import 'package:flutter/material.dart';
-
-class EnterNameView extends StatelessWidget {
-  final EnterNameController controller;
-
-  const EnterNameView(this.controller, {Key key}) : super(key: key);
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Your name: ${controller.name}'),
-      ),
-      body: Center(
-        child: TextField(
-          controller: controller.textEditingController,
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: controller.setNameAction,
-        child: Icon(Icons.save),
-      ),
-    );
-  }
-}
+```sh
+dart format lib/ test/
+flutter analyze
+flutter test
 ```
 
-Views should just contain code which describes the view. All other parameters or logic should be in the controller. The job of the view class is just to take the current state and build the widget tree and pipe the callbacks back. If there is any calulation necessary which is not solveable as a simple if-else or switch statement, it should be done in an external helper function unter `/lib/utils/`.
+CI runs the same three, plus a [REUSE](https://reuse.software) check: every new file needs an SPDX
+header or an entry in `REUSE.toml`.
 
-All file names must be lower_snake_case. All views must have a `View` suffix and all controller must have a `Controller` suffix. Widgets may have a controller too but they should pass the callbacks back to the view where possible. Calling one line methods directly in the view is only recommended if there is no need to pass a parameter.
+## Pull requests
 
-To perform an action on state initialization we use the initState method:
-```dart
-@override
-  void initState() {
-    // TODO: implement initState
-    super.initState();
-  }
-```
+- One change per pull request, branched from `main`. Large changes go down easier in pieces.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org):
+  `fix(chat): keep the draft when a send is cancelled`. Imperative, lowercase, no full stop. CI
+  rejects anything else.
+- A bug fix comes with a test that fails without it. If the bug cannot be reproduced, say what you
+  tried rather than guessing at a fix.
+- Seam ships on Android, iOS, macOS and Windows. A user-facing feature should work on all four, or
+  come with a row in [docs/platform-parity.md](docs/platform-parity.md) saying what is missing
+  and why.
+- If you change behaviour that a comment or a page in `docs/` describes, change the words too.
+- New user-facing text goes in `lib/l10n/intl_en.arb` with a description. Do not leave empty
+  strings in the other `.arb` files.
+- Understand what you send. You should be able to explain every line of your change in review,
+  whatever tools helped you write it.
+- Keep dependencies few. A new package needs a reason, a compatible licence and a maintainer.
 
-And the dispose method to perform an action on disposing:
-```dart
-@override
-  void dispose() {
-    // TODO: implement dispose
-    super.dispose();
-  }
-```
+### Code style
 
-To run code after the widget was created first we use the WidgetBindings in the initState:
-```dart
-@override
-  void initState() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Do something when build is finished
-    });
-    super.initState();
-  }
-```
+Most of this is inherited from FluffyChat and still holds.
 
-### Formatting
+- The app lives in `lib/`, entry point `lib/main.dart`. Screens are in `lib/pages/`, shared widgets
+  in `lib/widgets/`, logic in `lib/utils/`, theme and settings keys in `lib/config/`.
+- Each screen is split in two files: a `StatefulWidget` whose `State` is the controller
+  (`chat.dart`, class `ChatController`) and a stateless view that takes the controller as its only
+  argument (`chat_view.dart`, class `ChatView`). Views describe layout; anything that computes
+  belongs in the controller or in `lib/utils/`.
+- File names are `lower_snake_case`.
+- Import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`. Seam carries
+  its own copy of Flutter's Material library in `third_party/material_ui`, and the two `ThemeData`
+  types do not mix.
+- Prefer early returns and `switch` to `else` chains.
+- Comments explain why, not what. A workaround links to the upstream issue it works around.
+- Avoid code in the platform directories (`android/`, `ios/`, `macos/`, `windows/`, `linux/`)
+  unless the feature needs the platform. It is the code that costs most to carry across Flutter
+  upgrades.
 
-We do not allow code with wrong formatting. Please run `flutter format lib` if your IDE doesn't do this automatically.
+### Working with bridges
 
-### Code Analyzis
+Seam talks to mautrix bridges through the homeserver, and a few mistakes here reach a person's
+real accounts on other networks:
 
-We do not allow codes with dart errors or warnings. We use the [flutter_lints](https://pub.dev/packages/flutter_lints) package for static code analysis with additional rules under `analysis_options.yaml`.
+- Never send `com.beeper.delete_chat`. Bridges delete the chat on the real network.
+- Do not keep Seam's own state in `m.lowpriority` or `m.favourite`. Bridges copy those tags to the
+  network. Use room account data under `dev.seam.*`.
+- Test against a bridge you run yourself, with accounts you can afford to lose.
+
+## Licence of contributions
+
+Seam is licensed under the GNU AGPL, version 3 or later. Contributions are accepted on the same
+terms: by submitting a pull request you agree that your contribution is licensed under
+AGPL-3.0-or-later, and you confirm that you have the right to submit it. This is the "inbound
+equals outbound" rule that
+[GitHub's Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license)
+already apply to public repositories. There is no contributor licence agreement to sign and no
+sign-off line to add.
+
+You keep the copyright in what you write. If you add a file, give it an SPDX header with your name
+or "Seam contributors".
+
+Please do not use the Seam name or logo for a fork you distribute. [NOTICE.md](NOTICE.md) explains.
+
+## Conduct
+
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
