@@ -14,10 +14,14 @@
 //
 //   android_phone, iphone   chat_list, merged_chat (both also _dark),
 //                           filter_menu, network_scope (WhatsApp picked
-//                           there), search ("cabin"), network_switcher,
-//                           send_warning, media, transcript
+//                           there), search ("cabin"), encrypted_chat
+//                           (Kenji), sign_in (the server step, matrix.org
+//                           typed), network_switcher, send_warning, media,
+//                           transcript
 //   ipad, android_tablet,   desktop_chat, desktop_switcher, desktop_media,
-//                           desktop_network_scope (WhatsApp from the rail)
+//                           desktop_network_scope (WhatsApp from the rail),
+//                           desktop_encrypted, desktop_sign_in,
+//                           desktop_search, desktop_transcript
 //   mac, windows            (android_tablet also desktop_chat_list, no chat
 //                           open); windows under the app's own title bar, plus
 //                           windows_chat_window, a chat in its own window
@@ -41,13 +45,17 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
+import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
 import 'package:fluffychat/pages/media_browser/media_browser_page.dart';
+import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
+import 'package:fluffychat/pages/sign_in/view_model/sign_in_view_model.dart';
 import 'package:fluffychat/utils/android_spell_check.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
 import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/sign_in_flows/sign_in_method.dart';
 import 'package:fluffychat/utils/voice_transcription/voice_transcriber.dart';
 import 'package:fluffychat/utils/windows_shell_ffi.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
@@ -55,6 +63,7 @@ import 'package:fluffychat/widgets/layouts/empty_page.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:fluffychat/widgets/view_model_builder.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -77,7 +86,7 @@ const _seed = Color(0xFF1A5AD7);
 
 /// The stand-in networks by bridge ID: the name each space carries and the
 /// colour of its drawn logo (see [_logo]), which a PNG in
-/// test/mockups/store_logos/<bridge ID>.png replaces.
+/// `test/mockups/store_logos/<bridge ID>.png` replaces.
 const _networks = <String, (String, Color)>{
   'whatsapp': ('WhatsApp', Color(0xFF25D366)),
   'signal': ('Signal', Color(0xFF3A76F0)),
@@ -187,6 +196,11 @@ class _Client extends OnlineStatusClient {
 
   @override
   bool isLogged() => true;
+
+  /// End-to-end encryption is on, as in the app; the test has no crypto
+  /// library to start it, and without it an encrypted chat has no composer.
+  @override
+  bool get encryptionEnabled => true;
 
   @override
   Future<Profile> getProfileFromUserId(
@@ -590,14 +604,17 @@ void main() {
   const merged = ChatPage(roomId: '!amara-sg:x', contactId: 'c_1');
   const chatList = ChatList(activeChat: null);
 
-  Widget columns(Widget side, {String? space}) => TwoColumnLayout(
-    mainView: ChatList(
-      activeChat: mergedContactActiveChat('c_1'),
-      activeSpace: space,
-      displayNavigationRail: true,
-    ),
-    sideView: side,
-  );
+  /// The chat list with [side] beside it, [active] (Amara's merged chat
+  /// unless given) marked in the list.
+  Widget columns(Widget side, {String? space, String? active}) =>
+      TwoColumnLayout(
+        mainView: ChatList(
+          activeChat: active ?? mergedContactActiveChat('c_1'),
+          activeSpace: space,
+          displayNavigationRail: true,
+        ),
+        sideView: side,
+      );
 
   Future<void> openFilterMenu(WidgetTester tester) async {
     await tester.tap(find.text('All chats'));
@@ -615,6 +632,69 @@ void main() {
     );
     await settle(tester);
   }
+
+  /// Types "cabin" into the chat list's search: the title bar's field on
+  /// Windows, the list header's field in the wide layout elsewhere, the
+  /// search button's field on a phone.
+  Future<void> searchCabin(WidgetTester tester, _Device device) async {
+    final Finder field;
+    if (device.windows) {
+      field = find.descendant(
+        of: find.byType(TitleBarSearchField),
+        matching: find.byType(TextField),
+      );
+    } else if (device.size.width >= 840) {
+      field = find.widgetWithText(TextField, 'Search').first;
+    } else {
+      await tester.tap(find.byTooltip('Search'));
+      await settle(tester);
+      field = find.byType(TextField).last;
+    }
+    await tester.tap(field);
+    await settle(tester);
+    await tester.enterText(field, 'cabin');
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+    await settle(tester);
+  }
+
+  Future<void> seedTranscript(WidgetTester tester) => tester.runAsync(() async {
+    try {
+      await VoiceTranscriber.cache.put(_voiceEventId, _transcript);
+    } catch (_) {
+      // Kept in memory before the file is written, which needs the
+      // path_provider plugin the test does not have.
+    }
+  });
+
+  /// The sign-in server step a signed-out person sees, with "matrix.org"
+  /// typed and looked up. The lookup answers that it signs in on its own
+  /// page (OIDC) without going to the network.
+  Future<void> shootSignIn(WidgetTester tester, _Device device, String scene) =>
+      shoot(
+        tester,
+        device,
+        scene,
+        // As SignInPage builds it for someone signed out on this device.
+        page: WindowsTitleBarSeeThrough(
+          child: ViewModelBuilder(
+            create: () => SignInViewModel(
+              null,
+              signUp: false,
+              checkServer: (_) async => SignInMethod.oidc,
+            ),
+            builder: (context, viewModel, _) =>
+                ServerStepView(viewModel: viewModel, signUp: false),
+          ),
+        ),
+        act: () async {
+          final field = find.byType(TextField);
+          await tester.tap(field);
+          await tester.enterText(field, 'matrix.org');
+          await tester.pump(SignInViewModel.lookupDelay);
+          await settle(tester);
+        },
+      );
 
   Future<void> openNetworkMenu(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('network-menu-button')));
@@ -696,16 +776,22 @@ void main() {
         phone,
         'search',
         root: chatList,
-        act: () async {
-          await tester.tap(find.byTooltip('Search'));
-          await settle(tester);
-          await tester.enterText(find.byType(TextField).last, 'cabin');
-          await tester.pump(const Duration(milliseconds: 600));
-          await settle(tester);
-          await settle(tester);
-        },
+        act: () => searchCabin(tester, phone),
       );
     });
+    testWidgets('$id encrypted_chat', (tester) async {
+      _quiet(client);
+      await shoot(
+        tester,
+        phone,
+        'encrypted_chat',
+        page: const ChatPage(roomId: '!kenji:x'),
+      );
+    });
+    testWidgets(
+      '$id sign_in',
+      (tester) => shootSignIn(tester, phone, 'sign_in'),
+    );
     testWidgets('$id send_warning', (tester) async {
       _quiet(client);
       setMergedContacts(client, _contact(sendVia: '!amara-wa:x'));
@@ -738,14 +824,7 @@ void main() {
     });
     testWidgets('$id transcript', (tester) async {
       _quiet(client);
-      await tester.runAsync(() async {
-        try {
-          await VoiceTranscriber.cache.put(_voiceEventId, _transcript);
-        } catch (_) {
-          // Kept in memory before the file is written, which needs the
-          // path_provider plugin the test does not have.
-        }
-      });
+      await seedTranscript(tester);
       await shoot(
         tester,
         phone,
@@ -767,6 +846,46 @@ void main() {
         device,
         'desktop_network_scope',
         page: columns(merged, space: '!sp-whatsapp:x'),
+      );
+    });
+    testWidgets('${device.id} desktop_encrypted', (tester) async {
+      _quiet(client, keepListUnread: true);
+      await shoot(
+        tester,
+        device,
+        'desktop_encrypted',
+        page: columns(const ChatPage(roomId: '!kenji:x'), active: '!kenji:x'),
+      );
+    });
+    testWidgets(
+      '${device.id} desktop_sign_in',
+      (tester) => shootSignIn(tester, device, 'desktop_sign_in'),
+    );
+    testWidgets('${device.id} desktop_search', (tester) async {
+      _quiet(client, keepListUnread: true);
+      await shoot(
+        tester,
+        device,
+        'desktop_search',
+        page: columns(merged),
+        act: () => searchCabin(tester, device),
+      );
+    });
+    testWidgets('${device.id} desktop_transcript', (tester) async {
+      _quiet(client, keepListUnread: true);
+      await seedTranscript(tester);
+      await shoot(
+        tester,
+        device,
+        'desktop_transcript',
+        page: columns(
+          const ChatPage(roomId: '!sofia-wa:x'),
+          active: '!sofia-wa:x',
+        ),
+        act: () async {
+          await tester.tap(find.text('Show transcript'));
+          await settle(tester);
+        },
       );
     });
     testWidgets('${device.id} desktop_chat', (tester) async {
@@ -837,6 +956,7 @@ void main() {
 // The cast.
 
 const _voiceEventId = r'$sofia-voice';
+const _kenji = '@kenji.watanabe:x';
 const _transcript =
     "Hey, it's me. I found the cabin photos, sending them tonight. Call me "
     "when you're out of the meeting?";
@@ -1026,10 +1146,53 @@ Future<void> _cast(_Client client) async {
   supper.pin(0.2);
   spaces['whatsapp']!.add('!supper:x');
 
-  direct('!kenji:x', 'Kenji Watanabe', '@kenji.watanabe:x', null, [
-    (_at(0, 9, 10), false, 'Sent you the deck for Monday'),
-    (_at(0, 9, 12), true, 'The slides look great, ship it'),
-  ]).pin(0.3);
+  // Kenji, a plain Matrix chat with end-to-end encryption, which he
+  // switched on.
+  final kenji = direct('!kenji:x', 'Kenji Watanabe', _kenji, null, [
+    (_at(0, 8, 51), true, 'Still up for climbing?'),
+    (_at(0, 8, 53), false, 'Yes! My shoulder feels fine again'),
+    (_at(0, 8, 55), true, 'Nice. I booked us the late slot'),
+    (_at(0, 8, 56), true, 'Bring chalk, mine ran out'),
+    (_at(0, 9, 10), false, 'Got it. Ramen after?'),
+    (_at(0, 9, 12), true, 'Obviously. The place by the station'),
+  ])..pin(0.3);
+  final encryption = Event(
+    content: {'algorithm': AlgorithmTypes.megolmV1AesSha2},
+    type: EventTypes.Encryption,
+    eventId: r'$kenji-encryption',
+    senderId: _kenji,
+    stateKey: '',
+    originServerTs: _at(0, 8, 50),
+    room: kenji,
+  );
+  kenji
+    ..setState(encryption)
+    ..timelineEvents = [encryption, ...kenji.timelineEvents!];
+  // His phone, verified: the device the chat encrypts to.
+  const device = 'KENJIPHONE';
+  client.userDeviceKeys[_kenji] = DeviceKeysList(_kenji, client)
+    ..deviceKeys[device] = DeviceKeys.fromDb({
+      'user_id': _kenji,
+      'device_id': device,
+      'content': jsonEncode({
+        'user_id': _kenji,
+        'device_id': device,
+        'algorithms': [
+          AlgorithmTypes.olmV1Curve25519AesSha2,
+          AlgorithmTypes.megolmV1AesSha2,
+        ],
+        'keys': {
+          'curve25519:$device': 'k3nJiCurveKeyMockupOnly0000000000000000000',
+          'ed25519:$device': 'k3nJiEdKeyMockupOnly000000000000000000000000',
+        },
+        'signatures': {
+          _kenji: {'ed25519:$device': 'mockup-signature'},
+        },
+      }),
+      'verified': true,
+      'blocked': false,
+      'last_active': _at(0, 9, 12).millisecondsSinceEpoch,
+    }, client);
 
   direct(
     '!priya:x',
