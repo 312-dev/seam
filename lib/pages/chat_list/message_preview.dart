@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/notification_media.dart';
@@ -58,7 +59,7 @@ MessagePreview? mediaPreviewOf(Event event, L10n l10n, String body) {
   if (pending != null) {
     // A placeholder that has waited out its timeout reads as its text, the
     // way the chat shows it, or as not arrived when it has none.
-    final timedOut = pending.isTimedOut(DateTime.now());
+    final timedOut = pending.isTimedOut(clock.now());
     if (timedOut && pending.text.isNotEmpty) {
       return MessagePreview(pending.text.replaceAll(RegExp(r'\s*\n\s*'), ' '));
     }

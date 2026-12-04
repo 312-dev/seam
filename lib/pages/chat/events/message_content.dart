@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
@@ -101,7 +102,7 @@ class MessageContent extends StatelessWidget {
     final pending = PendingMedia.of(event);
     final content = pending == null
         ? _content(context)
-        : pending.isTimedOut(DateTime.now())
+        : pending.isTimedOut(clock.now())
         ? _timedOut(context, pending)
         : PendingMediaTile(media: pending, borderRadius: borderRadius);
     if (!fromPendingMedia) return content;

@@ -4,6 +4,7 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/events/image_bubble.dart';
@@ -126,7 +127,7 @@ void main() {
     },
     senderId: sender ?? ghost,
     eventId: id,
-    originServerTs: age == null ? start : DateTime.now().subtract(age),
+    originServerTs: age == null ? start : clock.now().subtract(age),
   );
 
   MatrixEvent edit(String id, String target, Map<String, Object?> media) =>
@@ -308,7 +309,7 @@ void main() {
       placeholder(
         r'$p1',
         '',
-        age: const Duration(minutes: 10) - const Duration(milliseconds: 600),
+        age: const Duration(minutes: 10) - const Duration(seconds: 30),
         text: 'United: Check in now.',
       ),
     ]);
@@ -316,11 +317,10 @@ void main() {
     expect(find.byType(PendingMediaTile), findsOneWidget);
     expect(find.text("Attachment didn't arrive"), findsNothing);
 
-    // Real time has to pass for the message to be ten minutes old; the
-    // pumps then run its timer.
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 700)),
-    );
+    // The test's clock is the pumps' fake one, which the app reads through
+    // `clock`, so pumping past the 30 seconds left makes the message ten
+    // minutes old and runs its timer, whatever the real time taken.
+    await tester.pump(const Duration(seconds: 31));
     await settleUntil(tester, find.text("Attachment didn't arrive"));
     expect(find.text("Attachment didn't arrive"), findsOneWidget);
     expect(find.byType(PendingMediaTile), findsNothing);
