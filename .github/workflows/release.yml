@@ -176,11 +176,14 @@ jobs:
         run: |
           app="out/Seam-$VERSION-x86_64.AppImage"
           chmod +x "$app"
-          info=$("$app" --appimage-updateinformation)
+          # The update information is the runtime's .upd_info ELF section.
+          # It is read from the file, as with APPIMAGE_EXTRACT_AND_RUN set
+          # the runtime starts the app instead of answering
+          # --appimage-updateinformation.
+          info=$(objcopy -O binary --only-section=.upd_info "$app" /dev/stdout | tr -d '\0')
           echo "update information: $info"
           [[ "$info" == "gh-releases-zsync|312-dev|seam|latest|Seam-*x86_64.AppImage.zsync" ]]
-          "$app" --appimage-version
-          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$app" --appimage-extract >/dev/null
+          cd "$RUNNER_TEMP" && env -u APPIMAGE_EXTRACT_AND_RUN "$GITHUB_WORKSPACE/$app" --appimage-extract >/dev/null
           test -x squashfs-root/usr/bin/seam
           grep -q "\"version\":\"$VERSION\"" squashfs-root/usr/bin/data/flutter_assets/version.json
           rm -rf squashfs-root
@@ -328,9 +331,13 @@ jobs:
       - name: Archive and export with Developer ID
         run: |
           # As scripts/package-macos-dmg.sh does, except that the archive is
-          # signed with the Developer ID identity from the job's keychain:
-          # the project's automatic "Apple Development" signing would mint a
-          # development certificate and register the runner as a device.
+          # signed with the Developer ID identity from the job's keychain and
+          # the Developer ID profiles that ExportOptions-developer-id.plist
+          # names: the project's automatic "Apple Development" signing would
+          # mint a development certificate and register the runner as a
+          # device. A command-line setting applies to every target, so each
+          # target's profile is looked up by its bundle id; targets with no
+          # such variable (the Pods frameworks) get none.
           export PATH="/usr/bin:$PATH"
           out="$RUNNER_TEMP/mac"
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH"
@@ -341,8 +348,11 @@ jobs:
             -archivePath "$out/Seam.xcarchive" -derivedDataPath "$out/dd" \
             SEAM_DIRECT_DOWNLOAD=1 ENABLE_HARDENED_RUNTIME=YES \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" \
-            DEVELOPMENT_TEAM="$TEAM_ID" PROVISIONING_PROFILE_SPECIFIER= \
-            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN --timestamp"
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            PROVISIONING_PROFILE_SPECIFIER='$(SEAM_CI_PROFILE_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))' \
+            SEAM_CI_PROFILE_dev_threeonetwo_seam="Seam Developer ID" \
+            SEAM_CI_PROFILE_dev_threeonetwo_seam_share="Seam Share Developer ID" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN --timestamp" "${auth[@]}"
           xcodebuild -exportArchive -archivePath "$out/Seam.xcarchive" -exportPath "$out/export" \
             -exportOptionsPlist macos/packaging/ExportOptions-developer-id.plist "${auth[@]}"
           codesign --verify --deep --strict --verbose=2 "$out/export/Seam.app"
