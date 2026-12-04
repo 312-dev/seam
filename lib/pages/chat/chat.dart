@@ -2983,12 +2983,19 @@ class ChatController extends State<ChatPageWithRoom>
     if (!scrollController.hasClients) return;
     // The bottom is below 0 while the list is split (see [futureSplitKey]).
     final bottom = scrollController.position.minScrollExtent;
-    if (scrollController.position.pixels <= bottom) return;
-    await scrollController.animateTo(
-      bottom,
-      duration: FluffyThemes.animationDuration,
-      curve: FluffyThemes.animationCurve,
-    );
+    if (scrollController.position.pixels > bottom) {
+      await scrollController.animateTo(
+        bottom,
+        duration: FluffyThemes.animationDuration,
+        curve: FluffyThemes.animationCurve,
+      );
+    }
+    // The new message can still grow below the bottom the animation aimed
+    // at. Without the split, offset 0 is the bottom however it grows.
+    if (mounted && futureSplitKey != null && scrollController.hasClients) {
+      setState(() => futureSplitKey = null);
+      scrollController.jumpTo(0);
+    }
   }
 
   Future<void> scrollDown() async {

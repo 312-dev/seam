@@ -246,4 +246,70 @@ void main() {
       expectAboveComposer(tester, chat);
     });
   });
+
+  // Loading newer messages (ChatController.requestFuture) splits the list
+  // above the newest message there is, so what comes in lays out below the
+  // split and the messages on screen stay where they are.
+  group('the split for newer messages', () {
+    /// A received message the screen shows, and the top of its text.
+    (Finder, double) messageOnScreen(WidgetTester tester) {
+      final height =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      for (var i = serial - 1; i >= 0; i--) {
+        final finder = find.textContaining(
+          RegExp('Message $i\\b'),
+          findRichText: true,
+        );
+        if (finder.evaluate().isEmpty) continue;
+        final top = tester.getTopLeft(finder.first).dy;
+        if (top > 100 && top < height - 300) return (finder.first, top);
+      }
+      throw StateError('No received message on screen');
+    }
+
+    testWidgets('without it, newer messages move the ones on screen', (
+      tester,
+    ) async {
+      await open(tester);
+      final (message, top) = messageOnScreen(tester);
+      await receive(tester, count: 5);
+      expect(tester.getTopLeft(message).dy, lessThan(top - 1));
+    });
+
+    testWidgets('with it, newer messages leave the ones on screen alone', (
+      tester,
+    ) async {
+      final chat = await open(tester);
+      final (message, top) = messageOnScreen(tester);
+      await tester.runAsync(chat.requestFuture);
+      await tester.pump();
+      expect(chat.futureSplitKey, isNotNull);
+      expect(tester.getTopLeft(message).dy, closeTo(top, 0.5));
+      await receive(tester, count: 5);
+      expect(tester.getTopLeft(message).dy, closeTo(top, 0.5));
+      expect(chat.showScrollDownButton, isTrue);
+    });
+
+    testWidgets('sending brings the chat down below it', (tester) async {
+      final chat = await open(tester);
+      await tester.runAsync(chat.requestFuture);
+      await tester.pump();
+      chat.sendController.text = 'Past the split';
+      await tester.runAsync(chat.send);
+      await settle(tester);
+      final position = chat.scrollController.position;
+      expect(position.pixels, position.minScrollExtent);
+      expect(find.text('Past the split'), findsOneWidget);
+    });
+
+    testWidgets('scrolling down drops it', (tester) async {
+      final chat = await open(tester);
+      await tester.runAsync(chat.requestFuture);
+      await tester.pump();
+      await tester.runAsync(chat.scrollDown);
+      await settle(tester);
+      expect(chat.futureSplitKey, isNull);
+      expect(chat.scrollController.position.pixels, 0);
+    });
+  });
 }
