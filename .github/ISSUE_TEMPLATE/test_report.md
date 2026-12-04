@@ -1,5 +1,5 @@
 ---
-name: 📝 Test
+name: Test report
 about: A detailed protocol for testing all features
 title: 'Test Report'
 labels: test
@@ -25,7 +25,7 @@ labels: test
 	- [ ] iOS
 	- [ ] Web
 	- [ ] Linux
-7. Sharing texts/files/images from other apps to FluffyChat works:
+7. Sharing texts/files/images from other apps to Seam works:
 	- [ ] Android
 	- [ ] iOS
 8. Login with single sign on works:
@@ -39,6 +39,6 @@ labels: test
 10. Drag&Drop to send a file into a chat still works:
 	- [ ] Web
 	- [ ] Linux
-11. Deeplinks are still working? https://matrix.to/#/@krille:janian.de
+11. Deep links still work: a `matrix.to` link to a user opens that user in Seam.
 	- [ ] Android
 	- [ ] iOS
