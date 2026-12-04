@@ -165,7 +165,7 @@ class FluffyChatApp extends StatelessWidget {
               child: content,
             );
           }
-          if (PlatformInfos.isWindows) {
+          if (WindowsChrome.drawsTitleBar) {
             // Inside Matrix, as the title bar shows the account.
             content = WindowsChrome(
               showChatList: () => router.go('/rooms'),

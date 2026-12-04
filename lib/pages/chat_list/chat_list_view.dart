@@ -51,7 +51,7 @@ class ChatListView extends StatelessWidget {
               duration: FluffyThemes.animationDuration,
               curve: FluffyThemes.animationCurve,
               child: FluffyThemes.isColumnMode(context)
-                  // Under the Windows title bar, which starts after the
+                  // Under the app-drawn title bar, which starts after the
                   // rail, the rail runs from the top of the window.
                   ? MediaQuery.removePadding(
                       context: context,
@@ -76,7 +76,7 @@ class ChatListView extends StatelessWidget {
               behavior: HitTestBehavior.translucent,
               child: Scaffold(
                 body: Material(child: ChatListViewBody(controller)),
-                // Under the Windows title bar a selection's controls float
+                // Under the app-drawn title bar a selection's controls float
                 // at the bottom middle of the list, in New chat's place.
                 floatingActionButtonLocation: selectionToolbar
                     ? FloatingActionButtonLocation.centerFloat

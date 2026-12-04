@@ -159,7 +159,7 @@ class ImageViewerController extends State<ImageViewer>
         MacFullScreen.isOn.addListener(_followMacFullScreen);
         MacFullScreen.read();
       }
-      if (PlatformInfos.isWindows) {
+      if (WindowsChrome.drawsTitleBar) {
         // After this frame: the title bar rebuilds when told.
         SchedulerBinding.instance.addPostFrameCallback(
           (_) => WindowsChrome.covers.value++,

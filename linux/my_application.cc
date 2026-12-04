@@ -1,11 +1,9 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "title_bar.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -20,43 +18,16 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-  // Lines added to the template start
-  // Please re-add these lines after updating the linux build files
-  // If the user explicitly requests to disable the header bar, switch back to 
-  // using a traditional title bar
-  const gchar* gtk_csd_env = g_getenv("GTK_CSD");
-  if (gtk_csd_env != nullptr && g_strcmp0(gtk_csd_env, "1") != 0)
-    use_header_bar = FALSE;
-  // Lines added to the template end
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
-      // Lines added to the template start
-      // Please re-add these lines after updating the linux build files
-      // Disable libhandy here, otherwise the close button disappears on KDE X11
-      g_setenv("GTK_CSD", "0", TRUE);
-      // Lines added to the template end
-    }
-  }
-#endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Seam");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
+  // Where windows decorate themselves (GNOME), Seam's own header is the
+  // title bar: the window gets no GTK title bar, and the Dart side draws the
+  // window buttons and handles drags and clicks (lib/utils/linux_title_bar.dart).
+  // Elsewhere the window manager draws its usual title bar. Seam's own, not
+  // the Flutter template's: keep it when the runner is regenerated.
+  const gboolean client_side = title_bar_use_client_side(window);
+  if (!client_side) {
+    // Keeps the handy_window plugin from turning the window into a
+    // self-decorated HdyWindow, whose close button disappears on KDE X11.
+    g_setenv("GTK_CSD", "0", TRUE);
     gtk_window_set_title(window, "Seam");
   }
 
@@ -69,6 +40,13 @@ static void my_application_activate(GApplication* application) {
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  title_bar_register(view, client_side);
+  if (client_side) {
+    // Only now: when handy_window, registered above, finds a title on the
+    // window, it adds a header bar that shows it.
+    title_bar_hide_native(window);
+    gtk_window_set_title(window, "Seam");
+  }
 
   gtk_widget_show(GTK_WIDGET(window));
   gtk_widget_show(GTK_WIDGET(view));

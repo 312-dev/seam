@@ -98,7 +98,7 @@ enum _MoreAction {
 }
 
 /// The chat list's app bar while chats are selected on a phone or without
-/// the Windows title bar: a close button, the number of chats, and the
+/// the app-drawn title bar: a close button, the number of chats, and the
 /// actions for all of them (see [_selectionActions]). Under the title bar
 /// the same controls float at the bottom instead (see
 /// [ChatListSelectionToolbar]).
@@ -134,7 +134,7 @@ class ChatListSelectionBar extends StatelessWidget {
   }
 }
 
-/// While chats are selected in the chat list under the Windows title bar:
+/// While chats are selected in the chat list under the app-drawn title bar:
 /// the selection bar's close button, count and actions as a Material
 /// floating toolbar at the bottom of the list, in New chat's place, so the
 /// chats stay where they are. It is 64 high and fully rounded, in the

@@ -62,7 +62,7 @@ abstract final class ChatListWidth {
 /// The column-mode layout: [mainView] (the rail and chat list, or settings)
 /// on the base surface, [ChatListWidth] wide, and [sideView] as a floating
 /// card on surfaceContainerLow, inset from the right and bottom window
-/// edges. Under the Windows title bar, which lies over the top of the
+/// edges. Under the app-drawn title bar, which lies over the top of the
 /// window, the card starts below the bar so its top corners stay in sight.
 ///
 /// A handle on the edge between the two adjusts the list's width: dragged,
@@ -165,7 +165,7 @@ class _TwoColumnLayoutState extends State<TwoColumnLayout> {
   @override
   Widget build(BuildContext context) {
     final cardTheme = FluffyThemes.cardPaneTheme(Theme.of(context));
-    // The Windows title bar adds its height to the top padding.
+    // The app-drawn title bar adds its height to the top padding.
     final barHeight = TitleBarSearch.maybeOf(context) == null
         ? 0.0
         : MediaQuery.paddingOf(context).top;

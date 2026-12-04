@@ -27,6 +27,12 @@ class WindowsChrome extends StatelessWidget {
 
   static const double height = 0;
 
+  static bool get drawsTitleBar => false;
+
+  static double get startButtonsWidth => 0;
+
+  static double get endButtonsWidth => 0;
+
   static final covers = ValueNotifier<int>(0);
 
   static final seeThrough = ValueNotifier<int>(0);
@@ -45,7 +51,10 @@ class WindowsTitleBarSeeThrough extends StatelessWidget {
 }
 
 class WindowButtons extends StatelessWidget {
-  const WindowButtons({super.key});
+  final bool onDark;
+  final bool atStart;
+
+  const WindowButtons({this.onDark = false, this.atStart = false, super.key});
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
@@ -65,6 +74,8 @@ abstract final class WindowFullScreen {
 
   static Future<void> set(bool on) async {}
 }
+
+Future<void> initLinuxTitleBar() async {}
 
 Future<void> updateWindowsTaskbarBadge(
   BuildContext context,

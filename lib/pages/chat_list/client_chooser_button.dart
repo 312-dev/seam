@@ -22,7 +22,7 @@ import 'header_menu.dart';
 
 /// The own avatar, opening the account menu: accounts, status, snooze,
 /// settings and the like. Shown beside the chat list's search field, or in
-/// the Windows title bar (TitleBarAccountButton), which sits outside the
+/// the app-drawn title bar (TitleBarAccountButton), which sits outside the
 /// app's pages; so the menu opens over the pages of [controller]'s
 /// navigator and the choices act through the chat list.
 class ClientChooserButton extends StatefulWidget {

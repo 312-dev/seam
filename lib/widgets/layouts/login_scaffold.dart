@@ -16,7 +16,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 /// The frame of the sign-in and setup pages that follow the welcome page.
 ///
 /// On a phone it is a plain [Scaffold], clear of the status bar and the
-/// Windows title bar. On a wide window the page sits in a card [cardWidth]
+/// app-drawn title bar. On a wide window the page sits in a card [cardWidth]
 /// dp wide, centred on Seam Cobalt (a deep navy in dark mode) below the
 /// window's top inset, with a large, faint Seam mark in the corner, and the
 /// Terms of use, Privacy policy, Help and About links underneath. The card

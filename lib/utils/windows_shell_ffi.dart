@@ -18,6 +18,8 @@ import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/header_menu.dart';
 import 'package:fluffychat/pages/chat_list/search_open_motion.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
+import 'package:fluffychat/utils/linux_title_bar.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_package.dart';
 import 'package:fluffychat/utils/windows_startup_entry.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -437,6 +439,10 @@ Future<void> updateWindowsTaskbarBadge(BuildContext context, int unreadChats) {
   );
 }
 
+/// Asks the Linux runner whether the app draws the window's title bar, and
+/// how (see [LinuxTitleBar.init]).
+Future<void> initLinuxTitleBar() => LinuxTitleBar.init();
+
 /// Window placement, the tray icon, close to tray and launch at login.
 abstract final class WindowsDesktop {
   /// Passed by the login entry, and by the packaged build's startup task,
@@ -704,15 +710,20 @@ class _TrayEvents with tray.TrayListener {
   }
 }
 
-/// The window's title bar on Windows, drawn by the app: the native one is
-/// hidden (see [WindowsDesktop.init]) so the bar can hold the chat list's
-/// search field and account button. It is [height] high: the chat list's
-/// title ("Chats", its filter menu) at the left, the search field in the
-/// middle of the window while there is room (see [searchWidth]), the
-/// account button and the window buttons at the right. In column mode it
-/// starts after the chat list's rail, which runs up beside it; otherwise it
-/// spans the window. Empty parts of the bar move the window, and a double
-/// click there maximises or restores it. [child] fills the whole window,
+/// The window's title bar on Windows, and on a Linux desktop whose windows
+/// decorate themselves (see [LinuxTitleBar]), drawn by the app: the native
+/// one is hidden (see [WindowsDesktop.init], `linux/my_application.cc`) so
+/// the bar can hold the chat list's search field and account button. It is
+/// [height] high: the chat list's title ("Chats", its filter menu) at the
+/// left, the search field in the middle of the window while there is room
+/// (see [searchWidth]), the account button and the window buttons at the
+/// right. On Linux the window buttons are GNOME's, at the ends the
+/// desktop's layout puts them ([LinuxWindowControls]); buttons at the start
+/// come before the title. In column mode the bar starts after the chat
+/// list's rail, which runs up beside it; otherwise it spans the window.
+/// Empty parts of the bar move the window, and a double click there
+/// maximises or restores it (on Linux, does what the desktop's title bar
+/// settings say, see [WindowMoveArea]). [child] fills the whole window,
 /// with the bar's height as padding at its top.
 class WindowsChrome extends StatefulWidget {
   final Widget child;
@@ -728,6 +739,11 @@ class WindowsChrome extends StatefulWidget {
   });
 
   static const double height = 48;
+
+  /// Whether the app draws the window's title bar: on Windows, and on a
+  /// Linux desktop whose windows decorate themselves.
+  static bool get drawsTitleBar =>
+      PlatformInfos.isWindows || LinuxTitleBar.drawn;
 
   /// How many pages cover the whole window, title bar included: the media
   /// viewer on the desktop. While any do, the bar fades out and lets the
@@ -745,34 +761,72 @@ class WindowsChrome extends StatefulWidget {
 
   static const double avatarSize = 28;
 
-  /// From the window's right edge to the account button: the three window
-  /// buttons and 8 between.
-  static const double avatarInset = 3 * captionButtonWidth + 8;
+  /// The width the window buttons take at the bar's start: none on
+  /// Windows.
+  static double get startButtonsWidth => LinuxTitleBar.drawn
+      ? LinuxWindowControls.widthOf(LinuxTitleBar.settings.value.layout.start)
+      : 0;
+
+  /// The width the window buttons take at the bar's end: Windows' three.
+  static double get endButtonsWidth => LinuxTitleBar.drawn
+      ? LinuxWindowControls.widthOf(LinuxTitleBar.settings.value.layout.end)
+      : 3 * captionButtonWidth;
+
+  /// From the window's right edge to the account button: the window
+  /// buttons at the bar's end and 8 between.
+  static double get avatarInset => endButtonsWidth + 8;
+
+  /// The least room the title (the chat filter) gets between the bar's
+  /// start, or the window buttons there, and the search field, 16 clear of
+  /// each.
+  static const double titleRoom = 110;
 
   /// Width of the search field in a window [windowWidth] wide whose bar
-  /// starts [barLeft] in, after the chat list's rail in column mode: 520
-  /// while that leaves it centred and 16 clear of the account button, with
-  /// as much room again at the bar's start for the title, so from a window
-  /// 900 wide, or 980 beside the rail; narrower with the window below that,
-  /// down to a round button as high as the field, which it then stays. Its
-  /// hints fade out as it narrows (see [TitleBarSearchField]).
-  static double searchWidth(double windowWidth, {double barLeft = 0}) =>
-      (windowWidth - barLeft - 2 * (avatarInset + avatarSize + 16)).clamp(
-        TitleBarSearchField.height,
-        520,
-      );
+  /// starts [barLeft] in, after the chat list's rail in column mode, with
+  /// [startInset] of window buttons at its start: 520 while that leaves it
+  /// centred and 16 clear of the account button, with as much room again at
+  /// the bar's start for the title, so (with no buttons at the start, as on
+  /// Windows) from a window 900 wide, or 980 beside the rail; narrower with
+  /// the window below that, or to leave the title its [titleRoom], down to a
+  /// round button as high as the field, which it then stays. Its hints fade
+  /// out as it narrows (see [TitleBarSearchField]).
+  static double searchWidth(
+    double windowWidth, {
+    double barLeft = 0,
+    double startInset = 0,
+  }) {
+    final end = avatarInset + avatarSize + 16;
+    return math
+        .min(
+          windowWidth - barLeft - 2 * end,
+          windowWidth - end - _searchMinLeft(barLeft, startInset),
+        )
+        .clamp(TitleBarSearchField.height, 520);
+  }
 
   /// Where the search field starts in a window [windowWidth] wide, its bar
-  /// [barLeft] in: centred on the window, unless that would bring it closer
-  /// than 16 to the account button, as the round button would in a window
-  /// under 412 wide.
-  static double searchLeft(double windowWidth, {double barLeft = 0}) {
-    final width = searchWidth(windowWidth, barLeft: barLeft);
+  /// [barLeft] in with [startInset] of window buttons at its start: centred
+  /// on the window, unless that would leave the title less than its
+  /// [titleRoom], or bring the field closer than 16 to the account button,
+  /// as the round button would in a window under 412 wide.
+  static double searchLeft(
+    double windowWidth, {
+    double barLeft = 0,
+    double startInset = 0,
+  }) {
+    final width = searchWidth(
+      windowWidth,
+      barLeft: barLeft,
+      startInset: startInset,
+    );
     return math.min(
-      (windowWidth - width) / 2,
+      math.max((windowWidth - width) / 2, _searchMinLeft(barLeft, startInset)),
       windowWidth - avatarInset - avatarSize - 16 - width,
     );
   }
+
+  static double _searchMinLeft(double barLeft, double startInset) =>
+      barLeft + startInset + 16 + titleRoom + 16;
 
   /// How far each edge of a window at [window] lies outside [workArea],
   /// the part of its monitor that the taskbar and docked bars leave free:
@@ -808,8 +862,11 @@ class _WindowsChromeState extends State<WindowsChrome> with WindowListener {
 
   /// Measures [_obscured] against the work area of the monitor that holds
   /// most of the window. A maximized window fills its work area, while its
-  /// frame, which the app does not draw in, hangs past it.
+  /// frame, which the app does not draw in, hangs past it. Not on Linux:
+  /// Wayland does not tell a window where it is, and GNOME keeps windows
+  /// clear of its top bar and dock.
   Future<void> _measureObscured() async {
+    if (LinuxTitleBar.drawn) return;
     var obscured = EdgeInsets.zero;
     try {
       if (!await windowManager.isMaximized()) {
@@ -866,7 +923,7 @@ class _WindowsChromeState extends State<WindowsChrome> with WindowListener {
   }
 
   /// A menu from the bar or the chat list's header closes when the window
-  /// loses focus, as Windows menus do.
+  /// loses focus, as Windows and GTK menus do.
   @override
   void onWindowBlur() => HeaderMenu.close();
 
@@ -1067,7 +1124,11 @@ class _TitleBarState extends State<_TitleBar>
     final client = Result(() => Matrix.of(context).client).asValue?.value;
     _watch(client);
     return ListenableBuilder(
-      listenable: Listenable.merge([_search.list, WindowsChrome.seeThrough]),
+      listenable: Listenable.merge([
+        _search.list,
+        WindowsChrome.seeThrough,
+        LinuxTitleBar.settings,
+      ]),
       builder: (context, _) {
         final list = _search.list.value;
         // Over a sign-in step the page runs up under a clear band and the
@@ -1078,11 +1139,22 @@ class _TitleBarState extends State<_TitleBar>
             !seeThrough && (list != null || (client?.isLogged() ?? false));
         // In column mode the chat list's rail runs up through the band, so
         // the bar, and the part of it that moves the window, start after it.
-        final left = list != null && FluffyThemes.isColumnModeByWidth(width)
+        final barLeft = list != null && FluffyThemes.isColumnModeByWidth(width)
             ? FluffyThemes.navRailWidth
             : 0.0;
-        final searchWidth = WindowsChrome.searchWidth(width, barLeft: left);
-        final searchLeft = WindowsChrome.searchLeft(width, barLeft: left);
+        // Window buttons at the bar's start come before its title.
+        final startInset = WindowsChrome.startButtonsWidth;
+        final left = barLeft + startInset;
+        final searchWidth = WindowsChrome.searchWidth(
+          width,
+          barLeft: barLeft,
+          startInset: startInset,
+        );
+        final searchLeft = WindowsChrome.searchLeft(
+          width,
+          barLeft: barLeft,
+          startInset: startInset,
+        );
         final opens = searchWidth < TitleBarSearchField.hintWidth;
         // Transparent, so the band left of the bar takes no pointer and the
         // rail's tiles there stay clickable.
@@ -1103,7 +1175,7 @@ class _TitleBarState extends State<_TitleBar>
                     // Clear while the bar holds nothing but the window
                     // buttons, so the page shows under it.
                     Positioned(
-                      left: left,
+                      left: barLeft,
                       top: 0,
                       right: 0,
                       bottom: 0,
@@ -1111,7 +1183,7 @@ class _TitleBarState extends State<_TitleBar>
                         color: signedIn
                             ? theme.colorScheme.surface
                             : Colors.transparent,
-                        child: const DragToMoveArea(child: SizedBox.expand()),
+                        child: const WindowMoveArea(child: SizedBox.expand()),
                       ),
                     ),
                     // The chat filter as the list column's title, its text
@@ -1177,9 +1249,18 @@ class _TitleBarState extends State<_TitleBar>
                           size: WindowsChrome.avatarSize,
                         ),
                       ),
+                    if (WindowsChrome.startButtonsWidth > 0)
+                      Positioned(
+                        key: const ValueKey('start window buttons'),
+                        top: 0,
+                        bottom: 0,
+                        left: barLeft,
+                        child: WindowButtons(onDark: seeThrough, atStart: true),
+                      ),
                     Positioned(
                       key: const ValueKey('window buttons'),
                       top: 0,
+                      bottom: 0,
                       right: 0,
                       child: WindowButtons(onDark: seeThrough),
                     ),
@@ -1195,14 +1276,19 @@ class _TitleBarState extends State<_TitleBar>
 }
 
 /// The window's minimise, maximise (or restore) and close buttons, as the
-/// title bar draws them at its right end. A page that covers the title bar,
-/// such as the media viewer, shows them itself.
+/// title bar draws them at its right end, or, with [atStart], those it
+/// draws at its left end: none on Windows. On Linux, those of the
+/// desktop's layout for that end ([LinuxWindowControls]). A page that
+/// covers the title bar, such as the media viewer, shows them itself.
 class WindowButtons extends StatefulWidget {
   /// Whether they sit on a dark page rather than on the app's surface, as
   /// over a sign-in step: light glyphs and fills in either theme.
   final bool onDark;
 
-  const WindowButtons({this.onDark = false, super.key});
+  /// Whether these are the buttons of the bar's left end.
+  final bool atStart;
+
+  const WindowButtons({this.onDark = false, this.atStart = false, super.key});
 
   @override
   State<WindowButtons> createState() => _WindowButtonsState();
@@ -1241,6 +1327,27 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
+    if (LinuxTitleBar.drawn) {
+      return ValueListenableBuilder(
+        valueListenable: LinuxTitleBar.settings,
+        builder: (context, settings, _) {
+          final controls = widget.atStart
+              ? settings.layout.start
+              : settings.layout.end;
+          if (controls.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: widget.atStart
+                ? const EdgeInsets.only(left: LinuxWindowControls.edgeInset)
+                : const EdgeInsets.only(right: LinuxWindowControls.edgeInset),
+            child: LinuxWindowControls(
+              controls: controls,
+              onDark: widget.onDark,
+            ),
+          );
+        },
+      );
+    }
+    if (widget.atStart) return const SizedBox.shrink();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1271,14 +1378,19 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
 }
 
 /// Moves the window when dragged and maximises or restores it on a double
-/// click, for the empty parts of a bar that stands in for the title bar.
+/// click, for the empty parts of a bar that stands in for the title bar. On
+/// Linux a double, middle or right click does what the desktop's title bar
+/// settings say ([LinuxTitleBarArea]): by default a right click opens the
+/// window menu.
 class WindowMoveArea extends StatelessWidget {
   final Widget child;
 
   const WindowMoveArea({required this.child, super.key});
 
   @override
-  Widget build(BuildContext context) => DragToMoveArea(child: child);
+  Widget build(BuildContext context) => LinuxTitleBar.drawn
+      ? LinuxTitleBarArea(child: child)
+      : DragToMoveArea(child: child);
 }
 
 /// The window's full screen mode, where it covers the taskbar.
