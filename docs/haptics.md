@@ -81,13 +81,12 @@ of these hold:
 Messages and reactions then share one throttle, `Haptics.incomingInterval`
 (1 s), so a busy group is felt once a second at most. Sends are not
 throttled. A send is felt once per `send()` (text, or the files and caption
-together), once per GIF or image a keyboard inserts and once per voice
-message, at the moment the message is handed to
-the send queue.
+together, a GIF or image the keyboard inserted among the files) and once
+per voice message, at the moment the message is handed to the send queue.
 
 ## Not covered
 
-Sends from the share sheet, the location dialog, the file dialog and the
-keyboard's inserted content do not play the send haptic yet. Messages in a
+Sends from the share sheet, the location dialog and the file dialog do not
+play the send haptic yet. Messages in a
 different chat than the open one are the notification's business, not this
 service's.

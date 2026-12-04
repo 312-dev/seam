@@ -307,8 +307,8 @@ composer keeps the message.
   chat), a 404 (a chat the bridge does not know), an answer that still
   sends from the other address, or no answer shows a snackbar and sends
   nothing.
-- Asked from the chat's send (text, attachments, effects), voice messages,
-  stickers and keyboard-inserted GIFs, and New chat's send. Never asked,
+- Asked from the chat's send (text, attachments, keyboard-inserted GIFs,
+  effects), voice messages, stickers, and New chat's send. Never asked,
   so never held up: a reply from a notification (Android, which Android
   Auto and Google Assistant reply through; iOS; macOS; a Windows toast),
   Mark as read, a reply from the car app, a failed message tried again,
