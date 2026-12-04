@@ -43,6 +43,11 @@ set_key SUEnableInstallerLauncherService bool true
 # Scheduled checks are on from the first launch, without Sparkle asking; the
 # switch in Settings turns them off.
 set_key SUEnableAutomaticChecks bool true
+# The EdDSA key is what an update is trusted by, so the feed has to be signed
+# with it as well, and a download is checked against it before it is unpacked
+# (https://sparkle-project.org/documentation/#signing-feeds-optional).
+set_key SUVerifyUpdateBeforeExtraction bool true
+set_key SURequireSignedFeed bool true
 
 # Sparkle's helpers are signed inside out with the app's identity, as its
 # documentation lays out for a framework that Xcode does not embed itself
