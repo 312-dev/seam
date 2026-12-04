@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:async/async.dart';
+import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/avatar.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
@@ -26,8 +26,35 @@ class PollWidget extends StatelessWidget {
     super.key,
   });
 
-  void _endPoll(BuildContext context) =>
-      showFutureLoadingDialog(context: context, future: event.endPoll);
+  void _endPoll(BuildContext context) => _sendQuickly(
+    context,
+    L10n.of(context).couldntEndPoll,
+    (txid) => event.endPoll(txid: txid),
+  );
+
+  /// Sends a poll event with [send] without waiting: its local echo shows
+  /// the vote or the end at once. If the server refuses, the echo is taken
+  /// away, which puts the poll back as it was, and a snack bar says
+  /// [failure].
+  Future<void> _sendQuickly(
+    BuildContext context,
+    String failure,
+    Future<String?> Function(String txid) send,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final txid = event.room.client.generateUniqueTransactionId();
+    String? sent;
+    try {
+      sent = await send(txid);
+    } catch (e, s) {
+      Logs().w('Unable to send the poll event', e, s);
+    }
+    if (sent != null) return;
+    await timeline.events
+        .firstWhereOrNull((echo) => echo.transactionId == txid)
+        ?.cancelSend();
+    messenger.showSnackBar(SnackBar(content: Text(failure)));
+  }
 
   void _toggleVote(BuildContext context, String answerId, int maxSelection) {
     final userId = event.room.client.userID!;
@@ -40,9 +67,10 @@ class PollWidget extends StatelessWidget {
       }
     }
 
-    showFutureLoadingDialog(
-      context: context,
-      future: () => event.answerPoll(answerIds.toList()),
+    _sendQuickly(
+      context,
+      L10n.of(context).couldntVote,
+      (txid) => event.answerPoll(answerIds.toList(), txid: txid),
     );
   }
 
@@ -51,7 +79,7 @@ class PollWidget extends StatelessWidget {
     final eventContentResult = Result(() => event.parsedPollEventContent);
     final eventContent = eventContentResult.asValue?.value;
     if (eventContent == null) {
-      Logs().w('Invalid poll event', eventContentResult.error);
+      Logs().w('Invalid poll event', eventContentResult.asError?.error);
       return const Text('Unable to parse poll event...');
     }
     final responses = event.getPollResponses(timeline);

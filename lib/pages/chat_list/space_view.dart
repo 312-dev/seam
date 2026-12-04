@@ -14,6 +14,7 @@ import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -240,13 +241,13 @@ class _SpaceViewState extends State<SpaceView> {
       items: [
         if (room != null && room.membership == Membership.join) ...[
           menuRow(
-            value: room.pushRuleState == PushRuleState.notify
+            value: room.cachedPushRuleState == PushRuleState.notify
                 ? SpaceChildAction.mute
                 : SpaceChildAction.unmute,
-            icon: room.pushRuleState == PushRuleState.notify
+            icon: room.cachedPushRuleState == PushRuleState.notify
                 ? Icons.notifications_off_outlined
                 : Icons.notifications_on_outlined,
-            label: room.pushRuleState == PushRuleState.notify
+            label: room.cachedPushRuleState == PushRuleState.notify
                 ? L10n.of(context).muteChat
                 : L10n.of(context).unmuteChat,
           ),
@@ -296,25 +297,30 @@ class _SpaceViewState extends State<SpaceView> {
         if (!mounted) return;
         _nextBatch = null;
         return;
+      // These show at once and are sent behind (see QuickActions).
       case SpaceChildAction.mute:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.setPushRuleState(PushRuleState.mentionsOnly),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntMute,
+          [room!.setPushRuleStateQuickly(PushRuleState.mentionsOnly)],
         );
       case SpaceChildAction.unmute:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.setPushRuleState(PushRuleState.notify),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntUnmute,
+          [room!.setPushRuleStateQuickly(PushRuleState.notify)],
         );
       case SpaceChildAction.markAsUnread:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.markUnread(true),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntMarkUnread,
+          [room!.markUnreadQuickly()],
         );
       case SpaceChildAction.markAsRead:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.markUnread(false),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntMarkRead,
+          [room!.markReadQuickly()],
         );
       case SpaceChildAction.leave:
         await confirmLeaveChats(context, [room!]);

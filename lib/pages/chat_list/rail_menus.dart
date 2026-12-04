@@ -8,8 +8,8 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
@@ -113,18 +113,21 @@ Future<void> showSpaceRailMenu(
 bool _isMuted(Room room) => room.cachedPushRuleState != PushRuleState.notify;
 
 /// Mutes [chats] (mentions still notify) when [mute], else turns their
-/// notifications back on, as the selection bar's Mute does.
-Future<void> _setMuted(BuildContext context, List<Room> chats, bool mute) =>
-    showFutureLoadingDialog(
-      context: context,
-      future: () => Future.wait([
-        for (final room in chats)
-          if (_isMuted(room) != mute)
-            room.setPushRuleState(
-              mute ? PushRuleState.mentionsOnly : PushRuleState.notify,
-            ),
-      ]),
-    );
+/// notifications back on, at once, as the selection bar's Mute does.
+Future<void> _setMuted(BuildContext context, List<Room> chats, bool mute) {
+  final l10n = L10n.of(context);
+  return reportQuickActions(
+    ScaffoldMessenger.of(context),
+    mute ? l10n.couldntMute : l10n.couldntUnmute,
+    [
+      for (final room in chats)
+        if (_isMuted(room) != mute)
+          room.setPushRuleStateQuickly(
+            mute ? PushRuleState.mentionsOnly : PushRuleState.notify,
+          ),
+    ],
+  );
+}
 
 Future<void> _showRailMenu(
   BuildContext context,
