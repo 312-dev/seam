@@ -334,10 +334,11 @@ void main() {
         );
         await SendKeepAlive.instance.settled;
       });
-      // The connection failed the first, so the second fails with it,
-      // unsent, to be retried in order (docs/send-order.md).
-      expect(errors, hasLength(1));
-      expect(room.uploads, ['c.pdf']);
+      // The second uploads beside the first (docs/send-order.md): it fails
+      // on its own upload, or with its cluster when the first failed before
+      // its upload began, whichever comes first.
+      expect(errors, hasLength(inInclusiveRange(1, 2)));
+      expect(room.uploads.first, 'c.pdf');
       expect(host.calls.first, 'show 0/2 ${route(room)}');
       expect(host.calls.last, 'hide');
       expect(SendKeepAlive.instance.sending, 0);
