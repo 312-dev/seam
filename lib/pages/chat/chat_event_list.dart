@@ -9,6 +9,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/chat_invite_preview.dart';
 import 'package:fluffychat/pages/chat/chat_keyline.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
 import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
@@ -20,18 +21,12 @@ import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/message_context_menu.dart';
 import 'package:fluffychat/pages/chat/typing_indicators.dart';
 import 'package:fluffychat/utils/account_config.dart';
-import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
-import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/widgets/avatar.dart';
-import 'package:fluffychat/widgets/mxc_image_viewer.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
-
-import '../../config/app_config.dart';
 
 class ChatEventList extends StatelessWidget {
   final ChatController controller;
@@ -43,60 +38,7 @@ class ChatEventList extends StatelessWidget {
     final timeline = controller.timeline;
 
     if (controller.room.membership == .invite) {
-      final room = controller.room;
-      final inviteState = room.unsafeGetUserFromMemoryOrFallback(
-        room.client.userID!,
-      );
-      final sender = room
-          .unsafeGetUserFromMemoryOrFallback(inviteState.senderId)
-          .calcDisplayname();
-      final nameOrAlias = room.name.isNotEmpty
-          ? room.name
-          : room.canonicalAlias.isNotEmpty
-          ? room.canonicalAlias
-          : null;
-      final roomAvatar = room.chatAvatar;
-
-      return Center(
-        child: Container(
-          padding: const EdgeInsets.all(32.0),
-          alignment: .center,
-          constraints: BoxConstraints(maxWidth: 320),
-          child: Column(
-            mainAxisAlignment: .center,
-            crossAxisAlignment: .center,
-            spacing: 16,
-            children: [
-              Avatar(
-                mxContent: roomAvatar,
-                name: room.chatDisplayname(),
-                size: Avatar.defaultSize * 2.5,
-                onTap: roomAvatar != null
-                    ? () => showDialog(
-                        context: context,
-                        builder: (_) => MxcImageViewer(roomAvatar),
-                      )
-                    : null,
-                borderRadius: room.isSpace
-                    ? BorderRadius.circular(AppConfig.spaceBorderRadius * 2.5)
-                    : null,
-              ),
-              Text(
-                nameOrAlias == null
-                    ? L10n.of(context).youInvitedBy(sender)
-                    : room.isSpace
-                    ? L10n.of(
-                        context,
-                      ).senderHasInvitedYouToTheSpace(sender, nameOrAlias)
-                    : L10n.of(
-                        context,
-                      ).senderHasInvitedYouToTheChat(sender, nameOrAlias),
-                textAlign: .center,
-              ),
-            ],
-          ),
-        ),
-      );
+      return ChatInvitePreview(room: controller.room);
     }
 
     if (timeline == null) {
@@ -133,6 +75,40 @@ class ChatEventList extends StatelessWidget {
     final defaultInputBarHeight =
         72.0 + (FluffyThemes.isColumnMode(context) ? 16.0 : 0.0);
 
+    final horizontalLeft = keyline.left - Message.rowInset;
+    final horizontalRight = keyline.right - Message.rowInset;
+
+    // Without the split event in the list (e.g. in a thread) there is no split:
+    final splitEventIndex = entries.indexByKey[controller.futureSplitKey];
+    final splitIndex = splitEventIndex ?? 0;
+    const centerKey = ValueKey('chat_event_list_center');
+
+    // The message at [i], or a run of system events folded at its newest
+    // event, keyed with the same value as the key map above so that
+    // findChildIndexCallback finds it.
+    Widget buildEntry(int i) {
+      final event = events[i];
+      return AutoScrollTag(
+        key: ValueKey(TimelineEntries.keyOf(event)),
+        index: i,
+        controller: controller.scrollController,
+        child: TimelineEntry(
+          entries: entries,
+          index: i,
+          interaction: interaction,
+          expandedStateGroups: controller.expandedStateGroups,
+          wallpaperMode: hasWallpaper,
+          // The bubble's color already names the network when colors by
+          // network are on.
+          networkBadge: networks.isEmpty || colorByNetwork
+              ? null
+              : (event, older) => older?.roomId == event.roomId
+                    ? null
+                    : _NetworkBadge(networks[event.roomId]),
+        ),
+      );
+    }
+
     // A drag or wheel on the timeline makes the reading position the
     // user's: the chat stops holding the read marker where it landed.
     return NotificationListener<UserScrollNotification>(
@@ -152,132 +128,169 @@ class ChatEventList extends StatelessWidget {
         },
         child: SelectionArea(
           child: _ChatTextScale(
-            // The same layout ListView.custom builds from a delegate and padding,
-            // spelled out so that only the padding listens to the composer
-            // height, which changes on every frame of its animations.
+            // Four slivers: the footer, the events newer than the split
+            // (see ChatController.futureSplitKey), the events from the split
+            // on, and the history button. Without a split the footer is the
+            // center and the list lays out as one reversed list.
             child: CustomScrollView(
               reverse: true,
+              center: splitEventIndex == null
+                  ? controller.footerSliverKey
+                  : centerKey,
               controller: controller.scrollController,
               keyboardDismissBehavior: PlatformInfos.isIOS
                   ? ScrollViewKeyboardDismissBehavior.onDrag
                   : ScrollViewKeyboardDismissBehavior.manual,
               slivers: [
+                // Footer to display the typing indicator. Only its padding
+                // listens to the composer height, which changes on every
+                // frame of its animations.
                 ValueListenableBuilder<double?>(
+                  key: controller.footerSliverKey,
                   valueListenable: controller.inputBarHeight,
-                  builder: (context, inputBarHeight, list) => SliverPadding(
+                  builder: (context, inputBarHeight, footer) => SliverPadding(
                     padding: EdgeInsets.only(
-                      top: topPadding,
                       bottom: 8.0 + (inputBarHeight ?? defaultInputBarHeight),
-                      left: keyline.left - Message.rowInset,
-                      right: keyline.right - Message.rowInset,
+                      left: horizontalLeft,
+                      right: horizontalRight,
                     ),
-                    sliver: list,
+                    sliver: footer,
                   ),
-                  child: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int i) {
-                        // Footer to display the typing indicator:
-                        if (i == 0) {
-                          if (timeline.canRequestFuture) {
-                            return Center(
-                              child: TextButton.icon(
-                                onPressed: timeline.isRequestingFuture
-                                    ? null
-                                    : controller.requestFuture,
-                                icon: timeline.isRequestingFuture
-                                    ? CircularProgressIndicator.adaptive(
-                                        strokeWidth: 2,
-                                      )
-                                    : const Icon(Icons.arrow_downward_outlined),
-                                label: Text(L10n.of(context).loadMore),
-                              ),
-                            );
-                          }
-                          return Column(
-                            mainAxisSize: .min,
-                            children: [
-                              TypingIndicators(controller),
-                              EncryptionInfo(room: controller.room),
-                            ],
-                          );
-                        }
-
-                        // Request history button or progress indicator:
-                        if (i == events.length + 1) {
-                          // The user deleted what came before for
-                          // themselves: say so, and load nothing older.
-                          if (entries.earlierDeleted &&
-                              controller.activeThreadId == null) {
-                            return EarlierMessagesDeleted(
-                              key: const ValueKey('earlier-messages-deleted'),
-                            );
-                          }
-                          if (controller.activeThreadId != null ||
-                              !timeline.canRequestHistory) {
-                            return const SizedBox.shrink();
-                          }
-                          return Builder(
-                            builder: (context) {
-                              final visibleIndex = timeline.events
-                                  .lastIndexWhere(
-                                    (event) =>
-                                        !event.isCollapsedState &&
-                                        event.isVisibleInGui,
-                                  );
-                              if (visibleIndex > timeline.events.length - 50) {
-                                WidgetsBinding.instance.addPostFrameCallback(
-                                  controller.requestHistory,
-                                );
-                              }
-                              return Center(
+                  // Only request newer events once the footer is in view:
+                  child: SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      if (timeline.canRequestFuture &&
+                          !timeline.isRequestingFuture &&
+                          constraints.remainingCacheExtent > 0) {
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => controller.requestFuture(),
+                        );
+                      }
+                      return SliverToBoxAdapter(
+                        child: timeline.canRequestFuture
+                            ? Center(
                                 child: TextButton.icon(
-                                  onPressed: timeline.isRequestingHistory
+                                  onPressed: timeline.isRequestingFuture
                                       ? null
-                                      : controller.requestHistory,
-                                  icon: timeline.isRequestingHistory
+                                      : controller.requestFuture,
+                                  icon: timeline.isRequestingFuture
                                       ? CircularProgressIndicator.adaptive(
                                           strokeWidth: 2,
                                         )
-                                      : const Icon(Icons.arrow_upward_outlined),
+                                      : const Icon(
+                                          Icons.arrow_downward_outlined,
+                                        ),
                                   label: Text(L10n.of(context).loadMore),
                                 ),
-                              );
-                            },
-                          );
-                        }
-                        i--;
-
-                        // The message at this index, or a run of system
-                        // events folded at its newest event, keyed with the
-                        // same value as the key map above so that
-                        // findChildIndexCallback finds it.
-                        final event = events[i];
-                        return AutoScrollTag(
-                          key: ValueKey(TimelineEntries.keyOf(event)),
-                          index: i,
-                          controller: controller.scrollController,
-                          child: TimelineEntry(
-                            entries: entries,
-                            index: i,
-                            interaction: interaction,
-                            expandedStateGroups: controller.expandedStateGroups,
-                            wallpaperMode: hasWallpaper,
-                            // The bubble's color already names the network
-                            // when colors by network are on.
-                            networkBadge: networks.isEmpty || colorByNetwork
-                                ? null
-                                : (event, older) =>
-                                      older?.roomId == event.roomId
-                                      ? null
-                                      : _NetworkBadge(networks[event.roomId]),
-                          ),
+                              )
+                            : Column(
+                                mainAxisSize: .min,
+                                children: [
+                                  TypingIndicators(controller),
+                                  EncryptionInfo(room: controller.room),
+                                ],
+                              ),
+                      );
+                    },
+                  ),
+                ),
+                // Events newer than the split, laid out from the center
+                // downwards so that newly loaded events are appended at the
+                // end:
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    left: horizontalLeft,
+                    right: horizontalRight,
+                  ),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => buildEntry(splitIndex - 1 - i),
+                      childCount: splitIndex,
+                      findChildIndexCallback: (key) {
+                        final i = controller.findChildIndexCallback(
+                          key,
+                          entries.indexByKey,
                         );
+                        return i == null || i >= splitIndex
+                            ? null
+                            : splitIndex - 1 - i;
                       },
-                      childCount: events.length + 2,
-                      findChildIndexCallback: (key) => controller
-                          .findChildIndexCallback(key, entries.indexByKey),
                     ),
                   ),
+                ),
+                SliverPadding(
+                  key: centerKey,
+                  padding: EdgeInsets.only(
+                    left: horizontalLeft,
+                    right: horizontalRight,
+                  ),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => buildEntry(splitIndex + i),
+                      childCount: events.length - splitIndex,
+                      findChildIndexCallback: (key) {
+                        final i = controller.findChildIndexCallback(
+                          key,
+                          entries.indexByKey,
+                        );
+                        return i == null || i < splitIndex
+                            ? null
+                            : i - splitIndex;
+                      },
+                    ),
+                  ),
+                ),
+                // Request history button or progress indicator:
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    top: topPadding,
+                    left: horizontalLeft,
+                    right: horizontalRight,
+                  ),
+                  sliver:
+                      entries.earlierDeleted &&
+                          controller.activeThreadId == null
+                      // The user deleted what came before for themselves:
+                      // say so, and load nothing older.
+                      ? SliverToBoxAdapter(
+                          child: EarlierMessagesDeleted(
+                            key: const ValueKey('earlier-messages-deleted'),
+                          ),
+                        )
+                      // Only request more events once the button is in view:
+                      : SliverLayoutBuilder(
+                          builder: (context, constraints) {
+                            final canLoad =
+                                controller.activeThreadId == null &&
+                                timeline.canRequestHistory;
+                            if (canLoad &&
+                                !timeline.isRequestingHistory &&
+                                constraints.remainingCacheExtent > 0) {
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                controller.requestHistory,
+                              );
+                            }
+                            return SliverToBoxAdapter(
+                              child: !canLoad
+                                  ? const SizedBox.shrink()
+                                  : Center(
+                                      child: TextButton.icon(
+                                        onPressed: timeline.isRequestingHistory
+                                            ? null
+                                            : controller.requestHistory,
+                                        icon: timeline.isRequestingHistory
+                                            ? CircularProgressIndicator.adaptive(
+                                                strokeWidth: 2,
+                                              )
+                                            : const Icon(
+                                                Icons.arrow_upward_outlined,
+                                              ),
+                                        label: Text(L10n.of(context).loadMore),
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
                 ),
               ],
             ),

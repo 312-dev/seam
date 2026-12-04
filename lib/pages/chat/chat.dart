@@ -21,6 +21,7 @@ import 'package:fluffychat/pages/chat/effects/message_effect_picker.dart'
 import 'package:fluffychat/pages/chat/event_info_dialog.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/reactors_sheet.dart';
+import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:fluffychat/pages/chat/failed_send_sheet.dart';
 import 'package:fluffychat/pages/chat/input_bar.dart';
 import 'package:fluffychat/pages/chat/mention_controller.dart';
@@ -84,6 +85,7 @@ import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -490,6 +492,15 @@ class ChatController extends State<ChatPageWithRoom>
 
   final AutoScrollController scrollController = AutoScrollController();
 
+  /// Key of the footer sliver below the event list.
+  final GlobalKey footerSliverKey = GlobalKey();
+
+  /// Once events get loaded via [requestFuture], the event list is split at
+  /// the event with this key (see [TimelineEntries.keyOf]): newer events are
+  /// laid out below the center of the scroll view so that adding them does
+  /// not move the visible messages.
+  String? futureSplitKey;
+
   late final FocusNode inputFocus;
 
   Timer? typingCoolDown;
@@ -826,33 +837,48 @@ class ChatController extends State<ChatPageWithRoom>
   Future<void> requestHistory([_]) async {
     final timeline = this.timeline;
     // Nothing older shows once the point the user deleted up to is loaded.
-    if (timeline == null || clearedCut(timeline.events).cut) return;
+    if (timeline == null ||
+        timeline.isRequestingHistory ||
+        clearedCut(timeline.events).cut) {
+      return;
+    }
     Logs().v('Requesting history...');
     await timeline.requestHistory(historyCount: _loadHistoryCount);
   }
 
   Future<void> requestFuture() async {
     final timeline = this.timeline;
-    if (timeline == null) return;
+    if (timeline == null || timeline.isRequestingFuture) return;
     Logs().v('Requesting future...');
 
     final mostRecentEvent = timeline.events.filterByVisibleInGui().firstOrNull;
+
+    // The split goes above the newest message the list shows that did not
+    // fail to send: the SDK keeps failed messages below the events it
+    // inserts, so they stay on the newer side with them.
+    final splitEvent = TimelineEntries.of(
+      timeline,
+      threadId: activeThreadId,
+    ).events.firstWhereOrNull((event) => !event.status.isError);
+
+    if (futureSplitKey == null &&
+        splitEvent != null &&
+        scrollController.hasClients) {
+      // The center of the scroll view moves from the bottom of the footer to
+      // the bottom of the current events, so correct the offset by the
+      // footer's extent to keep the visible messages in place.
+      final footer =
+          footerSliverKey.currentContext?.findRenderObject() as RenderSliver?;
+      setState(() => futureSplitKey = TimelineEntries.keyOf(splitEvent));
+      scrollController.position.correctBy(
+        -(footer?.geometry?.scrollExtent ?? 0),
+      );
+    }
 
     await timeline.requestFuture(historyCount: _loadHistoryCount);
 
     if (mostRecentEvent != null) {
       setReadMarker(eventId: mostRecentEvent.eventId);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final index = timeline.events.filterByVisibleInGui().indexOf(
-          mostRecentEvent,
-        );
-        if (index >= 0) {
-          scrollController.scrollToIndex(
-            index,
-            preferPosition: AutoScrollPosition.begin,
-          );
-        }
-      });
     }
   }
 
@@ -862,11 +888,14 @@ class ChatController extends State<ChatPageWithRoom>
     }
     if (!scrollController.hasClients) return;
     if (timeline?.allowNewEvent == false ||
-        scrollController.position.pixels > 0) {
+        scrollController.position.pixels >
+            scrollController.position.minScrollExtent) {
       // A ValueNotifier only notifies when the flag actually flips; this
       // listener runs on every scroll frame.
       scrolledUp.value = true;
-    } else if (scrollController.position.pixels <= 0 && scrolledUp.value) {
+    } else if (scrollController.position.pixels <=
+            scrollController.position.minScrollExtent &&
+        scrolledUp.value) {
       scrolledUp.value = false;
       setReadMarker();
     }
@@ -1319,7 +1348,8 @@ class ChatController extends State<ChatPageWithRoom>
   /// from the bottom is not touched.
   void belowBubbleChanged() {
     if (_heldReadMarkerY == null || !scrollController.hasClients) return;
-    if (scrollController.position.pixels <= 0) releaseReadMarker();
+    final position = scrollController.position;
+    if (position.pixels <= position.minScrollExtent) releaseReadMarker();
   }
 
   /// Opens the chat on the divider above the unread messages (the event
@@ -1450,12 +1480,22 @@ class ChatController extends State<ChatPageWithRoom>
     if (!mounted) return;
     setReadMarker();
     ReactionChanges.notify(timeline);
+    // Once the timeline is live again and the user is at the bottom, remove
+    // the split so that new events show up at the bottom of the screen:
+    if (futureSplitKey != null &&
+        timeline?.allowNewEvent == true &&
+        !scrolledUp.value &&
+        scrollController.hasClients) {
+      futureSplitKey = null;
+      scrollController.jumpTo(0);
+    }
     setState(() {});
   }
 
   Future<void>? loadTimelineFuture;
 
   Future<void> _getTimeline({String? eventContextId}) async {
+    futureSplitKey = null;
     final matrix = Matrix.of(context);
     await matrix.client.roomsLoading;
     await matrix.client.accountDataLoading;
@@ -2940,11 +2980,12 @@ class ChatController extends State<ChatPageWithRoom>
       await scrollDown();
       return;
     }
-    if (!scrollController.hasClients || scrollController.position.pixels <= 0) {
-      return;
-    }
+    if (!scrollController.hasClients) return;
+    // The bottom is below 0 while the list is split (see [futureSplitKey]).
+    final bottom = scrollController.position.minScrollExtent;
+    if (scrollController.position.pixels <= bottom) return;
     await scrollController.animateTo(
-      0,
+      bottom,
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
     );
@@ -2965,6 +3006,8 @@ class ChatController extends State<ChatPageWithRoom>
       });
       await loadTimelineFuture;
     }
+    // Without split, offset 0 is the bottom of the list again:
+    setState(() => futureSplitKey = null);
     scrollController.jumpTo(0);
     // The list's first layout at the new offset can correct it by a few
     // pixels as the rows at the bottom are measured, leaving the newest
@@ -3209,13 +3252,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (eventId is! String) {
       return null;
     }
-    // first fetch the last index the event was at
-    final index = thisEventsKeyMap[eventId];
-    if (index == null) {
-      return null;
-    }
-    // we need to +1 as 0 is the typing thing at the bottom
-    return index + 1;
+    return thisEventsKeyMap[eventId];
   }
 
   void onInputBarSubmitted(String _) {
