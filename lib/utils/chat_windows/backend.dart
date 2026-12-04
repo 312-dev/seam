@@ -2,4 +2,4 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export 'stub_backend.dart' if (dart.library.ffi) 'win32_backend.dart';
+export 'stub_backend.dart' if (dart.library.ffi) 'native_backend.dart';

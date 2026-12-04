@@ -214,7 +214,9 @@ Future<void> startGui(
     // A matrix: link or a share Windows started Seam with opens once the
     // chat list shows.
     WindowsActivation.init(args);
-    ChatWindows.instance.backend = createChatWindowBackend();
+  }
+  if (PlatformInfos.isWindows || PlatformInfos.isMacOS) {
+    ChatWindows.instance.backend = await createChatWindowBackend();
   }
 
   // Before the first frame, so the app never draws under the window buttons.

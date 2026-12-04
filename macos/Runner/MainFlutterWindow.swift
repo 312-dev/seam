@@ -37,6 +37,10 @@ class MainFlutterWindow: NSWindow {
     // buttons (WindowChromeChannel.swift).
     WindowChromeChannel.attach(to: flutterViewController.engine.binaryMessenger, window: self)
 
+    // Chat windows of their own, drawn by this engine
+    // (ChatWindowsChannel.swift).
+    ChatWindowsChannel.attach(to: flutterViewController.engine)
+
     super.awakeFromNib()
   }
 }

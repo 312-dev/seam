@@ -13,6 +13,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
+import 'package:fluffychat/utils/chat_windows/mac_main_window.dart';
 import 'package:fluffychat/utils/mac_window_chrome.dart';
 import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
@@ -250,7 +251,13 @@ class _ChatWindowAppState extends State<_ChatWindowApp> {
         return;
       }
       FluffyChatApp.router.go(location, extra: extra);
-      WindowsDesktop.showWindow();
+      // window_manager is set up on Windows only; a call to it on macOS
+      // ends the app.
+      if (PlatformInfos.isMacOS) {
+        MacMainWindow.show();
+      } else {
+        WindowsDesktop.showWindow();
+      }
     });
     return _location ?? target.location;
   }

@@ -72,7 +72,7 @@ so). "Gate" is the Dart platform check that keeps the feature off Apple platform
 | Spell check | Android and Windows bridges | Flutter default (`UITextChecker`) | **built, seen**: Flutter's macOS embedding has no spell check service (only iOS answers `flutter/spellcheck`), so `macos/Runner/SpellCheckChannel.swift` answers `chat.fluffy.fluffychat/spell_check` with `NSSpellChecker` (misspellings only, the languages set in System Settings) and `MacSpellCheckService` (`lib/utils/mac_spell_check.dart`) feeds the composer. Misspelled words get the red dotted underline; a right-click on one leads the menu with up to five suggestions, Ignore (this run of Seam) and Add to dictionary (`learnWord`, the user's dictionary every app shares) | none needed |
 | Hardware keyboard Enter | Android: its own switch, Send on enter with a physical keyboard | **built, seen on the iPhone simulator**: the same switch (`ComposerEnter.physicalKeyboardHasOwnSwitch`); a hardware Return sends, Shift+Return starts a line, the on-screen keyboard's Return follows Send on enter. With Send on enter on and the hardware switch off, the composer types the line break itself, since UIKit would turn the Return into the send action (`ComposerEnter.typesLineBreak`). Not seen on an iPad | Enter sends, Shift+Enter a new line | none needed |
 | Context menus | Windows native menu | Flutter menu | Flutter menu | `SystemContextMenu` on iOS, `NSMenu` on macOS |
-| Chat windows | Windows | n/a | hidden | one `NSWindow` per chat |
+| Chat windows | Windows | n/a | **built**: `lib/utils/chat_windows/macos_backend.dart`, `macos/Runner/ChatWindowsChannel.swift`; see the Flutter upgrade check below | |
 | Stay running, launch at login | Windows tray | n/a | quits with the last window | keep running after close, `SMAppService`, `NSStatusItem` |
 | Menu bar | n/a | n/a | **built**: `lib/widgets/mac_menu_bar.dart` (Settings, New chat, New group, Edit commands, Chats, Window); signed in, Settings, New chat, New group and Chats each went to their route when clicked through accessibility; File/Edit/View/Window/Undo/Redo titles are English only | `PlatformMenuBar` |
 | Title bar with search | `WindowsChrome` | n/a | **built, without the search**: no title bar strip; the content fills the window and the window buttons float over its top left corner (`WindowChromeChannel.swift`, `MacWindowChrome`, `MacTitleBarInset`) | unified `NSToolbar` title bar |
@@ -324,6 +324,24 @@ typing indicators, read status, app lock, one-time-code detection.
   Fatal error: Unexpectedly found nil`, in the app's log twice, on tapping a photo). Its move
   area (`WindowMoveArea`) would do the same on a drag. Both are Windows only now; on macOS
   the traffic lights and moving the window stay AppKit's.
+
+- 2026-12-04: chat windows on the Mac (`feat/macos-chat-windows`). **On every Flutter upgrade,
+  check by hand**: open a chat in its own window, open a second, close one. They rest on
+  `FlutterEngine`'s private field `_multiViewEnabled` (3.47.9: read only where
+  `addViewController` numbers a new view), which `ChatWindowsChannel.swift` sets through
+  key-value coding because the public `enableMultiView` asserts that no view exists yet. A
+  missing field is handled (no chat windows; `test/utils/chat_windows/macos_backend_test.dart`
+  covers the Dart side); a field that stays but means something else is not detectable in code.
+  Seen in a debug build, engine assertions on: opened from the chat's More menu, the chat
+  list's context menu and a double-click on a row; a second window opens down and right of the
+  first; choosing an open chat again brings its window forward, out of the Dock too; the close
+  button removes window and view; chat details stay in the chat's window; Send a message on a
+  member's profile, with the main window minimized, brought the main window back on that
+  chat; full screen of a chat window and back; Quit with two windows open ended cleanly. That
+  last-but-two step first ended the app (`window_manager/WindowManager.swift:60`, the shared
+  redirect called `WindowsDesktop.showWindow()`); on macOS it now calls the runner. Open: the
+  desktop viewer's bar overflows in a 480 point wide chat window. Not seen: the share sheet
+  from a chat window, a release build.
 
 - 2026-12-04: the Mac window has no title bar strip (`fix/macos-unified-titlebar`). The window
   is a full size content view with a transparent title bar and a hidden title
