@@ -555,6 +555,23 @@ Second.
       expect((await run(_changelog, ['publish'])).exitCode, 2);
     }, timeout: const Timeout(Duration(minutes: 3)));
 
+    test('the forms the release workflow runs still work', () async {
+      // .github/workflows/release.yml: `--check`, then `--version X --out
+      // DIR` with no command.
+      final check = await run(_changelog, ['--check']);
+      expect(check.exitCode, 0);
+      expect(check.stdout, contains('keep the grammar'));
+      final build = await run(_changelog, [
+        '--version',
+        '2.13.0',
+        '--out',
+        'build/release-notes',
+      ]);
+      expect(build.exitCode, 0, reason: '${build.stderr}');
+      expect(build.stdout, contains('build/release-notes/sparkle-notes.html'));
+      expect(build.stdout, contains('build/release-notes/github-release.md'));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
     test('build writes every output for the newest version', () async {
       final result = await run(_changelog, ['build', '--out', 'out']);
       expect(result.exitCode, 0, reason: '${result.stderr}');

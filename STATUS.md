@@ -15,7 +15,7 @@ How it works: `docs/release-notes.md`.
 
 ## Done (phase 2)
 
-- `CHANGELOG.md` (Seam, 2.12.0 entry is a DRAFT for Grayson's approval), `docs/fluffychat-changelog.md`.
+- `CHANGELOG.md` (Seam; the 2.12.0 entry's wording is approved), `docs/fluffychat-changelog.md`.
 - Parser and rules: `lib/utils/release_notes/` (`release_notes.dart`, `release_notes_outputs.dart`,
   `whats_new.dart`, `incoming_release_notes.dart`).
 - UI: `lib/widgets/release_notes_view.dart` (list, sheet/dialog, Settings row),
@@ -33,8 +33,8 @@ How it works: `docs/release-notes.md`.
   `CLAUDE.md` points to it.
 - Parser strict, item model `ReleaseNoteItem{lead, text}`; check covers words, lengths, lead-in shape
   and renders every output. CLI: `scripts/release-notes check|build` (exit 0/1/2); CI runs `check`.
-- 2.12.0 entry rewritten to the standard (DRAFT). First release post `docs/releases/2.12.0.md`
-  (DRAFT): hand-written intro, downloads, credits; notes filled from CHANGELOG.md by `build`.
+- 2.12.0 entry rewritten to the standard (wording approved 11:42). First release post `docs/releases/2.12.0.md`
+  (wording approved; download list pending): hand-written intro, downloads, credits; notes filled from CHANGELOG.md by `build`.
 
 ## TODO
 
@@ -45,37 +45,26 @@ How it works: `docs/release-notes.md`.
   looks good"). Still open on the post: its download list must match the release workflow's real
   asset names (coordinator sends them after the pipeline test run). The Microsoft Store line is
   dropped until that listing is live.
-- Next, on the coordinator's go after `feat/linux-desktop` (64b3f2a2e) merges into main: rebase onto
-  main; resolve `intl_en.arb`, the self_update files, `chat_list.dart` (only UpdatePrompt and the
-  What's new banner at start) and `show_update_snackbar.dart` (both branches dismantle it); do the
-  two-line hook-up below with red-before/green-after tests; full suite on Windows; push; report.
-- Wire the direct-update prompt once `feat/linux-desktop` merges (below).
 
-## Hook-up for lib/utils/self_update/ (do after feat/linux-desktop merges)
+## Direct-update hook-up (done after feat/linux-desktop merged)
 
-`askToUpdateWithNotes` (in `lib/widgets/update_notes_prompt.dart`) fetches CHANGELOG.md at the
-incoming tag, shows the prompt, records Skip in `dismissed_update_version` and returns whether to go
-on. Two lines, one per place an update is taken:
+Rebased onto main f27cdb594. Every update a direct download takes shows the incoming notes first
+(`askToUpdateWithNotes`, which fetches CHANGELOG.md at the tag `v<incoming>`):
 
-1. `lib/utils/self_update/update_prompt.dart`, `checkAtStart`, the banner's install button, first
-   statement of its `onPressed` (make it `async`), before `install(...)`:
+- `lib/utils/self_update/update_prompt.dart`, the banner's install button;
+- `lib/pages/settings/self_update_settings.dart`, `_install` (Settings > Updates).
 
-       if (!await askToUpdateWithNotes(context, incoming: result.version, inPlace: updater.installsInPlace)) return;
+Skip this version writes `UpdatePrompt.dismissedUpdateStoreKey`. Sparkle shows the appcast's notes
+itself, so `WhatsNew.checkAtStart` shows no banner when the updater is a `MacosUpdater` (checked at
+the time, so it does not race the updater being made). Tests: `test/widgets/update_notes_hookup_test.dart`
+and the Sparkle case in `test/widgets/whats_new_test.dart`.
 
-2. `lib/pages/settings/self_update_settings.dart`, `_install`, first statement:
+Rebase resolutions: `show_update_snackbar.dart` deleted (both branches took a half out);
+`chat_list.dart` calls `UpdatePrompt.checkAtStart` at start and `WhatsNew.checkAtStart` after first
+sync; `intl_en.arb` three-way merged (both sides' keys, valid JSON, no duplicates).
 
-       if (!await askToUpdateWithNotes(context, incoming: update.version, inPlace: _updater!.installsInPlace)) return;
-
-And for Sparkle, whose window shows the appcast notes itself, in
-`lib/utils/self_update/macos_updater.dart` where the Sparkle updater is made:
-
-       WhatsNew.updaterShowsNotes = true;
-
-Expected merge conflicts with `feat/linux-desktop`: `lib/utils/show_update_snackbar.dart` (this branch
-removes `showUpdateDialog` and `versionStoreKey`, that one removes the banner: keep neither, the file
-may go), `lib/pages/chat_list/chat_list.dart` around the `showUpdateDialog` call (keep
-`UpdatePrompt.checkAtStart(context);` only), and `lib/l10n/intl_en.arb` next to `"download"` (keep
-both sides' keys).
+`.github/workflows/release.yml` and `docs/releasing.md` call `scripts/release_notes.dart --check`
+and `--version X --out DIR`; the script keeps those forms as aliases of `check` and `build`.
 
 ## Store copy to route to seam-stores (not overwritten here)
 

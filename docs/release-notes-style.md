@@ -189,7 +189,9 @@ The release workflow relies on this contract. Run from the repository root; it n
     scripts/release-notes check
     scripts/release-notes build [--version X.Y.Z] [--out DIR]
 
-`scripts/release-notes` runs `dart run scripts/release_notes.dart` with the same arguments.
+`scripts/release-notes` runs `dart run scripts/release_notes.dart` with the same arguments. The forms
+without a command name stay supported, as the release workflow (`.github/workflows/release.yml`) and
+`docs/releasing.md` use them: `--check` is `check`, and `--version X.Y.Z --out DIR` alone is `build`.
 
 - `check` parses `CHANGELOG.md` against the grammar, then checks every version against the rules
   above, the lengths, and that every output renders (Play text holds the summary and an item, the

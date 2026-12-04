@@ -8,6 +8,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/release_notes/incoming_release_notes.dart';
 import 'package:fluffychat/utils/release_notes/release_notes.dart';
 import 'package:fluffychat/utils/release_notes/whats_new.dart';
+import 'package:fluffychat/utils/self_update/update_prompt.dart';
 import 'package:fluffychat/utils/size_string.dart';
 import 'package:fluffychat/widgets/release_notes_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,18 +81,13 @@ Future<UpdateNotesAnswer> showUpdateNotesPrompt(
   return answer ?? UpdateNotesAnswer.later;
 }
 
-/// The version the user chose not to be offered again: the key the update
-/// banner (`UpdateNotifier`, and `UpdatePrompt` in lib/utils/self_update/)
-/// reads.
-const String dismissedUpdateStoreKey = 'dismissed_update_version';
-
-/// The whole step a self-updater takes before an update: fetches the notes
-/// of every version from the running one up to [incoming], asks with them,
-/// and records Skip this version in the key the update banner reads
-/// ([dismissedUpdateStoreKey]). True when the user chose to
-/// update. [inPlace] says the updater installs and restarts (AppImage,
-/// Velopack); otherwise Android's direct download updates through the
-/// system and the rest open the download.
+/// The step before a self-updater takes an update (`UpdatePrompt`'s banner
+/// and Settings > Updates): fetches the notes of every version from the
+/// running one up to [incoming], asks with them, and records Skip this
+/// version where the banner looks ([UpdatePrompt.dismissedUpdateStoreKey]).
+/// True when the user chose to update. [inPlace] says the updater installs
+/// and restarts (the AppImage); otherwise Android's direct download updates
+/// through the system and the rest open the download.
 Future<bool> askToUpdateWithNotes(
   BuildContext context, {
   required String incoming,
@@ -118,7 +114,7 @@ Future<bool> askToUpdateWithNotes(
   );
   if (answer == UpdateNotesAnswer.skip) {
     final store = await SharedPreferences.getInstance();
-    await store.setString(dismissedUpdateStoreKey, incoming);
+    await store.setString(UpdatePrompt.dismissedUpdateStoreKey, incoming);
   }
   return answer == UpdateNotesAnswer.update;
 }

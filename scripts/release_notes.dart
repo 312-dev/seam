@@ -31,6 +31,9 @@ Usage:
       Checks, then writes one version's notes (the newest by default) to DIR
       (build/release-notes/<version> by default).
 
+  --check, and the options of build alone, are the same commands without
+  their name.
+
 Exit codes: 0 done, 1 CHANGELOG.md has problems (each printed to stderr),
 2 bad arguments or a missing version or file.''';
 
@@ -157,7 +160,15 @@ Future<int> _build(List<ReleaseNote> notes, List<String> args) async {
   return _ok;
 }
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> arguments) async {
+  // The forms without a command, which .github/workflows/release.yml and
+  // docs/releasing.md use: `--check` is `check`, and options alone are
+  // `build`.
+  final args = switch (arguments) {
+    ['--check'] => ['check'],
+    [final first, ...] when first.startsWith('--') => ['build', ...arguments],
+    _ => arguments,
+  };
   if (args.isEmpty || !{'check', 'build'}.contains(args.first)) {
     stderr.writeln(_help);
     exit(_usage);

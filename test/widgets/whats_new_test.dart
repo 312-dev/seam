@@ -10,6 +10,9 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/release_notes/release_notes.dart';
 import 'package:fluffychat/utils/release_notes/whats_new.dart';
+import 'package:fluffychat/utils/self_update/macos_updater.dart';
+import 'package:fluffychat/utils/self_update/self_updater.dart';
+import 'package:fluffychat/utils/self_update/update_prompt.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/widgets/release_notes_view.dart';
 import 'package:fluffychat/widgets/update_notes_prompt.dart';
@@ -62,12 +65,12 @@ void main() {
       buildSignature: '',
     );
     WhatsNew.debugBundled = Future.value(parseReleaseNotes(_changelog));
-    WhatsNew.updaterShowsNotes = false;
   }
 
   tearDown(() {
     WhatsNew.debugBundled = null;
     ShareSheet.active.value = false;
+    SelfUpdater.debugReset();
   });
 
   /// The app at [location], whose page runs the startup check once built.
@@ -142,6 +145,25 @@ void main() {
     await start(tester);
     expect(banner, findsNothing);
     expect(await stored(WhatsNew.shownBeforeUpdateStoreKey), isNull);
+  });
+
+  testWidgets('no banner in the Mac build Sparkle updates, which shows '
+      'the notes itself', (tester) async {
+    await setVersion('2.13.0', {WhatsNew.versionStoreKey: '2.12.0'});
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      MacosUpdater.channel,
+      (call) async => call.method == 'isAvailable' ? true : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        MacosUpdater.channel,
+        null,
+      ),
+    );
+    SelfUpdater.debugInstance = await MacosUpdater.create();
+    await start(tester);
+    expect(banner, findsNothing);
+    expect(await stored(WhatsNew.versionStoreKey), '2.13.0');
   });
 
   testWidgets('a start into a chat waits for the next plain start', (
@@ -303,7 +325,7 @@ void main() {
         ),
       );
       expect(answers, [false, true]);
-      expect(await stored(dismissedUpdateStoreKey), '2.13.0');
+      expect(await stored(UpdatePrompt.dismissedUpdateStoreKey), '2.13.0');
     });
 
     testWidgets('Later and Skip record nothing', (tester) async {

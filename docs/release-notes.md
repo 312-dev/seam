@@ -12,7 +12,7 @@ store and update feed. This page is how the app shows them; how they are written
 | The chat list, on the first start of a newer version | A banner: "Seam was updated to x.y.z", the summary, Close and See what's new | `WhatsNew.checkAtStart`, `lib/utils/release_notes/whats_new.dart` |
 | See what's new | Every version since the one the user had, in a bottom sheet (phone) or a dialog (columns), with Earlier versions | `showReleaseNotes`, `lib/widgets/release_notes_view.dart` |
 | Settings > About > What's new | Every version up to the running one | `WhatsNewSettingsTile` |
-| A direct download's update prompt | The notes of every version the update brings, before it is installed | `showUpdateNotesPrompt`, `lib/widgets/update_notes_prompt.dart` |
+| A direct download's update prompt (Windows installer, AppImage, tarball), from the update banner's install button and Settings > Updates | The notes of every version the update brings, before it is installed, with Skip this version, Later and the update button | `askToUpdateWithNotes`, `lib/widgets/update_notes_prompt.dart`; called by `UpdatePrompt` and `SelfUpdateSettings` |
 
 `CHANGELOG.md` is bundled as an asset (`pubspec.yaml`) and parsed by
 `lib/utils/release_notes/release_notes.dart`, which is plain Dart so the release script shares it.
@@ -24,7 +24,7 @@ The banner shows once per version, and only when all of these hold:
 - some version after the stored one, up to the running one, has notes; a release with no entry says
   nothing;
 - the update prompt did not already show that version's notes (`release_notes_shown_before_update`),
-  and the build's updater does not show notes of its own (`WhatsNew.updaterShowsNotes`, Sparkle);
+  and the build's updater does not show notes of its own (Sparkle, `MacosUpdater`);
 - the first sync is done and the start was the user's own: the location is `/rooms` and no share
   sheet is up. A start from a notification, a link or a share records nothing, and the next plain start
   shows the banner.

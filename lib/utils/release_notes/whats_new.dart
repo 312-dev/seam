@@ -5,6 +5,8 @@
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/release_notes/release_notes.dart';
+import 'package:fluffychat/utils/self_update/macos_updater.dart';
+import 'package:fluffychat/utils/self_update/self_updater.dart';
 import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/widgets/release_notes_view.dart';
 import 'package:flutter/services.dart';
@@ -27,11 +29,6 @@ abstract class WhatsNew {
   /// first start then shows no banner.
   static const String shownBeforeUpdateStoreKey =
       'release_notes_shown_before_update';
-
-  /// Whether this build's updater shows the notes in a window of its own
-  /// before it installs (Sparkle on the macOS direct download). Then no
-  /// update shows the banner. Set by the self-updater.
-  static bool updaterShowsNotes = false;
 
   /// The bundled notes, read once.
   static Future<List<ReleaseNote>> get bundled => _bundled ??= rootBundle
@@ -91,7 +88,9 @@ abstract class WhatsNew {
         previous: previous,
         shownBeforeUpdate: store.getString(shownBeforeUpdateStoreKey),
         notes: await bundled,
-        updaterShowsNotes: updaterShowsNotes,
+        // Sparkle, the macOS direct download's updater, shows the appcast's
+        // notes in its own window before it installs.
+        updaterShowsNotes: await SelfUpdater.instance is MacosUpdater,
       );
     } catch (e, s) {
       Logs().w('Unable to read the bundled release notes', e, s);
