@@ -33,6 +33,10 @@ class MainFlutterWindow: NSWindow {
     // (SelfUpdateChannel.swift).
     SelfUpdateChannel.attach(to: flutterViewController.engine.binaryMessenger)
 
+    // No title bar strip: the content fills the window under the window
+    // buttons (WindowChromeChannel.swift).
+    WindowChromeChannel.attach(to: flutterViewController.engine.binaryMessenger, window: self)
+
     super.awakeFromNib()
   }
 }
