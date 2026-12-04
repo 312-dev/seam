@@ -430,20 +430,65 @@ class ImageViewerController extends State<ImageViewer>
     setState(() => this.zoomed = zoomed);
   }
 
-  void onDragUpdate(DragUpdateDetails details) {
-    if (zoomed) return;
-    _dragReturn.stop();
-    setState(() => dragOffset += details.delta.dy);
+  /// A video's drag down to close. A picture's comes through
+  /// [onPictureInteractionUpdate] instead.
+  void onDragUpdate(DragUpdateDetails details) => _dragBy(details.delta.dy);
+
+  void onDragEnd(DragEndDetails details) =>
+      _endDrag(details.velocity.pixelsPerSecond.dy);
+
+  /// Whether the touch on the picture under way has had a second finger
+  /// on it, which makes it a pinch that never drags the viewer, until
+  /// every finger lifts.
+  bool _pinching = false;
+
+  /// A gesture on the picture begins: the bars get out of the way. The
+  /// picture's one scale recognizer has both the pinch and the drag down
+  /// to close, and it ends its gesture and begins another whenever a finger
+  /// lands or lifts. So a second finger landing on a drag already under way
+  /// begins a gesture with two, which puts the picture back and zooms.
+  void onPictureInteractionStart(ScaleStartDetails details) {
+    hideChrome();
+    if (details.pointerCount < 2 || _pinching) return;
+    _pinching = true;
+    _returnDrag();
   }
 
-  void onDragEnd(DragEndDetails details) {
+  /// One finger at the fitted size drags the viewer down to close.
+  void onPictureInteractionUpdate(ScaleUpdateDetails details) {
+    if (_pinching) return;
+    _dragBy(details.focalPointDelta.dy);
+  }
+
+  /// Only an end with no finger left ends the touch; the others are a
+  /// finger landing or lifting.
+  void onPictureInteractionEnd(ScaleEndDetails details) {
+    if (details.pointerCount > 0) return;
+    final pinched = _pinching;
+    _pinching = false;
+    if (!pinched) _endDrag(details.velocity.pixelsPerSecond.dy);
+    onInteractionEnds(details);
+  }
+
+  void _dragBy(double dy) {
     if (zoomed) return;
-    final velocity = details.velocity.pixelsPerSecond.dy;
+    _dragReturn.stop();
+    setState(() => dragOffset += dy);
+  }
+
+  void _endDrag(double velocity) {
+    if (zoomed || dragOffset == 0) return;
     if (dragOffset.abs() > dismissDistance ||
         velocity.abs() > dismissVelocity) {
       close();
       return;
     }
+    _returnDrag();
+  }
+
+  /// Puts a picture dragged down back in place.
+  void _returnDrag() {
+    if (dragOffset == 0) return;
     _dragReturnFrom = dragOffset;
     _dragReturn.forward(from: 0);
   }
