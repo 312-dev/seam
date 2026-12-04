@@ -4,20 +4,21 @@
 #   gh workflow run release.yml --repo 312-dev/seam -f version=2.12.0
 #
 # `version` must be the version in pubspec.yaml, and CHANGELOG.md must have
-# an entry for it: scripts/release_notes.dart checks the file and writes the
-# release body and the Sparkle notes, so nothing here writes notes itself.
+# an entry for it: scripts/release-notes (docs/release-notes-style.md,
+# "Tooling") checks the file and writes the release body and the Sparkle
+# notes, so nothing here writes notes itself.
 # The draft gets its tag, v<version>, only when a person publishes it.
 #
-# Assets (the names are what the apps' updaters look for in the latest
-# release, lib/utils/self_update/):
+# Assets (the names are what seam.312.dev's download page and the apps'
+# updaters, lib/utils/self_update/, look for in the latest release):
 #   Seam-<v>-x86_64.AppImage and .zsync   Linux, AppImageUpdate
 #   seam-<v>-linux-x86_64.tar.gz          Linux, tarball
-#   fluffychat-windows-x64-setup.exe      Windows installer (unsigned)
-#   fluffychat-windows-x64.zip            Windows portable
+#   Seam-<v>-windows-x64-setup.exe        Windows installer (unsigned)
+#   Seam-<v>-windows-x64.zip              Windows portable
 #   Seam-<v>.dmg                          macOS, Developer ID, notarized
 #   appcast.xml                           Signed Sparkle feed, published by
 #                                         seam.312.dev, byte for byte
-#   SHA256SUMS
+#   SHA256SUMS                            sha256sum lines for every other asset
 # Each asset gets a build provenance attestation.
 #
 # The macOS job's secrets live in the `release` environment, which only
@@ -91,7 +92,7 @@ jobs:
           MACOS: ${{ inputs.macos }}
         run: |
           need() { [[ -f "$1" ]] || { echo "::error::$1 is missing: $2"; exit 1; }; }
-          need scripts/release_notes.dart "merge feat/in-app-changelog"
+          need scripts/release-notes "merge feat/in-app-changelog"
           if [[ "$LINUX" == true ]]; then
             need linux/packaging/make-appimage.sh "merge feat/linux-desktop"
             need linux/packaging/make-tarball.sh "merge feat/linux-desktop"
@@ -107,12 +108,12 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Check CHANGELOG.md
-        run: dart run scripts/release_notes.dart --check
+        run: scripts/release-notes check
       - name: Write the release notes
         run: |
-          dart run scripts/release_notes.dart --version "$VERSION" --out build/release-notes
+          scripts/release-notes build --version "$VERSION" --out build/release-notes
           for f in github-release.md sparkle-notes.html; do
-            [[ -s "build/release-notes/$f" ]] || { echo "::error::release_notes.dart wrote no $f"; exit 1; }
+            [[ -s "build/release-notes/$f" ]] || { echo "::error::scripts/release-notes wrote no $f"; exit 1; }
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -176,11 +177,14 @@ jobs:
         run: |
           app="out/Seam-$VERSION-x86_64.AppImage"
           chmod +x "$app"
-          info=$("$app" --appimage-updateinformation)
+          # The update information is the runtime's .upd_info ELF section.
+          # It is read from the file, as with APPIMAGE_EXTRACT_AND_RUN set
+          # the runtime starts the app instead of answering
+          # --appimage-updateinformation.
+          info=$(objcopy -O binary --only-section=.upd_info "$app" /dev/stdout | tr -d '\0')
           echo "update information: $info"
           [[ "$info" == "gh-releases-zsync|312-dev|seam|latest|Seam-*x86_64.AppImage.zsync" ]]
-          "$app" --appimage-version
-          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$app" --appimage-extract >/dev/null
+          cd "$RUNNER_TEMP" && env -u APPIMAGE_EXTRACT_AND_RUN "$GITHUB_WORKSPACE/$app" --appimage-extract >/dev/null
           test -x squashfs-root/usr/bin/seam
           grep -q "\"version\":\"$VERSION\"" squashfs-root/usr/bin/data/flutter_assets/version.json
           rm -rf squashfs-root
@@ -227,7 +231,7 @@ jobs:
       - name: Install silently and start Seam
         shell: pwsh
         run: |
-          $setup = "build\windows\installer\fluffychat-windows-x64-setup.exe"
+          $setup = "build\windows\installer\Seam-$env:VERSION-windows-x64-setup.exe"
           $log = "$env:RUNNER_TEMP\setup.log"
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content $log; throw "setup exited with $($p.ExitCode)" }
@@ -246,8 +250,8 @@ jobs:
         with:
           name: windows
           path: |
-            build/windows/installer/fluffychat-windows-x64-setup.exe
-            build/windows/installer/fluffychat-windows-x64.zip
+            build/windows/installer/Seam-${{ inputs.version }}-windows-x64-setup.exe
+            build/windows/installer/Seam-${{ inputs.version }}-windows-x64.zip
           if-no-files-found: error
 
   macos:
@@ -259,7 +263,6 @@ jobs:
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
       ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
-      TEAM_ID: 8MRX27GBLK
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -307,66 +310,89 @@ jobs:
           rm -P "$RUNNER_TEMP/devid.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          security find-identity -v -p codesigning "$keychain"
+          identities=$(security find-identity -v -p codesigning "$keychain")
+          echo "$identities"
+          grep -qF '"Developer ID Application: 312.dev LLC (8MRX27GBLK)"' <<<"$identities" || {
+            echo "::error::the keychain holds no Developer ID Application identity for 8MRX27GBLK"; exit 1; }
           (umask 077; printf '%s' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8")
           echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
           echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
       - run: flutter pub get
       - run: flutter gen-l10n
-      - name: Download Sparkle
+      - name: Install the Developer ID provisioning profiles
+        env:
+          # The profiles ExportOptions-developer-id.plist names, by name and
+          # UUID; neither is secret.
+          PROFILES: |
+            Seam Developer ID=9f5cea90-6ef6-4756-bd24-04f75602b0a3
+            Seam Share Developer ID=a7b63221-5094-4fd1-b558-0ecfe62681b6
         run: |
-          # The version and checksum scripts/package-macos-dmg.sh pins.
-          sparkle_version=$(sed -n 's/^sparkle_version=//p' scripts/package-macos-dmg.sh)
-          sparkle_sha256=$(sed -n 's/^sparkle_sha256=//p' scripts/package-macos-dmg.sh)
-          mkdir -p build/sparkle
-          curl -fsSL -o build/sparkle/Sparkle.tar.xz \
-            "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle_version/Sparkle-$sparkle_version.tar.xz"
-          echo "$sparkle_sha256  build/sparkle/Sparkle.tar.xz" | shasum -a 256 -c -
-          tar -xf build/sparkle/Sparkle.tar.xz -C build/sparkle
-          rm build/sparkle/Sparkle.tar.xz
-          echo "$sparkle_version" > build/sparkle/VERSION
-      - name: Archive and export with Developer ID
+          # An App Store Connect API token (ES256 JWT, 10 minutes) for
+          # GET /v1/profiles. openssl signs in DER; a JWT wants r and s as
+          # two 32-byte numbers.
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          header=$(printf '{"alg":"ES256","kid":"%s","typ":"JWT"}' "$ASC_KEY_ID" | b64url)
+          claims=$(printf '{"iss":"%s","iat":%d,"exp":%d,"aud":"appstoreconnect-v1"}' \
+            "$ASC_ISSUER_ID" "$now" $((now + 600)) | b64url)
+          signature=$(printf '%s.%s' "$header" "$claims" \
+            | openssl dgst -sha256 -sign "$ASC_KEY_PATH" \
+            | python3 -c '
+          import sys
+          der = sys.stdin.buffer.read()
+          i = 2
+          out = b""
+          for _ in range(2):
+              n = der[i + 1]
+              out += der[i + 2:i + 2 + n].lstrip(b"\0").rjust(32, b"\0")
+              i += 2 + n
+          sys.stdout.buffer.write(out)' | b64url)
+          token="$header.$claims.$signature"
+          echo "::add-mask::$token"
+          dirs=("$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+            "$HOME/Library/MobileDevice/Provisioning Profiles")
+          mkdir -p "${dirs[@]}"
+          while IFS='=' read -r name uuid; do
+            [[ -n "$name" ]] || continue
+            curl -fsS -G -H "Authorization: Bearer $token" \
+              --data-urlencode "filter[name]=$name" \
+              --data-urlencode "fields[profiles]=name,uuid,profileState,profileContent" \
+              https://api.appstoreconnect.apple.com/v1/profiles > "$RUNNER_TEMP/profiles.json"
+            python3 - "$RUNNER_TEMP/profiles.json" "$name" "$uuid" "$RUNNER_TEMP/profile" <<'PY'
+          import base64, json, sys
+          data, name, uuid, out = sys.argv[1:]
+          found = [p["attributes"] for p in json.load(open(data))["data"]
+                   if p["attributes"]["name"] == name and p["attributes"]["uuid"] == uuid]
+          if len(found) != 1 or found[0]["profileState"] != "ACTIVE":
+              sys.exit(f"no active profile {name!r} with UUID {uuid}")
+          open(out, "wb").write(base64.b64decode(found[0]["profileContent"]))
+          PY
+            for d in "${dirs[@]}"; do cp "$RUNNER_TEMP/profile" "$d/$uuid.provisionprofile"; done
+            echo "installed $name ($uuid)"
+          done <<<"$PROFILES"
+          rm -f "$RUNNER_TEMP/profiles.json" "$RUNNER_TEMP/profile"
+      - name: Build, sign and notarize the disk image
+        # Archive and export, then two notarizations of at most 45 minutes
+        # each (--notary-timeout).
+        timeout-minutes: 120
         run: |
-          # As scripts/package-macos-dmg.sh does, except that the archive is
-          # signed with the Developer ID identity from the job's keychain:
-          # the project's automatic "Apple Development" signing would mint a
-          # development certificate and register the runner as a device.
+          # scripts/package-macos-dmg.sh finds the Developer ID identity in
+          # the keychain this job put on the search list, and downloads and
+          # checks Sparkle. /usr/bin first: Flutter's SwiftPM copy fails with
+          # Homebrew's rsync.
           export PATH="/usr/bin:$PATH"
-          out="$RUNNER_TEMP/mac"
-          auth=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH"
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          flutter build macos --config-only --release --build-number="$BUILD_NUMBER"
-          xcodebuild archive -workspace macos/Runner.xcworkspace -scheme Runner \
-            -configuration Release -destination 'generic/platform=macOS' \
-            -archivePath "$out/Seam.xcarchive" -derivedDataPath "$out/dd" \
-            SEAM_DIRECT_DOWNLOAD=1 ENABLE_HARDENED_RUNTIME=YES \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" \
-            DEVELOPMENT_TEAM="$TEAM_ID" PROVISIONING_PROFILE_SPECIFIER= \
-            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN --timestamp"
-          xcodebuild -exportArchive -archivePath "$out/Seam.xcarchive" -exportPath "$out/export" \
-            -exportOptionsPlist macos/packaging/ExportOptions-developer-id.plist "${auth[@]}"
-          codesign --verify --deep --strict --verbose=2 "$out/export/Seam.app"
-          echo "APP=$out/export/Seam.app" >> "$GITHUB_ENV"
-      - name: Notarize the app
-        run: |
-          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/Seam.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/Seam.zip" --key "$ASC_KEY_PATH" \
-            --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait --timeout 45m
-          xcrun stapler staple "$APP"
-          rm "$RUNNER_TEMP/Seam.zip"
-      - name: Disk image, signed and notarized
-        run: |
-          scripts/package-macos-dmg.sh --dmg-only "$APP"
-          dmg="build/macos-dmg/Seam-$VERSION.dmg"
-          test -f "$dmg"
-          codesign --sign "Developer ID Application" --keychain "$KEYCHAIN" --timestamp "$dmg"
-          xcrun notarytool submit "$dmg" --key "$ASC_KEY_PATH" \
-            --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait --timeout 45m
-          xcrun stapler staple "$dmg"
-          spctl --assess --type execute -vv "$APP"
-          spctl --assess --type open --context context:primary-signature -vv "$dmg"
-          lipo -archs "$APP/Contents/MacOS/Seam"
-          mkdir -p out && cp "$dmg" out/
+          scripts/package-macos-dmg.sh --build-number "$BUILD_NUMBER" --notary-timeout 45m
+          app=build/macos-dmg/export/Seam.app
+          archs=$(lipo -archs "$app/Contents/MacOS/Seam")
+          [[ " $archs " == *" x86_64 "* && " $archs " == *" arm64 "* ]] || {
+            echo "::error::Seam is built for '$archs', not x86_64 and arm64"; exit 1; }
+          plist="$app/Contents/Info.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :SURequireSignedFeed' "$plist")" == true ]] || {
+            echo "::error::SURequireSignedFeed is not true"; exit 1; }
+          feed=$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$plist")
+          [[ "$feed" == https://seam.312.dev/updates/macos/appcast.xml ]] || {
+            echo "::error::SUFeedURL is '$feed'"; exit 1; }
+          mkdir -p out && cp "build/macos-dmg/Seam-$VERSION.dmg" out/
       - name: Sign the appcast
         env:
           SPARKLE_SEED: ${{ secrets.SPARKLE_ED25519_SEED_B64 }}

@@ -11,6 +11,7 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings/self_update_settings.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/self_update/github_release_updater.dart';
 import 'package:fluffychat/utils/self_update/linux_updater.dart';
 import 'package:fluffychat/utils/self_update/self_updater.dart';
 import 'package:fluffychat/utils/self_update/update_prompt.dart';
@@ -185,9 +186,26 @@ void main() {
     test('a release without this build\'s file is not offered', () async {
       final result = await http.runWithClient(
         () => const LinuxTarballUpdater().checkNow(),
-        () => feed('v2.11.7', ['fluffychat-windows-x64-setup.exe']),
+        () => feed('v2.11.7', ['Seam-2.11.7-windows-x64-setup.exe']),
       );
       expect(result, isA<UpdateCheckFailed>());
+    });
+
+    test('a newer release with a Windows installer is offered', () async {
+      final result = await http.runWithClient(
+        () => const WindowsInstallerUpdater().checkNow(),
+        () => feed('v2.11.7', [
+          'Seam-2.11.7-windows-x64.zip',
+          'Seam-2.11.7-windows-x64-setup.exe',
+          'seam-2.11.7-linux-x86_64.tar.gz',
+        ]),
+      );
+      expect(result, isA<UpdateAvailable>());
+      result as UpdateAvailable;
+      expect(
+        result.downloadUrl.toString(),
+        'https://example.org/download/Seam-2.11.7-windows-x64-setup.exe',
+      );
     });
   });
 
