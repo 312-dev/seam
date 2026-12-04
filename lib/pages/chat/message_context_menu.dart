@@ -12,12 +12,13 @@ import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/message_menu_layout.dart';
 import 'package:fluffychat/pages/chat/reaction_emoji_popover.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
+import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/room_features.dart';
-import 'package:fluffychat/utils/send_queue.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -42,6 +43,8 @@ enum _MessageAction {
   editHistory,
   select,
   cancelSending,
+  retry,
+  retryAll,
 }
 
 /// A quick reaction picked from the pill above the bubble.
@@ -80,6 +83,12 @@ class _PickReaction {
 /// not take. Where the network deletes a message only for the user, Delete
 /// stands in for Undo send. A plain Matrix room offers them all, and no
 /// Delete.
+///
+/// The user's own message that the server has not accepted yet, and that
+/// its room's send queue runs, has no reactions and only Copy (for text)
+/// and Cancel sending ([cancelSending]). One that failed leads with Try
+/// again and, where others sent with it failed too, Retry all, which sends
+/// them again in the order they were sent ([failedClusterOf]).
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
@@ -134,7 +143,14 @@ Future<void> showMessageContextMenu(
 
   // A message the server has not accepted yet has no event to reply to,
   // react to or forward: its menu copies it or calls it back.
-  final unsent = SendQueue.canCancel(event);
+  final unsent = canCancelSending(event);
+  // A message that failed is sent again from here too: alone, or with the
+  // others of its cluster that failed, in the order they were sent.
+  final failed =
+      event.status.isError && event.senderId == event.room.client.userID;
+  final failedCluster = failed && timeline != null
+      ? failedClusterOf(event, timeline)
+      : const <Event>[];
   final picked = await _showLiftedMenu(
     context,
     bubble,
@@ -164,6 +180,14 @@ Future<void> showMessageContextMenu(
             ),
           ]
         : [
+            if (failed)
+              item(_MessageAction.retry, Icons.refresh, l10n.tryAgain),
+            if (failedCluster.length > 1)
+              item(
+                _MessageAction.retryAll,
+                Icons.replay,
+                l10n.retryAllCount(failedCluster.length),
+              ),
             if (canSend && features.allowsReply)
               item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
             if (canSend &&
@@ -300,9 +324,11 @@ Future<void> showMessageContextMenu(
       case _MessageAction.select:
         controller.onSelectMessage(event);
       case _MessageAction.cancelSending:
-        // Prototype: the send queue that withdraws the message is not
-        // built yet.
-        break;
+        await cancelSending(event);
+      case _MessageAction.retry:
+        if (timeline != null) FailedSend.retry(event, timeline);
+      case _MessageAction.retryAll:
+        if (timeline != null) FailedSend.retryCluster(event, timeline);
     }
   } finally {
     // Also when an action was turned down halfway, as in its dialog.

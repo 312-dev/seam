@@ -3040,6 +3040,20 @@
   "@cancelSending": {
     "description": "Message menu action that stops a message the server has not accepted yet from being sent."
   },
+  "retryAllCount": "Retry all {count}",
+  "@retryAllCount": {
+    "description": "Action on a message that failed to send together with others sent at the same time: sends all of them again.",
+    "type": "String",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inTheOrderSent": "In the order they were sent",
+  "@inTheOrderSent": {
+    "description": "Subtitle of Retry all: the failed messages go again in their original order."
+  },
   "sent": "Sent",
   "generatingThumbnail": "Generating thumbnail",
   "encrypting": "Encrypting",

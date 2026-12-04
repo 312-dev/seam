@@ -57,6 +57,7 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/ogg_opus_remuxer.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pasted_file_type.dart';
 import 'package:fluffychat/utils/pending_pick.dart';
@@ -1959,11 +1960,24 @@ class ChatController extends State<ChatPageWithRoom>
     }
 
     final Future<void> textSent;
-    if (effect != null && editEvent == null) {
-      textSent = target.sendTextEventWithEffect(
-        sendController.text,
-        effect,
-        mentions: sendController.mentionsWhereSent,
+    final isCommand = parseCommands && sendController.text.startsWith('/');
+    if (editEvent == null && !isCommand) {
+      // In the room's send queue: a text typed while photos upload goes out
+      // after them (see SendQueue).
+      textSent = sendMessageInOrder(
+        target,
+        effect != null
+            ? target.textContentWithEffect(
+                sendController.text,
+                effect,
+                mentions: sendController.mentionsWhereSent,
+                inReplyTo: replyEvent,
+              )
+            : target.textContentWithMentions(
+                sendController.text,
+                mentions: sendController.mentionsWhereSent,
+                inReplyTo: replyEvent,
+              ),
         inReplyTo: replyEvent,
         threadRootEventId: activeThreadId,
       );
@@ -2706,6 +2720,7 @@ class ChatController extends State<ChatPageWithRoom>
         preview: failedSendPreview(context, event),
         network: network,
         networkColor: NetworkColors.bubbleColorOf(event.room),
+        clusterSize: failedClusterOf(event, timeline).length,
         others: [
           for (final other in failedSendTargets(event))
             FailedSendTarget(
@@ -2720,6 +2735,8 @@ class ChatController extends State<ChatPageWithRoom>
     switch (choice) {
       case RetryFailedSend():
         FailedSend.retry(event, timeline);
+      case RetryFailedCluster():
+        FailedSend.retryCluster(event, timeline);
       case ResendFailedVia(:final room):
         await resendVia(event, room);
       case CancelFailedSend():

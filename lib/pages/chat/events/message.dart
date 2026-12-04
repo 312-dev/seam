@@ -26,10 +26,10 @@ import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/merged_contacts/routed_event.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/utils/send_queue.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/member_actions_popup_menu_button.dart';
@@ -612,7 +612,7 @@ class Message extends StatelessWidget {
       addItem(
         Text(
           switch (event.fileSendingStatus) {
-            _ when SendQueue.isQueued(event) => L10n.of(context).queued,
+            _ when isQueuedToSend(event) => L10n.of(context).queued,
             null => L10n.of(context).sending,
             FileSendingStatus.generatingThumbnail => L10n.of(
               context,

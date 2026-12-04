@@ -332,7 +332,10 @@ void main() {
         );
         await SendKeepAlive.instance.settled;
       });
-      expect(errors, hasLength(2));
+      // The connection failed the first, so the second fails with it,
+      // unsent, to be retried in order (docs/send-order.md).
+      expect(errors, hasLength(1));
+      expect(room.uploads, ['c.pdf']);
       expect(host.calls.first, 'show 0/2 ${route(room)}');
       expect(host.calls.last, 'hide');
       expect(SendKeepAlive.instance.sending, 0);

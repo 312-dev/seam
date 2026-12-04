@@ -13,6 +13,7 @@ import 'package:fluffychat/utils/local_media_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
 import 'package:fluffychat/utils/message_effects.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -20,6 +21,7 @@ import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/resize_video.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/send_keep_alive.dart';
+import 'package:fluffychat/utils/send_queue.dart';
 import 'package:fluffychat/utils/staged_frame.dart';
 import 'package:fluffychat/utils/video_poster.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +39,12 @@ Future<Uint8List?> _desktopVideoPoster(String path) =>
 const int _fallbackMaxUploadSize = 100 * 1000 * 1000;
 
 /// Sends [files] to [room] as one file event each, in the given order.
+///
+/// Each file, and the caption where it follows as a message of its own,
+/// takes its place in [room]'s [SendQueue] the moment this is called, so a
+/// message sent while they upload goes out after them, not before. A file
+/// is read and fitted to the room before its turn and uploaded in it; one
+/// cancelled while it waits is not sent (see docs/send-order.md).
 ///
 /// This is the upload path shared by the composer and the gallery picker, and
 /// it produces the same events as `SendFileDialog`: the mime type comes from
@@ -126,6 +134,17 @@ Future<void> sendAttachments({
     return;
   }
 
+  // Taken now, before anything this awaits, so nothing sent after this
+  // call can go ahead of these files.
+  final queue = SendQueue.of(room);
+  final sends = [
+    for (final _ in files)
+      queue.enqueue(room.client.generateUniqueTransactionId()),
+  ];
+  final captionSend = caption != null && caption.trim().isNotEmpty
+      ? queue.enqueue(room.client.generateUniqueTransactionId())
+      : null;
+
   try {
     await SendKeepAlive.instance.hold(
       room: room,
@@ -133,6 +152,8 @@ Future<void> sendAttachments({
       send: (fileDone) => _sendAll(
         room: room,
         files: files,
+        sends: sends,
+        captionSend: captionSend,
         caption: caption,
         captionMentions: captionMentions,
         inReplyTo: inReplyTo,
@@ -148,6 +169,11 @@ Future<void> sendAttachments({
       ),
     );
   } finally {
+    // A send that never ran (the send as a whole failed first) lets the
+    // messages after it in the queue go.
+    for (final send in [...sends, ?captionSend]) {
+      queue.finish(send, SendOutcome.failed);
+    }
     for (final (error, stackTrace) in failures) {
       onError?.call(error, stackTrace);
     }
@@ -155,12 +181,15 @@ Future<void> sendAttachments({
 }
 
 /// The body of [sendAttachments], run while the app is held running: each
-/// file in turn, then the caption where it goes as a message of its own.
-/// A failure is added to [failures]; [fileDone] is called as each file is
-/// through, sent or not.
+/// file in turn, under its place in the queue in [sends], then the caption
+/// where it goes as a message of its own, under [captionSend]. A failure is
+/// added to [failures]; [fileDone] is called as each file is through, sent
+/// or not.
 Future<void> _sendAll({
   required Room room,
   required List<XFile> files,
+  required List<QueuedSend> sends,
+  required QueuedSend? captionSend,
   required String? caption,
   required List<ComposerMention> captionMentions,
   required Event? inReplyTo,
@@ -177,9 +206,10 @@ Future<void> _sendAll({
   // Every picture and video shows in the chat at once, sending, from the
   // frame its staged tile already holds, before anything is read or
   // compressed; the real message replaces it under the same transaction ID.
-  final bubbles = await _showInstantBubbles(
+  final (:bubbles, :captionShown) = await _showInstantBubbles(
     room,
     files,
+    [for (final send in sends) send.txid],
     composerFrame,
     caption: caption != null && caption.trim().isNotEmpty
         ? room.formattedContent(caption, mentions: captionMentions)
@@ -201,11 +231,25 @@ Future<void> _sendAll({
   // whether or not its upload then succeeded.
   var captionOnEvent = false;
   var effectSent = effect == null;
+  final queue = SendQueue.of(room);
   for (final (index, xfile) in files.indexed) {
     final last = index == files.length - 1;
+    final queued = sends[index];
+    // Whether the file's upload had begun, so a failure is the network's
+    // or the server's rather than its preparation's.
+    var sending = false;
     try {
+      if (queued.outcome == SendOutcome.cancelled) {
+        // Cancelled while it waited: its bubble is gone and it is not sent,
+        // nor the caption its bubble showed.
+        releaseStaged(xfile);
+        if (last && captionShown) captionOnEvent = true;
+        continue;
+      }
       final sent = await _sendOne(
         room: room,
+        queued: queued,
+        onSend: () => sending = true,
         features: features,
         xfile: xfile,
         caption: last && hasCaption
@@ -235,27 +279,39 @@ Future<void> _sendAll({
     } catch (e, s) {
       Logs().w('Unable to send attachment (${e.runtimeType})', e, s);
       failures.add((e, s));
+      queue.finish(
+        queued,
+        sending && isTemporarySendFailure(e)
+            ? SendOutcome.failedTemporarily
+            : SendOutcome.failed,
+      );
     } finally {
+      queue.finish(queued, SendOutcome.failed);
       fileDone();
     }
   }
-  if (!captionSent && !captionOnEvent) {
-    try {
-      await room.sendEvent(
-        effectSent
-            ? room.formattedContent(caption!, mentions: captionMentions)
-            : withEffect(
-                room.formattedContent(caption!, mentions: captionMentions),
-                effect!,
-              ),
-        inReplyTo: inReplyTo,
-        threadRootEventId: threadRootEventId,
-        threadLastEventId: threadLastEventId,
-      );
-    } catch (e, s) {
-      Logs().w('Unable to send the caption', e, s);
-      failures.add((e, s));
-    }
+  if (captionSend == null) return;
+  if (captionSent || captionOnEvent) {
+    queue.finish(captionSend, SendOutcome.cancelled);
+    return;
+  }
+  try {
+    await sendQueuedMessage(
+      room,
+      captionSend,
+      effectSent
+          ? room.formattedContent(caption!, mentions: captionMentions)
+          : withEffect(
+              room.formattedContent(caption!, mentions: captionMentions),
+              effect!,
+            ),
+      inReplyTo: inReplyTo,
+      threadRootEventId: threadRootEventId,
+      threadLastEventId: threadLastEventId,
+    );
+  } catch (e, s) {
+    Logs().w('Unable to send the caption', e, s);
+    failures.add((e, s));
   }
 }
 
@@ -267,6 +323,8 @@ Future<void> _sendAll({
 /// takes it. Returns whether the caption went on the file.
 Future<({bool caption})> _sendOne({
   required Room room,
+  required QueuedSend queued,
+  required void Function() onSend,
   required RoomFeatures features,
   required XFile xfile,
   required Map<String, Object?>? caption,
@@ -285,6 +343,8 @@ Future<({bool caption})> _sendOne({
   try {
     final sent = await _sendOneBody(
       room: room,
+      queued: queued,
+      onSend: onSend,
       features: features,
       xfile: xfile,
       caption: caption,
@@ -321,6 +381,8 @@ Future<({bool caption})> _sendOne({
 
 Future<({bool caption})> _sendOneBody({
   required Room room,
+  required QueuedSend queued,
+  required void Function() onSend,
   required RoomFeatures features,
   required XFile xfile,
   required Map<String, Object?>? caption,
@@ -381,7 +443,7 @@ Future<({bool caption})> _sendOneBody({
     thumbnail: thumbnail,
     hasCaption: caption != null,
     sourcePath: PlatformInfos.isWeb ? null : xfile.path,
-    txid: instantTxid,
+    txid: queued.txid,
     placeholderShown: instantTxid != null,
     convertVideo: canTranscodeVideo
         ? () async {
@@ -418,7 +480,7 @@ Future<({bool caption})> _sendOneBody({
     },
     if (effect != null) messageEffectKey: effect.id,
   });
-  Future<void> send(AdaptedMedia media) {
+  Future<String?> send(AdaptedMedia media) {
     final txid = prepared.txid;
     primeLocalMediaPreview(
       room: room,
@@ -438,23 +500,52 @@ Future<({bool caption})> _sendOneBody({
   }
 
   // Once more after the delay the server asks for when it is rate limited.
-  Future<void> sendPaced(AdaptedMedia media) async {
+  Future<String?> sendPaced(AdaptedMedia media) async {
     try {
-      await send(media);
+      return await send(media);
     } on MatrixException catch (e) {
       final retryAfterMs = e.retryAfterMs;
       if (e.error != MatrixError.M_LIMIT_EXCEEDED || retryAfterMs == null) {
         rethrow;
       }
       await Future.delayed(Duration(milliseconds: retryAfterMs + 1000));
-      await send(media);
+      return await send(media);
     }
   }
+
+  // Ready: it uploads once everything sent before it in its cluster has
+  // gone (see SendQueue).
+  final queue = SendQueue.of(room);
+  final turn = await queued.turn;
+  if (turn == SendTurn.cancelled || queued.cancelRequested) {
+    // Cancelled while it waited or was made ready.
+    await prepared.discard(room);
+    queue.finish(queued, SendOutcome.cancelled);
+    return (caption: captioned);
+  }
+  if (turn == SendTurn.clusterFailed) {
+    // An earlier message of its cluster failed on the connection: this one
+    // fails with it, unsent, for the cluster to be tried again in order.
+    await parkUnsentFile(
+      room,
+      prepared.txid,
+      adapted.file,
+      thumbnail: adapted.thumbnail,
+      inReplyTo: inReplyTo,
+      extraContent: content,
+    );
+    queue.finish(queued, SendOutcome.failedTemporarily);
+    if (captioned) onCaptionOnEvent();
+    return (caption: captioned);
+  }
+  onSend();
+  final started = DateTime.now();
+  String? eventId;
 
   if (captioned) onCaptionOnEvent();
   try {
     try {
-      await sendPaced(adapted);
+      eventId = await sendPaced(adapted);
     } on MatrixException catch (e) {
       if (e.error != MatrixError.M_TOO_LARGE) rethrow;
       Logs().w(
@@ -471,7 +562,7 @@ Future<({bool caption})> _sendOneBody({
             : null,
       );
       try {
-        await sendPaced(smaller);
+        eventId = await sendPaced(smaller);
       } on MatrixException catch (e) {
         if (e.error != MatrixError.M_TOO_LARGE) rethrow;
         Logs().w(
@@ -487,6 +578,13 @@ Future<({bool caption})> _sendOneBody({
     // The SDK's own send ended, sent or failed.
     releaseSendingPlaceholder(room, prepared.txid);
   }
+  queue.finish(
+    queued,
+    eventId != null
+        ? SendOutcome.sent
+        : outcomeOfUnsent(room.client, DateTime.now().difference(started)),
+  );
+  await settleCancelRequest(room, queued, eventId);
   releaseLocalMediaPreview(room: room, txid: prepared.txid);
   return (caption: captioned);
 }
@@ -523,16 +621,20 @@ Uint8List? stagedFrameOf(XFile file) => file is StagedFrame
     : VideoPoster.peek(file.path);
 
 /// Puts a sending bubble in the timeline for each picture and video of
-/// [files], in order, and returns the transaction ID each was given. A file
-/// whose bubble could not be shown has none and sends as it always did.
-Future<Map<XFile, String>> _showInstantBubbles(
+/// [files], in order, under the transaction ID [txids] holds for it, and
+/// returns the files that have one, and whether the last one shows the
+/// caption. A file whose bubble could not be shown has none and sends as it
+/// always did.
+Future<({Map<XFile, String> bubbles, bool captionShown})> _showInstantBubbles(
   Room room,
   List<XFile> files,
+  List<String> txids,
   Uint8List? Function(XFile file) frameOf, {
   Map<String, Object?>? caption,
 }) async {
   final bubbles = Map<XFile, String>.identity();
-  for (final file in files) {
+  var captionShown = false;
+  for (final (index, file) in files.indexed) {
     final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? '';
     final msgType = mimeType.startsWith('video/')
         ? MessageTypes.Video
@@ -540,10 +642,23 @@ Future<Map<XFile, String>> _showInstantBubbles(
         ? MessageTypes.Image
         : null;
     if (msgType == null) continue;
-    final txid = room.client.generateUniqueTransactionId();
+    final txid = txids[index];
     try {
       final frame = frameOf(file);
       final size = frame == null ? null : await encodedImageSize(frame);
+      // The caption goes on the last file, where the room takes one on a
+      // file (else it follows as a message of its own).
+      final shownCaption =
+          file == files.last &&
+              !captionNeedsOwnMessage(
+                RoomFeatures.of(room),
+                msgType: msgType == MessageTypes.Video
+                    ? CapabilityMsgType.video
+                    : CapabilityMsgType.image,
+                hasCaption: caption != null,
+              )
+          ? caption
+          : null;
       await showSendingBubble(
         room,
         txid,
@@ -554,25 +669,14 @@ Future<Map<XFile, String>> _showInstantBubbles(
           frame: frame,
           width: size?.width,
           height: size?.height,
-          // The caption goes on the last file, where the room takes one on
-          // a file (else it follows as a message of its own).
-          caption:
-              file == files.last &&
-                  !captionNeedsOwnMessage(
-                    RoomFeatures.of(room),
-                    msgType: msgType == MessageTypes.Video
-                        ? CapabilityMsgType.video
-                        : CapabilityMsgType.image,
-                    hasCaption: caption != null,
-                  )
-              ? caption
-              : null,
+          caption: shownCaption,
         ),
       );
       bubbles[file] = txid;
+      if (shownCaption != null) captionShown = true;
     } catch (e, s) {
       Logs().w('Unable to show the sending bubble', e, s);
     }
   }
-  return bubbles;
+  return (bubbles: bubbles, captionShown: captionShown);
 }

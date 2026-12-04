@@ -26,6 +26,12 @@ class ResendFailedVia extends FailedSendChoice {
   const ResendFailedVia(this.room);
 }
 
+/// Send again every failed message of its cluster, in the order they were
+/// sent.
+class RetryFailedCluster extends FailedSendChoice {
+  const RetryFailedCluster();
+}
+
 /// Drop the failed copy without sending.
 class CancelFailedSend extends FailedSendChoice {
   const CancelFailedSend();
@@ -72,11 +78,16 @@ String failedSendPreview(BuildContext context, Event event) {
 ///
 /// [network] names the network the message failed on, or is null in a chat
 /// with one network, which then offers a plain "Try again".
+///
+/// Where the message failed with others sent close together (its cluster,
+/// see SendQueue), [clusterSize] counts them, and "Retry all" under "Try
+/// again" sends them all again in the order they were sent.
 class FailedSendSheet extends StatelessWidget {
   final String preview;
   final String? network;
   final Color? networkColor;
   final List<FailedSendTarget> others;
+  final int clusterSize;
 
   const FailedSendSheet({
     super.key,
@@ -84,6 +95,7 @@ class FailedSendSheet extends StatelessWidget {
     required this.network,
     required this.networkColor,
     this.others = const [],
+    this.clusterSize = 1,
   });
 
   @override
@@ -149,6 +161,16 @@ class FailedSendSheet extends StatelessWidget {
               subtitle: network == null ? null : Text(l10n.sameNetworkAsBefore),
               onTap: () => Navigator.of(context).pop(const RetryFailedSend()),
             ),
+            if (clusterSize > 1)
+              ListTile(
+                key: const ValueKey('failed-send-retry-all'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: badge(networkColor, Icons.replay),
+                title: Text(l10n.retryAllCount(clusterSize)),
+                subtitle: Text(l10n.inTheOrderSent),
+                onTap: () =>
+                    Navigator.of(context).pop(const RetryFailedCluster()),
+              ),
             for (final target in others)
               ListTile(
                 key: ValueKey('failed-send-via-${target.room.id}'),

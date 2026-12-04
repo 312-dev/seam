@@ -189,8 +189,74 @@ Future<void> _insertSendingEvent(
   });
 }
 
+/// Puts a message that waits its turn in the room's send queue in the
+/// timeline as [txid], sending, with [content]; the real message replaces
+/// it under the same transaction ID when it is sent.
+Future<void> showQueuedMessage(
+  Room room,
+  String txid,
+  Map<String, Object?> content,
+) => _insertSendingEvent(room, txid, content);
+
+/// Leaves the attachment [file] as the failed message [txid], unsent, as
+/// `Room.sendFileEvent` leaves one whose upload failed: its file and
+/// [thumbnail] cached under [txid] and what a retry needs ([inReplyTo],
+/// [extraContent]) beside it, so `Event.sendAgain` sends it as it would
+/// have gone. For a message its send queue failed with the cluster before
+/// it, which tries the cluster again in order.
+Future<void> parkUnsentFile(
+  Room room,
+  String txid,
+  MatrixFile file, {
+  MatrixImageFile? thumbnail,
+  Event? inReplyTo,
+  Map<String, Object?>? extraContent,
+}) async {
+  final database = room.client.database;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  await database.storeFile(
+    Uri(scheme: 'cache', host: 'file', path: txid),
+    file.bytes,
+    now,
+  );
+  if (thumbnail != null) {
+    await database.storeFile(
+      Uri(scheme: 'cache', host: 'thumbnail', path: txid),
+      thumbnail.bytes,
+      now,
+    );
+  }
+  releaseSendingPlaceholder(room, txid);
+  // The keys of the SDK's FileSendRequestCredentials, which Event.sendAgain
+  // reads back.
+  await _putLocalEvent(
+    room,
+    txid,
+    {
+      'msgtype': file.msgType,
+      'body': file.name,
+      'filename': file.name,
+      'info': file.info,
+      ...?extraContent,
+    },
+    {
+      messageSendingStatusKey: EventStatus.error.intValue,
+      'transaction_id': txid,
+      'in_reply_to': ?inReplyTo?.eventId,
+      'extra_content': ?extraContent,
+    },
+  );
+}
+
+/// Shows the message [txid], not sent yet, as [status]: sending again while
+/// it waits its turn to be retried, failed when it cannot go.
+Future<void> setSendStatus(Room room, String txid, EventStatus status) =>
+    showSendStatus(room, txid, status);
+
 Future<void> _showSendStatus(Room room, String txid, EventStatus status) async {
-  final event = await room.getEventById(txid);
+  // Only as stored here: an unsent message is not on the server, and one
+  // the SDK removed (a retry whose file is gone) stays removed.
+  final event = await room.client.database.getEventById(txid, room);
   if (event == null) return;
   if (status.isSending) {
     holdSendingPlaceholder(room, txid);

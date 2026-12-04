@@ -4,16 +4,21 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-// Renders the proposed per-room send queue on the real chat page of a 412 by
-// 915 Android phone at 200%, dark and light, to
+// Renders the per-room send queue (docs/send-order.md) on the real chat page
+// of a 412 by 915 Android phone at 200%, dark and light, to
 // build/send_order/<theme>_<frame>.png:
 //
-//   queue  four photos and two texts sent one after another: the first
-//          photo sent, the other three uploading (the ring on each), and
-//          the texts typed after them waiting their turn ("Queued", the
-//          clock mark) instead of overtaking the photos.
-//   menu   a long press on a queued text: its menu offers Copy and Cancel
-//          sending, as it does for anything the server has not accepted.
+//   queue         four photos and two texts sent one after another: the
+//                 first photo sent, the others uploading (the ring on each),
+//                 and the texts typed after them waiting their turn
+//                 ("Queued", the clock mark) instead of overtaking them.
+//   menu          a long press on a queued text: its menu offers Copy and
+//                 Cancel sending.
+//   failed_menu   the connection dropped during the second photo: it and
+//                 everything sent after it in the cluster failed, unsent; a
+//                 long press on one offers Try again and Retry all 4.
+//   failed_sheet  the failed marker's sheet for the same message, with
+//                 Retry all 4 under Try again.
 //
 //   flutter test test/mockups/send_order_test.dart
 
@@ -99,6 +104,7 @@ Uint8List _photo(int seed, ui.Color sky, ui.Color hill) {
 void main() {
   late FakeChatListClient client;
   late FakeChatListRoom parla;
+  var run = 0;
 
   setUpAll(() async {
     final loader = FontLoader('GoogleSansFlex');
@@ -128,12 +134,13 @@ void main() {
     }
   });
 
-  setUp(() async {
-    client = await setUpFakeChatList('send order render');
-    await AppSettings.sendTypingNotifications.setItem(false);
+  /// Fills [parla] with the scene: everything after the first photo
+  /// sending and queued, or, when [failed], everything after the second
+  /// failed together.
+  void scene({required bool failed}) {
     parla = addFakeChat(
       client,
-      '!parla:x',
+      '!parla${run++}:x',
       'Parla Hoelter',
       partner: '@parla:x',
     );
@@ -160,7 +167,7 @@ void main() {
       senderId: own ? '@me:x' : '@parla:x',
       originServerTs: now.subtract(const Duration(seconds: 30)),
       status: status,
-      unsigned: status.isSending ? {'transaction_id': id} : null,
+      unsigned: status.isSent ? null : {'transaction_id': id},
       room: parla,
     );
     const scenes = [
@@ -170,7 +177,7 @@ void main() {
       (ui.Color(0xFF45818E), ui.Color(0xFF274E13)),
     ];
     Event photo(int i, EventStatus status) {
-      final id = status.isSending ? 'txn-photo-$i' : '\$photo$i';
+      final id = status.isSent ? '\$photo$i' : 'txn-photo-$i';
       MxcImage.prime(
         cacheName: parla.id,
         cacheKey: id,
@@ -182,7 +189,7 @@ void main() {
           'msgtype': MessageTypes.Image,
           'body': 'PXL_20261204_18415$i.jpg',
           'filename': 'PXL_20261204_18415$i.jpg',
-          if (!status.isSending) 'url': 'mxc://x/photo$i',
+          if (status.isSent) 'url': 'mxc://x/photo$i',
           'info': {'mimetype': 'image/jpeg', 'w': 400, 'h': 300},
         },
         type: EventTypes.Message,
@@ -190,24 +197,45 @@ void main() {
         senderId: '@me:x',
         originServerTs: now.subtract(const Duration(seconds: 40)),
         status: status,
-        unsigned: status.isSending ? {'transaction_id': id} : null,
+        unsigned: status.isSent ? null : {'transaction_id': id},
         room: parla,
       );
     }
 
+    final unsent = failed ? EventStatus.error : EventStatus.sending;
     parla.timelineEvents = [
       text(r'$ask', 'Did you get good ones today? 📸'),
       photo(0, EventStatus.synced),
-      photo(1, EventStatus.sending),
-      photo(2, EventStatus.sending),
-      photo(3, EventStatus.sending),
-      text('txn-text-1', _firstText, own: true, status: EventStatus.sending),
-      text('txn-text-2', _secondText, own: true, status: EventStatus.sending),
+      photo(1, failed ? EventStatus.synced : EventStatus.sending),
+      photo(2, unsent),
+      photo(3, unsent),
+      text('txn-text-1', _firstText, own: true, status: unsent),
+      text('txn-text-2', _secondText, own: true, status: unsent),
     ];
     parla.lastEvent = parla.timelineEvents!.last;
-    // The photos upload side by side; each text waits for the message
-    // before it.
-    SendQueue.debugSetQueued(['txn-text-1', 'txn-text-2']);
+    // The queue as the send left it: one cluster, each message waiting for
+    // the one before it, or failed together after the connection dropped.
+    final queue = SendQueue.of(parla);
+    final sends = [
+      for (final txid in [
+        if (!failed) 'txn-photo-1',
+        'txn-photo-2',
+        'txn-photo-3',
+        'txn-text-1',
+        'txn-text-2',
+      ])
+        queue.enqueue(txid),
+    ];
+    if (failed) {
+      for (final send in sends) {
+        queue.finish(send, SendOutcome.failedTemporarily);
+      }
+    }
+  }
+
+  setUp(() async {
+    client = await setUpFakeChatList('send order render');
+    await AppSettings.sendTypingNotifications.setItem(false);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       ..setMockMessageHandler(
         'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
@@ -226,7 +254,6 @@ void main() {
   });
 
   tearDown(() async {
-    SendQueue.debugSetQueued(const []);
     PlatformInfos.debugOperatingSystem = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       ..setMockMethodCallHandler(
@@ -261,7 +288,12 @@ void main() {
     });
   }
 
-  Future<void> open(WidgetTester tester, Brightness brightness) async {
+  Future<void> open(
+    WidgetTester tester,
+    Brightness brightness, {
+    bool failed = false,
+  }) async {
+    scene(failed: failed);
     tester.view.physicalSize = _size * _pixelRatio;
     tester.view.devicePixelRatio = _pixelRatio;
     addTearDown(tester.view.reset);
@@ -334,6 +366,28 @@ void main() {
       expect(find.byKey(const ValueKey('message-menu')), findsOneWidget);
       expect(find.text('Cancel sending'), findsOneWidget);
       await save(tester, '${brightness.name}_menu');
+      await close(tester);
+    });
+
+    testWidgets('${brightness.name}_failed_menu', skip: _emojiFont == null, (
+      tester,
+    ) async {
+      await open(tester, brightness, failed: true);
+      await tester.longPress(find.text(_firstText, findRichText: true));
+      await settle(tester);
+      expect(find.text('Retry all 4'), findsOneWidget);
+      await save(tester, '${brightness.name}_failed_menu');
+      await close(tester);
+    });
+
+    testWidgets('${brightness.name}_failed_sheet', skip: _emojiFont == null, (
+      tester,
+    ) async {
+      await open(tester, brightness, failed: true);
+      await tester.tap(find.byKey(const ValueKey('failed-send-marker')).last);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('failed-send-retry-all')), findsOne);
+      await save(tester, '${brightness.name}_failed_sheet');
       await close(tester);
     });
   }
