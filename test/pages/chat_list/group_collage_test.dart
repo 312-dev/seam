@@ -139,8 +139,7 @@ void main() {
   /// its own [id], as the in-memory database outlives a test.
   FakeChatListRoom addBridgedGroup(String id) {
     const name = 'Drew Andersen, Harrison Young';
-    final room = addFakeChat(client, id, name);
-    room.states[EventTypes.RoomMember]?.clear();
+    final room = addFakeChat(client, id, name, withMember: false);
     addFakeBridge(room, bot: '@gmessagesbot:x', network: 'Google Messages');
     room.summary
       ..mHeroes = null

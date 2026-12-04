@@ -521,7 +521,8 @@ void addFakeBridge(
 );
 
 /// A chat named [name], joined unless [membership] says otherwise;
-/// one-to-one with [partner] when given, else a group.
+/// one-to-one with [partner] when given, else a group. Without [withMember]
+/// no member is in memory, as in a room loaded partially.
 FakeChatListRoom addFakeChat(
   Client client,
   String id,
@@ -530,6 +531,7 @@ FakeChatListRoom addFakeChat(
   int notificationCount = 0,
   DateTime? lastMessageTime,
   Membership membership = Membership.join,
+  bool withMember = true,
 }) {
   final room = FakeChatListRoom(
     id: id,
@@ -546,14 +548,16 @@ FakeChatListRoom addFakeChat(
       stateKey: '',
     ),
   );
-  room.setState(
-    StrippedStateEvent(
-      type: EventTypes.RoomMember,
-      content: {'membership': 'join', 'displayname': name},
-      senderId: sender,
-      stateKey: sender,
-    ),
-  );
+  if (withMember) {
+    room.setState(
+      StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'join', 'displayname': name},
+        senderId: sender,
+        stateKey: sender,
+      ),
+    );
+  }
   room.lastEvent = Event(
     content: {'msgtype': 'm.text', 'body': 'hello from $name'},
     type: EventTypes.Message,
