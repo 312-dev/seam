@@ -87,13 +87,9 @@ abstract final class ShareSheet {
   /// Closes the sheet's window, back to the app that shared.
   static Future<void> finish() => _invoke('finish');
 
-  /// Shrinks the sheet's window to a strip at the bottom of the screen,
-  /// [height] high above the navigation bar, for the confirmation of what
-  /// was sent; touches outside it go to the app that shared.
-  static Future<void> confirm(double height) => _invoke('confirm', height);
-
-  /// Opens the chat at [route] in the main window and closes the sheet's.
-  static Future<void> openChat(String route) => _invoke('openChat', route);
+  /// The share went out: the sheet's window shows [toast], a system toast
+  /// that outlives it, and closes, back to the app that shared.
+  static Future<void> confirm(String toast) => _invoke('confirm', toast);
 
   static Future<void> _invoke(String method, [Object? arguments]) async {
     try {

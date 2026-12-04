@@ -182,6 +182,21 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the archived note with its Undo goes on its own', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.drag(find.text('Sam Lee'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Sam Lee archived'), findsOneWidget);
+    // A snack bar's four seconds, then its exit.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Sam Lee archived'), findsNothing);
+    expect(chatRow('Sam Lee'), findsNothing, reason: 'still archived');
+    await finish(tester);
+  });
+
   testWidgets('the right-click menu archives, deletes for you and leaves, '
       'the last two apart', (tester) async {
     await pump(tester);

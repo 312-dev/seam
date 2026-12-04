@@ -19,8 +19,8 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 /// What the share sheet's window shows on Android: nothing of its own, so
 /// the app that shared stays visible, and over it the sheet with New chat
 /// for what was shared. Closing the sheet unsent goes back to that app;
-/// sending folds it away and leaves a confirmation a moment, whose View
-/// opens the chat in the main window.
+/// sending closes the window too, with a toast saying where the share went
+/// ([ShareSheet.confirm]).
 ///
 /// Where the main window shows the sheet itself ([opensInApp]), it does so
 /// with [presentInApp].
@@ -28,10 +28,6 @@ class ShareSheetPage extends StatefulWidget {
   final NewChatDelivery delivery;
 
   const ShareSheetPage({super.key, this.delivery = const NewChatDelivery()});
-
-  /// The confirmation's strip above the navigation bar, for a snack bar and
-  /// its margin.
-  static const double confirmationHeight = 96;
 
   /// How much of the app that shared shows above the sheet, under the
   /// status bar.
@@ -77,7 +73,7 @@ class ShareSheetPage extends StatefulWidget {
   /// desktop it is a dialog in the middle of the window instead, as wide
   /// as a dialog gets and as tall as the window less [dialogMargin] above
   /// and below; the close button, Escape and the scrim close it.
-  static Future<({String route, String name})?> present(
+  static Future<({String route, String name, String toast})?> present(
     BuildContext context,
     SharedDraft share, {
     NewChatDelivery delivery = const NewChatDelivery(),
@@ -89,11 +85,11 @@ class ShareSheetPage extends StatefulWidget {
       share: share,
       shareTarget: target,
       delivery: delivery,
-      onSent: (route, name) =>
-          Navigator.of(context).pop((route: route, name: name)),
+      onSent: (route, name, toast) =>
+          Navigator.of(context).pop((route: route, name: name, toast: toast)),
     );
     if (_asDialog) {
-      return showDialog<({String route, String name})>(
+      return showDialog<({String route, String name, String toast})>(
         context: context,
         useRootNavigator: true,
         builder: (context) => Dialog(
@@ -105,7 +101,7 @@ class ShareSheetPage extends StatefulWidget {
       );
     }
     final height = sheetHeight(context);
-    return showModalBottomSheet<({String route, String name})>(
+    return showModalBottomSheet<({String route, String name, String toast})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -158,6 +154,8 @@ class ShareSheetPage extends StatefulWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(l10n.sentToName(sent.name)),
+        // A snack bar with an action stays until dismissed unless told.
+        persist: false,
         action: SnackBarAction(
           label: l10n.shareSheetView,
           onPressed: () => openChat(sent.route),
@@ -217,25 +215,7 @@ class _ShareSheetPageState extends State<ShareSheetPage> {
       await ShareSheet.finish();
       return;
     }
-    await _confirm(sent.route, sent.name);
-  }
-
-  /// Shows that the share went to [name], over the app that shared.
-  Future<void> _confirm(String route, String name) async {
-    await ShareSheet.confirm(ShareSheetPage.confirmationHeight);
-    if (!mounted) return;
-    final l10n = L10n.of(context);
-    final snackBar = ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(l10n.sentToName(name)),
-        action: SnackBarAction(
-          label: l10n.shareSheetView,
-          onPressed: () => ShareSheet.openChat(route),
-        ),
-      ),
-    );
-    final reason = await snackBar.closed;
-    if (reason != SnackBarClosedReason.action) await ShareSheet.finish();
+    await ShareSheet.confirm(sent.toast);
   }
 
   @override

@@ -131,6 +131,8 @@ Future<void> archiveChatsWithUndo(
             ? l10n.chatArchived(name)
             : l10n.chatsArchived(rooms.length),
       ),
+      // A snack bar with an action stays until dismissed unless told.
+      persist: false,
       action: SnackBarAction(
         label: l10n.undo,
         onPressed: () async {
