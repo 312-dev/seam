@@ -235,9 +235,7 @@ void main() {
       clipboard.writeFromEmojiPanel();
       await settle(tester);
       expect(gifs(chat), 1);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(seconds: 3)),
-      );
+      await tester.pump(const Duration(seconds: 3));
       clipboard.writeFromEmojiPanel();
       await settle(tester);
       expect(gifs(chat), 2);
