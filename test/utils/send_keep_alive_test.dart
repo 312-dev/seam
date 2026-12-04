@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
@@ -38,18 +39,38 @@ class _FakeHost implements SendKeepAliveHost {
 /// [fail] is set. Each send is written to [log] as well, beside the host's
 /// calls, so their order shows.
 class _Room extends Room {
-  _Room(Client client, String id, {this.fail = false, this.log})
-    : super(id: id, client: client);
+  _Room(
+    Client client,
+    String id, {
+    this.fail = false,
+    this.failing = const {},
+    this.log,
+  }) : super(id: id, client: client);
 
+  /// Whether every upload fails, or only those of the files in [failing].
   final bool fail;
+  final Set<String> failing;
   final List<String>? log;
   final uploads = <String>[];
+
+  /// The transaction ID each file was sent under, by name.
+  final txids = <String, String>{};
 
   // Made by the upload that waits, in the zone the send runs in: a
   // completer made in the test's fake-async zone would deliver there,
   // where nothing runs while the send does.
   final _waiting = <Completer<void>>[];
   var _released = false;
+
+  // Uploads held one by one ([holdEach]), by file name.
+  final _held = <String, Completer<void>>{};
+  var _holdEach = false;
+
+  /// Holds each upload until [releaseOne] lets it end.
+  void holdEach() => _holdEach = true;
+
+  /// Lets the upload of [name], which has begun, end: fail or go on.
+  void releaseOne(String name) => _held.remove(name)!.complete();
 
   /// Lets every upload, waiting now or later, go on.
   void release() {
@@ -74,12 +95,19 @@ class _Room extends Room {
     bool displayPendingEvent = true,
   }) async {
     uploads.add(file.name);
-    if (!_released) {
+    txids[file.name] = txid!;
+    if (_holdEach) {
+      await (_held[file.name] = Completer<void>()).future;
+    } else if (!_released) {
       final upload = Completer<void>();
       _waiting.add(upload);
       await upload.future;
     }
-    if (fail) throw const SocketException('upload failed');
+    if (fail || failing.contains(file.name)) {
+      throw const SocketException('upload failed');
+    }
+    // Uploaded: the app's client then holds the event for its turn.
+    await awaitSendTurn();
     final caption = extraContent?['body'];
     log?.add('sent ${file.name}${caption == null ? '' : ' with "$caption"'}');
     return null;
@@ -321,27 +349,59 @@ void main() {
       ]);
     });
 
-    testWidgets('lets go after uploads that fail', (tester) async {
-      final room = _Room(client, '!fail:example.com', fail: true);
+    /// Sends c.pdf and d.pdf, which upload side by side (docs/send-order.md):
+    /// c.pdf's upload fails on the connection first, then d.pdf's ends,
+    /// failing too where [room] fails it. Returns the errors reported.
+    Future<List<Object>> sendFailing(WidgetTester tester, _Room room) async {
       final errors = <Object>[];
-      room.release();
+      room.holdEach();
       await tester.runAsync(() async {
-        await sendAttachments(
+        final sending = sendAttachments(
           room: room,
           files: [document('c.pdf'), document('d.pdf')],
           videoPoster: (_) async => null,
           onError: (e, _) => errors.add(e),
         );
-        await SendKeepAlive.instance.settled;
+        while (room.uploads.length < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        room.releaseOne('c.pdf');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        room.releaseOne('d.pdf');
+        // Bounded, so a send that never ends fails here rather than
+        // hanging the run.
+        await sending.timeout(const Duration(seconds: 10));
+        await SendKeepAlive.instance.settled.timeout(
+          const Duration(seconds: 10),
+        );
       });
-      // The second uploads beside the first (docs/send-order.md): it fails
-      // on its own upload, or with its cluster when the first failed before
-      // its upload began, whichever comes first.
-      expect(errors, hasLength(inInclusiveRange(1, 2)));
-      expect(room.uploads.first, 'c.pdf');
+      // Both began before either ended; which began first is up to their
+      // preparation, which runs side by side.
+      expect(room.uploads, unorderedEquals(['c.pdf', 'd.pdf']));
       expect(host.calls.first, 'show 0/2 ${route(room)}');
       expect(host.calls.last, 'hide');
       expect(SendKeepAlive.instance.sending, 0);
+      return errors;
+    }
+
+    testWidgets('lets go after uploads that both fail', (tester) async {
+      final room = _Room(client, '!fail:example.com', fail: true);
+      final errors = await sendFailing(tester, room);
+      expect(errors, hasLength(2));
+    });
+
+    testWidgets('lets go when the first upload fails and the second, '
+        'uploaded, fails with it unsent', (tester) async {
+      final room = _Room(client, '!failfirst:example.com', failing: {'c.pdf'});
+      final errors = await sendFailing(tester, room);
+      // The connection failed the first: the second is held back unsent,
+      // to be tried again, and reports nothing of its own.
+      expect(errors, hasLength(1));
+      // The database runs on real time, which the test's own zone does not.
+      final second = await tester.runAsync(
+        () => client.database.getEventById(room.txids['d.pdf']!, room),
+      );
+      expect(second?.status, EventStatus.error);
     });
 
     testWidgets('lets go when a picked file never arrives', (tester) async {
