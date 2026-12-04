@@ -9,16 +9,16 @@
 # notes, so nothing here writes notes itself.
 # The draft gets its tag, v<version>, only when a person publishes it.
 #
-# Assets (the names are what the apps' updaters look for in the latest
-# release, lib/utils/self_update/):
+# Assets (the names are what seam.312.dev's download page and the apps'
+# updaters, lib/utils/self_update/, look for in the latest release):
 #   Seam-<v>-x86_64.AppImage and .zsync   Linux, AppImageUpdate
 #   seam-<v>-linux-x86_64.tar.gz          Linux, tarball
-#   fluffychat-windows-x64-setup.exe      Windows installer (unsigned)
-#   fluffychat-windows-x64.zip            Windows portable
+#   Seam-<v>-windows-x64-setup.exe        Windows installer (unsigned)
+#   Seam-<v>-windows-x64.zip              Windows portable
 #   Seam-<v>.dmg                          macOS, Developer ID, notarized
 #   appcast.xml                           Signed Sparkle feed, published by
 #                                         seam.312.dev, byte for byte
-#   SHA256SUMS
+#   SHA256SUMS                            sha256sum lines for every other asset
 # Each asset gets a build provenance attestation.
 #
 # The macOS job's secrets live in the `release` environment, which only
@@ -231,7 +231,7 @@ jobs:
       - name: Install silently and start Seam
         shell: pwsh
         run: |
-          $setup = "build\windows\installer\fluffychat-windows-x64-setup.exe"
+          $setup = "build\windows\installer\Seam-$env:VERSION-windows-x64-setup.exe"
           $log = "$env:RUNNER_TEMP\setup.log"
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content $log; throw "setup exited with $($p.ExitCode)" }
@@ -250,8 +250,8 @@ jobs:
         with:
           name: windows
           path: |
-            build/windows/installer/fluffychat-windows-x64-setup.exe
-            build/windows/installer/fluffychat-windows-x64.zip
+            build/windows/installer/Seam-${{ inputs.version }}-windows-x64-setup.exe
+            build/windows/installer/Seam-${{ inputs.version }}-windows-x64.zip
           if-no-files-found: error
 
   macos:

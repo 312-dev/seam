@@ -19,15 +19,17 @@ are built and uploaded by hand from Grayson's machines (`tools/release/README.md
 |---|---|---|---|
 | `Seam-<version>-x86_64.AppImage` and its `.zsync` | Linux | no | AppImageUpdate, through the update information `gh-releases-zsync\|312-dev\|seam\|latest\|Seam-*x86_64.AppImage.zsync` |
 | `seam-<version>-linux-x86_64.tar.gz` | Linux | no | the tarball build's update check |
-| `fluffychat-windows-x64-setup.exe` | Windows (Inno Setup) | **no** | the Windows direct build's update check, by this exact name |
-| `fluffychat-windows-x64.zip` | Windows, portable | no | |
+| `Seam-<version>-windows-x64-setup.exe` | Windows (Inno Setup) | **no** | the Windows direct build's update check |
+| `Seam-<version>-windows-x64.zip` | Windows, portable | no | |
 | `Seam-<version>.dmg` | macOS | Developer ID, hardened runtime, notarized and stapled | Sparkle, through the appcast |
 | `appcast.xml` | macOS | EdDSA (Sparkle), the whole file | served by seam.312.dev |
-| `SHA256SUMS` | all | | people checking a download |
+| `SHA256SUMS` | all | | every other asset in `sha256sum` format; seam.312.dev's download page checks it against GitHub's digest of each asset |
 
 The Linux and Windows direct builds look for updates in GitHub's latest release
-(`AppConfig.latestReleaseApiUrl`), so every published release must carry both platforms' files
-under the names above. Each asset gets a build provenance attestation; check one with
+(`AppConfig.latestReleaseApiUrl`), and seam.312.dev's download page is built from it, so every
+published release must carry every platform's files under the names above. The page matches
+`Seam-*.dmg`, `*windows-x64-setup.exe`, `*windows-x64.zip`, `*-x86_64.AppImage` with its `.zsync`,
+and `*linux-x86_64.tar.gz`, and fails its build on a mismatch: keep those suffixes. Each asset gets a build provenance attestation; check one with
 `gh attestation verify <file> --repo 312-dev/seam`.
 
 The macOS build also checks the appcast at `https://seam.312.dev/updates/macos/appcast.xml`. The
@@ -90,5 +92,8 @@ by the macOS job:
 ## Not covered yet
 
 - The Windows installer is not code-signed, so SmartScreen warns on first run.
+- The Windows direct build's updater still looks for `fluffychat-windows-x64-setup.exe`
+  (`WindowsInstallerUpdater` in `lib/utils/self_update/github_release_updater.dart`), so it finds
+  no update in a release until it matches `Seam-*-windows-x64-setup.exe`.
 - The AppImage is not GPG-signed (`docs/linux.md`).
 - No direct Android APK: there is no direct-download build of the app with its own updater.
