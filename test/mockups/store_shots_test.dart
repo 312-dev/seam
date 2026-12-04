@@ -13,16 +13,20 @@
 // empty, in the app's own background.
 //
 //   android_phone, iphone   chat_list, merged_chat (both also _dark),
-//                           network_switcher, send_warning, media,
-//                           transcript
-//   ipad, android_tablet,   desktop_chat, desktop_switcher, desktop_media
+//                           filter_menu, network_scope (WhatsApp picked
+//                           there), search ("cabin"), network_switcher,
+//                           send_warning, media, transcript
+//   ipad, android_tablet,   desktop_chat, desktop_switcher, desktop_media,
+//                           desktop_network_scope (WhatsApp from the rail)
 //   mac, windows            (android_tablet also desktop_chat_list, no chat
 //                           open); windows under the app's own title bar, plus
 //                           windows_chat_window, a chat in its own window
 //                           (the native title bar Windows draws above it
 //                           is not part of the render)
 //
-// The network names and colours are in _networks, to swap in one edit.
+// The network names and colours are in _networks, to swap in one edit;
+// a PNG in build/store_logos/<bridge ID>.png replaces a network's drawn
+// logo.
 //
 //   flutter test test/mockups/store_shots_test.dart [--plain-name "iphone media"]
 
@@ -71,7 +75,8 @@ const _out = 'build/store_shots';
 const _seed = Color(0xFF1A5AD7);
 
 /// The stand-in networks by bridge ID: the name each space carries and the
-/// colour of its logo.
+/// colour of its drawn logo (see [_logo]), which a PNG in
+/// build/store_logos/<bridge ID>.png replaces.
 const _networks = <String, (String, Color)>{
   'whatsapp': ('WhatsApp', Color(0xFF25D366)),
   'signal': ('Signal', Color(0xFF3A76F0)),
@@ -164,7 +169,8 @@ const _chatWindow = _Device(
   'windows',
 );
 
-/// Media the client serves, by media ID: logos, avatars, the voice note.
+/// Media the client serves, by media ID: the networks' logos (from
+/// build/store_logos when there, else drawn), avatars, the voice note.
 final _media = <String, Uint8List>{};
 
 http.Response _json(int status, Object body) => http.Response(
@@ -173,7 +179,8 @@ http.Response _json(int status, Object body) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
-/// A logged-in client named Jamie Rivera whose homeserver serves [_media].
+/// A logged-in client named Jamie Rivera whose homeserver serves [_media]
+/// and finds the messages in [_searchResults].
 class _Client extends OnlineStatusClient {
   _Client(super.clientName, {required super.database});
 
@@ -210,6 +217,9 @@ class _Client extends OnlineStatusClient {
     if (path == '/_matrix/client/v3/user_directory/search') {
       return _json(200, {'limited': false, 'results': []});
     }
+    if (path == '/_matrix/client/v3/search') {
+      return _json(200, _searchResults());
+    }
     for (final MapEntry(:key, :value) in _media.entries) {
       if (path.endsWith('/x/$key')) return http.Response.bytes(value, 200);
     }
@@ -224,7 +234,8 @@ Future<Uint8List> _png(ui.Picture picture, int size) async {
   return bytes!.buffer.asUint8List();
 }
 
-/// A stand-in network logo, 192 square: a white speech bubble on [color].
+/// A stand-in network logo, 192 square: a white speech bubble on [color],
+/// for a network with no PNG of its own in build/store_logos.
 Future<Uint8List> _logo(Color color) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -320,7 +331,10 @@ Future<Uint8List> _picture(int seed) {
 Future<void> _makeMedia() async {
   if (_media.isNotEmpty) return;
   for (final MapEntry(:key, :value) in _networks.entries) {
-    _media['logo-$key'] = await _logo(value.$2);
+    final file = File('build/store_logos/$key.png');
+    _media['logo-$key'] = file.existsSync()
+        ? file.readAsBytesSync()
+        : await _logo(value.$2);
   }
   _media['av-amara'] = await _avatar(
     const Color(0xFFF2A65A),
@@ -575,13 +589,31 @@ void main() {
   const merged = ChatPage(roomId: '!amara-sg:x', contactId: 'c_1');
   const chatList = ChatList(activeChat: null);
 
-  Widget columns(Widget side) => TwoColumnLayout(
+  Widget columns(Widget side, {String? space}) => TwoColumnLayout(
     mainView: ChatList(
       activeChat: mergedContactActiveChat('c_1'),
+      activeSpace: space,
       displayNavigationRail: true,
     ),
     sideView: side,
   );
+
+  Future<void> openFilterMenu(WidgetTester tester) async {
+    await tester.tap(find.text('All chats'));
+    await settle(tester);
+  }
+
+  /// Narrows the list to WhatsApp from the title's menu.
+  Future<void> pickWhatsApp(WidgetTester tester) async {
+    await openFilterMenu(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PopupMenuItem<String>),
+        matching: find.text('WhatsApp'),
+      ),
+    );
+    await settle(tester);
+  }
 
   Future<void> openNetworkMenu(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('network-menu-button')));
@@ -639,6 +671,40 @@ void main() {
         act: () => openNetworkMenu(tester),
       );
     });
+    testWidgets('$id filter_menu', (tester) async {
+      await shoot(
+        tester,
+        phone,
+        'filter_menu',
+        root: chatList,
+        act: () => openFilterMenu(tester),
+      );
+    });
+    testWidgets('$id network_scope', (tester) async {
+      await shoot(
+        tester,
+        phone,
+        'network_scope',
+        root: chatList,
+        act: () => pickWhatsApp(tester),
+      );
+    });
+    testWidgets('$id search', (tester) async {
+      await shoot(
+        tester,
+        phone,
+        'search',
+        root: chatList,
+        act: () async {
+          await tester.tap(find.byTooltip('Search'));
+          await settle(tester);
+          await tester.enterText(find.byType(TextField).last, 'cabin');
+          await tester.pump(const Duration(milliseconds: 600));
+          await settle(tester);
+          await settle(tester);
+        },
+      );
+    });
     testWidgets('$id send_warning', (tester) async {
       _quiet(client);
       setMergedContacts(client, _contact(sendVia: '!amara-wa:x'));
@@ -693,6 +759,15 @@ void main() {
   }
 
   for (final device in [_ipad, _androidTablet, _mac, _windows]) {
+    testWidgets('${device.id} desktop_network_scope', (tester) async {
+      _quiet(client, keepListUnread: true);
+      await shoot(
+        tester,
+        device,
+        'desktop_network_scope',
+        page: columns(merged, space: '!sp-whatsapp:x'),
+      );
+    });
     testWidgets('${device.id} desktop_chat', (tester) async {
       _quiet(client, keepListUnread: true);
       await shoot(tester, device, 'desktop_chat', page: columns(merged));
@@ -1058,6 +1133,22 @@ Future<void> _cast(_Client client) async {
   direct('!dev:x', 'Dev Patel', '@telegram_609174235:x', 'telegram', [
     (_at(6, 15, 20), true, 'Found a spot for the van, see you there'),
   ]);
+  direct('!ines:x', 'Ines Carvalho', '@whatsapp_13125550146:x', 'whatsapp', [
+    (_at(10, 18, 30), true, 'The photos came out really nice'),
+  ]);
+  direct('!omar:x', 'Omar Farouk', '@whatsapp_13125550189:x', 'whatsapp', [
+    (_at(12, 20, 15), false, 'Thanks for the recipe, it turned out great'),
+  ]);
+  direct('!hana:x', 'Hana Kim', '@whatsapp_13125550127:x', 'whatsapp', [
+    (_at(14, 9, 50), true, 'Can you send me the playlist from the party?'),
+  ]);
+  direct('!tunde:x', 'Tunde Bakare', '@whatsapp_13125550135:x', 'whatsapp', [
+    (
+      _at(16, 17, 25),
+      false,
+      'Good luck with the move, let me know if you need a hand',
+    ),
+  ]);
 
   for (final MapEntry(key: bridge, value: children) in spaces.entries) {
     addFakeSpace(
@@ -1142,4 +1233,82 @@ List<MediaItem> _mediaItems() {
         sizeBytes: files[i].$3,
       ),
   ];
+}
+
+/// What the homeserver's message search answers, whatever the query: five
+/// messages about the cabin, in Sofia's, Amara's and the Trailheads chats.
+Map<String, Object?> _searchResults() {
+  Map<String, Object?> result(
+    String room,
+    String id,
+    String sender,
+    String name,
+    DateTime time,
+    String body,
+  ) => {
+    'rank': 1,
+    'result': {
+      'type': EventTypes.Message,
+      'room_id': room,
+      'event_id': '\$$id',
+      'sender': sender,
+      'origin_server_ts': time.millisecondsSinceEpoch,
+      'content': {'msgtype': 'm.text', 'body': body},
+    },
+    'context': {
+      'profile_info': {
+        sender: {'displayname': name},
+      },
+    },
+  };
+  return {
+    'search_categories': {
+      'room_events': {
+        'count': 5,
+        'highlights': ['cabin'],
+        'results': [
+          result(
+            '!sofia-wa:x',
+            '!sofia-wa:x-0',
+            _sofiaWa,
+            'Sofia Lindqvist',
+            _at(1, 15, 40),
+            'That cabin trip was so good',
+          ),
+          result(
+            '!amara-sg:x',
+            'amara-sheets',
+            _amaraSg,
+            'Amara Okonkwo',
+            _at(2, 19, 22),
+            'Do we need to bring sheets for the cabin?',
+          ),
+          result(
+            '!sofia-wa:x',
+            'sofia-photos',
+            _me,
+            _myName,
+            _at(3, 11, 2),
+            'Send me the cabin photos when you get a chance',
+          ),
+          result(
+            '!trail:x',
+            'trail-cabin',
+            '@kenji.watanabe:x',
+            'Kenji Watanabe',
+            _at(3, 20, 12),
+            'Who has the key to the cabin?',
+          ),
+          result(
+            '!amara-wa:x',
+            'amara-cabin',
+            _amaraWa,
+            'Amara Okonkwo',
+            _at(6, 13, 5),
+            'Cabin listing, 3 bedrooms: https://stays.example.com/listing/48213',
+          ),
+        ],
+      },
+    },
+  };
 }
