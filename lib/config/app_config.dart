@@ -106,12 +106,10 @@ abstract class AppConfig {
 
   // Seam's own repository: source, issues, releases and changelog. The app is
   // a modified FluffyChat, so the About screen also credits the original.
-  static const String sourceCodeUrl =
-      'https://github.com/GraysonCAdams/fluffychat';
-  static const String supportUrl =
-      'https://github.com/GraysonCAdams/fluffychat/issues';
+  static const String sourceCodeUrl = 'https://github.com/312-dev/seam';
+  static const String supportUrl = 'https://github.com/312-dev/seam/issues';
   static const String changelogUrl =
-      'https://github.com/GraysonCAdams/fluffychat/commits/main';
+      'https://github.com/312-dev/seam/commits/main';
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/312-dev/seam/releases/latest';
   static const String upstreamSourceCodeUrl =
@@ -122,14 +120,13 @@ abstract class AppConfig {
   static final Uri newIssueUrl = Uri(
     scheme: 'https',
     host: 'github.com',
-    path: '/GraysonCAdams/fluffychat/issues/new',
+    path: '/312-dev/seam/issues/new',
   );
 
   static final Uri homeserverList = Uri(
     scheme: 'https',
     host: 'raw.githubusercontent.com',
-    path:
-        'GraysonCAdams/fluffychat/refs/heads/main/recommended_homeservers.json',
+    path: '312-dev/seam/refs/heads/main/recommended_homeservers.json',
   );
 
   static const String mainIsolatePortName = 'main_isolate';
