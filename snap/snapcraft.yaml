@@ -70,8 +70,9 @@ parts:
       craftctl set version="$(sed -n 's/^version: \([0-9][0-9.]*\).*/\1/p' pubspec.yaml)"
     override-build: |
       # The Flutter release .fvmrc pins, and Rust for flutter_vodozemac.
-      # SEAM_FLUTTER_SDK and a cargo on PATH let a local build reuse what the
-      # machine has.
+      # SEAM_FLUTTER_SDK lets a local build reuse an SDK the machine has.
+      # Snapcraft sets its own PATH, so Rust is installed into the part unless
+      # cargo is on that PATH.
       flutter_sdk="${SEAM_FLUTTER_SDK:-$CRAFT_PART_BUILD/.flutter}"
       if [ ! -x "$flutter_sdk/bin/flutter" ]; then
         git clone --depth 1 --branch "$(jq -r .flutter .fvmrc)" \

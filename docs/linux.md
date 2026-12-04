@@ -86,13 +86,19 @@ N+1's AppImage, its `.zsync` and a `releases/latest.json` naming it with
 ## Snap
 
     sudo snap install snapcraft --classic
+    sudo snap install gnome-46-2404-sdk   # destructive mode as a normal user cannot install it
     snapcraft pack --destructive-mode   # on Ubuntu 24.04; otherwise `snapcraft pack` in an LXD or Multipass VM
     sudo snap install --dangerous seam_*.snap
     snap connect seam:password-manager-service
 
-The part clones the Flutter release in `.fvmrc` and installs Rust unless `cargo` is on PATH;
-`SEAM_FLUTTER_SDK` points it at an existing SDK. GTK, WebKitGTK and most libraries come from the
-gnome-46-2404 content snap (the `gnome` extension); libmpv is staged.
+The part clones the Flutter release in `.fvmrc` unless `SEAM_FLUTTER_SDK` points at an existing
+SDK, and installs Rust into the part unless `cargo` is on snapcraft's own PATH (it does not pass
+the caller's through). GTK, WebKitGTK and most libraries come from the gnome-46-2404 content snap
+(the `gnome` extension); libmpv is staged, with links for the libblas and liblapack it pulls in.
+
+The snap opens on Wayland whenever a Wayland socket exists; `DISABLE_WAYLAND=1` makes it use X11.
+Without `password-manager-service` connected, Seam cannot reach the Secret Service and keeps its
+database unencrypted (it says so on start).
 
 Publishing: a Snapcraft account (Ubuntu One), `snapcraft register seam` (or `seam-messenger` if
 `seam` is taken), `snapcraft upload --release=edge seam_*.snap`, and a request in the Snapcraft
