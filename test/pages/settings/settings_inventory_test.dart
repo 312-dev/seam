@@ -25,6 +25,7 @@ import 'package:fluffychat/pages/settings_style/settings_style.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/self_update/self_updater.dart';
 import 'package:fluffychat/widgets/seam_about_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -44,7 +45,12 @@ void main() {
 
   setUp(() async {
     client = await setUpFakeSettings('settings inventory');
+    // A store build: no Updates section. What the host would pick differs
+    // (a test on Windows gets the direct download's updater).
+    SelfUpdater.debugInstance = const UnavailableUpdater();
   });
+
+  tearDown(SelfUpdater.debugReset);
 
   /// Opens the page at [location] on a surface tall enough to lay out all
   /// of it, so nothing has to be scrolled to.
@@ -196,6 +202,27 @@ void main() {
     await open(tester, '/rooms/settings');
     expectTexts([l10n.privacy]);
     expectTappable(l10n.privacy);
+    await finishFakeSettings(tester, client);
+  });
+
+  testWidgets('settings home on a build that updates itself', (tester) async {
+    final updater = _FakeUpdater();
+    SelfUpdater.debugInstance = updater;
+    await open(tester, '/rooms/settings');
+    expectTexts([
+      l10n.updates,
+      l10n.checkForUpdatesAutomatically,
+      l10n.checkForUpdatesNow,
+    ]);
+    // Chat backup, and whether updates are looked for on their own.
+    expectSwitches(2);
+    await tester.tap(find.text(l10n.checkForUpdatesAutomatically));
+    await tester.pumpAndSettle();
+    expect(updater.automatic, isFalse);
+    await tester.tap(find.text(l10n.checkForUpdatesAutomatically));
+    await tester.pumpAndSettle();
+    expect(updater.automatic, isTrue);
+    expectTappable(l10n.checkForUpdatesNow);
     await finishFakeSettings(tester, client);
   });
 
@@ -587,4 +614,18 @@ void main() {
     ]);
     await finishFakeSettings(tester, client);
   });
+}
+
+/// An updater whose automatic checks live in memory, for the Updates section.
+class _FakeUpdater extends UnavailableUpdater {
+  bool automatic = true;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<bool> getAutomaticChecks() async => automatic;
+
+  @override
+  Future<void> setAutomaticChecks(bool value) async => automatic = value;
 }

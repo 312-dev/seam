@@ -34,6 +34,12 @@ abstract class SelfUpdater {
   @visibleForTesting
   static void debugReset() => _instance = null;
 
+  /// Makes [instance] [updater], for tests of what the app shows with or
+  /// without an updater whatever platform they run on.
+  @visibleForTesting
+  static set debugInstance(SelfUpdater updater) =>
+      _instance = Future.value(updater);
+
   static Future<SelfUpdater> _forThisBuild() async {
     if (PlatformInfos.isMacOS) return MacosUpdater.create();
     if (PlatformInfos.isWindows && !WindowsPackage.isPackaged) {
