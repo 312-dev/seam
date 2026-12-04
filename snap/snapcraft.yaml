@@ -91,5 +91,13 @@ parts:
       mkdir -p "$CRAFT_PART_INSTALL/bin"
       cp -a build/linux/x64/release/bundle/. "$CRAFT_PART_INSTALL/bin/"
       linux/packaging/install-data.sh "$CRAFT_PART_INSTALL/usr"
+    override-prime: |
+      craftctl default
+      # libmpv's dependencies need libblas.so.3 and liblapack.so.3, which the
+      # packages install under blas/ and lapack/ and expose through
+      # update-alternatives. Staging runs no alternatives, so link them here.
+      libdir="usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR"
+      ln -sf blas/libblas.so.3 "$CRAFT_PRIME/$libdir/libblas.so.3"
+      ln -sf lapack/liblapack.so.3 "$CRAFT_PRIME/$libdir/liblapack.so.3"
     parse-info:
       - usr/share/metainfo/dev._312.seam.Seam.metainfo.xml
