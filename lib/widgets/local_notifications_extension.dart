@@ -17,6 +17,7 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/notification_body.dart';
 import 'package:fluffychat/utils/notification_media.dart';
@@ -175,15 +176,17 @@ extension LocalNotificationsExtension on MatrixState {
       // takes its code from here.
       code: PlatformInfos.isMacOS ? oneTimeCodeOf(event) : null,
     ).toString();
-    // The picture the chat list shows for the chat: a merged contact's
-    // picture is its send-via room's, a group without one shows its members.
+    // The picture the chat list shows for the chat: a merged contact's is
+    // the picture of the network last talked on that has one (see
+    // person_photo.dart; the address book is only read on phones), a group
+    // without one shows its members.
     final avatarRoom =
         MergedContact.ofRoom(client, roomId)?.sendViaRoom ?? event.room;
     final windowsCollage =
         PlatformInfos.isWindows && GroupAvatar.shows(avatarRoom)
         ? await _windowsCollageFile(avatarRoom, size)
         : null;
-    final windowsAvatarUrl = avatarRoom.avatar;
+    final windowsAvatarUrl = networkPictureOfRoom(event.room);
     final windowsAvatar = !PlatformInfos.isWindows
         ? null
         : windowsCollage ??

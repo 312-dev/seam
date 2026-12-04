@@ -22,6 +22,7 @@ import 'package:fluffychat/utils/fluffy_share.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/member_updates.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/one_time_code.dart';
 import 'package:fluffychat/utils/read_up_to.dart';
 import 'package:fluffychat/utils/room_kind.dart';
@@ -425,6 +426,7 @@ class _ChatListItemState extends State<ChatListItem> {
                                           mxContent:
                                               contact?.avatar ??
                                               room.chatAvatar,
+                                          photo: addressBookPhotoOfRoom(room),
                                           size: Avatar.defaultSize,
                                           name: displayname,
                                           presenceUserId:

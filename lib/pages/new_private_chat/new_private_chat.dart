@@ -493,7 +493,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     final rows = people
         .where(
           (person) =>
-              !person.group && !person.inPhoneBook && person.phone != null,
+              !person.group && !person.onlyInPhoneBook && person.phone != null,
         )
         .take(lookupRows);
     for (final person in rows) {

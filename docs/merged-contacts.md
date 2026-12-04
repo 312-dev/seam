@@ -100,12 +100,44 @@ Derived, never stored:
 
 - last event: newest `lastEvent` across rooms
 - unread and highlight counts: sums; `isUnread` if any room is
-- avatar: from the `send_via` room
+- avatar: the picture of the network last talked on that has one: the
+  rooms newest activity first, either direction, the first with a picture
+  (`networkPictureOf` in `lib/utils/merged_contacts/person_photo.dart`)
 - name: `name` when the user set it, else the `send_via` room's name, or
   for group chats the live name (`liveGroupName`)
 - networks: the bridge each room belongs to, for badges (from the room's
   parent space, the same source as the chat list's corner badge)
 - muted: only if every room is muted
+
+### Whose picture shows for a person (`lib/utils/merged_contacts/person_photo.dart`)
+
+One rule wherever a person's picture shows: New Chat's rows, the chat
+list, a chat's header and details, Android notifications (the
+MessagingStyle people, the conversation shortcut, so the bubble and
+Android Auto too), the iOS notifications the app shows itself, and Windows
+toasts.
+
+1. Their photo in the phone's address book. `PhoneContacts.load` reads
+   each entry's thumbnail with the same permission as its numbers, at the
+   app's start and each time New Chat opens, and `AddressBookPhotos` keeps
+   them in the app's own support directory under each of the entry's
+   numbers (E.164) and emails (lower case), with those read into memory
+   for the screens. A notification in a background isolate reads the file,
+   never the address book. They are dropped when the permission is gone or
+   the user declines it, and never leave the device. A person is matched
+   by every number and email Seam knows them by (`personIdentifiersOf`:
+   the bridges' profile identifiers, as the merge suggestions use, and a
+   merged contact's stored identifier).
+2. Else the picture of the network last talked on that has one, then the
+   older networks: `networkPictureOf` over a merged contact's rooms, or the
+   one chat. In New Chat, a row with no chat picture takes a bridge's
+   picture of the person in the switcher's network order.
+3. Else their initials.
+
+Group chats have no address book photo; a merged group's picture follows
+rule 2. On Windows there is no address book, so rule 2 decides. The iOS
+notification service extension, which shows pushes while the app is not
+running, does not read the address book or the app's photos yet.
 
 ### MergedTimeline (`lib/utils/merged_contacts/merged_timeline.dart`)
 
@@ -719,12 +751,18 @@ same `id`) is one entry, the record with more fields
 (`BridgeUser.fullerWith`), since the contact list may leave out an
 avatar the search has.
 
-Rows are only joined where the user linked them: a merged contact is
-one row, and a bridge contact joins the chat with its own ghost (the
-same Matrix ID). Other chats and address book entries with the same
-number, email or name stay rows of their own; linking them is offered
-in the chat list. Each row ends with the logos of the networks that
-reach the person. A typed phone number nobody has gets a row of its own
+A merged contact is one row. Chats are never joined to each other:
+chats with the same number on different networks are linked only by the
+user, in the chat list, so each stays a row of its own. A bridge contact
+joins the chat that is the same account on its network: the chat with
+its own ghost (the same Matrix ID), else a chat on that bridge's network
+with the same number or email, since a network may know one person by
+more than one ID (Google Messages can give a person's contact list
+entry and the chat with them different participants). An
+address book entry joins the one row with its number or email, and is a
+row of its own when several rows have it. Every person row shows the
+person's number, else their email, under the name, a chat's included.
+Each row ends with the logos of the networks that reach the person. A typed phone number nobody has gets a row of its own
 (Add people also gives a typed email one).
 
 While nobody is in the To field, the first three rows with a phone number

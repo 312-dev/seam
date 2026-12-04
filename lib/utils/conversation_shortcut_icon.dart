@@ -7,8 +7,8 @@ import 'dart:typed_data';
 import 'package:fluffychat/utils/adaptive_photo_icon.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/group_members_collage.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
-import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:matrix/matrix.dart';
 
@@ -25,15 +25,19 @@ const shortcutCollageFill = 0.54;
 /// shows it as the icon of the chat's notifications, its bubble and its
 /// share target, and updates them whenever the shortcut is pushed again.
 ///
-/// It is the chat list's picture of the chat: the room's avatar (for a
-/// direct chat, the person's photo), else for a group without one its
-/// members' collage, else its initials.
+/// It is the chat list's picture of the chat: for a one-to-one chat or a
+/// merged contact the person's picture ([personPictureBytes]: their address
+/// book photo, else their network's), for a group its avatar, else for a
+/// group without one its members' collage, else its initials.
 Future<Uint8List?> conversationShortcutIcon(
   Client client,
   Room room,
   String name,
 ) async {
-  final avatar = await client.tryDownloadNotificationAvatar(room.chatAvatar);
+  final avatar = await personPictureBytes(
+    room,
+    client.tryDownloadNotificationAvatar,
+  );
   // The photo, framed for the adaptive icon as the chat list frames it.
   if (avatar != null) return await renderAdaptivePhotoIcon(avatar) ?? avatar;
   if (GroupAvatar.shows(room)) {

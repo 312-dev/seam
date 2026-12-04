@@ -9,6 +9,7 @@ import 'package:fluffychat/pages/chat/chat_input_row.dart';
 import 'package:fluffychat/pages/chat/composer_attachments.dart';
 import 'package:fluffychat/pages/chat/network_switcher_chips.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
@@ -197,7 +198,9 @@ class RecipientField extends StatelessWidget {
 
 /// [person]'s picture as the chat list draws their chat: a group chat
 /// without a picture of its own shows its members, from a merged contact's
-/// send room, else from the chat's own; anyone else their avatar.
+/// send room, else from the chat's own; anyone else their photo in the
+/// phone's address book, else their network picture ([NewChatPerson.avatar],
+/// see `person_photo.dart`).
 class NewChatPersonAvatar extends StatelessWidget {
   final NewChatPerson person;
   final double size;
@@ -216,7 +219,17 @@ class NewChatPersonAvatar extends StatelessWidget {
         : null;
     return room != null && GroupAvatar.shows(room)
         ? GroupAvatar(room: room, name: person.name, size: size)
-        : Avatar(mxContent: person.avatar, name: person.name, size: size);
+        : Avatar(
+            mxContent: person.avatar,
+            photo: person.group
+                ? null
+                : AddressBookPhotos.photoFor([
+                    ...person.phones,
+                    ...person.emails,
+                  ]),
+            name: person.name,
+            size: size,
+          );
   }
 }
 

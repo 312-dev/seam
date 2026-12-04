@@ -20,6 +20,7 @@ import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
@@ -66,7 +67,8 @@ Future<MessagingStyleInformation?> Function(int id) shownMessagingStyle =
 /// resource or a content URI, so the pictures given as bytes come back as
 /// none and a repost would show every earlier line, and the user, without
 /// one. Each gets the picture the first post gave it: the user's own, the
-/// chat's in a one-to-one chat, else the member's, or their initials.
+/// person's in a one-to-one chat ([personPictureBytes]), else the
+/// member's, or their initials.
 Future<MessagingStyleInformation?> _withPictures(
   MessagingStyleInformation? style, {
   required Room room,
@@ -88,11 +90,12 @@ Future<MessagingStyleInformation?> _withPictures(
     if (pictures.containsKey(key)) {
       bytes = pictures[key];
     } else {
-      final avatar = room.isOneToOne || key == null
-          ? room.chatAvatar
-          : room.unsafeGetUserFromMemoryOrFallback(key).avatarUrl;
       bytes = pictures[key] =
-          await picture(avatar) ??
+          (room.isOneToOne || key == null
+              ? await personPictureBytes(room, picture)
+              : await picture(
+                  room.unsafeGetUserFromMemoryOrFallback(key).avatarUrl,
+                )) ??
           await renderFallbackAvatar(person.name ?? key ?? '');
     }
     if (bytes == null) return person;
@@ -456,10 +459,6 @@ Future<int?> _showMessageNotification({
       room.chatDisplayname(MatrixLocals(l10n));
 
   // The person object for the android message style notification
-  final avatar = room.chatAvatar;
-  final senderAvatar = room.isOneToOne || !senderKnown
-      ? avatar
-      : event.senderFromMemoryOrFallback.avatarUrl;
 
   final ownUser = room.unsafeGetUserFromMemoryOrFallback(client.userID!);
 
@@ -467,7 +466,11 @@ Future<int?> _showMessageNotification({
       ? client.cachedNotificationAvatar(uri)
       : client.tryDownloadNotificationAvatar(uri);
   final userAvatarFile = await picture(ownUser.avatarUrl);
-  final senderAvatarFile = await picture(senderAvatar);
+  // In a one-to-one chat the sender is the person, with the picture the
+  // app shows for them: their address book photo, else their network's.
+  final senderAvatarFile = room.isOneToOne || !senderKnown
+      ? await personPictureBytes(room, picture)
+      : await picture(event.senderFromMemoryOrFallback.avatarUrl);
 
   final shownSenderName =
       senderName ??
@@ -604,7 +607,7 @@ Future<int?> _showMessageNotification({
     actions: androidNotificationActions(event, l10n),
   );
   final iOSAttachmentPath = PlatformInfos.isIOS && !localOnly
-      ? await client.getIosNotificationAvatar(room.chatAvatar)
+      ? await client.getIosNotificationPicture(room)
       : null;
   final darwinDetails = DarwinNotificationDetails(
     threadIdentifier: '${notification.clientName}_$conversation',

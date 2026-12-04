@@ -114,7 +114,11 @@ class NewPrivateChatView extends StatelessWidget {
         children: [
           RecipientField(controller),
           ComposeNetworkCheckFailed(controller),
-          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          Divider(
+            key: const ValueKey('compose-to-divider'),
+            height: 1,
+            color: theme.colorScheme.outlineVariant,
+          ),
           Expanded(
             child: Stack(
               children: [
@@ -588,6 +592,12 @@ class _Suggestions extends StatelessWidget {
 
   const _Suggestions(this.controller);
 
+  /// Space above the first row and below the last: a two-line row is 72
+  /// high around a 48 avatar, 12 above and below it, so 12 more puts the
+  /// first avatar as far below the To field's line as each avatar is below
+  /// the one above.
+  static const double listInset = 12;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -657,6 +667,7 @@ class _Suggestions extends StatelessWidget {
           );
         }
         return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: listInset),
           itemCount: offer + people.length + profiles.length + hiddenLine,
           itemBuilder: (context, i) {
             if (i < offer) {
@@ -757,8 +768,9 @@ class _HiddenPeopleLine extends StatelessWidget {
 }
 
 /// One person in New Chat's or Add people's results: their chat, or
-/// someone the user's networks or phone contacts know, with the networks
-/// that reach them at the end. A group chat without a picture shows its
+/// someone the user's networks or phone contacts know, with their number
+/// (else their email) under the name, chat or not, and the networks that
+/// reach them at the end. A group chat without a picture shows its
 /// members, as in the chat list.
 ///
 /// With [networks], the end of the row is a [NewChatNetworkPill] for a
@@ -806,7 +818,7 @@ class NewChatPersonTile extends StatelessWidget {
         ? typedEmail
               ? l10n().emailAddress
               : l10n().phoneNumber
-        : person.chat != null
+        : person.group
         ? null
         : phone != null
         ? formatPhoneForDisplay(phone)
