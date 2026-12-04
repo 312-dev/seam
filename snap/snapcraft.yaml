@@ -1,146 +1,104 @@
-name: fluffychat
-title: FluffyChat Matrix Messenger
+# Seam's snap. The Snap Store updates it, so the app's own updater is
+# compiled out (SEAM_DISTRIBUTION=snap). Build and test steps, and what
+# publishing needs: docs/linux.md.
+#
+# The name is not registered yet: "seam" if the store has it, else
+# "seam-messenger". Renaming the snap means renaming the app below too, and
+# the command users type (`seam`, or `seam-messenger.seam`).
+name: seam
+title: Seam
 base: core24
-adopt-info: fluffychat
-license: AGPL-3.0
-summary: The cutest messenger in the Matrix network
-description: |
-  ## Your communication should be yours.
-
-  The open-source, non-profit European alternative to big tech’s messaging monopoly. End-to-end encrypted, decentralized, and easy to use for everyone.
-
-  ### Messaging how it should be
-
-  Whether for your friends, your company or local community, FluffyChat supports a variety of features to cover all your daily needs.
-
-  #### Easy to use
-
-  Simply install, log in and start chatting. The intuitive user interface makes secure communication as easy as possible.
-
-  #### Secure
-
-  With olm/megolm end-to-end encryption, encrypted message backups and an automated key trust system, FluffyChat is among the most secure messengers available.
-
-  #### Decentral
-
-  Based on the open Matrix protocol we build a decentralized messaging network together, which no entity can control. Host your own chat server while remaining in contact with everyone.
-
-  ### Feature rich and reliable
-
-  From public chats with tens of thousands of participants and polls to custom stickers, spaces, rich moderation tools, and multi-device support, FluffyChat delivers a comprehensive communication suite.
-
-  #### Not another walled garden
-
-  We do not build another walled garden! FluffyChat is fully compatible with any other Matrix client like Element, Nheko, Cinny or NeoChat. Learn more at matrix.org.
-
-  #### Made by volunteers
-
-  FluffyChat is a non-profit project based on open standards and driven entirely by volunteers. Infrastructure is funded by donations, and participation is open to everyone.
-
-  Join the community: https://matrix.to/#/#fluffy-space:matrix.org
-  Website: http://fluffychat.im
-  Microblog: https://troet.cafe/@krille
-
+adopt-info: seam
+license: AGPL-3.0-or-later
 grade: stable
 confinement: strict
 
 platforms:
   amd64:
-    build-on: amd64
-  arm64:
-    build-on: arm64
+
+apps:
+  seam:
+    command: bin/seam
+    # GTK 3, WebKitGTK 4.1, libhandy, libsecret and the indicator libraries
+    # come from the gnome-46-2404 content snap this sets up.
+    extensions: [gnome]
+    desktop: usr/share/applications/dev._312.seam.Seam.desktop
+    common-id: dev._312.seam.Seam
+    plugs:
+      - home
+      - network
+      - audio-playback
+      - audio-record
+      - removable-media
+      # The Secret Service, where the database key is kept. Not connected
+      # automatically: the store grants it on request, or the user runs
+      # `snap connect seam:password-manager-service`.
+      - password-manager-service
+    environment:
+      # media_kit looks for libmpv by this name; the snap stages it.
+      LIBMPV_LIBRARY_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libmpv.so.2
 
 parts:
-  flutter-git:
-    source: .
+  seam:
     plugin: nil
-    override-build: |
-      mkdir -p $CRAFT_PART_INSTALL/usr/bin
-      mkdir -p $CRAFT_PART_INSTALL/usr/libexec
-      git clone --depth 1 --branch "$(jq -r .flutter .fvmrc)" https://github.com/flutter/flutter.git $CRAFT_PART_INSTALL/usr/libexec/flutter
-      ln -s $CRAFT_PART_INSTALL/usr/libexec/flutter/bin/flutter $CRAFT_PART_INSTALL/usr/bin/flutter
-      ln -s $CRAFT_PART_INSTALL/usr/libexec/flutter/bin/dart $SNAPCRAFT_PART_INSTALL/usr/bin/dart
-      $CRAFT_PART_INSTALL/usr/bin/flutter doctor
+    # The committed tree only, so a local build/ or .dart_tool/ never ends
+    # up in the snap.
+    source: .
+    source-type: git
     build-packages:
       - clang
       - cmake
-      - curl
-      - libgtk-3-dev
       - ninja-build
-      - unzip
-      - xz-utils
+      - pkg-config
+      - curl
       - git
       - jq
+      - unzip
+      - xz-utils
       - zip
-      - lld
-      - llvm-18
-    override-prime: ''
-
-  fluffychat:
-    after: [flutter-git]
-    plugin: nil
-    source: .
-    override-build: |
-      craftctl set version="$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d+ -f1)"
-
-      # Install rust manually:
-      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-      export PATH="$HOME/.cargo/bin:$PATH"
-
-      # Workaround for Flutter build error:
-      rm -rf build
-
-      flutter build linux --release -v
-      mkdir -p $CRAFT_PART_INSTALL/bin/
-      cp -r build/linux/*/release/bundle/* $CRAFT_PART_INSTALL/bin/
-    build-packages:
+      - libmpv-dev
       - libsecret-1-dev
+      - libhandy-1-dev
+      - libayatana-appindicator3-dev
+      - libwebkit2gtk-4.1-dev
       - libjsoncpp-dev
-      - libssl-dev
-      - curl
-      - libpciaccess-dev
-      - libpulse-dev
     stage-packages:
-      - libsecret-1-0
-      - libjsoncpp25
-      - libpciaccess0
-      - libpulse0
       - libmpv2
-      - libblas3
-      - liblapack3
-    override-prime: | # Workaround for MediaKit:
+    override-pull: |
       craftctl default
-      for library_dir in "$CRAFT_PRIME"/usr/lib/*-linux-gnu; do
-        if [ -e "$library_dir/libmpv.so.2" ]; then
-          ln -sf "$(basename "$library_dir")/libmpv.so.2" "$CRAFT_PRIME/usr/lib/libmpv.so.2"
-        fi
-        ln -sf blas/libblas.so.3 "$library_dir/libblas.so.3"
-        ln -sf lapack/liblapack.so.3 "$library_dir/liblapack.so.3"
-      done
-
-slots:
-  dbus-svc:
-    interface: dbus
-    bus: session
-    name: chat.fluffy.fluffychat
-
-apps:
-  fluffychat:
-    command: bin/fluffychat
-    extensions: [ gnome ]
-    plugs:
-      - desktop
-      - desktop-legacy
-      - home
-      - network
-      - network-manager
-      - opengl
-      - removable-media
-      - browser-support
-      - password-manager-service
-      - audio-record
-      - audio-playback
-    slots:
-      - dbus-svc
-    environment:
-      LIBMPV_LIBRARY_PATH: $SNAP/usr/lib/libmpv.so.2 # Otherwise app does not find libmp3
+      # The version from pubspec.yaml, without the build number.
+      craftctl set version="$(sed -n 's/^version: \([0-9][0-9.]*\).*/\1/p' pubspec.yaml)"
+    override-build: |
+      # The Flutter release .fvmrc pins, and Rust for flutter_vodozemac.
+      # SEAM_FLUTTER_SDK lets a local build reuse an SDK the machine has.
+      # Snapcraft sets its own PATH, so Rust is installed into the part unless
+      # cargo is on that PATH.
+      flutter_sdk="${SEAM_FLUTTER_SDK:-$CRAFT_PART_BUILD/.flutter}"
+      if [ ! -x "$flutter_sdk/bin/flutter" ]; then
+        git clone --depth 1 --branch "$(jq -r .flutter .fvmrc)" \
+          https://github.com/flutter/flutter.git "$flutter_sdk"
+      fi
+      if ! command -v cargo >/dev/null; then
+        export RUSTUP_HOME="$CRAFT_PART_BUILD/.rustup" CARGO_HOME="$CRAFT_PART_BUILD/.cargo"
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+          sh -s -- -y --profile minimal --no-modify-path
+        export PATH="$CARGO_HOME/bin:$PATH"
+      fi
+      export PATH="$flutter_sdk/bin:$PATH"
+      flutter --suppress-analytics config --no-analytics
+      flutter --suppress-analytics pub get
+      flutter --suppress-analytics gen-l10n
+      flutter --suppress-analytics build linux --release --dart-define=SEAM_DISTRIBUTION=snap
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+      cp -a build/linux/x64/release/bundle/. "$CRAFT_PART_INSTALL/bin/"
+      linux/packaging/install-data.sh "$CRAFT_PART_INSTALL/usr"
+    override-prime: |
+      craftctl default
+      # libmpv's dependencies need libblas.so.3 and liblapack.so.3, which the
+      # packages install under blas/ and lapack/ and expose through
+      # update-alternatives. Staging runs no alternatives, so link them here.
+      libdir="usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR"
+      ln -sf blas/libblas.so.3 "$CRAFT_PRIME/$libdir/libblas.so.3"
+      ln -sf lapack/liblapack.so.3 "$CRAFT_PRIME/$libdir/liblapack.so.3"
+    parse-info:
+      - usr/share/metainfo/dev._312.seam.Seam.metainfo.xml

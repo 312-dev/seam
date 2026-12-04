@@ -13,6 +13,8 @@ rule or gotcha below changes, change it here in the same commit.
 - `android/app/src/main/kotlin/chat/fluffy/fluffychat/`: native Android (engine sharing, bubbles,
   share sheet, firm press, sending service).
 - `brand/`: logo and icon sources; regenerate assets with `brand/source/build_brand.py`.
+- `linux/packaging/`, `snap/`, `flatpak/`: the Linux tarball, AppImage, snap and Flatpak
+  (`docs/linux.md`). `lib/utils/self_update/`: updates of the builds that no store updates.
 - `docs/`: design notes per feature. Read the one for the area you touch.
 
 ## Commands

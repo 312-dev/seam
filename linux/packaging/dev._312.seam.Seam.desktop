@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Seam
+GenericName=Matrix Messenger
+Comment=All your chats in one place
+Icon=dev._312.seam.Seam
+Exec=seam
+Terminal=false
+StartupNotify=true
+StartupWMClass=seam
+Categories=Network;InstantMessaging;Chat;
+Keywords=Matrix;Chat;Messenger;Messaging;Bridge;
