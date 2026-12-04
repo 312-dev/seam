@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:collection/collection.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
@@ -2149,7 +2150,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (link == null) return false;
     final fromPanel = WindowsClipboard.holdsEmojiPanelContent;
     if (fromPanel) {
-      final now = DateTime.now();
+      final now = clock.now();
       final last = _panelGif;
       if (last != null &&
           last.link == link &&
