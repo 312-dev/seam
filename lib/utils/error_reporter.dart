@@ -144,7 +144,7 @@ class ErrorReporter {
         scheme: 'https',
         host: 'api.github.com',
         path: '/search/issues',
-        query: 'q=repo:GraysonCAdams/fluffychat+is:issue+$hash',
+        query: 'q=repo:312-dev/seam+is:issue+$hash',
       ),
     );
     try {
