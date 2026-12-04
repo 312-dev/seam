@@ -49,7 +49,9 @@ when the file breaks a rule or has no entry for the version. It then takes the r
 
 1. **Version.** Pick the version and the next build number. The build number is the one counter
    shared with the Android builds (`tools/release/README.md`, "versionCode"): take the next one,
-   never reuse one. Set `version: <version>+<build>` in `pubspec.yaml`.
+   never reuse one. Set `version: <version>+<build>` in `pubspec.yaml`. Sparkle offers a Mac
+   update only when its build number (`sparkle:version`) is higher than the installed one, so each
+   published disk image's build number must exceed the last published one's.
 2. **Changelog.** Move the `## [Unreleased]` items into `## [<version>] - <date>` with a summary
    line, and run `scripts/release-notes check`. Grayson approves the entry's wording
    before anything is built.
@@ -68,9 +70,10 @@ when the file breaks a rule or has no entry for the version. It then takes the r
    `gh attestation verify`.
 6. **Publish.** Grayson publishes the draft on GitHub. Only then does GitHub create the tag
    `v<version>` on the commit the workflow built, and only then do the download links work.
-7. **Appcast.** Hand the release's `appcast.xml` to the seam-web session, which publishes it byte
-   for byte at `https://seam.312.dev/updates/macos/appcast.xml`. Mac users are offered the update
-   from that moment; publish the appcast after the release, as its download link points into it.
+7. **Appcast.** Only after the release is published, hand its `appcast.xml` to the seam-web
+   session, which publishes it byte for byte at `https://seam.312.dev/updates/macos/appcast.xml`.
+   Mac users are offered the update from that moment. The appcast's download link points into the
+   release, so published any earlier it sends Sparkle to a 404.
 8. **Stores.** Build and upload the store versions by hand, with the notes
    `scripts/release-notes build` writes for each store.
 
@@ -85,7 +88,7 @@ by the macOS job:
 | Name | Kind | What |
 |---|---|---|
 | `MACOS_DEVELOPER_ID_P12_B64`, `MACOS_DEVELOPER_ID_P12_PASSWORD` | secret | The Developer ID Application certificate and key, imported into a keychain that lives for one job |
-| `ASC_API_KEY_P8` | secret | The App Store Connect API key, for notarytool and for downloading the Developer ID provisioning profiles |
+| `ASC_API_KEY_P8` | secret | The App Store Connect API key: the job installs the Developer ID provisioning profiles ("Seam Developer ID", "Seam Share Developer ID") through the App Store Connect API with it, and `scripts/package-macos-dmg.sh` notarizes with it |
 | `SPARKLE_ED25519_SEED_B64` | secret | Sparkle's EdDSA private key, which signs the disk image and the appcast |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID` | variable | Which App Store Connect key that is |
 
