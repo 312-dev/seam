@@ -79,7 +79,7 @@ if (NETWORKS.test(description) && !/not affiliated/i.test(description)) {
   problems.push('description.txt names other networks without saying Seam is not affiliated with them');
 }
 // AGPL section 6: the place that offers the binary says where the source is.
-if (!description.includes('https://github.com/GraysonCAdams/fluffychat')) {
+if (!description.includes('https://github.com/312-dev/seam')) {
   problems.push('description.txt has lost the link to the source code');
 }
 

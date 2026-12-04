@@ -28,7 +28,7 @@ End-to-end encryption, encrypted message backup and device verification. No anal
 
 Open source
 
-Seam is a modified version of FluffyChat by Christian Kußowski and contributors, released under the GNU Affero General Public License version 3 or later. The source code is at https://github.com/GraysonCAdams/fluffychat
+Seam is a modified version of FluffyChat by Christian Kußowski and contributors, released under the GNU Affero General Public License version 3 or later. The source code is at https://github.com/312-dev/seam
 
 Privacy policy: https://seam.312.dev/privacy
 Terms of use: https://seam.312.dev/terms
