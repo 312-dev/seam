@@ -1,0 +1,383 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/composer_attachments.dart';
+import 'package:fluffychat/utils/android_spell_check.dart';
+import 'package:fluffychat/utils/early_media_picker.dart';
+import 'package:fluffychat/utils/embedded_photo_picker.dart';
+import 'package:fluffychat/utils/pending_pick.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/app_lock.dart';
+import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../pages/chat_list/chat_list_fakes.dart';
+import '../utils/fake_early_media_picker.dart';
+
+class _Matrix extends FakeMatrix {
+  _Matrix(super.fakeClient, super.prefs);
+
+  @override
+  bool get isMultiAccount => false;
+}
+
+const _pickerChannel = 'chat.fluffy.fluffychat/embedded_photo_picker';
+const _viewChannel = '$_pickerChannel/0';
+
+/// The permission plugin's channel: the embedded picker needs no photo
+/// permission, so nothing may ask through it.
+const _permissions = 'flutter.baseflow.com/permissions/methods';
+
+/// The attachment panel with the embedded system photo picker, its
+/// platform side faked on its channels: it shows where the platform says
+/// it can, and what is picked or unpicked in it is staged or unstaged.
+void main() {
+  late FakeChatListClient client;
+  late FakeChatListRoom room;
+  late FakeEarlyMediaPicker picker;
+  bool? supported;
+  late List<MethodCall> viewCalls;
+  late List<MethodCall> permissionCalls;
+  late List<Map<String, Object?>> opened;
+
+  TestDefaultBinaryMessenger messenger() =>
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUp(() async {
+    client = await setUpFakeChatList('embedded photo picker');
+    room = addFakeChat(client, '!grp:x', 'Squad Goals')..recordFiles = true;
+    picker = FakeEarlyMediaPicker(frame: Uint8List(4));
+    EarlyMediaPicker.override = picker;
+    EmbeddedPhotoPicker.resetSupported();
+    supported = true;
+    viewCalls = [];
+    permissionCalls = [];
+    opened = [];
+    EmbeddedPhotoPicker.viewOverride = (viewId, params) {
+      opened.add(params);
+      return const ColoredBox(
+        key: ValueKey('fake-picker'),
+        color: Color(0xFF808080),
+      );
+    };
+    messenger()
+      ..setMockMethodCallHandler(const MethodChannel(_pickerChannel), (
+        call,
+      ) async {
+        if (call.method != 'isSupported') return null;
+        if (supported == null) throw MissingPluginException();
+        return supported;
+      })
+      ..setMockMethodCallHandler(const MethodChannel(_viewChannel), (
+        call,
+      ) async {
+        viewCalls.add(call);
+        return null;
+      })
+      ..setMockMethodCallHandler(const MethodChannel(_permissions), (
+        call,
+      ) async {
+        permissionCalls.add(call);
+        return null;
+      })
+      ..setMockMethodCallHandler(
+        const MethodChannel(AndroidSpellCheckService.channelName),
+        (_) async => const <Object?>[],
+      )
+      ..setMockMessageHandler(
+        'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+        (_) async =>
+            const StandardMessageCodec().encodeMessage(<Object?>[null]),
+      );
+  });
+
+  tearDown(() {
+    for (final name in [
+      _pickerChannel,
+      _viewChannel,
+      _permissions,
+      AndroidSpellCheckService.channelName,
+    ]) {
+      messenger().setMockMethodCallHandler(MethodChannel(name), null);
+    }
+    EmbeddedPhotoPicker.viewOverride = null;
+    EmbeddedPhotoPicker.resetSupported();
+    EarlyMediaPicker.override = null;
+    PlatformInfos.debugOperatingSystem = null;
+    tearDownFakeChatList(client);
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<ChatController> open(WidgetTester tester) async {
+    PlatformInfos.debugOperatingSystem = 'android';
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final prefs = await SharedPreferences.getInstance();
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        GoRoute(
+          path: '/chat',
+          builder: (_, _) => ChatPage(roomId: room.id),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      Provider<AppLock>.value(
+        value: AppLock(),
+        child: Provider<MatrixState>.value(
+          value: _Matrix(client, prefs),
+          child: MaterialApp.router(
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            routerConfig: router,
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    return tester.state<ChatController>(find.byType(ChatPageWithRoom));
+  }
+
+  Future<void> openPanel(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('composer-attach')));
+    await settle(tester);
+  }
+
+  /// The platform calls [method] on the picker view's channel.
+  Future<void> fromPlatform(
+    WidgetTester tester,
+    String method, [
+    Object? arguments,
+  ]) async {
+    await tester.runAsync(
+      () => messenger().handlePlatformMessage(
+        _viewChannel,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(method, arguments),
+        ),
+        (_) {},
+      ),
+    );
+    await settle(tester);
+  }
+
+  Map<String, Object?> item(String key) => {
+    'id': 'id-$key',
+    'uri': 'content://media/picker/0/$key',
+    'mimeType': 'image/png',
+    'name': '$key.png',
+    'size': 16,
+    'key': 'content://media/picker/0/$key',
+  };
+
+  String keyOf(String key) => 'content://media/picker/0/$key';
+
+  List<String?> stagedKeys(ChatController chat) => [
+    for (final file in chat.pendingAttachments)
+      if (file is PendingPickFile) file.pickerKey,
+  ];
+
+  group('the gate', () {
+    testWidgets('where the platform supports it the panel shows the picker '
+        'under its actions', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      expect(chat.embeddedPickerSupported, isTrue);
+      expect(find.byKey(const ValueKey('fake-picker')), findsOneWidget);
+      expect(find.bySemanticsLabel('Gallery'), findsOneWidget);
+      expect(find.bySemanticsLabel('Files'), findsOneWidget);
+    });
+
+    testWidgets('where it does not, the panel keeps its buttons', (
+      tester,
+    ) async {
+      supported = false;
+      final chat = await open(tester);
+      await openPanel(tester);
+      expect(chat.showAttachmentPanel, isTrue);
+      expect(chat.embeddedPickerSupported, isFalse);
+      expect(find.byKey(const ValueKey('fake-picker')), findsNothing);
+      expect(find.bySemanticsLabel('Gallery'), findsOneWidget);
+    });
+
+    testWidgets('a platform with no picker channel keeps the buttons', (
+      tester,
+    ) async {
+      supported = null;
+      await open(tester);
+      await openPanel(tester);
+      expect(find.byKey(const ValueKey('fake-picker')), findsNothing);
+    });
+
+    testWidgets('a picker that fails falls back to the buttons', (
+      tester,
+    ) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      await fromPlatform(tester, 'error', 'session closed');
+      expect(chat.embeddedPickerSupported, isFalse);
+      expect(chat.showAttachmentPanel, isTrue);
+      expect(find.byKey(const ValueKey('fake-picker')), findsNothing);
+    });
+  });
+
+  testWidgets('a pick is staged as a chip at once and the panel stays open '
+      'for more', (tester) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    expect(stagedKeys(chat), [keyOf('a')]);
+    expect(chat.showAttachmentPanel, isTrue);
+    // Copied as a gallery pick is.
+    expect(picker.copies.keys, ['id-a']);
+    await fromPlatform(tester, 'granted', [item('b'), item('c')]);
+    expect(stagedKeys(chat), [keyOf('a'), keyOf('b'), keyOf('c')]);
+    // A grant the picker repeats is not staged twice.
+    await fromPlatform(tester, 'granted', [item('b')]);
+    expect(stagedKeys(chat), hasLength(3));
+  });
+
+  testWidgets('unpicked in the picker, the chip goes and its copy stops', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a'), item('b')]);
+    await fromPlatform(tester, 'revoked', [keyOf('a')]);
+    expect(stagedKeys(chat), [keyOf('b')]);
+    expect(picker.cancelled, ['id-a']);
+    expect(viewCalls.where((c) => c.method == 'deselect'), isEmpty);
+  });
+
+  testWidgets('a chip removed in the app is unpicked in the picker', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a'), item('b')]);
+    chat.removePendingAttachment(chat.pendingAttachments.first);
+    await settle(tester);
+    expect(stagedKeys(chat), [keyOf('b')]);
+    final deselect = viewCalls.singleWhere((c) => c.method == 'deselect');
+    expect(deselect.arguments, [keyOf('a')]);
+  });
+
+  testWidgets('opened again, the picker shows the staged picks as picked', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    expect(opened.last['preselected'], isEmpty);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    chat.toggleAttachmentPanel();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('fake-picker')), findsNothing);
+    await openPanel(tester);
+    expect(opened.last['preselected'], [keyOf('a')]);
+    expect(opened.last['dark'], isFalse);
+  });
+
+  testWidgets('done in the picker goes back to the keyboard with the picks '
+      'staged', (tester) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    await fromPlatform(tester, 'selectionComplete');
+    expect(chat.showAttachmentPanel, isFalse);
+    expect(chat.inputFocus.hasFocus, isTrue);
+    expect(stagedKeys(chat), [keyOf('a')]);
+  });
+
+  testWidgets('done in the picker while it holds input (the app inactive) '
+      'closes the panel, and the keyboard comes back once the app is '
+      'resumed', (tester) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    // As on a device: while the user works in the picker, its own window
+    // has input and the app reads as inactive.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await fromPlatform(tester, 'selectionComplete');
+    expect(chat.showAttachmentPanel, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(chat.inputFocus.hasFocus, isTrue);
+    expect(stagedKeys(chat), [keyOf('a')]);
+  });
+
+  testWidgets('the handle expands the panel and tells the picker', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    final panel = find.byKey(const ValueKey('attachment-picker-panel'));
+    final rest = tester.getSize(panel).height;
+    await tester.tap(find.byKey(const ValueKey('attachment-panel-handle')));
+    await settle(tester);
+    expect(chat.attachmentPanelExpanded, isTrue);
+    expect(tester.getSize(panel).height, greaterThan(rest));
+    expect(
+      viewCalls.where((c) => c.method == 'setExpanded').map((c) => c.arguments),
+      [true],
+    );
+  });
+
+  testWidgets('expanded with a pick staged, the composer and its tile stay '
+      'in view under the header', (tester) async {
+    final chat = await open(tester);
+    // A phone's status and navigation bars, as on a Pixel.
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    chat.toggleAttachmentPanelExpanded();
+    await settle(tester);
+    final header = tester.getRect(find.byType(AppBar));
+    final strip = tester.getRect(find.byType(ComposerAttachmentStrip));
+    expect(strip.top, greaterThanOrEqualTo(header.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('picks go out on send through the send queue, and nothing '
+      'asks for a photo permission', (tester) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    final folder = Directory.systemTemp.createTempSync('seam_embedded');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final copy = File('${folder.path}/a.png')
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        ),
+      );
+    picker.finish('id-a', copy.path);
+    await settle(tester);
+    await tester.runAsync(chat.send);
+    await settle(tester);
+    expect(chat.pendingAttachments, isEmpty);
+    expect(room.sentFiles.map((f) => f.name), ['a.png']);
+    expect(permissionCalls, isEmpty);
+  });
+}

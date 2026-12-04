@@ -150,7 +150,8 @@ class MediaPickerBridge(private val context: Context) : MethodChannel.MethodCall
         }
     }
 
-    private fun describe(uri: Uri): Map<String, Any?> {
+    /** The map `pick` answers for [uri]; also names embedded picker picks. */
+    fun describe(uri: Uri): Map<String, Any?> {
         var name: String? = null
         var size: Long? = null
         try {

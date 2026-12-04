@@ -118,27 +118,35 @@ final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
 
   func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
     picker.dismiss(animated: true)
-    var picked: [[String: Any?]] = []
-    for result in results {
-      let provider = result.itemProvider
-      guard let representation = Representation(provider) else {
-        NSLog(
-          "[MediaPicker] no image or video in a picked item: %@",
-          provider.registeredTypeIdentifiers.joined(separator: ", "))
-        continue
-      }
-      let id = UUID().uuidString
-      let item = Item(id: id, provider: provider, representation: representation)
-      items[id] = item
-      picked.append([
-        "id": id,
-        "uri": Self.scheme + id,
-        "mimeType": representation.type.preferredMIMEType,
-        "name": item.name,
-        "size": nil,
-      ])
+    finishPick(results.compactMap(register))
+  }
+
+  /// Keeps [result] as an item Dart can thumbnail and copy, and answers the
+  /// map `pick` answers for it; nil when it holds no image or video. Also
+  /// used for what the embedded picker (EmbeddedPhotoPicker.swift) picks.
+  func register(_ result: PHPickerResult) -> [String: Any?]? {
+    let provider = result.itemProvider
+    guard let representation = Representation(provider) else {
+      NSLog(
+        "[MediaPicker] no image or video in a picked item: %@",
+        provider.registeredTypeIdentifiers.joined(separator: ", "))
+      return nil
     }
-    finishPick(picked)
+    let id = UUID().uuidString
+    let item = Item(id: id, provider: provider, representation: representation)
+    items[id] = item
+    return [
+      "id": id,
+      "uri": Self.scheme + id,
+      "mimeType": representation.type.preferredMIMEType,
+      "name": item.name,
+      "size": nil,
+    ]
+  }
+
+  /// How the picked items are loaded: as is, or as a compatible format.
+  static var representationMode: PHPickerConfiguration.AssetRepresentationMode {
+    Representation.mode
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {

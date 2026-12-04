@@ -29,6 +29,9 @@ import flutter_local_notifications
     SendingTask.shared.attach(to: engineBridge.applicationRegistrar.messenger())
     VoiceTranscriptionChannel.attach(to: engineBridge.applicationRegistrar.messenger())
     MediaPickerChannel.shared.attach(to: engineBridge.applicationRegistrar.messenger())
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "EmbeddedPhotoPicker") {
+      EmbeddedPhotoPicker.register(with: registrar)
+    }
 
     // From https://pub.dev/packages/flutter_local_notifications#-ios-setup
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
