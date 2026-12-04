@@ -22,20 +22,28 @@ final _png = base64Decode(
 );
 
 /// A room that records the order messages reach the server in, instead of
-/// sending them. A file's upload can be held open ([hold]) and let through
-/// ([release]); it then reaches the server, or fails with what [failWith]
-/// gives for its name, left failed as `Room.sendFileEvent` leaves it (its
-/// file cached for a retry). A redaction is recorded as `redact:<id>`.
+/// sending them. A file's upload ([uploads]) can be held open ([hold]) and
+/// let through ([release]); it then fails with what [failWith] gives for its
+/// name, left failed as `Room.sendFileEvent` leaves it (its file cached for
+/// a retry), or waits for its turn as the app's client makes it
+/// ([awaitSendTurn]) and reaches the server, where it can be held again
+/// ([holdSend]). A redaction is recorded as `redact:<id>`.
 class _OrderRoom extends Room {
   _OrderRoom(Client client, String id) : super(id: id, client: client);
 
   /// What reached the server, in order: `file:<name>` and `text:<body>`.
   final log = <String>[];
+
+  /// The files whose upload began, in order.
+  final uploads = <String>[];
   final _held = <String, Completer<void>>{};
+  final _sendHeld = <String, Completer<void>>{};
   final Map<String, Object> failWith = {};
 
   void hold(String name) => _held[name] = Completer<void>();
   void release(String name) => _held[name]!.complete();
+  void holdSend(String name) => _sendHeld[name] = Completer<void>();
+  void releaseSend(String name) => _sendHeld[name]!.complete();
 
   @override
   Future<String?> sendFileEvent(
@@ -50,6 +58,7 @@ class _OrderRoom extends Room {
     String? threadLastEventId,
     bool displayPendingEvent = true,
   }) async {
+    uploads.add(file.name);
     await _held[file.name]?.future;
     final error = failWith[file.name];
     if (error != null) {
@@ -61,6 +70,8 @@ class _OrderRoom extends Room {
       await showSendStatus(this, txid!, EventStatus.error);
       throw error;
     }
+    await awaitSendTurn();
+    await _sendHeld[file.name]?.future;
     log.add('file:${file.name}');
     return '\$${file.name}';
   }
@@ -252,16 +263,12 @@ void main() {
     for (final txid in [bubbles['a.png']!, bubbles['b.png']!, 'txn-held']) {
       expect(await statusOf(room, txid), EventStatus.error, reason: txid);
     }
-    expect(SendQueue.of(room).failedTogether('txn-held'), [
-      bubbles['a.png'],
-      bubbles['b.png'],
-      'txn-held',
-    ]);
     await sendMessageInOrder(room, text('after the cluster'));
     expect(room.log, ['text:after the cluster']);
   });
 
-  test('retry all sends the failed cluster again in its order', () async {
+  test('failed messages tried again reach the server in the order they '
+      'were tried, each after the one before it', () async {
     final room = newRoom()
       ..hold('a.png')
       ..failWith['a.png'] = const SocketException('Network is unreachable');
@@ -279,24 +286,23 @@ void main() {
     room
       ..failWith.clear()
       ..hold('a.png');
-    final failed = [
-      for (final txid in SendQueue.of(room).failedTogether('txn-two'))
+    // Tapped: two, then the photo, then one.
+    final tapped = [
+      for (final txid in ['txn-two', bubbles['a.png']!, 'txn-one'])
         (await stored(room, txid))!,
     ];
-    expect(
-      failed.map((event) => event.status),
-      everyElement(EventStatus.error),
-    );
-    final retried = retryInOrder(room, failed);
+    expect(tapped.map((e) => e.status), everyElement(EventStatus.error));
+    final retries = [for (final event in tapped) retryInQueue(event)];
     await settle();
-    // The texts wait for the photo's upload, as they did the first time.
-    expect(room.log, isEmpty);
+    // The photo waits for its upload, and one, tapped after it, waits too.
+    expect(room.log, ['text:two']);
+    expect(isQueuedToSend((await stored(room, 'txn-one'))!), isTrue);
     room.release('a.png');
-    await retried;
-    expect(room.log, ['file:a.png', 'text:one', 'text:two']);
+    await Future.wait(retries);
+    expect(room.log, ['text:two', 'file:a.png', 'text:one']);
   });
 
-  test('retry all goes on past a photo whose file is gone', () async {
+  test('a retry goes on past a photo whose file is gone', () async {
     final room = newRoom()
       ..hold('a.png')
       ..failWith['a.png'] = const SocketException('Network is unreachable');
@@ -307,14 +313,16 @@ void main() {
     room.release('a.png');
     await photos;
     await typed;
-    final txids = SendQueue.of(room).failedTogether('txn-one');
-    final failed = [for (final txid in txids) (await stored(room, txid))!];
+    final tapped = [
+      for (final txid in [bubbles['a.png']!, 'txn-one'])
+        (await stored(room, txid))!,
+    ];
     // Cleared from the cache, as the app's cleanup does with old files.
     await client.database.deleteFile(
       Uri(scheme: 'cache', host: 'file', path: bubbles['a.png']),
     );
     room.failWith.clear();
-    await retryInOrder(room, failed);
+    await Future.wait([for (final event in tapped) retryInQueue(event)]);
     expect(room.log, ['text:one']);
     expect(await stored(room, bubbles['a.png']!), isNull);
   });
@@ -356,19 +364,55 @@ void main() {
     expect(room.log, ['file:a.png', 'text:after']);
   });
 
-  test('a photo cancelled while it uploads is taken back once sent', () async {
+  test('a photo cancelled while it uploads is never sent', () async {
     final room = newRoom()..hold('a.png');
     final photos = sendAttachments(room: room, files: [photo('a.png')]);
     await settle();
     final a = (await stored(room, bubbles['a.png']!))!;
     expect(canCancelSending(a), isTrue);
     await cancelSending(a);
-    // On its way: it cannot be called back before it lands.
+    // Asked once: the upload under way cannot be stopped.
     expect(canCancelSending(a), isFalse);
     room.release('a.png');
     await photos;
+    expect(room.log, isEmpty);
+    expect(await stored(room, bubbles['a.png']!), isNull);
+  });
+
+  test('a photo cancelled once its event is on its way is taken back once '
+      'sent', () async {
+    final room = newRoom()..holdSend('a.png');
+    final photos = sendAttachments(room: room, files: [photo('a.png')]);
+    await settle();
+    await cancelSending((await stored(room, bubbles['a.png']!))!);
+    room.releaseSend('a.png');
+    await photos;
     expect(room.log, ['file:a.png', 'redact:\$a.png']);
   });
+
+  test(
+    'two photos upload at once and their events still go in order',
+    () async {
+      final room = newRoom()
+        ..hold('a.png')
+        ..hold('b.png');
+      final photos = sendAttachments(
+        room: room,
+        files: [photo('a.png'), photo('b.png'), photo('c.png')],
+      );
+      await settle();
+      // Two at a time: the third waits for a lane.
+      expect(room.uploads, ['a.png', 'b.png']);
+      room.release('b.png');
+      await settle();
+      // Uploaded first, it still waits for the photo before it.
+      expect(room.log, isEmpty);
+      room.release('a.png');
+      await photos;
+      expect(room.uploads, ['a.png', 'b.png', 'c.png']);
+      expect(room.log, ['file:a.png', 'file:b.png', 'file:c.png']);
+    },
+  );
 
   test('errors that may pass are told from refusals', () {
     expect(isTemporarySendFailure(const SocketException('down')), isTrue);

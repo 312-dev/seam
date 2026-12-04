@@ -69,9 +69,8 @@ void main() {
     final first = q.enqueue('first');
     q.finish(first, SendOutcome.failed);
     final second = q.enqueue('second');
-    expect(await turnOf(second), SendTurn.go);
     // In the window, but not held by the failed one: a new cluster.
-    expect(q.failedTogether('first'), ['first']);
+    expect(await turnOf(second), SendTurn.go);
   });
 
   test('a failure for good leaves the rest of the cluster going', () async {
@@ -94,11 +93,6 @@ void main() {
     q.finish(first, SendOutcome.failedTemporarily);
     expect(await turnOf(second), SendTurn.clusterFailed);
     q.finish(second, SendOutcome.failedTemporarily);
-    expect(q.failedTogether('second text'), [
-      'photo',
-      'first text',
-      'second text',
-    ]);
     final later = q.enqueue('later');
     expect(await turnOf(later), SendTurn.go);
   });
@@ -125,17 +119,21 @@ void main() {
     expect(photo.finished, isFalse);
   });
 
-  test('a message sent again leaves the cluster it failed with', () async {
+  test('failed messages tried again go in the order they are tried', () async {
     final q = queue();
-    final a = q.enqueue('a');
-    final b = q.enqueue('b');
-    q.finish(a, SendOutcome.failedTemporarily);
-    q.finish(b, SendOutcome.failedTemporarily);
-    expect(q.failedTogether('a'), ['a', 'b']);
-    final again = q.enqueue('b');
-    expect(q.failedTogether('a'), ['a']);
-    q.finish(again, SendOutcome.sent);
-    q.forget('a');
-    expect(q.failedTogether('a'), isEmpty);
+    for (final txid in ['one', 'two', 'three']) {
+      q.finish(q.enqueue(txid), SendOutcome.failed);
+    }
+    // Tried again: three, then one, then two.
+    final three = q.enqueue('three');
+    final one = q.enqueue('one');
+    final two = q.enqueue('two');
+    expect(await turnOf(three), SendTurn.go);
+    expect(await turnOf(one), isNull);
+    q.finish(three, SendOutcome.sent);
+    expect(await turnOf(one), SendTurn.go);
+    expect(await turnOf(two), isNull);
+    q.finish(one, SendOutcome.sent);
+    expect(await turnOf(two), SendTurn.go);
   });
 }

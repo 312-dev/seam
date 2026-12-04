@@ -44,7 +44,7 @@ enum _MessageAction {
   select,
   cancelSending,
   retry,
-  retryAll,
+  discardUnsent,
 }
 
 /// A quick reaction picked from the pill above the bubble.
@@ -84,11 +84,14 @@ class _PickReaction {
 /// stands in for Undo send. A plain Matrix room offers them all, and no
 /// Delete.
 ///
-/// The user's own message that the server has not accepted yet, and that
-/// its room's send queue runs, has no reactions and only Copy (for text)
-/// and Cancel sending ([cancelSending]). One that failed leads with Try
-/// again and, where others sent with it failed too, Retry all, which sends
-/// them again in the order they were sent ([failedClusterOf]).
+/// The user's own message that the server has not accepted yet (it has no
+/// server event ID: queued, sending or failed) has a short menu, with no
+/// reactions and nothing that needs the server's event: queued or sending,
+/// Cancel sending where its room's send queue runs it ([cancelSending]) and
+/// Copy; failed, Try again, which gives it a new place at the end of the
+/// room's send queue ([FailedSend.retry]), Copy, and Delete, which discards
+/// it from this device and sends nothing.
+/// Once the server accepts it the full menu returns.
 Future<void> showMessageContextMenu(
   ChatController controller,
   Event event,
@@ -142,15 +145,11 @@ Future<void> showMessageContextMenu(
   );
 
   // A message the server has not accepted yet has no event to reply to,
-  // react to or forward: its menu copies it or calls it back.
-  final unsent = canCancelSending(event);
-  // A message that failed is sent again from here too: alone, or with the
-  // others of its cluster that failed, in the order they were sent.
-  final failed =
-      event.status.isError && event.senderId == event.room.client.userID;
-  final failedCluster = failed && timeline != null
-      ? failedClusterOf(event, timeline)
-      : const <Event>[];
+  // react to, forward or look into: its menu copies it, calls it back, or
+  // when it failed sends it again or discards it.
+  final unsent =
+      !event.status.isSent && event.senderId == event.room.client.userID;
+  final failed = unsent && event.status.isError;
   final picked = await _showLiftedMenu(
     context,
     bubble,
@@ -166,28 +165,29 @@ Future<void> showMessageContextMenu(
         : null,
     items: unsent
         ? [
-            if (event.messageType == MessageTypes.Text)
+            if (failed)
+              item(_MessageAction.retry, Icons.refresh, l10n.tryAgain)
+            else if (canCancelSending(event))
               item(
-                _MessageAction.copy,
-                Icons.copy_outlined,
-                l10n.copyToClipboard,
+                _MessageAction.cancelSending,
+                Icons.cancel_outlined,
+                l10n.cancelSending,
+                destructive: true,
               ),
             item(
-              _MessageAction.cancelSending,
-              Icons.cancel_outlined,
-              l10n.cancelSending,
-              destructive: true,
+              _MessageAction.copy,
+              Icons.copy_outlined,
+              l10n.copyToClipboard,
             ),
+            if (failed)
+              item(
+                _MessageAction.discardUnsent,
+                Icons.delete_outlined,
+                l10n.delete,
+                destructive: true,
+              ),
           ]
         : [
-            if (failed)
-              item(_MessageAction.retry, Icons.refresh, l10n.tryAgain),
-            if (failedCluster.length > 1)
-              item(
-                _MessageAction.retryAll,
-                Icons.replay,
-                l10n.retryAllCount(failedCluster.length),
-              ),
             if (canSend && features.allowsReply)
               item(_MessageAction.reply, Icons.reply_outlined, l10n.reply),
             if (canSend &&
@@ -327,8 +327,8 @@ Future<void> showMessageContextMenu(
         await cancelSending(event);
       case _MessageAction.retry:
         if (timeline != null) FailedSend.retry(event, timeline);
-      case _MessageAction.retryAll:
-        if (timeline != null) FailedSend.retryCluster(event, timeline);
+      case _MessageAction.discardUnsent:
+        if (timeline != null) await FailedSend.cancel(event, timeline);
     }
   } finally {
     // Also when an action was turned down halfway, as in its dialog.

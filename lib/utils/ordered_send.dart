@@ -22,13 +22,51 @@ bool isTemporarySendFailure(Object error) => switch (error) {
   _ => false,
 };
 
+/// Thrown where a send runs ahead of its turn ([runAheadOfTurn]) and the
+/// turn says it must not go: it was cancelled, or an earlier message of its
+/// cluster failed on the connection ([SendTurn.clusterFailed]). A
+/// [MatrixException], so that `Room.sendFileEvent` gives up at once rather
+/// than trying the upload again.
+class SendHeldException extends MatrixException {
+  SendHeldException(this.turn)
+    : super.fromJson({
+        'errcode': 'CHAT_SEAM_SEND_HELD',
+        'error': 'Not sent: ${turn.name}',
+      });
+
+  /// [SendTurn.cancelled] or [SendTurn.clusterFailed].
+  final SendTurn turn;
+}
+
+const _aheadOfTurnKey = #seamQueuedSend;
+
+/// Runs [send], the send of [queued] that may start before its turn: its
+/// file's upload runs at once, and [awaitSendTurn], which the app's client
+/// calls once an upload ends, holds it there until the turn comes, so its
+/// event goes to the server in queue order.
+Future<T> runAheadOfTurn<T>(QueuedSend queued, Future<T> Function() send) =>
+    runZoned(send, zoneValues: {_aheadOfTurnKey: queued});
+
+/// Waits, within [runAheadOfTurn], for the turn of the send it runs, and
+/// throws [SendHeldException] when it must not go: cancelled before or
+/// during its upload, or failed with its cluster. Does nothing elsewhere.
+Future<void> awaitSendTurn() async {
+  final queued = Zone.current[_aheadOfTurnKey];
+  if (queued is! QueuedSend) return;
+  final turn = await queued.turn;
+  if (turn != SendTurn.go) throw SendHeldException(turn);
+  // Cancelled while it uploaded: it is not sent at all.
+  if (queued.cancelRequested) throw SendHeldException(SendTurn.cancelled);
+  queued.sendingSince ??= DateTime.now();
+}
+
 /// How a send that the SDK ended without an event ID, and without an
 /// exception, failed. The SDK tries again on a connection error until
 /// [Client.sendTimelineEventTimeout] has passed, and gives up at once when
 /// the server refuses: a failure that took the whole timeout is taken to be
-/// a connection one. A file's upload counts in [elapsed] too, so a refusal
-/// after a long upload is taken for a connection failure, which keeps the
-/// cluster in order rather than letting it go on.
+/// a connection one. [elapsed] counts from when the send passed its turn,
+/// so a file's upload ahead of it does not count; the upload of a
+/// thumbnail, which follows the turn, does.
 SendOutcome outcomeOfUnsent(Client client, Duration elapsed) =>
     elapsed >= client.sendTimelineEventTimeout
     ? SendOutcome.failedTemporarily
@@ -152,7 +190,6 @@ Future<void> settleCancelRequest(
     } else {
       final event = await room.getEventById(queued.txid);
       if (event != null && !event.status.isSent) await event.cancelSend();
-      SendQueue.of(room).forget(queued.txid);
     }
   } catch (e, s) {
     Logs().w('Unable to take back a cancelled message', e, s);
@@ -182,69 +219,52 @@ bool isQueuedToSend(Event event) =>
     event.status.isSending &&
     SendQueue.of(event.room).isQueued(sendTxidOf(event));
 
-/// The failed messages of [event]'s cluster, [event] among them, in the
-/// order they were sent, as [timeline] holds them; empty when [event] is
-/// not a failed message its room's queue knows.
-List<Event> failedClusterOf(Event event, Timeline timeline) {
-  if (!event.status.isError) return const [];
-  final txids = SendQueue.of(event.room).failedTogether(sendTxidOf(event));
-  if (txids.isEmpty) return const [];
-  final byTxid = {
-    for (final candidate in timeline.events)
-      if (candidate.status.isError) sendTxidOf(candidate): candidate,
-  };
-  return [for (final txid in txids) ?byTxid[txid]];
-}
-
-/// Sends the failed [events] of [room] again, as one cluster in the given
-/// order (see [SendQueue]): each goes once the one before it is accepted,
-/// and they show as sending meanwhile.
-Future<void> retryInOrder(Room room, List<Event> events) async {
+/// Sends the user's failed message [event] again, in a new place at the end
+/// of its room's send queue (see [SendQueue]), taken now: messages tried
+/// again go to the server in the order they were tried again, each once the
+/// one before it in its cluster is accepted. It shows as sending while it
+/// waits.
+Future<void> retryInQueue(Event event) async {
+  final room = event.room;
   final queue = SendQueue.of(room);
-  final sends = [for (final event in events) queue.enqueue(sendTxidOf(event))];
-  // The first goes at once; the rest show as sending until their turn.
-  for (final send in sends) {
-    if (send.waiting) await setSendStatus(room, send.txid, EventStatus.sending);
-  }
-  for (final (index, event) in events.indexed) {
-    final queued = sends[index];
-    final turn = await queued.turn;
-    switch (turn) {
-      case SendTurn.cancelled:
-        continue;
-      case SendTurn.clusterFailed:
-        await setSendStatus(room, queued.txid, EventStatus.error);
-        queue.finish(queued, SendOutcome.failedTemporarily);
-        continue;
-      case SendTurn.go:
-        break;
-    }
-    final started = DateTime.now();
-    String? eventId;
-    try {
-      // The event as it failed: Event.sendAgain sends only a failed one.
-      eventId = await event.sendAgain();
-    } catch (e, s) {
-      Logs().w('Unable to send a failed message again', e, s);
-      queue.finish(
-        queued,
-        isTemporarySendFailure(e)
-            ? SendOutcome.failedTemporarily
-            : SendOutcome.failed,
-      );
+  final queued = queue.enqueue(sendTxidOf(event));
+  final waited = queued.waiting;
+  if (waited) await setSendStatus(room, queued.txid, EventStatus.sending);
+  switch (await queued.turn) {
+    case SendTurn.cancelled:
+      return;
+    case SendTurn.clusterFailed:
       await setSendStatus(room, queued.txid, EventStatus.error);
-      continue;
-    } finally {
-      if (index > 0) releaseSendingPlaceholder(room, queued.txid);
-    }
+      queue.finish(queued, SendOutcome.failedTemporarily);
+      return;
+    case SendTurn.go:
+      break;
+  }
+  final started = DateTime.now();
+  String? eventId;
+  try {
+    // The event as it failed: Event.sendAgain sends only a failed one.
+    eventId = await event.sendAgain();
+  } catch (e, s) {
+    Logs().w('Unable to send a failed message again', e, s);
     queue.finish(
       queued,
-      eventId != null
-          ? SendOutcome.sent
-          : outcomeOfUnsent(room.client, DateTime.now().difference(started)),
+      isTemporarySendFailure(e)
+          ? SendOutcome.failedTemporarily
+          : SendOutcome.failed,
     );
-    await settleCancelRequest(room, queued, eventId);
+    await setSendStatus(room, queued.txid, EventStatus.error);
+    return;
+  } finally {
+    if (waited) releaseSendingPlaceholder(room, queued.txid);
   }
+  queue.finish(
+    queued,
+    eventId != null
+        ? SendOutcome.sent
+        : outcomeOfUnsent(room.client, DateTime.now().difference(started)),
+  );
+  await settleCancelRequest(room, queued, eventId);
 }
 
 /// [content] as the queued message shows it: with the relation to

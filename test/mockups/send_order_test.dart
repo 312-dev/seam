@@ -14,11 +14,12 @@
 //                 ("Queued", the clock mark) instead of overtaking them.
 //   menu          a long press on a queued text: its menu offers Copy and
 //                 Cancel sending.
-//   failed_menu   the connection dropped during the second photo: it and
-//                 everything sent after it in the cluster failed, unsent; a
-//                 long press on one offers Try again and Retry all 4.
-//   failed_sheet  the failed marker's sheet for the same message, with
-//                 Retry all 4 under Try again.
+//   failed_timeline  the connection dropped after the first photo: the
+//                 photo after it and everything sent after that in the
+//                 cluster failed, unsent, each with its failed marker.
+//   failed_menu   a long press on one of them: the short menu of a message
+//                 the server has not accepted, Try again, Copy and Delete.
+//   failed_sheet  the failed marker's sheet for the same message.
 //
 //   flutter test test/mockups/send_order_test.dart
 
@@ -135,7 +136,7 @@ void main() {
   });
 
   /// Fills [parla] with the scene: everything after the first photo
-  /// sending and queued, or, when [failed], everything after the second
+  /// sending and queued, or, when [failed], everything after the first
   /// failed together.
   void scene({required bool failed}) {
     parla = addFakeChat(
@@ -206,7 +207,7 @@ void main() {
     parla.timelineEvents = [
       text(r'$ask', 'Did you get good ones today? 📸'),
       photo(0, EventStatus.synced),
-      photo(1, failed ? EventStatus.synced : EventStatus.sending),
+      if (!failed) photo(1, EventStatus.sending),
       photo(2, unsent),
       photo(3, unsent),
       text('txn-text-1', _firstText, own: true, status: unsent),
@@ -369,13 +370,25 @@ void main() {
       await close(tester);
     });
 
+    testWidgets(
+      '${brightness.name}_failed_timeline',
+      skip: _emojiFont == null,
+      (tester) async {
+        await open(tester, brightness, failed: true);
+        expect(find.byKey(const ValueKey('failed-send-marker')), findsWidgets);
+        await save(tester, '${brightness.name}_failed_timeline');
+        await close(tester);
+      },
+    );
+
     testWidgets('${brightness.name}_failed_menu', skip: _emojiFont == null, (
       tester,
     ) async {
       await open(tester, brightness, failed: true);
       await tester.longPress(find.text(_firstText, findRichText: true));
       await settle(tester);
-      expect(find.text('Retry all 4'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Reply'), findsNothing);
       await save(tester, '${brightness.name}_failed_menu');
       await close(tester);
     });
@@ -386,7 +399,6 @@ void main() {
       await open(tester, brightness, failed: true);
       await tester.tap(find.byKey(const ValueKey('failed-send-marker')).last);
       await settle(tester);
-      expect(find.byKey(const ValueKey('failed-send-retry-all')), findsOne);
       await save(tester, '${brightness.name}_failed_sheet');
       await close(tester);
     });

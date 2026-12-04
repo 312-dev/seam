@@ -55,13 +55,27 @@ class QueuedSend {
   /// How the send ended, once it has.
   SendOutcome? outcome;
 
-  /// Whether the user asked to cancel the message after its turn had come,
-  /// while it was on its way: if it is then sent it is taken back (Undo
-  /// send), and if it fails it is removed.
+  /// Whether the user asked to cancel the message after its turn had come:
+  /// a file still uploading is then not sent (`awaitSendTurn`); one whose
+  /// event is on its way is taken back once sent (Undo send), and removed
+  /// if it fails.
   bool cancelRequested = false;
 
   /// Completes when the message may be sent, or must not be.
   Future<SendTurn> get turn => _turn.future;
+
+  /// What [turn] completed with; null while it waits.
+  SendTurn? get turnNow => _turnNow;
+  SendTurn? _turnNow;
+
+  /// When it passed [turn] to be sent (see `awaitSendTurn`): a file's
+  /// upload, which may run before its turn, is not part of its send.
+  DateTime? sendingSince;
+
+  void _give(SendTurn turn) {
+    _turnNow = turn;
+    _turn.complete(turn);
+  }
 
   /// Whether its turn has come (or it was cancelled before it).
   bool get started => _turn.isCompleted;
@@ -88,7 +102,9 @@ class _Cluster {
 /// message at a time, in the order they were sent: each waits until the one
 /// before it is accepted by the server, has failed, or was cancelled. So a
 /// text typed while photos upload goes out after them, instead of reaching
-/// the server, the bridge and the other person first.
+/// the server, the bridge and the other person first. Only the send waits:
+/// a file is read, compressed and uploaded ahead of its turn (two at a time,
+/// `sendAttachments`), and its event is sent when the turn comes.
 ///
 /// A message joins the room's current cluster when that cluster still has a
 /// message not finished and began no more than [clusterWindow] ago. Else it
@@ -99,7 +115,9 @@ class _Cluster {
 /// Within a cluster, a message refused for good ([SendOutcome.failed]) stays
 /// failed in its place and the rest go on; one that failed on something
 /// that may pass ([SendOutcome.failedTemporarily]) fails the rest with it,
-/// unsent, and [failedTogether] gives them all, in order, for one retry.
+/// unsent. Each failed message is tried again on its own, and takes a new
+/// place at the end of the queue when it is: retries go in the order they
+/// are asked for.
 ///
 /// See docs/send-order.md.
 class SendQueue {
@@ -123,8 +141,7 @@ class SendQueue {
 
   _Cluster? _current;
 
-  /// The messages known by transaction ID: those queued or under way, and
-  /// those that failed, for [failedTogether].
+  /// The messages queued or under way, by transaction ID.
   final _sends = <String, QueuedSend>{};
 
   /// Puts the message [txid] at the end of the room's queue. Its
@@ -151,10 +168,8 @@ class SendQueue {
     if (send.finished) return;
     send.outcome = outcome;
     // Ended before its turn came (refused while it was being prepared).
-    if (!send._turn.isCompleted) send._turn.complete(SendTurn.cancelled);
-    if (outcome == SendOutcome.sent || outcome == SendOutcome.cancelled) {
-      if (identical(_sends[send.txid], send)) _sends.remove(send.txid);
-    }
+    if (!send._turn.isCompleted) send._give(SendTurn.cancelled);
+    if (identical(_sends[send.txid], send)) _sends.remove(send.txid);
     _advance(send._cluster);
   }
 
@@ -166,7 +181,7 @@ class SendQueue {
     if (send == null || send.finished) return false;
     send.cancelRequested = true;
     if (send.started) return false;
-    send._turn.complete(SendTurn.cancelled);
+    send._give(SendTurn.cancelled);
     finish(send, SendOutcome.cancelled);
     return true;
   }
@@ -181,30 +196,6 @@ class SendQueue {
     return send != null && !send.finished && !send.cancelRequested;
   }
 
-  /// The transaction IDs of the messages of [txid]'s cluster that failed,
-  /// [txid]'s among them, in the order they were sent; empty when [txid]
-  /// is not a failed message this queue knows. A message tried again since,
-  /// or cancelled, is left out.
-  List<String> failedTogether(String txid) {
-    final send = _sends[txid];
-    if (send == null || !_isFailed(send)) return const [];
-    return [
-      for (final other in send._cluster.sends)
-        if (_isFailed(other) && identical(_sends[other.txid], other))
-          other.txid,
-    ];
-  }
-
-  /// Forgets the failed message [txid], once it is removed.
-  void forget(String txid) {
-    final send = _sends[txid];
-    if (send != null && send.finished) _sends.remove(txid);
-  }
-
-  static bool _isFailed(QueuedSend send) =>
-      send.outcome == SendOutcome.failed ||
-      send.outcome == SendOutcome.failedTemporarily;
-
   /// Gives the turn to the first unfinished message of [cluster] when it
   /// has not had it, and to nothing while one is under way.
   void _advance(_Cluster cluster) {
@@ -214,7 +205,7 @@ class SendQueue {
       final previous = cluster.sends
           .take(index)
           .lastWhereOrNull((other) => other.outcome != SendOutcome.cancelled);
-      send._turn.complete(
+      send._give(
         previous?.outcome == SendOutcome.failedTemporarily
             ? SendTurn.clusterFailed
             : SendTurn.go,

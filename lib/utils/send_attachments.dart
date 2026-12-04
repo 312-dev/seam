@@ -38,13 +38,28 @@ Future<Uint8List?> _desktopVideoPoster(String path) =>
 /// Upload limit assumed when the homeserver does not report `m.upload.size`.
 const int _fallbackMaxUploadSize = 100 * 1000 * 1000;
 
+/// How many files of one send are read, compressed and uploaded at once.
+const int _parallelUploads = 2;
+
+/// The end of the video conversion under way: one runs at a time, whatever
+/// sends it.
+Future<void> _videoConversions = Future.value();
+
+/// Runs [convert] once every video conversion asked for before it ended.
+Future<T> _oneVideoAtATime<T>(Future<T> Function() convert) {
+  final result = _videoConversions.then((_) => convert());
+  _videoConversions = result.then<void>((_) {}, onError: (_) {});
+  return result;
+}
+
 /// Sends [files] to [room] as one file event each, in the given order.
 ///
 /// Each file, and the caption where it follows as a message of its own,
 /// takes its place in [room]'s [SendQueue] the moment this is called, so a
-/// message sent while they upload goes out after them, not before. A file
-/// is read and fitted to the room before its turn and uploaded in it; one
-/// cancelled while it waits is not sent (see docs/send-order.md).
+/// message sent while they upload goes out after them, not before. Two
+/// files at a time are read, fitted to the room and uploaded ahead of their
+/// turn; each one's event is sent in its turn. One cancelled before it is
+/// sent is not sent (see docs/send-order.md).
 ///
 /// This is the upload path shared by the composer and the gallery picker, and
 /// it produces the same events as `SendFileDialog`: the mime type comes from
@@ -180,11 +195,11 @@ Future<void> sendAttachments({
   }
 }
 
-/// The body of [sendAttachments], run while the app is held running: each
-/// file in turn, under its place in the queue in [sends], then the caption
-/// where it goes as a message of its own, under [captionSend]. A failure is
-/// added to [failures]; [fileDone] is called as each file is through, sent
-/// or not.
+/// The body of [sendAttachments], run while the app is held running: the
+/// files two at a time, each under its place in the queue in [sends], then
+/// the caption where it goes as a message of its own, under [captionSend].
+/// A failure is added to [failures]; [fileDone] is called as each file is
+/// through, sent or not.
 Future<void> _sendAll({
   required Room room,
   required List<XFile> files,
@@ -232,7 +247,8 @@ Future<void> _sendAll({
   var captionOnEvent = false;
   var effectSent = effect == null;
   final queue = SendQueue.of(room);
-  for (final (index, xfile) in files.indexed) {
+  Future<void> sendFile(int index) async {
+    final xfile = files[index];
     final last = index == files.length - 1;
     final queued = sends[index];
     // Whether the file's upload had begun, so a failure is the network's
@@ -244,7 +260,7 @@ Future<void> _sendAll({
         // nor the caption its bubble showed.
         releaseStaged(xfile);
         if (last && captionShown) captionOnEvent = true;
-        continue;
+        return;
       }
       final sent = await _sendOne(
         room: room,
@@ -290,6 +306,18 @@ Future<void> _sendAll({
       fileDone();
     }
   }
+
+  // Up to [_parallelUploads] files are read, compressed and uploaded at
+  // once; their events still go in order, each in its turn.
+  var next = 0;
+  await Future.wait([
+    for (var lane = 0; lane < _parallelUploads; lane++)
+      () async {
+        while (next < files.length) {
+          await sendFile(next++);
+        }
+      }(),
+  ]);
   if (captionSend == null) return;
   if (captionSent || captionOnEvent) {
     queue.finish(captionSend, SendOutcome.cancelled);
@@ -446,14 +474,14 @@ Future<({bool caption})> _sendOneBody({
     txid: queued.txid,
     placeholderShown: instantTxid != null,
     convertVideo: canTranscodeVideo
-        ? () async {
+        ? () => _oneVideoAtATime(() async {
             onCompressStart();
             try {
               return await xfile.getVideoInfo(compress: true);
             } finally {
               onCompressEnd();
             }
-          }
+          })
         : null,
   );
   final adapted = prepared.adapted;
@@ -513,19 +541,18 @@ Future<({bool caption})> _sendOneBody({
     }
   }
 
-  // Ready: it uploads once everything sent before it in its cluster has
-  // gone (see SendQueue).
+  // Ready. It uploads now, ahead of its turn, and its event goes once
+  // everything sent before it in its cluster has (see SendQueue).
   final queue = SendQueue.of(room);
-  final turn = await queued.turn;
-  if (turn == SendTurn.cancelled || queued.cancelRequested) {
-    // Cancelled while it waited or was made ready.
+  if (queued.outcome == SendOutcome.cancelled || queued.cancelRequested) {
+    // Cancelled while it was made ready.
     await prepared.discard(room);
     queue.finish(queued, SendOutcome.cancelled);
     return (caption: captioned);
   }
-  if (turn == SendTurn.clusterFailed) {
-    // An earlier message of its cluster failed on the connection: this one
-    // fails with it, unsent, for the cluster to be tried again in order.
+  // An earlier message of its cluster failed on the connection: this one
+  // fails with it, unsent, for the cluster to be tried again in order.
+  Future<({bool caption})> failWithCluster() async {
     await parkUnsentFile(
       room,
       prepared.txid,
@@ -538,14 +565,18 @@ Future<({bool caption})> _sendOneBody({
     if (captioned) onCaptionOnEvent();
     return (caption: captioned);
   }
+
+  if (queued.turnNow == SendTurn.clusterFailed) return failWithCluster();
   onSend();
-  final started = DateTime.now();
+  final uploadStarted = DateTime.now();
   String? eventId;
 
   if (captioned) onCaptionOnEvent();
   try {
     try {
-      eventId = await sendPaced(adapted);
+      eventId = await runAheadOfTurn(queued, () => sendPaced(adapted));
+    } on SendHeldException {
+      rethrow;
     } on MatrixException catch (e) {
       if (e.error != MatrixError.M_TOO_LARGE) rethrow;
       Logs().w(
@@ -562,7 +593,9 @@ Future<({bool caption})> _sendOneBody({
             : null,
       );
       try {
-        eventId = await sendPaced(smaller);
+        eventId = await runAheadOfTurn(queued, () => sendPaced(smaller));
+      } on SendHeldException {
+        rethrow;
       } on MatrixException catch (e) {
         if (e.error != MatrixError.M_TOO_LARGE) rethrow;
         Logs().w(
@@ -574,6 +607,15 @@ Future<({bool caption})> _sendOneBody({
         );
       }
     }
+  } on SendHeldException catch (e) {
+    // Uploaded, and held back from being sent (SeamClient.uploadContent).
+    releaseSendingPlaceholder(room, prepared.txid);
+    if (e.turn == SendTurn.clusterFailed) return failWithCluster();
+    // Cancelled before or while it uploaded: the SDK left it failed.
+    await removeSendingBubble(room, prepared.txid);
+    releaseLocalMediaPreview(room: room, txid: prepared.txid);
+    queue.finish(queued, SendOutcome.cancelled);
+    return (caption: captioned);
   } finally {
     // The SDK's own send ended, sent or failed.
     releaseSendingPlaceholder(room, prepared.txid);
@@ -582,7 +624,10 @@ Future<({bool caption})> _sendOneBody({
     queued,
     eventId != null
         ? SendOutcome.sent
-        : outcomeOfUnsent(room.client, DateTime.now().difference(started)),
+        : outcomeOfUnsent(
+            room.client,
+            DateTime.now().difference(queued.sendingSince ?? uploadStarted),
+          ),
   );
   await settleCancelRequest(room, queued, eventId);
   releaseLocalMediaPreview(room: room, txid: prepared.txid);

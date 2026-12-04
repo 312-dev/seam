@@ -2720,7 +2720,6 @@ class ChatController extends State<ChatPageWithRoom>
         preview: failedSendPreview(context, event),
         network: network,
         networkColor: NetworkColors.bubbleColorOf(event.room),
-        clusterSize: failedClusterOf(event, timeline).length,
         others: [
           for (final other in failedSendTargets(event))
             FailedSendTarget(
@@ -2735,8 +2734,6 @@ class ChatController extends State<ChatPageWithRoom>
     switch (choice) {
       case RetryFailedSend():
         FailedSend.retry(event, timeline);
-      case RetryFailedCluster():
-        FailedSend.retryCluster(event, timeline);
       case ResendFailedVia(:final room):
         await resendVia(event, room);
       case CancelFailedSend():

@@ -309,11 +309,13 @@ void main() {
         await sending;
         await SendKeepAlive.instance.settled;
       });
+      // The two upload at once (docs/send-order.md), so both are sent
+      // before the count catches up.
       expect(host.calls, [
         'show 0/2 ${route(room)}',
         'sent a.pdf',
-        'show 1/2 ${route(room)}',
         'sent b.pdf with "Both of them"',
+        'show 1/2 ${route(room)}',
         'show 2/2 ${route(room)}',
         'hide',
       ]);
