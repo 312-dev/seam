@@ -4,8 +4,9 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-// Renders the iMessage "Send from" address as built, the network menu's
-// row, its submenu and the address warning, on the real chat page and
+// Renders the iMessage send-from address as built, the "From" line with
+// its Edit button in the network menu's selected iMessage row, the
+// dropdown Edit opens, and the address warning, on the real chat page and
 // theme, opened by tapping as a person would, to build/send_from/. The
 // bridge's state follows its contract v1 (net.graysons.imessage.handles),
 // served as a state event or as the endpoint's answer by a fake HTTP
@@ -16,13 +17,12 @@
 // <size>_<brightness>_sheet.png with every frame side by side:
 //
 //   addressed  Sam wrote to the phone number, which replies come from
-//   submenu    the row tapped: Automatic checked, then each address; a
-//              cascading menu on desktop, the menu's place on a phone
-//   chosen     the email, last used on the user's Mac
+//   dropdown   Edit tapped: Automatic checked, then each address
+//   chosen     the email, last used on the user's iPhone or Mac
 //   warning    then send pressed: the address warning
-//   sms        an SMS chat: its address, disabled
-//   unknown    no state event, the bridge not yet answered
-//   group      a group: no Send from row
+//   sms        an SMS chat: its address, no Edit
+//   checking   no state event, the bridge not yet answered
+//   group      a group: no From line
 //
 //   flutter test test/mockups/send_from_test.dart
 
@@ -85,7 +85,7 @@ Map<String, Object?> _v1({
 /// The state event of each frame's chat; null: none yet.
 final Map<String, Map<String, Object?>?> _states = {
   'addressed': _v1(),
-  'submenu': _v1(),
+  'dropdown': _v1(),
   'chosen': _v1(
     sendFrom: _emailHandle,
     reason: 'chosen',
@@ -106,17 +106,17 @@ final Map<String, Map<String, Object?>?> _states = {
     theirAddress: null,
     changeable: false,
   ),
-  'unknown': null,
+  'checking': null,
   'group': null,
 };
 
 const _frames = [
   'addressed',
-  'submenu',
+  'dropdown',
   'chosen',
   'warning',
   'sms',
-  'unknown',
+  'checking',
   'group',
 ];
 
@@ -307,7 +307,7 @@ void main() {
         ),
       );
     }
-    if (frame == 'unknown') client.holdGet = Completer();
+    if (frame == 'checking') client.holdGet = Completer();
     final prefs = await SharedPreferences.getInstance();
     final page = frame == 'group'
         ? const ChatPage(roomId: '!hike:x')
@@ -365,9 +365,9 @@ void main() {
       await tester.tap(find.byKey(const Key('send_button')));
     } else {
       await tester.tap(find.byKey(const ValueKey('network-menu-button')));
-      if (frame == 'submenu') {
+      if (frame == 'dropdown') {
         await settle(tester);
-        await tester.tap(find.byKey(const ValueKey('send-from-row')));
+        await tester.tap(find.byKey(const ValueKey('send-from-edit')));
       }
     }
     await settle(tester);

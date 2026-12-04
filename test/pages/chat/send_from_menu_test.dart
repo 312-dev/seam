@@ -36,7 +36,8 @@ const _path = [
   '!imsg:x',
 ];
 
-/// The network menu's "Send from" row and its submenu, in Sal's iMessage
+/// The "From" line in the selected iMessage row of the network menu, its
+/// Edit button and the dropdown of addresses it opens, in Sal's iMessage
 /// chat, against the bridge's contract v1 through a fake HTTP client.
 void main() {
   late OnlineStatusFixture sal;
@@ -49,9 +50,10 @@ void main() {
   Completer<void>? holdGet;
 
   final menuButton = find.byKey(const ValueKey('network-menu-button'));
-  final row = find.byKey(const ValueKey('send-from-row'));
+  final line = find.byKey(const ValueKey('send-from-line'));
+  final edit = find.byKey(const ValueKey('send-from-edit'));
   final automatic = find.byKey(const ValueKey('send-from-automatic'));
-  final emailRow = find.byKey(const ValueKey('send-from-$_email'));
+  final emailItem = find.byKey(const ValueKey('send-from-$_email'));
 
   Map<String, Object?> v1({
     String? sendFrom = _phone,
@@ -105,170 +107,161 @@ void main() {
   });
   tearDown(() => tearDownFakeChatList(sal.client));
 
-  Future<void> openMenu(WidgetTester tester) async {
-    await sal.show(tester, const ChatPage(roomId: '!imsg:x'));
-    await tester.tap(menuButton);
-    await sal.settle(tester);
-  }
-
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.tap(finder);
     await sal.settle(tester);
   }
 
-  List<String> methods() => [for (final r in requests) r.method];
-
-  testWidgets('shows the address and why, without asking the bridge', (
-    tester,
-  ) async {
-    setHandles(v1());
-    await openMenu(tester);
-    expect(find.text('Send from $_shown'), findsOneWidget);
-    expect(find.text('The number Sal wrote to'), findsOneWidget);
-    expect(requests, isEmpty);
-  });
-
-  for (final (content, why) in [
-    (
-      v1(sendFrom: _email, reason: 'chosen', chosenBy: 'apple_device'),
-      'Chosen on your iPhone or Mac',
-    ),
-    (
-      v1(sendFrom: _email, reason: 'chosen', chosenBy: 'client'),
-      'You chose this',
-    ),
-    (v1(reason: 'default', addressed: null), 'Your default address'),
-    (v1(sendFrom: _email, addressed: _email), 'The address Sal wrote to'),
-  ]) {
-    testWidgets('says why: $why', (tester) async {
-      setHandles(content);
-      await openMenu(tester);
-      expect(find.text(why), findsOneWidget);
-    });
+  Future<void> openMenu(WidgetTester tester) async {
+    await sal.show(tester, const ChatPage(roomId: '!imsg:x'));
+    await tap(tester, menuButton);
   }
 
-  testWidgets('on a phone the submenu takes the menu\'s place; picking the '
-      'email PUTs it', (tester) async {
+  List<String> methods() => [for (final r in requests) r.method];
+
+  /// Whether a semantics node's label says [text], as the "From" line's
+  /// does with why.
+  Finder spoken(String text) =>
+      find.bySemanticsLabel(RegExp(RegExp.escape(text)));
+
+  testWidgets('the selected iMessage row says where replies come from, with '
+      'Edit, without asking the bridge', (tester) async {
     setHandles(v1());
+    final semantics = tester.ensureSemantics();
     await openMenu(tester);
-    await tap(tester, row);
-    expect(find.text('Add network'), findsNothing);
-    expect(find.text('Automatic'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('network-!imsg:x')),
+        matching: find.text('From $_shown'),
+      ),
+      findsOneWidget,
+    );
+    expect(edit, findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    // No row of its own.
+    expect(find.byKey(const ValueKey('send-from-row')), findsNothing);
+    expect(spoken('From $_shown. The number Sal wrote to'), findsOneWidget);
+    expect(find.byTooltip('The number Sal wrote to'), findsOneWidget);
+    expect(requests, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('only under the selected network', (tester) async {
+    setHandles(v1());
+    sal.link(sendVia: '!xbox:x');
+    await sal.show(tester, const ChatPage(roomId: '!imsg:x', contactId: 'c_1'));
+    await tap(tester, menuButton);
+    expect(find.byKey(const ValueKey('network-!xbox:x')), findsOneWidget);
+    expect(line, findsNothing);
+    // The row itself still picks the network.
+    await tap(tester, find.byKey(const ValueKey('network-!imsg:x')));
+    await tap(tester, menuButton);
+    expect(line, findsOneWidget);
+    // Past the merge suggestions the switch scheduled.
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Edit opens a dropdown under it; picking the email PUTs it, '
+      'updates the line and keeps the network menu open', (tester) async {
+    setHandles(v1());
+    putAnswer = http.Response(
+      jsonEncode(v1(sendFrom: _email, reason: 'chosen', chosenBy: 'client')),
+      200,
+    );
+    await openMenu(tester);
+    await tap(tester, edit);
+    expect(automatic, findsOneWidget);
     expect(find.text('The address Sal writes to'), findsOneWidget);
     expect(find.text('Sal wrote to this'), findsOneWidget);
     expect(
       find.descendant(of: automatic, matching: find.byIcon(Icons.check)),
       findsOneWidget,
     );
-    await tap(tester, emailRow);
+    expect(
+      tester.getRect(automatic).top,
+      greaterThanOrEqualTo(tester.getRect(edit).bottom),
+    );
+    await tap(tester, emailItem);
     expect(methods(), ['PUT']);
     expect(requests.single.url.pathSegments, _path);
     expect(requests.single.headers['Authorization'], 'Bearer token');
     expect(jsonDecode(requests.single.body), {'send_from': _email});
-    expect(find.text('Automatic'), findsNothing);
+    expect(automatic, findsNothing);
+    expect(find.text('Add network'), findsOneWidget);
+    expect(find.text('From gray@example.com'), findsOneWidget);
   });
 
   testWidgets('Automatic clears a chosen address; picking the current choice '
       'asks nothing', (tester) async {
     setHandles(v1(sendFrom: _email, reason: 'chosen', chosenBy: 'client'));
     await openMenu(tester);
-    await tap(tester, row);
+    await tap(tester, edit);
     expect(
-      find.descendant(of: emailRow, matching: find.byIcon(Icons.check)),
+      find.descendant(of: emailItem, matching: find.byIcon(Icons.check)),
       findsOneWidget,
     );
-    await tap(tester, emailRow);
+    await tap(tester, emailItem);
     expect(requests, isEmpty);
-    await tester.tap(menuButton);
-    await sal.settle(tester);
-    await tap(tester, row);
+    await tap(tester, edit);
     await tap(tester, automatic);
     expect(methods(), ['PUT']);
     expect(jsonDecode(requests.single.body), {'send_from': null});
   });
 
-  testWidgets('the back row opens the network menu again', (tester) async {
-    setHandles(v1());
-    await openMenu(tester);
-    await tap(tester, row);
-    await tap(tester, find.text('Send from'));
-    expect(find.text('Add network'), findsOneWidget);
-    expect(find.text('Send from $_shown'), findsOneWidget);
-  });
-
-  testWidgets('with a mouse the submenu cascades beside the menu, and a pick '
-      'closes both', (tester) async {
+  testWidgets('with a mouse the dropdown opens under Edit too', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    setHandles(v1());
-    await sal.show(tester, const ChatPage(roomId: '!imsg:x'));
-    // A desktop window.
-    tester.view.physicalSize = const Size(1100 * 2, 800 * 2);
-    await sal.settle(tester);
-    await tap(tester, menuButton);
-    await tap(tester, row);
-    expect(find.text('Add network'), findsOneWidget);
-    expect(find.text('Automatic'), findsOneWidget);
-    final menuRow = tester.getRect(row);
-    final submenu = tester.getRect(automatic);
-    // Beside the row, not over it: to its left, or its right when the left
-    // has no room.
-    expect(
-      submenu.right <= menuRow.left || submenu.left >= menuRow.right,
-      isTrue,
-      reason: 'submenu $submenu, row $menuRow',
-    );
-    expect(submenu.top, moreOrLessEquals(menuRow.top, epsilon: 1));
-    await tap(tester, emailRow);
-    expect(jsonDecode(requests.single.body), {'send_from': _email});
-    expect(find.text('Add network'), findsNothing);
-    expect(find.text('Automatic'), findsNothing);
-    debugDefaultTargetPlatformOverride = null;
-  });
-
-  testWidgets('with a mouse in a window too narrow to cascade, the submenu '
-      'takes the menu\'s place', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    setHandles(v1());
-    await openMenu(tester);
-    await tap(tester, row);
-    expect(find.text('Add network'), findsNothing);
-    expect(find.text('Automatic'), findsOneWidget);
-    await tap(tester, emailRow);
-    expect(jsonDecode(requests.single.body), {'send_from': _email});
-    debugDefaultTargetPlatformOverride = null;
+    try {
+      setHandles(v1());
+      await sal.show(tester, const ChatPage(roomId: '!imsg:x'));
+      tester.view.physicalSize = const Size(1100 * 2, 800 * 2);
+      await sal.settle(tester);
+      await tap(tester, menuButton);
+      await tap(tester, edit);
+      expect(
+        tester.getRect(automatic).top,
+        greaterThanOrEqualTo(tester.getRect(edit).bottom),
+      );
+      await tap(tester, emailItem);
+      expect(jsonDecode(requests.single.body), {'send_from': _email});
+    } finally {
+      // Put back before the test ends, which checks it.
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('with no state event it asks the bridge as the menu opens, '
-      'saying Not known yet until it answers', (tester) async {
+      'saying it is checking until it answers', (tester) async {
     holdGet = Completer();
     await openMenu(tester);
     expect(methods(), ['GET']);
     expect(requests.single.url.pathSegments, _path);
-    expect(find.text('Not known yet'), findsOneWidget);
+    expect(find.text('From: checking…'), findsOneWidget);
+    expect(edit, findsNothing);
     holdGet!.complete();
     await sal.settle(tester);
-    expect(find.text('Send from $_shown'), findsOneWidget);
+    expect(find.text('From $_shown'), findsOneWidget);
+    expect(edit, findsOneWidget);
     // The answer stands: opening again asks nothing.
     await tester.tapAt(Offset.zero);
     await sal.settle(tester);
-    await tester.tap(menuButton);
-    await sal.settle(tester);
+    await tap(tester, menuButton);
     expect(methods(), ['GET']);
   });
 
-  testWidgets('a bridge that is not connected leaves it Not known yet and '
-      'closed', (tester) async {
+  testWidgets('a bridge that is not connected leaves it not known, without '
+      'Edit', (tester) async {
     getAnswer = http.Response(
       jsonEncode({'errcode': 'NET.GRAYSONS.IMESSAGE.NOT_CONNECTED'}),
       503,
     );
     await openMenu(tester);
-    expect(find.text('Not known yet'), findsOneWidget);
-    await tap(tester, row);
-    expect(find.text('Automatic'), findsNothing);
+    expect(find.text('From: not known yet'), findsOneWidget);
+    expect(edit, findsNothing);
   });
 
-  testWidgets('an SMS chat shows its address, disabled', (tester) async {
+  testWidgets('an SMS chat shows its address without Edit, and says why', (
+    tester,
+  ) async {
     setHandles(
       v1(
         sendFrom: _email,
@@ -279,21 +272,19 @@ void main() {
         available: const [_email],
       ),
     );
+    final semantics = tester.ensureSemantics();
     await openMenu(tester);
-    expect(find.text('Send from gray@example.com'), findsOneWidget);
-    expect(find.text("SMS chats can't change this"), findsOneWidget);
+    expect(find.text('From gray@example.com'), findsOneWidget);
+    expect(edit, findsNothing);
     expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
-      findsNothing,
+      spoken("From gray@example.com. SMS chats can't change this"),
+      findsOneWidget,
     );
-    await tap(tester, row);
-    expect(find.text('Automatic'), findsNothing);
     expect(requests, isEmpty);
+    semantics.dispose();
   });
 
-  testWidgets('a 409 says why, asks again, and the row turns disabled', (
-    tester,
-  ) async {
+  testWidgets('a 409 says why, asks again, and Edit goes', (tester) async {
     setHandles(v1());
     putAnswer = http.Response(
       jsonEncode({'errcode': 'NET.GRAYSONS.IMESSAGE.NOT_CHANGEABLE'}),
@@ -301,8 +292,8 @@ void main() {
     );
     getAnswer = http.Response(jsonEncode(v1(changeable: false)), 200);
     await openMenu(tester);
-    await tap(tester, row);
-    await tap(tester, emailRow);
+    await tap(tester, edit);
+    await tap(tester, emailItem);
     expect(methods(), ['PUT', 'GET']);
     expect(
       find.text(
@@ -310,14 +301,11 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(menuButton);
-    await sal.settle(tester);
-    expect(find.text("This chat can't change this"), findsOneWidget);
-    await tap(tester, row);
-    expect(find.text('Automatic'), findsNothing);
+    expect(find.text('From $_shown'), findsOneWidget);
+    expect(edit, findsNothing);
   });
 
-  testWidgets('a group has no Send from row and asks nothing', (tester) async {
+  testWidgets('a group has no From line and asks nothing', (tester) async {
     final group = addFakeChat(sal.client, '!grp:x', 'Game night');
     addFakeBridge(group);
     group.setMessages(const ['who is hosting?'], partner: _salGhost);
@@ -325,7 +313,7 @@ void main() {
     await sal.show(tester, const ChatPage(roomId: '!grp:x'));
     await tap(tester, menuButton);
     expect(find.text('Add network'), findsOneWidget);
-    expect(row, findsNothing);
+    expect(line, findsNothing);
     expect(requests, isEmpty);
   });
 }

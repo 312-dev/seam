@@ -314,24 +314,25 @@ composer keeps the message.
   address, or no answer shows a snackbar and sends nothing.
 - Send from (`lib/pages/chat/send_from_menu.dart`): in an iMessage direct
   chat (`isIMessageDirectChat`: one-to-one, its ghost an `@imessage_` one)
-  the network menu has a "Send from (404) 555-0112" row under the networks,
-  its second line saying why: "The number Sal wrote to" (or "The address"
-  for an email), "Chosen on your iPhone or Mac", "You chose this" or "Your
+  the network menu's checked iMessage row has a third line, "From (404)
+  555-0112" (`SendFromLine`), with a compact "Edit" text button at its end.
+  Why it sends from there is the line's tooltip and part of its semantics
+  label, not shown: "The number Sal wrote to" (or "The address" for an
+  email), "Chosen on your iPhone or Mac", "You chose this" or "Your
   default address". With no state event yet (a direct chat gets one on the
-  first change or the first message sent from Matrix) it asks the bridge
-  as the menu opens, `GET` on the same path, reading "Not known yet" until
-  it answers or while the bridge is not connected (503), and "Couldn't
-  check: ..." for any other error; the answer stands until a state event
-  comes. A tap opens the "Send from" submenu: "Automatic" (the address the
-  person writes to), then each of the user's addresses (`available`), the
-  current choice checked. On a phone it takes the menu's place, with a back
-  row; with a mouse it cascades to the menu's left (its right when the
-  left has no room, the menu's place when neither side has). Picking sends the `PUT`
-  with that address, or `null` for Automatic, behind a loading dialog; a
-  failure shows "Couldn't change the address: ...", and a 409 asks the
-  bridge again so the row turns disabled. An SMS chat shows the row
-  disabled with "SMS chats can't change this"; a group has no row and asks
-  nothing, since a group always sends from the account's address.
+  first change or the first message sent from Matrix) it asks the bridge as
+  the menu opens, `GET` on the same path, reading "From: checking…" until
+  it answers and "From: not known yet" when it cannot tell (the reason in
+  the tooltip); the answer stands until a state event comes. Edit opens a
+  dropdown under it: "Automatic" (the address the person writes to), then
+  each of the user's addresses (`available`) with a phone or mail icon, the
+  current choice checked. A pick sends the `PUT` with that address, or
+  `null` for Automatic, with a small progress ring in Edit's place, and the
+  line follows; the network menu stays open. A failure shows "Couldn't
+  change the address: ...", and after a 409 the bridge is asked again, so
+  Edit goes. An SMS chat shows its address without Edit ("SMS chats can't
+  change this" in the tooltip); a group has no line and asks nothing,
+  since a group always sends from the account's address.
 - Asked from the chat's send (text, attachments, keyboard-inserted GIFs,
   effects), voice messages, stickers, and New chat's send. Never asked,
   so never held up: a reply from a notification (Android, which Android
@@ -1172,10 +1173,10 @@ The share sheet:
   `merged_network_menu.dart`): each network with its logo, name and who it
   reaches there (the phone number, email address or name Chat details
   shows, or a group's number of people), the current one checked and the
-  contact's default marked "Default"; when the next message goes to an
-  iMessage direct chat, a "Send from" row (see "Send from" under "Send
-  warnings"); then "Add network", which opens the sheet to join another
-  chat. Picking a network switches to it, keeps it
+  contact's default marked "Default", the checked one, when it is an
+  iMessage direct chat, with a third line saying the user's address it
+  sends from and an Edit button (see "Send from" under "Send warnings");
+  then "Add network", which opens the sheet to join another chat. Picking a network switches to it, keeps it
   as the contact's network, and counts as chosen on purpose for the
   network warning (see "Send warnings"). With exactly two networks a long
   press flips straight to the other one, with a selection tick

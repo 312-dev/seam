@@ -40,7 +40,8 @@ class NetworkSubject {
 }
 
 /// Why a request about the address a chat sends from failed, as a reason
-/// the snackbars and the "Send from" row put after a colon.
+/// the snackbars put after a colon and the "From" line gives as its
+/// tooltip.
 String sendFromFailureReason(L10n l10n, SendFromException e) =>
     switch (e.failure) {
       SendFromFailure.refused => l10n.sendFromAddressRefused,

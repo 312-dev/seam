@@ -2,41 +2,18 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:math' as math;
-
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/utils/send_warning/handles.dart';
 import 'package:fluffychat/utils/send_warning/send_warnings.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// What the network menu returns when its "Send from" row is tapped on a
-/// phone, where the submenu takes the menu's place. No room ID looks like
-/// it, as those start with "!".
-const sendFromChoice = 'send-from';
-
-/// What the network menu returns for a pick in the cascading "Send from"
-/// submenu on desktop: this prefix, then the pick (see
-/// [showSendFromSubmenu]).
-const _pickedPrefix = 'send-from:';
-
-/// The pick in a network menu's answer [value], when it is one.
-String? sendFromPickOf(String? value) =>
-    value != null && value.startsWith(_pickedPrefix)
-    ? value.substring(_pickedPrefix.length)
-    : null;
-
-/// The widest the "Send from" submenu grows.
-const _submenuMaxWidth = 280.0;
-
-/// The submenu's "Automatic" pick, which clears a chosen address.
+/// The dropdown's "Automatic" pick, which clears a chosen address.
 const automaticSendFrom = 'automatic';
 
-/// The line under the "Send from" row saying why the chat sends from
-/// [state]'s address, [name] being the other person.
+/// Why the chat sends from [state]'s address, [name] being the other
+/// person: the "From" line's tooltip and part of its semantics label.
 String sendFromWhy(L10n l10n, HandleState state, String name) {
   if (!state.changeable) {
     return state.sms ? l10n.sendFromSmsFixed : l10n.sendFromFixed;
@@ -55,43 +32,45 @@ String sendFromWhy(L10n l10n, HandleState state, String name) {
   };
 }
 
-/// The network menu's "Send from" row for an iMessage direct chat [room]
-/// with [name]: "Send from (555) 010-0001" over why (see [sendFromWhy]),
-/// then a chevron when it can be switched. With no state event yet it asks
-/// the bridge ([HandleSource.fetch]) as the menu opens, reading "Send
-/// from", "Not known yet" until it answers or when the bridge is not
-/// connected. A chat that cannot switch (SMS) shows the row disabled.
+/// The third line of the selected iMessage network's row in the network
+/// menu, for an iMessage direct chat [room] with [name]: "From (555)
+/// 010-0001", why in its tooltip and semantics label (see [sendFromWhy]),
+/// then a compact "Edit" text button at its end when the chat can switch.
+/// [height] high.
 ///
-/// A tap opens the "Send from" submenu ([showSendFromSubmenu]): with a
-/// mouse it cascades to the menu's side, and a pick closes both, the menu
-/// answering it (see [sendFromPickOf]); on a phone, or in a window with no
-/// room beside the menu, the menu closes with [sendFromChoice] and its
-/// opener shows the submenu in its place.
-class SendFromMenuEntry extends PopupMenuEntry<String> {
+/// With no state event yet it asks the bridge ([HandleSource.fetch]) as the
+/// menu opens, reading "From: checking…" until it answers and "From: not
+/// known yet" when it cannot tell (the reason in the tooltip). An SMS chat
+/// shows its address without Edit.
+///
+/// Edit opens a dropdown under it ([showSendFromDropdown]); a pick switches
+/// the address through the bridge and the line follows, the network menu
+/// staying open, as a field inside a panel does. A failure shows a
+/// snackbar; after a 409 the bridge is asked again, so Edit goes.
+class SendFromLine extends StatefulWidget {
   final Room room;
   final String name;
   final HandleSource source;
 
-  const SendFromMenuEntry({
+  const SendFromLine({
     required this.room,
     required this.name,
     required this.source,
     super.key,
   });
 
-  @override
-  double get height => MenuRows.twoLineHeight;
+  static const double height = 28;
 
   @override
-  bool represents(String? value) => false;
-
-  @override
-  State<SendFromMenuEntry> createState() => _SendFromMenuEntryState();
+  State<SendFromLine> createState() => _SendFromLineState();
 }
 
-class _SendFromMenuEntryState extends State<SendFromMenuEntry> {
+class _SendFromLineState extends State<SendFromLine> {
   HandleState? _state;
   SendFromException? _failure;
+  bool _checking = false;
+  bool _switching = false;
+  final _edit = GlobalKey();
 
   @override
   void initState() {
@@ -101,150 +80,144 @@ class _SendFromMenuEntryState extends State<SendFromMenuEntry> {
   }
 
   Future<void> _fetch() async {
+    _checking = true;
     try {
       final state = await widget.source.fetch(widget.room);
       if (mounted) setState(() => _state = state);
     } on SendFromException catch (e) {
       Logs().w('Could not read the send-from address of ${widget.room.id}', e);
       if (mounted) setState(() => _failure = e);
+    } finally {
+      _checking = false;
     }
   }
 
-  Future<void> _open(HandleState state) async {
-    final box = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final row = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
-    // A cascade needs room for the submenu on one side of the menu.
-    final fits =
-        row.left - 4 >= _submenuMaxWidth ||
-        row.right + 4 + _submenuMaxWidth <= overlay.size.width;
-    if (!MenuRows.forPointer || !fits) {
-      Navigator.of(context).pop(sendFromChoice);
-      return;
-    }
-    final picked = await showSendFromSubmenu(
-      context,
+  Future<void> _openDropdown(HandleState state) async {
+    final pick = await showSendFromDropdown(
+      _edit.currentContext!,
       state: state,
       name: widget.name,
-      beside: row,
     );
-    if (picked == null || !mounted) return;
-    Navigator.of(context).pop('$_pickedPrefix$picked');
+    if (pick == null || !mounted) return;
+    final address = pick == automaticSendFrom ? null : pick;
+    final current = state.sendFrom;
+    final unchanged = address == null
+        ? state.automatic
+        : !state.automatic && current != null && sameHandle(current, address);
+    if (unchanged) return;
+    setState(() => _switching = true);
+    try {
+      final now = await widget.source.setSendFrom(widget.room, address);
+      if (mounted) setState(() => _state = now);
+    } on SendFromException catch (e) {
+      Logs().w('The bridge did not switch ${widget.room.id} to $pick: $e');
+      if (!mounted) return;
+      final l10n = L10n.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.sendFromChangeFailed(sendFromFailureReason(l10n, e)),
+          ),
+        ),
+      );
+      // After a 409 the source has asked again and knows it is fixed.
+      setState(() => _state = widget.source.stateOf(widget.room) ?? _state);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final state = _state;
     final failure = _failure;
     final send = state?.sendFrom;
-    final enabled = state != null && send != null && state.changeable;
-    final String label;
-    final String subtitle;
+    final String text;
+    final String? why;
     if (state != null && send != null) {
-      label = l10n.sendFromAddress(displayHandle(send));
-      subtitle = sendFromWhy(l10n, state, widget.name);
+      text = l10n.sendFromLine(displayHandle(send));
+      why = sendFromWhy(l10n, state, widget.name);
+    } else if (_checking || (state == null && failure == null)) {
+      text = l10n.sendFromChecking;
+      why = null;
     } else {
-      label = l10n.sendFrom;
-      subtitle =
-          failure == null || failure.failure == SendFromFailure.notConnected
-          ? l10n.sendFromNotKnownYet
-          : l10n.sendFromCheckFailed(sendFromFailureReason(l10n, failure));
+      text = l10n.sendFromUnknown;
+      why = failure == null ? null : sendFromFailureReason(l10n, failure);
     }
-    return InkWell(
-      key: const ValueKey('send-from-row'),
-      onTap: enabled ? () => _open(state) : null,
-      child: Container(
-        height: MenuRows.twoLineHeight,
-        padding: MenuRows.padding,
-        alignment: AlignmentDirectional.centerStart,
-        child: DefaultTextStyle(
-          style: theme.textTheme.labelLarge!.copyWith(color: colors.onSurface),
-          child: MenuRowContent(
-            label: label,
-            leading: Icon(
-              Icons.outbox_outlined,
-              color: enabled
-                  ? colors.onSurfaceVariant
-                  : colors.onSurfaceVariant.withValues(alpha: 0.38),
-            ),
-            subtitle: subtitle,
-            // Keeps the row as wide as the networks' rows above it.
-            trailing: SizedBox(
-              width: 24,
-              child: enabled
-                  ? Icon(
-                      Icons.chevron_right,
-                      size: 20,
-                      color: colors.onSurfaceVariant,
-                    )
-                  : null,
+    final canEdit = state != null && send != null && state.changeable;
+    final label = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    return SizedBox(
+      height: SendFromLine.height,
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              key: const ValueKey('send-from-line'),
+              container: true,
+              label: why == null ? text : '$text. $why',
+              excludeSemantics: true,
+              child: why == null ? label : Tooltip(message: why, child: label),
             ),
           ),
-        ),
+          if (_switching)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(start: 8, end: 8),
+              child: SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else if (canEdit)
+            Tooltip(
+              message: l10n.sendFromEditTooltip,
+              child: TextButton(
+                key: _edit,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(0, SendFromLine.height),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: theme.textTheme.labelMedium,
+                ),
+                onPressed: () => _openDropdown(state),
+                child: KeyedSubtree(
+                  key: const ValueKey('send-from-edit'),
+                  child: Text(l10n.edit),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Opens the "Send from" submenu for [state], [name] being the other
-/// person: "Automatic", the address they write to, then each of the user's
-/// addresses the chat can send from, the current choice checked: Automatic
-/// unless an address was chosen. With [beside], the "Send from" row's
-/// rectangle, it cascades to the left of the menu it is in, or to its
-/// right when the left has no room, its first row level with that one; without, it opens where the network menu did, for
-/// [anchorContext]'s widget, with a back row first.
+/// Opens the dropdown of addresses under [anchorContext]'s widget, the
+/// "From" line's Edit button, lined up with its end: "Automatic", the
+/// address [name] writes to, then each of the user's addresses the chat
+/// can send from ([HandleState.available]) with a phone or mail icon, the
+/// current choice checked: Automatic unless an address was chosen.
 ///
-/// Returns [automaticSendFrom], an address, "back" for the back row, or
-/// null when dismissed.
-Future<String?> showSendFromSubmenu(
+/// Returns [automaticSendFrom], an address, or null when dismissed.
+Future<String?> showSendFromDropdown(
   BuildContext anchorContext, {
   required HandleState state,
   required String name,
-  Rect? beside,
 }) {
   final l10n = L10n.of(anchorContext);
-  final cascade = beside != null;
-  final menuHeight = MenuRows.menuHeight(
-    cascade ? 0 : 1,
-    twoLineRows: 1 + state.available.length,
-    dividers: cascade ? 0 : 1,
-  );
-  final RelativeRect position;
-  if (beside != null) {
-    final overlay =
-        Overlay.of(anchorContext).context.findRenderObject()! as RenderBox;
-    final top = beside.top - MenuRows.menuPadding;
-    // Left of the menu, its right edge 4 dp from the menu's left edge,
-    // when its widest fits there; else right of the menu, 4 dp from its
-    // right edge. showMenu grows a menu leftward from [RelativeRect.right]
-    // when [RelativeRect.left] is the larger, else rightward from
-    // [RelativeRect.left]; the side not used is set just past the other so
-    // the direction holds wherever the network menu is.
-    final width = overlay.size.width;
-    if (beside.left - 4 >= _submenuMaxWidth) {
-      final right = width - (beside.left - 4);
-      position = RelativeRect.fromLTRB(
-        math.max(beside.left - 4, right + 1),
-        top,
-        right,
-        0,
-      );
-    } else {
-      final left = beside.right + 4;
-      position = RelativeRect.fromLTRB(
-        left,
-        top,
-        math.max(width - left, left + 1),
-        0,
-      );
-    }
-  } else {
-    position = networkMenuPosition(anchorContext, menuHeight);
-  }
+  final box = anchorContext.findRenderObject()! as RenderBox;
+  final overlay =
+      Overlay.of(anchorContext).context.findRenderObject()! as RenderBox;
+  final button = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
   final current = state.sendFrom;
   Widget check(BuildContext context, bool on) => SizedBox(
     width: 24,
@@ -259,16 +232,16 @@ Future<String?> showSendFromSubmenu(
   return showMenu<String>(
     context: anchorContext,
     requestFocus: false,
-    position: position,
-    constraints: const BoxConstraints(
-      minWidth: 200,
-      maxWidth: _submenuMaxWidth,
+    // 4 dp under the button; showMenu lines the dropdown up with the
+    // button's end when that is nearer the right of the screen.
+    position: RelativeRect.fromLTRB(
+      button.left,
+      button.bottom + 4,
+      overlay.size.width - button.right,
+      0,
     ),
+    constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
     items: [
-      if (!cascade) ...[
-        menuRow(value: 'back', label: l10n.sendFrom, icon: Icons.arrow_back),
-        const PopupMenuDivider(height: MenuRows.dividerHeight),
-      ],
       PopupMenuItem(
         key: const ValueKey('send-from-automatic'),
         value: automaticSendFrom,
@@ -312,48 +285,5 @@ Future<String?> showSendFromSubmenu(
           ),
         ),
     ],
-  );
-}
-
-/// Makes [room] send as [pick] from [showSendFromSubmenu] asks, behind a
-/// loading dialog: an address, or [automaticSendFrom]. Nothing is asked
-/// when [pick] is already [state]'s choice. A failure shows a snackbar.
-Future<void> applySendFrom(
-  BuildContext context, {
-  required Room room,
-  required HandleSource source,
-  required HandleState state,
-  required String pick,
-}) async {
-  final address = pick == automaticSendFrom ? null : pick;
-  final current = state.sendFrom;
-  final unchanged = address == null
-      ? state.automatic
-      : !state.automatic && current != null && sameHandle(current, address);
-  if (unchanged) return;
-  final result = await showFutureLoadingDialog<SendFromException?>(
-    context: context,
-    future: () async {
-      try {
-        await source.setSendFrom(room, address);
-        return null;
-      } on SendFromException catch (e) {
-        return e;
-      }
-    },
-  );
-  final failure = result.asValue == null
-      ? const SendFromException(SendFromFailure.other)
-      : result.asValue!.value;
-  if (failure == null) return;
-  Logs().w('The bridge did not switch ${room.id} to $pick: $failure');
-  if (!context.mounted) return;
-  final l10n = L10n.of(context);
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        l10n.sendFromChangeFailed(sendFromFailureReason(l10n, failure)),
-      ),
-    ),
   );
 }

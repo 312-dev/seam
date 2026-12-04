@@ -117,8 +117,9 @@ RelativeRect networkMenuPosition(
 /// the others are shown faded, with a line saying why. With
 /// [offerAddNetwork] a divider and "Add network", the dashed plus that joins
 /// another chat to this one, end the menu; picking it returns
-/// [addNetworkChoice]. A [sendFrom] row (see `SendFromMenuEntry`) comes
-/// after the networks, under a divider.
+/// [addNetworkChoice]. A [selectedFooter] is a third line in the selected
+/// network's row, [selectedFooterHeight] high, such as the address an
+/// iMessage chat sends from (see `SendFromLine`).
 Future<String?> showMergedNetworkMenu(
   BuildContext anchorContext, {
   required List<MergedNetwork> networks,
@@ -126,15 +127,18 @@ Future<String?> showMergedNetworkMenu(
   String? defaultRoomId,
   bool locked = false,
   bool offerAddNetwork = false,
-  PopupMenuEntry<String>? sendFrom,
+  Widget? selectedFooter,
+  double selectedFooterHeight = 0,
 }) {
   final l10n = L10n.of(anchorContext);
   final theme = Theme.of(anchorContext);
-  final menuHeight = MenuRows.menuHeight(
-    (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
-    twoLineRows: networks.length + (sendFrom != null ? 1 : 0),
-    dividers: (offerAddNetwork ? 1 : 0) + (sendFrom != null ? 1 : 0),
-  );
+  final menuHeight =
+      MenuRows.menuHeight(
+        (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
+        twoLineRows: networks.length,
+        dividers: offerAddNetwork ? 1 : 0,
+      ) +
+      (selectedFooter != null ? selectedFooterHeight : 0);
   final secondLine = theme.textTheme.bodySmall?.copyWith(
     color: theme.colorScheme.onSurfaceVariant,
   );
@@ -150,7 +154,9 @@ Future<String?> showMergedNetworkMenu(
         PopupMenuItem(
           key: ValueKey('network-${network.room.id}'),
           value: network.room.id,
-          height: MenuRows.twoLineHeight,
+          height: network.room.id == selectedRoomId && selectedFooter != null
+              ? MenuRows.threeLineHeight(selectedFooterHeight)
+              : MenuRows.twoLineHeight,
           padding: MenuRows.padding,
           enabled: !locked || network.room.id == selectedRoomId,
           child: MenuRowContent(
@@ -164,6 +170,7 @@ Future<String?> showMergedNetworkMenu(
               if (networks.length > 1 && network.room.id == defaultRoomId)
                 l10n.defaultNetwork,
             ].join(' · '),
+            footer: network.room.id == selectedRoomId ? selectedFooter : null,
             // Keeps every row the same width whether or not it is checked.
             trailing: SizedBox(
               width: 24,
@@ -189,10 +196,6 @@ Future<String?> showMergedNetworkMenu(
             style: secondLine,
           ),
         ),
-      if (sendFrom != null) ...[
-        const PopupMenuDivider(height: MenuRows.dividerHeight),
-        sendFrom,
-      ],
       if (offerAddNetwork) ...[
         const PopupMenuDivider(height: MenuRows.dividerHeight),
         menuRow(

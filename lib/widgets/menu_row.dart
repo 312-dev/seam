@@ -33,6 +33,11 @@ abstract final class MenuRows {
   /// [MenuRowContent.subtitle]): 8 dp taller than [height].
   static double get twoLineHeight => height + 8;
 
+  /// A two-line row with a line of its own under that, such as one with a
+  /// compact button (see [MenuRowContent.footer]), [footerHeight] high.
+  static double threeLineHeight(double footerHeight) =>
+      twoLineHeight + footerHeight;
+
   static double get iconSize => forPointer ? 20 : 24;
 
   static const EdgeInsets padding = EdgeInsets.symmetric(horizontal: 12);
@@ -102,6 +107,11 @@ class MenuRowContent extends StatelessWidget {
   /// row is then [MenuRows.twoLineHeight] high.
   final String? subtitle;
 
+  /// A line under [subtitle], spanning the text's width, such as the
+  /// address a network sends from with its Edit button. The row is then
+  /// [MenuRows.threeLineHeight] high.
+  final Widget? footer;
+
   const MenuRowContent({
     required this.label,
     this.icon,
@@ -109,6 +119,7 @@ class MenuRowContent extends StatelessWidget {
     this.destructive = false,
     this.trailing,
     this.subtitle,
+    this.footer,
     super.key,
   }) : assert(icon != null || leading != null);
 
@@ -125,21 +136,24 @@ class MenuRowContent extends StatelessWidget {
       style: color == null ? null : TextStyle(color: color),
     );
     final subtitle = this.subtitle;
-    final text = subtitle == null
+    final footer = this.footer;
+    final text = subtitle == null && footer == null
         ? labelText
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               labelText,
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: color ?? colors.onSurfaceVariant,
+              if (subtitle != null)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: color ?? colors.onSurfaceVariant,
+                  ),
                 ),
-              ),
+              ?footer,
             ],
           );
     return Row(
