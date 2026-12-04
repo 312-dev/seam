@@ -8,8 +8,9 @@
 // LinuxTitleBar drawn) over the chat list, light and dark, to
 // build/linux_title_bar_built/layouts_<theme>.png: Ubuntu's layout
 // (":minimize,maximize,close"), GNOME's ("appmenu:close") and the buttons at
-// the left ("close,minimize,maximize:"), each two columns wide and one
-// column narrow, and the Ubuntu layout maximized.
+// the left ("close,minimize,maximize:", and close alone), each two columns
+// wide and one column narrow, normal and maximized. Buttons at the left sit
+// over the rail's column, its tiles starting below the bar.
 //
 //   flutter test test/mockups/linux_title_bar_built_test.dart
 
@@ -20,6 +21,7 @@ import 'dart:ui' as ui;
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
+import 'package:fluffychat/pages/chat_list/navi_rail_item.dart';
 import 'package:fluffychat/utils/linux_title_bar.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell_ffi.dart';
@@ -206,25 +208,66 @@ void main() {
     testWidgets('layouts, $name', (tester) async {
       addTearDown(tester.view.reset);
       final rows = <(String, img.Image)>[];
-      for (final (layout, isMaximized) in [
-        (':minimize,maximize,close', false),
-        (':minimize,maximize,close', true),
-        ('appmenu:close', false),
-        ('close,minimize,maximize:', false),
+      for (final layout in [
+        ':minimize,maximize,close',
+        'appmenu:close',
+        'close,minimize,maximize:',
+        'close:',
       ]) {
-        maximized = isMaximized;
-        LinuxTitleBar.settings.value = LinuxTitleBarSettings(
-          layout: WindowControlLayout.parse(layout),
-        );
-        for (final width in [1000.0, 560.0]) {
-          // A new tree, so the buttons read whether the window is maximized.
-          await tester.pumpWidget(const SizedBox());
-          await show(tester, brightness, Size(width, 160));
-          expect(tester.takeException(), isNull, reason: '$layout $width');
-          rows.add((
-            '"$layout"${isMaximized ? ' maximized' : ''}, ${width.round()} wide',
-            await capture(tester, WindowsChrome.height + 24),
-          ));
+        for (final isMaximized in [false, true]) {
+          maximized = isMaximized;
+          LinuxTitleBar.settings.value = LinuxTitleBarSettings(
+            layout: WindowControlLayout.parse(layout),
+          );
+          for (final width in [1000.0, 560.0]) {
+            // A new tree, so the buttons read whether the window is maximized.
+            await tester.pumpWidget(const SizedBox());
+            await show(tester, brightness, Size(width, 160));
+            expect(tester.takeException(), isNull, reason: '$layout $width');
+            final start = find.byKey(const ValueKey('start window buttons'));
+            if (start.evaluate().isNotEmpty) {
+              final buttons = tester.getRect(start);
+              final title = tester.getRect(find.byKey(const ValueKey('title')));
+              final reason = '$layout $width';
+              // In the window's corner, before the title.
+              expect(buttons.top, 0, reason: reason);
+              expect(
+                buttons.right,
+                lessThanOrEqualTo(title.left),
+                reason: reason,
+              );
+              if (width > FluffyThemes.columnWidth * 2) {
+                // Clear of the rail's tiles, which start below the bar, and
+                // centred over the rail's column when they fit in it; wider,
+                // they widen the corner cell from the window's edge.
+                final rail = tester.getRect(find.byType(NaviRailItem).first);
+                final controls = tester.getRect(
+                  find.descendant(
+                    of: start,
+                    matching: find.byType(LinuxWindowControls),
+                  ),
+                );
+                expect(
+                  rail.top,
+                  greaterThanOrEqualTo(buttons.bottom),
+                  reason: reason,
+                );
+                expect(
+                  controls.left + controls.right,
+                  buttons.width + LinuxWindowControls.edgeInset <= rail.width
+                      ? closeTo(rail.left + rail.right, 1)
+                      : buttons.width + LinuxWindowControls.edgeInset,
+                  reason: reason,
+                );
+              } else {
+                expect(buttons.left, 0, reason: reason);
+              }
+            }
+            rows.add((
+              '"$layout"${isMaximized ? ' maximized' : ''}, ${width.round()} wide',
+              await capture(tester, WindowsChrome.height + 64),
+            ));
+          }
         }
       }
       write('layouts_$name', sheet(rows, dark: dark));

@@ -719,8 +719,11 @@ class _TrayEvents with tray.TrayListener {
 /// (see [searchWidth]), the account button and the window buttons at the
 /// right. On Linux the window buttons are GNOME's, at the ends the
 /// desktop's layout puts them ([LinuxWindowControls]); buttons at the start
-/// come before the title. In column mode the bar starts after the chat
-/// list's rail, which runs up beside it; otherwise it spans the window.
+/// sit in the window's top left corner, before the title. The bar spans the
+/// window, except in column mode with no buttons at the start: then it
+/// starts after the chat list's rail, which runs up beside it. With buttons
+/// at the start they sit over the rail's column and the rail starts below
+/// the bar.
 /// Empty parts of the bar move the window, and a double click there
 /// maximises or restores it (on Linux, does what the desktop's title bar
 /// settings say, see [WindowMoveArea]). [child] fills the whole window,
@@ -766,6 +769,10 @@ class WindowsChrome extends StatefulWidget {
   static double get startButtonsWidth => LinuxTitleBar.drawn
       ? LinuxWindowControls.widthOf(LinuxTitleBar.settings.value.layout.start)
       : 0;
+
+  /// Changes when the window buttons move between the bar's ends: on Linux,
+  /// with the desktop's layout.
+  static Listenable get buttonsChanged => LinuxTitleBar.settings;
 
   /// The width the window buttons take at the bar's end: Windows' three.
   static double get endButtonsWidth => LinuxTitleBar.drawn
@@ -1138,12 +1145,21 @@ class _TitleBarState extends State<_TitleBar>
         final signedIn =
             !seeThrough && (list != null || (client?.isLogged() ?? false));
         // In column mode the chat list's rail runs up through the band, so
-        // the bar, and the part of it that moves the window, start after it.
+        // the bar, and the part of it that moves the window, start after it
+        // (unless window buttons sit over the rail's column, below).
         final barLeft = list != null && FluffyThemes.isColumnModeByWidth(width)
             ? FluffyThemes.navRailWidth
             : 0.0;
-        // Window buttons at the bar's start come before its title.
-        final startInset = WindowsChrome.startButtonsWidth;
+        // Window buttons at the bar's start sit in the window's top left
+        // corner, and the title comes after them. With the rail showing they
+        // are centred over its column, its tiles starting below the bar (see
+        // ChatListView); buttons wider than the rail widen that corner cell
+        // alone, keeping the same inset on both sides of them.
+        final startButtons = WindowsChrome.startButtonsWidth;
+        final startCell = startButtons > 0 && barLeft > 0
+            ? math.max(barLeft, startButtons + LinuxWindowControls.edgeInset)
+            : barLeft + startButtons;
+        final startInset = startCell - barLeft;
         final left = barLeft + startInset;
         final searchWidth = WindowsChrome.searchWidth(
           width,
@@ -1175,7 +1191,7 @@ class _TitleBarState extends State<_TitleBar>
                     // Clear while the bar holds nothing but the window
                     // buttons, so the page shows under it.
                     Positioned(
-                      left: barLeft,
+                      left: startButtons > 0 ? 0 : barLeft,
                       top: 0,
                       right: 0,
                       bottom: 0,
@@ -1254,7 +1270,12 @@ class _TitleBarState extends State<_TitleBar>
                         key: const ValueKey('start window buttons'),
                         top: 0,
                         bottom: 0,
-                        left: barLeft,
+                        left: barLeft > 0
+                            ? (startCell -
+                                      startButtons -
+                                      LinuxWindowControls.edgeInset) /
+                                  2
+                            : 0,
                         child: WindowButtons(onDark: seeThrough, atStart: true),
                       ),
                     Positioned(

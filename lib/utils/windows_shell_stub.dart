@@ -33,6 +33,8 @@ class WindowsChrome extends StatelessWidget {
 
   static double get endButtonsWidth => 0;
 
+  static final Listenable buttonsChanged = ValueNotifier(0);
+
   static final covers = ValueNotifier<int>(0);
 
   static final seeThrough = ValueNotifier<int>(0);

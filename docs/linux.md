@@ -35,8 +35,9 @@ In the self-decorated case:
 
 - The buttons are GNOME's (libadwaita's `windowcontrols`: 24 round, faint fill, 16 symbolic
   glyph) and follow `gtk-decoration-layout`: which of minimize, maximize and close show, and at
-  which end. Buttons at the left end come before the chat list's title. A change of the setting
-  applies at once.
+  which end. Buttons at the left end sit in the window's top left corner, before the chat list's
+  title; with the spaces rail showing they sit over its column, centred while they fit in it, and
+  its tiles start below the header. A change of the setting applies at once.
 - Dragging an empty part of the header moves the window; a double, middle or right click does what
   `gtk-titlebar-double-click`, `-middle-click` and `-right-click` say (by default maximize or
   restore, nothing, and GNOME's window menu).
