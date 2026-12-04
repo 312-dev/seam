@@ -41,8 +41,14 @@ How it works: `docs/release-notes.md`.
 - Version bump rides the first release: `pubspec.yaml` stays `2.11.6+3581` until then. At release:
   set `version: 2.12.0+<build>`, date the 2.12.0 entry, tag `v2.12.0` (the update prompt reads
   CHANGELOG.md at that tag), run `scripts/release-notes build` and route the outputs.
-- Grayson approves the 2.12.0 entry in CHANGELOG.md and the release post `docs/releases/2.12.0.md`
-  (its download list assumes Play, TestFlight, Microsoft Store, the DMG and the AppImage).
+- Wording of the 2.12.0 entry and the release post approved by Grayson (2026-12-04 11:42, "wording
+  looks good"). Still open on the post: its download list must match the release workflow's real
+  asset names (coordinator sends them after the pipeline test run). The Microsoft Store line is
+  dropped until that listing is live.
+- Next, on the coordinator's go after `feat/linux-desktop` (64b3f2a2e) merges into main: rebase onto
+  main; resolve `intl_en.arb`, the self_update files, `chat_list.dart` (only UpdatePrompt and the
+  What's new banner at start) and `show_update_snackbar.dart` (both branches dismantle it); do the
+  two-line hook-up below with red-before/green-after tests; full suite on Windows; push; report.
 - Wire the direct-update prompt once `feat/linux-desktop` merges (below).
 
 ## Hook-up for lib/utils/self_update/ (do after feat/linux-desktop merges)
