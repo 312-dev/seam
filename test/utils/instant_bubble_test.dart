@@ -93,9 +93,14 @@ void main() {
       lessThan(log.indexOf(sends.first)),
       reason: 'all bubbles first',
     );
-    // Same txid through to the real event, once each, in order.
+    // Same txid through to the real event, once each. The two upload lanes
+    // call sendFileEvent as each file is ready, so the calls come in either
+    // order; the events still go in queue order (see awaitSendTurn).
     final txids = [for (final s in shows) s.split('|')[1]];
-    expect(sends.take(2).map((s) => s.split('|')[1]), txids);
+    final sentTxids = [for (final s in sends) s.split('|')[1]];
+    for (final txid in txids) {
+      expect(sentTxids.where((t) => t == txid), hasLength(1));
+    }
     expect(shown[txids.last]!.frame, frame);
     expect(shown[txids.last]!.msgType, MessageTypes.Video);
     expect(shown[txids.first]!.name, endsWith('a.jpg'));
