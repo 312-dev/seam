@@ -29,6 +29,10 @@ class MainFlutterWindow: NSWindow {
     // The media viewer's full screen (FullScreenChannel.swift).
     FullScreenChannel.attach(to: flutterViewController.engine.binaryMessenger, window: self)
 
+    // Updates of the build downloaded from the site, with Sparkle
+    // (SelfUpdateChannel.swift).
+    SelfUpdateChannel.attach(to: flutterViewController.engine.binaryMessenger)
+
     super.awakeFromNib()
   }
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>developer-id</string>
+	<key>teamID</key>
+	<string>8MRX27GBLK</string>
+	<key>signingStyle</key>
+	<string>manual</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>dev.threeonetwo.seam</key>
+		<string>Seam Developer ID</string>
+		<key>dev.threeonetwo.seam.share</key>
+		<string>Seam Share Developer ID</string>
+	</dict>
+	<key>signingCertificate</key>
+	<string>Developer ID Application: 312.dev LLC (8MRX27GBLK)</string>
+	<key>destination</key>
+	<string>export</string>
+</dict>
+</plist>
