@@ -77,8 +77,10 @@ name without lowering the build number the owner's debug install upgrades from, 
 `--build-name=1.0.0` and keep `--build-number` at or above the pubspec's.
 
 Then, for the AGPL (section 6): tag that commit (`git tag seam-v<version>`) and push the tag to
-`github.com/GraysonCAdams/fluffychat`, so the source of every published build stays reachable
-from the link in the listing and the About screen.
+`github.com/312-dev/seam`, so the source of every published build stays reachable from the link
+in the listing and the About screen. Some published builds and listings link
+`github.com/GraysonCAdams/fluffychat` for their source; that repository stays up until every
+store has shipped an update whose listing and About screen link `github.com/312-dev/seam`.
 
 Before the first upload, check the merged manifest of that build against
 `play-declarations.md`'s permission section. "Permissions in the release build" below is the list
