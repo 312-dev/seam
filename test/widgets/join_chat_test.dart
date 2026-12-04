@@ -31,6 +31,35 @@ void main() {
   // A subclass on this platform, so not by type.
   final dialog = find.byWidgetPredicate((w) => w is AlertDialog);
 
+  /// Checks that the open "Same group?" holds the two groups' [names] (with
+  /// their networks) and one line about joining, and nothing else: no
+  /// reasons, no people, no chats listed one by one (no bullets at all).
+  void expectPlainGroupQuestion(List<String> names) {
+    expect(find.text('Same group?'), findsOneWidget);
+    for (final name in names) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(
+      find.text(
+        'Their messages will show together. You can separate them later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: dialog, matching: find.text('•')), findsNothing);
+    for (final text in [
+      'names are different',
+      'No name to compare',
+      'not the same group',
+      'In both',
+      'also has',
+      'known to be in both',
+      'will be added',
+      'one conversation',
+    ]) {
+      expect(find.textContaining(text), findsNothing, reason: text);
+    }
+  }
+
   /// The networks badged on the question's two avatars, current side
   /// first, each badge checked to sit in its avatar's bottom right corner.
   List<String> dialogBadges(WidgetTester tester) {
@@ -513,8 +542,7 @@ void main() {
     await fix.search(tester, 'lake');
     await tester.tap(find.text('Add'));
     await fix.settle(tester);
-    expect(find.text('Same group?'), findsOneWidget);
-    expect(find.text('Their names are different'), findsOneWidget);
+    expectPlainGroupQuestion(['Weekend crew (iMessage)', 'Lake house (Xbox)']);
     expect(find.textContaining('phone number'), findsNothing);
     await fix.tapText(tester, 'Same group');
     expect(store.contactForRoom('!g1:x')!.rooms, ['!g1:x', '!g2:x']);
@@ -624,23 +652,17 @@ void main() {
       expect(find.text('No suggestions'), findsOneWidget);
     });
 
-    testWidgets('the question says who is in both and who is not', (
+    testWidgets('the question names the two groups and nothing more', (
       tester,
     ) async {
       await squadAndXbox(twice: true, linked: true);
       await fix.open(tester, room: '!squad:x');
       await fix.tapPlus(tester);
       await fix.tapText(tester, 'Add');
-      for (final text in [
-        'Same group?',
-        'In both: Drew',
-        'The iMessage group also has: Nick',
-        'The Xbox group also has: runnerkid777 and yelowjackets',
-      ]) {
-        expect(find.text(text), findsOneWidget, reason: text);
-      }
-      // One conversation already, so its rooms are not listed one by one.
-      expect(find.textContaining('chats will be added'), findsNothing);
+      expectPlainGroupQuestion([
+        'Squad Goals (iMessage)',
+        'Drewster2461, runnerkid777, yelowjackets (Xbox)',
+      ]);
       expect(
         find.descendant(of: dialog, matching: find.byType(GroupAvatar)),
         findsNWidgets(2),
@@ -649,7 +671,7 @@ void main() {
       expect(dialogBadges(tester), ['iMessage', 'Xbox']);
     });
 
-    testWidgets('unlinked, the question names everyone as unmatched', (
+    testWidgets('unlinked, the question says nothing about people either', (
       tester,
     ) async {
       await squadAndXbox(twice: true);
@@ -657,13 +679,10 @@ void main() {
       await fix.tapPlus(tester);
       await fix.search(tester, 'yelow');
       await fix.tapText(tester, 'Add');
-      for (final text in [
-        'No one known to be in both',
-        'The iMessage group also has: Drew and Nick',
-        'The Xbox group also has: Drewster2461, runnerkid777 and yelowjackets',
-      ]) {
-        expect(find.text(text), findsOneWidget, reason: text);
-      }
+      expectPlainGroupQuestion([
+        'Squad Goals (iMessage)',
+        'Drewster2461, runnerkid777, yelowjackets (Xbox)',
+      ]);
     });
   });
 
