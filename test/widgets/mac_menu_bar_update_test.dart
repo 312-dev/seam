@@ -7,9 +7,9 @@ import 'package:fluffychat/utils/self_update/macos_updater.dart';
 import 'package:fluffychat/utils/self_update/self_updater.dart';
 import 'package:fluffychat/widgets/mac_menu_bar.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The Seam menu has Check for Updates… only in a build with an updater, and
 /// the item starts a check.

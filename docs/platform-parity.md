@@ -230,7 +230,7 @@ and the constraints, and where it stands. Dart contracts are on
    `NSWindow` per chat behind `ChatWindows`' backend
    (`lib/utils/chat_windows/macos_backend.dart`), drawn by the main
    window's engine through the macOS twin of the API the Windows backend
-   uses (`RegularWindowControllerMacOS`, `WindowingOwnerMacOS`). The
+   uses (`WindowControllerMacOS`, `WindowingOwnerMacOS`). The
    engine's own switch for more views (`enableMultiView` in
    `FlutterEngine.mm`) asserts that no view exists yet, and Seam's main
    window is a `FlutterViewController` made in

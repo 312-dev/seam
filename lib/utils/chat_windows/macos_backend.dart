@@ -69,11 +69,12 @@ class MacosChatWindowBackend implements ChatWindowBackend {
       WindowingOwnerMacOS.new,
     );
     final controller = _withWindowing(
-      () => RegularWindowControllerMacOS(
+      () => WindowControllerMacOS(
         owner: owner,
         delegate: _Delegate(onCloseRequested, onDestroyed),
         size: size,
         title: title,
+        resizable: true,
       ),
     );
     // AppKit opens every window of a size at one spot.
@@ -88,14 +89,14 @@ class MacosChatWindowBackend implements ChatWindowBackend {
 /// Hands the window's close request and destruction to [ChatWindows]. The
 /// mixin's own implementations are not called: they throw while the
 /// windowing flag is off.
-class _Delegate with RegularWindowControllerDelegate {
+class _Delegate with WindowControllerDelegate {
   final VoidCallback onCloseRequested;
   final VoidCallback onDestroyed;
 
   _Delegate(this.onCloseRequested, this.onDestroyed);
 
   @override
-  void onWindowCloseRequested(RegularWindowController controller) =>
+  void onWindowCloseRequested(WindowController controller) =>
       onCloseRequested();
 
   @override
@@ -103,7 +104,7 @@ class _Delegate with RegularWindowControllerDelegate {
 }
 
 class _MacosChatWindow implements ChatWindowHandle {
-  final RegularWindowControllerMacOS controller;
+  final WindowControllerMacOS controller;
 
   _MacosChatWindow(this.controller);
 

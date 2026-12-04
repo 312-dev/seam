@@ -9,7 +9,7 @@ Android and Windows, then kept there as features land.
 | Item | Value |
 |---|---|
 | Xcode | 27.0 (27A266a), iOS 27.0 simulator runtime |
-| Flutter | 3.47.9 through `fvm` (`.fvmrc`); run as `fvm flutter ...` |
+| Flutter | 3.50.1 through `fvm` (`.fvmrc`); run as `fvm flutter ...` |
 | rsync | put `/usr/bin` first on `PATH`: Flutter's SwiftPM plugin copy fails with Homebrew rsync 3.4.4 (`mkdir ... SourcePackages ... No such file or directory`) |
 | Signing | no identities on the Mac yet. iOS: simulator only. macOS: `FLUTTER_XCODE_CODE_SIGN_IDENTITY=- FLUTTER_XCODE_DEVELOPMENT_TEAM= FLUTTER_XCODE_CODE_SIGN_ENTITLEMENTS=<copy of DebugProfile.entitlements without keychain-access-groups>` in front of `fvm flutter build macos --debug` (that entitlement needs a development certificate). The override applies to every target, the `Seam Share` extension included, so the copy keeps `com.apple.security.application-groups` |
 | Native tools | `brew install cmake ninja` (webcrypto's build hook); `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` (vodozemac) |
@@ -327,7 +327,7 @@ typing indicators, read status, app lock, one-time-code detection.
 
 - 2026-12-04: chat windows on the Mac (`feat/macos-chat-windows`). **On every Flutter upgrade,
   check by hand**: open a chat in its own window, open a second, close one. They rest on
-  `FlutterEngine`'s private field `_multiViewEnabled` (3.47.9: read only where
+  `FlutterEngine`'s private field `_multiViewEnabled` (3.47.9 and 3.50.1: read only where
   `addViewController` numbers a new view), which `ChatWindowsChannel.swift` sets through
   key-value coding because the public `enableMultiView` asserts that no view exists yet. A
   missing field is handled (no chat windows; `test/utils/chat_windows/macos_backend_test.dart`
