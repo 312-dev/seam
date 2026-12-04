@@ -7,7 +7,14 @@
 	<key>teamID</key>
 	<string>8MRX27GBLK</string>
 	<key>signingStyle</key>
-	<string>automatic</string>
+	<string>manual</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>dev.threeonetwo.seam</key>
+		<string>Seam Developer ID</string>
+		<key>dev.threeonetwo.seam.share</key>
+		<string>Seam Share Developer ID</string>
+	</dict>
 	<key>signingCertificate</key>
 	<string>Developer ID Application: 312.dev LLC (8MRX27GBLK)</string>
 	<key>destination</key>

@@ -91,12 +91,14 @@ if [[ "$(cat "$sparkle_dir/VERSION" 2>/dev/null)" != "$sparkle_version" ]]; then
   echo "$sparkle_version" > "$sparkle_dir/VERSION"
 fi
 
+# Apple notarizes only code built with the hardened runtime, which the Mac App
+# Store build does not need, so it is switched on for this archive alone.
 fvm flutter build macos --config-only --release \
   ${build_number:+--build-number="$build_number"}
 xcodebuild archive -workspace macos/Runner.xcworkspace -scheme Runner \
   -configuration Release -destination 'generic/platform=macOS' \
   -archivePath "$archive" -derivedDataPath build/macos-signed-dd \
-  SEAM_DIRECT_DOWNLOAD=1 "${xcode_auth[@]}"
+  SEAM_DIRECT_DOWNLOAD=1 ENABLE_HARDENED_RUNTIME=YES "${xcode_auth[@]}"
 xcodebuild -exportArchive -archivePath "$archive" -exportPath "$export_dir" \
   -exportOptionsPlist macos/packaging/ExportOptions-developer-id.plist \
   "${xcode_auth[@]}"
