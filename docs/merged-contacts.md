@@ -284,29 +284,54 @@ composer keeps the message.
   sheet, New chat's latest-activity default after the user wrote from
   another app, `last_received` mode. The notes are kept on the device
   (`AppSettings.sendWarningChoices`), not synced.
-- Address warning: an iMessage chat can send from either of the user's
-  addresses, a phone number or an email. The bridge says which in the
-  `net.graysons.imessage.handles` room state (a draft contract; every name
-  it defines is in `imessage_handles_contract.dart`, sent by the bridge
-  bot): `addressed_handle`, the user's address the person last wrote to,
-  and `send_handle`, the one the next message goes out from. A message in
-  a one-to-one chat, replies included, asks when both are known and
-  differ, unless `chosen_by` is `client` or Seam noted that address for
-  the chat since the person last wrote there ("Use" with that address
-  notes it). The dialog reads "Different address", "Sal messaged you at
-  (404) 555-0112, but this reply would come from gray@example.com.", with
-  "Use (404) 555-0112", "Use gray@example.com" and Cancel; phone numbers
-  show as the app formats them everywhere (`formatPhoneForDisplay`, below).
-  "Use" with the address they wrote to sends `PUT .../net.graysons.bridge/
-  imessage/net.graysons.imessage/v1/send_handle?room_id=...` with the address
-  (the provisioning proxy and token) and sends once it answers 200: the
-  bridge stores the choice before answering and reads it for each message,
-  so the message goes out from the new address without waiting for the
-  changed state event, and until that event syncs the answer stands in for
-  it. A 400 (an address the account cannot send from, or an email in an SMS
-  chat), a 404 (a chat the bridge does not know), an answer that still
-  sends from the other address, or no answer shows a snackbar and sends
-  nothing.
+- Address warning: an iMessage chat can send from any of the user's
+  addresses, phone numbers and emails. The bridge says which in the
+  `net.graysons.imessage.handles` room state (contract v1; every name it
+  defines is in `imessage_handles_contract.dart`, sent by the bridge bot):
+  `addressed`, the user's address the person last wrote to, `send_from`,
+  the one the next message goes out from, `reason`, `chosen_by` and
+  `changeable`. A message in a one-to-one chat, replies included, asks when
+  both are known and differ and the chat can change its address, unless
+  `chosen_by` is `client` or Seam noted that address for the chat since the
+  person last wrote there ("Use" with that address notes it). In practice
+  it asks after the user replied from another address on their iPhone or
+  Mac (`chosen_by` `apple_device`), since the bridge clears a choice when
+  the person writes to another address. SMS chats and groups never ask.
+  The dialog reads "Different address", "Sal messaged you at (404)
+  555-0112, but this reply would come from gray@example.com.", with "Use
+  (404) 555-0112", "Use gray@example.com" and Cancel; phone numbers show as
+  the app formats them everywhere (`formatPhoneForDisplay`, below). "Use"
+  with the address they wrote to sends `PUT .../net.graysons.bridge/
+  imessage/v3/send_handle/{roomId}` with `{"send_from": null}`, clearing
+  the choice ("Automatic"), on the provisioning proxy with the user's own
+  access token, and sends once the bridge answers 200 with that address:
+  the bridge stores the choice before answering and reads it for each
+  message, so the message goes out from it without waiting for the changed
+  state event, and until that event syncs the answer stands in for it. A
+  400 (an address the account cannot send from), 404 (a chat the bridge
+  does not know), 409 (a chat that cannot change its address), 503 (the
+  bridge is not connected), an answer that still sends from the other
+  address, or no answer shows a snackbar and sends nothing.
+- Send from (`lib/pages/chat/send_from_menu.dart`): in an iMessage direct
+  chat (`isIMessageDirectChat`: one-to-one, its ghost an `@imessage_` one)
+  the network menu has a "Send from (404) 555-0112" row under the networks,
+  its second line saying why: "The number Sal wrote to" (or "The address"
+  for an email), "Chosen on your iPhone or Mac", "You chose this" or "Your
+  default address". With no state event yet (a direct chat gets one on the
+  first change or the first message sent from Matrix) it asks the bridge
+  as the menu opens, `GET` on the same path, reading "Not known yet" until
+  it answers or while the bridge is not connected (503), and "Couldn't
+  check: ..." for any other error; the answer stands until a state event
+  comes. A tap opens the "Send from" submenu: "Automatic" (the address the
+  person writes to), then each of the user's addresses (`available`), the
+  current choice checked. On a phone it takes the menu's place, with a back
+  row; with a mouse it cascades to the menu's left (its right when the
+  left has no room, the menu's place when neither side has). Picking sends the `PUT`
+  with that address, or `null` for Automatic, behind a loading dialog; a
+  failure shows "Couldn't change the address: ...", and a 409 asks the
+  bridge again so the row turns disabled. An SMS chat shows the row
+  disabled with "SMS chats can't change this"; a group has no row and asks
+  nothing, since a group always sends from the account's address.
 - Asked from the chat's send (text, attachments, keyboard-inserted GIFs,
   effects), voice messages, stickers, and New chat's send. Never asked,
   so never held up: a reply from a notification (Android, which Android
@@ -1147,8 +1172,10 @@ The share sheet:
   `merged_network_menu.dart`): each network with its logo, name and who it
   reaches there (the phone number, email address or name Chat details
   shows, or a group's number of people), the current one checked and the
-  contact's default marked "Default", then "Add network", which opens the
-  sheet to join another chat. Picking a network switches to it, keeps it
+  contact's default marked "Default"; when the next message goes to an
+  iMessage direct chat, a "Send from" row (see "Send from" under "Send
+  warnings"); then "Add network", which opens the sheet to join another
+  chat. Picking a network switches to it, keeps it
   as the contact's network, and counts as chosen on purpose for the
   network warning (see "Send warnings"). With exactly two networks a long
   press flips straight to the other one, with a selection tick

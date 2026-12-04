@@ -30,13 +30,21 @@ class FakeHandleSource implements HandleSource {
   HandleState? stateOf(Room room) => states[room.id];
 
   @override
-  Future<HandleState> setSendHandle(Room room, String? handle) async {
-    switches.add((room.id, handle));
+  Future<HandleState> fetch(Room room) async =>
+      states[room.id] ?? (throw const SendFromException(SendFromFailure.other));
+
+  @override
+  Future<HandleState> setSendFrom(Room room, String? address) async {
+    switches.add((room.id, address));
+    final addressed = states[room.id]?.addressed;
     final now = HandleState(
-      addressedHandle: states[room.id]?.addressedHandle,
-      sendHandle: handle,
-      source: SendHandleSource.chosen,
-      chosenBy: HandleChooser.client,
+      addressed: addressed,
+      sendFrom: address ?? addressed,
+      reason: address == null
+          ? SendFromReason.addressed
+          : SendFromReason.chosen,
+      chosenBy: address == null ? HandleChooser.unknown : HandleChooser.client,
+      changeable: true,
     );
     states[room.id] = now;
     return now;
@@ -271,9 +279,10 @@ void main() {
 
     test('warns when the reply would come from another address', () {
       source.states[sal.id] = const HandleState(
-        addressedHandle: _phone,
-        sendHandle: _email,
-        source: SendHandleSource.byDefault,
+        changeable: true,
+        addressed: _phone,
+        sendFrom: _email,
+        reason: SendFromReason.byDefault,
       );
       final warning = decide();
       expect(warning?.addressed, _phone);
@@ -282,34 +291,53 @@ void main() {
 
     test('not when it comes from the address they wrote to', () {
       source.states[sal.id] = const HandleState(
-        addressedHandle: _phone,
-        sendHandle: 'tel:+1 404 555 0112',
-        source: SendHandleSource.addressed,
+        changeable: true,
+        addressed: _phone,
+        sendFrom: 'tel:+1 404 555 0112',
+        reason: SendFromReason.addressed,
       );
       expect(decide(), isNull);
     });
 
     test('an unknown address never warns', () {
       expect(decide(), isNull);
-      source.states[sal.id] = const HandleState(sendHandle: _email);
+      source.states[sal.id] = const HandleState(
+        sendFrom: _email,
+        changeable: true,
+      );
       expect(decide(), isNull);
-      source.states[sal.id] = const HandleState(addressedHandle: _phone);
+      source.states[sal.id] = const HandleState(
+        addressed: _phone,
+        changeable: true,
+      );
+      expect(decide(), isNull);
+    });
+
+    test('a chat that cannot change its address never warns', () {
+      source.states[sal.id] = const HandleState(
+        addressed: _phone,
+        sendFrom: _email,
+        reason: SendFromReason.chosen,
+        chosenBy: HandleChooser.appleDevice,
+      );
       expect(decide(), isNull);
     });
 
     test('an address a client chose is on purpose; one an Apple device '
         'chose is not', () {
       source.states[sal.id] = const HandleState(
-        addressedHandle: _phone,
-        sendHandle: _email,
-        source: SendHandleSource.chosen,
+        changeable: true,
+        addressed: _phone,
+        sendFrom: _email,
+        reason: SendFromReason.chosen,
         chosenBy: HandleChooser.client,
       );
       expect(decide(), isNull);
       source.states[sal.id] = const HandleState(
-        addressedHandle: _phone,
-        sendHandle: _email,
-        source: SendHandleSource.chosen,
+        changeable: true,
+        addressed: _phone,
+        sendFrom: _email,
+        reason: SendFromReason.chosen,
         chosenBy: HandleChooser.appleDevice,
       );
       expect(decide(), isNotNull);
@@ -317,9 +345,10 @@ void main() {
 
     test('Seam\'s own note of the address holds until they write again', () {
       source.states[sal.id] = const HandleState(
-        addressedHandle: _phone,
-        sendHandle: _email,
-        source: SendHandleSource.chosen,
+        changeable: true,
+        addressed: _phone,
+        sendFrom: _email,
+        reason: SendFromReason.chosen,
       );
       final known = _inbound(sal.id, r'$late', _t0);
       final choice = OnPurposeChoice(
@@ -343,23 +372,44 @@ void main() {
     });
   });
 
-  group('the bridge\'s handles (draft contract)', () {
+  group('the bridge\'s handles (contract v1)', () {
     late FakeChatListClient client;
     late FakeChatListRoom sal;
     final requests = <http.Request>[];
-    var answer = http.Response('{}', 200);
+    var answers = <http.Response>[];
 
     BridgeHandleSource source() => BridgeHandleSource(
       BridgeProvisioning(
         httpClient: MockClient((request) async {
           requests.add(request);
-          return answer;
+          return answers.length > 1 ? answers.removeAt(0) : answers.single;
         }),
         homeserver: Uri.parse('https://x.example'),
         accessToken: 'token',
         userId: '@me:x',
       ),
     );
+
+    /// Contract v1 content: Sal wrote to the phone number, and the user last
+    /// sent from the email on their Mac.
+    Map<String, Object?> v1({
+      String? sendFrom = _email,
+      String reason = 'chosen',
+      String? chosenBy = 'apple_device',
+      String? addressed = _phone,
+      bool changeable = true,
+      String service = 'iMessage',
+    }) => {
+      'version': 1,
+      'service': service,
+      'send_from': sendFrom,
+      'reason': reason,
+      'chosen_by': chosenBy,
+      'addressed': addressed,
+      'their_address': 'mailto:sal@example.com',
+      'available': [_phone, _email],
+      'changeable': changeable,
+    };
 
     void setHandles(Map<String, Object?> content, {String? sender}) =>
         sal.setState(
@@ -371,123 +421,197 @@ void main() {
           ),
         );
 
+    /// The proxy's path for Sal's chat, its segments decoded: the room ID
+    /// goes in whole, escaped on the wire.
+    const path = [
+      '_matrix',
+      'client',
+      'unstable',
+      'net.graysons.bridge',
+      'imessage',
+      'v3',
+      'send_handle',
+      '!sal:x',
+    ];
+
     setUp(() async {
       client = await setUpFakeChatList('handles contract');
       sal = addFakeChat(client, '!sal:x', 'Sal', partner: '@imessage_sal:x');
       addFakeBridge(sal);
       requests.clear();
+      answers = [http.Response(jsonEncode(v1()), 200)];
     });
     tearDown(() => tearDownFakeChatList(client));
 
+    test('a contract v1 event whose reply would come from another address '
+        'warns', () {
+      setHandles(v1());
+      final warning = addressWarningFor(source().stateOf(sal));
+      expect(warning?.addressed, _phone);
+      expect(warning?.send, _email);
+    });
+
     test('reads the state the bridge bot sent', () {
       expect(source().stateOf(sal), isNull);
-      setHandles({
-        'addressed_handle': _phone,
-        'their_handle': 'mailto:sal@example.com',
-        'send_handle': _email,
-        'send_handle_source': 'chosen',
-        'chosen_by': 'apple_device',
-        'available_handles': [_phone, _email],
-        'sms': false,
-      });
+      setHandles(v1());
       final state = source().stateOf(sal)!;
-      expect(state.addressedHandle, _phone);
-      expect(state.theirHandle, 'mailto:sal@example.com');
-      expect(state.sendHandle, _email);
-      expect(state.source, SendHandleSource.chosen);
+      expect(state.sendFrom, _email);
+      expect(state.reason, SendFromReason.chosen);
       expect(state.chosenBy, HandleChooser.appleDevice);
-      expect(state.availableHandles, [_phone, _email]);
+      expect(state.addressed, _phone);
+      expect(state.theirAddress, 'mailto:sal@example.com');
+      expect(state.available, [_phone, _email]);
+      expect(state.changeable, isTrue);
       expect(state.sms, isFalse);
+      expect(state.automatic, isFalse);
+    });
+
+    test('an SMS chat reads as SMS and never warns', () {
+      setHandles(
+        v1(
+          service: 'SMS',
+          reason: 'sms',
+          chosenBy: null,
+          addressed: null,
+          changeable: false,
+        ),
+      );
+      final state = source().stateOf(sal)!;
+      expect(state.sms, isTrue);
+      expect(state.changeable, isFalse);
+      expect(state.reason, SendFromReason.sms);
+      expect(addressWarningFor(state), isNull);
+    });
+
+    test('a chat that cannot change its address never warns', () {
+      setHandles(v1(changeable: false));
+      expect(addressWarningFor(source().stateOf(sal)), isNull);
     });
 
     test('names it does not know read as unknown, nulls as unseen', () {
-      setHandles({
-        'addressed_handle': null,
-        'send_handle': _email,
-        'send_handle_source': 'guessed',
-        'chosen_by': null,
-      });
+      setHandles(v1(reason: 'guessed', chosenBy: 'robot', addressed: null));
       final state = source().stateOf(sal)!;
-      expect(state.addressedHandle, isNull);
-      expect(state.source, SendHandleSource.unknown);
+      expect(state.addressed, isNull);
+      expect(state.reason, SendFromReason.unknown);
       expect(state.chosenBy, HandleChooser.unknown);
       expect(addressWarningFor(state), isNull);
     });
 
     test('ignores the state when anyone but the bridge bot sent it', () {
-      setHandles({
-        'addressed_handle': _phone,
-        'send_handle': _email,
-      }, sender: '@imessage_sal:x');
+      setHandles(v1(), sender: '@imessage_sal:x');
       expect(source().stateOf(sal), isNull);
     });
 
-    test('switching PUTs the handle with the user\'s token and room', () async {
-      answer = http.Response(
-        jsonEncode({
-          'addressed_handle': _phone,
-          'send_handle': _phone,
-          'send_handle_source': 'chosen',
-          'chosen_by': 'client',
-        }),
-        200,
-      );
-      final state = await source().setSendHandle(sal, _phone);
-      expect(state.sendHandle, _phone);
-      expect(state.chosenBy, HandleChooser.client);
+    test('fetch GETs the chat\'s state with the user\'s token, and it stands '
+        'until an event comes', () async {
+      final handles = source();
+      final state = await handles.fetch(sal);
+      expect(state.sendFrom, _email);
       final request = requests.single;
-      expect(request.method, 'PUT');
-      expect(
-        request.url.path,
-        '/_matrix/client/unstable/net.graysons.bridge/imessage/'
-        'net.graysons.imessage/v1/send_handle',
-      );
-      expect(request.url.queryParameters, {
-        'room_id': '!sal:x',
-        'user_id': '@me:x',
-      });
+      expect(request.method, 'GET');
+      expect(request.url.pathSegments, path);
+      expect(request.url.queryParameters, {'user_id': '@me:x'});
       expect(request.headers['Authorization'], 'Bearer token');
-      expect(jsonDecode(request.body), {'handle': _phone});
+      expect(handles.stateOf(sal)?.sendFrom, _email);
+      setHandles(v1(sendFrom: _phone, reason: 'addressed', chosenBy: null));
+      expect(handles.stateOf(sal)?.sendFrom, _phone);
     });
 
-    Future<HandleSwitchFailure?> failureFor(http.Response response) async {
-      answer = response;
+    test('switching PUTs send_from, and null clears the choice', () async {
+      answers = [
+        http.Response(
+          jsonEncode(
+            v1(sendFrom: _phone, reason: 'chosen', chosenBy: 'client'),
+          ),
+          200,
+        ),
+      ];
+      final state = await source().setSendFrom(sal, _phone);
+      expect(state.sendFrom, _phone);
+      expect(state.chosenBy, HandleChooser.client);
+      expect(requests.single.method, 'PUT');
+      expect(requests.single.url.pathSegments, path);
+      expect(requests.single.headers['Authorization'], 'Bearer token');
+      expect(jsonDecode(requests.single.body), {'send_from': _phone});
+      requests.clear();
+      answers = [
+        http.Response(
+          jsonEncode(v1(sendFrom: _phone, reason: 'addressed', chosenBy: null)),
+          200,
+        ),
+      ];
+      final cleared = await source().setSendFrom(sal, null);
+      expect(cleared.automatic, isTrue);
+      expect(jsonDecode(requests.single.body), {'send_from': null});
+    });
+
+    Future<SendFromFailure?> failureFor(http.Response response) async {
+      answers = [response];
       try {
-        await source().setSendHandle(sal, _phone);
+        await source().setSendFrom(sal, _phone);
         return null;
-      } on HandleSwitchException catch (e) {
+      } on SendFromException catch (e) {
         return e.failure;
       }
     }
 
-    test('a 400 is a refused address, a 404 an unknown chat', () async {
-      expect(
-        await failureFor(
-          http.Response(
-            jsonEncode({'errcode': 'M_BAD_JSON', 'error': 'not registered'}),
-            400,
+    test('errors read by status', () async {
+      for (final (status, errcode, failure) in [
+        (400, 'M_BAD_JSON', SendFromFailure.refused),
+        (
+          400,
+          'NET.GRAYSONS.IMESSAGE.NOT_YOUR_ADDRESS',
+          SendFromFailure.refused,
+        ),
+        (404, 'M_NOT_FOUND', SendFromFailure.unknownChat),
+        (
+          503,
+          'NET.GRAYSONS.IMESSAGE.NOT_CONNECTED',
+          SendFromFailure.notConnected,
+        ),
+        (403, 'M_FORBIDDEN', SendFromFailure.other),
+      ]) {
+        expect(
+          await failureFor(
+            http.Response(jsonEncode({'errcode': errcode}), status),
           ),
-        ),
-        HandleSwitchFailure.refused,
-      );
-      expect(
-        await failureFor(
-          http.Response(jsonEncode({'errcode': 'M_NOT_FOUND'}), 404),
-        ),
-        HandleSwitchFailure.unknownChat,
-      );
+          failure,
+          reason: '$status $errcode',
+        );
+      }
       expect(
         await failureFor(http.Response('oops', 502)),
-        HandleSwitchFailure.other,
+        SendFromFailure.other,
       );
+    });
+
+    test('a 409 asks again, so the chat reads as not changeable', () async {
+      final handles = source();
+      answers = [
+        http.Response(
+          jsonEncode({'errcode': 'NET.GRAYSONS.IMESSAGE.NOT_CHANGEABLE'}),
+          409,
+        ),
+        http.Response(jsonEncode(v1(changeable: false)), 200),
+      ];
+      await expectLater(
+        handles.setSendFrom(sal, _phone),
+        throwsA(
+          isA<SendFromException>().having(
+            (e) => e.failure,
+            'failure',
+            SendFromFailure.notChangeable,
+          ),
+        ),
+      );
+      expect([for (final r in requests) r.method], ['PUT', 'GET']);
+      expect(handles.stateOf(sal)?.changeable, isFalse);
     });
 
     test('a 200 that still sends from another address is no switch', () async {
       expect(
-        await failureFor(
-          http.Response(jsonEncode({'send_handle': _email}), 200),
-        ),
-        HandleSwitchFailure.notApplied,
+        await failureFor(http.Response(jsonEncode(v1()), 200)),
+        SendFromFailure.notApplied,
       );
     });
   });

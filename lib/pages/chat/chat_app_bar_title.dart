@@ -8,6 +8,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/add_merged_chat.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
+import 'package:fluffychat/pages/chat/send_from_menu.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/haptics.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
@@ -18,6 +19,8 @@ import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/online_status.dart';
 import 'package:fluffychat/utils/room_kind.dart';
+import 'package:fluffychat/utils/send_warning/handles.dart';
+import 'package:fluffychat/utils/send_warning/imessage_handles_contract.dart';
 import 'package:fluffychat/utils/shown_sync_status.dart';
 import 'package:fluffychat/utils/sync_status_localization.dart';
 import 'package:fluffychat/utils/verified_room_extension.dart';
@@ -450,9 +453,11 @@ class _MergedRoomSwitcher extends StatelessWidget {
 /// the menu: an extra-small tonal button (32 high, fully round) with the
 /// network's logo (20) and a chevron (18), 10 from its start and 8 from its
 /// end. A tap opens the menu of the chat's
-/// networks (see [showMergedNetworkMenu]), each with who it reaches there,
-/// then "Add network", which joins another chat to this one (see
-/// [openAddMergedChat]). While the menu is open the button takes the
+/// networks (see [showMergedNetworkMenu]), each with who it reaches there;
+/// when the next message goes to an iMessage direct chat, a "Send from"
+/// row with the user's address it goes out from, which opens a submenu to
+/// switch it (see [SendFromMenuEntry]); then "Add network", which joins
+/// another chat to this one (see [openAddMergedChat]). While the menu is open the button takes the
 /// selected fill and the chevron turns over.
 ///
 /// Picking a network makes it the one the next message goes out on and the
@@ -522,7 +527,24 @@ class _ChatNetworkButtonState extends State<ChatNetworkButton> {
 
   void _pick(String roomId) => _controller.switchNetwork(roomId);
 
+  /// The chat the next message goes to, when it is an iMessage direct chat
+  /// and so has an address to send from.
+  Room? get _sendFromRoom {
+    final room = _merged ? _controller.composerRoom : _controller.room;
+    return isIMessageDirectChat(room) ? room : null;
+  }
+
+  /// The other person's name, as the "Send from" rows say it.
+  String _personName(MatrixLocals locals) =>
+      _controller.mergedContact?.displayName(locals) ??
+      _controller.room.getLocalizedDisplayname(locals);
+
   Future<void> _openMenu(List<MergedNetwork> networks) async {
+    final locals = MatrixLocals(L10n.of(context));
+    final sendRoom = _sendFromRoom;
+    final source = sendRoom == null
+        ? null
+        : BridgeHandleSource.forClient(sendRoom.client);
     setState(() => _open = true);
     final picked = await showMergedNetworkMenu(
       context,
@@ -531,6 +553,13 @@ class _ChatNetworkButtonState extends State<ChatNetworkButton> {
       defaultRoomId: _merged ? _controller.mergedDefaultRoomId : null,
       locked: _locked,
       offerAddNetwork: true,
+      sendFrom: sendRoom == null || source == null
+          ? null
+          : SendFromMenuEntry(
+              room: sendRoom,
+              name: _personName(locals),
+              source: source,
+            ),
     );
     if (!mounted) return;
     setState(() => _open = false);
@@ -538,8 +567,60 @@ class _ChatNetworkButtonState extends State<ChatNetworkButton> {
       await openAddMergedChat(context, _controller);
       return;
     }
+    if (sendRoom != null && source != null) {
+      final pick = sendFromPickOf(picked);
+      if (pick != null) {
+        await _applySendFrom(sendRoom, source, pick);
+        return;
+      }
+      if (picked == sendFromChoice) {
+        await _openSendFromSubmenu(networks, sendRoom, source, locals);
+        return;
+      }
+    }
     if (picked == null || picked == _selectedId || !_merged) return;
     _pick(picked);
+  }
+
+  /// The "Send from" submenu in the network menu's place, on a phone: its
+  /// back row opens the network menu again.
+  Future<void> _openSendFromSubmenu(
+    List<MergedNetwork> networks,
+    Room room,
+    HandleSource source,
+    MatrixLocals locals,
+  ) async {
+    final state = source.stateOf(room);
+    if (state == null) return;
+    setState(() => _open = true);
+    final pick = await showSendFromSubmenu(
+      context,
+      state: state,
+      name: _personName(locals),
+    );
+    if (!mounted) return;
+    setState(() => _open = false);
+    if (pick == 'back') {
+      await _openMenu(networks);
+      return;
+    }
+    if (pick != null) await _applySendFrom(room, source, pick);
+  }
+
+  Future<void> _applySendFrom(
+    Room room,
+    HandleSource source,
+    String pick,
+  ) async {
+    final state = source.stateOf(room);
+    if (state == null) return;
+    await applySendFrom(
+      context,
+      room: room,
+      source: source,
+      state: state,
+      pick: pick,
+    );
   }
 
   /// A flip is felt as the selection tick alone; a long press that opens

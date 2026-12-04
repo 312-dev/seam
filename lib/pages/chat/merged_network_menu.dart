@@ -117,7 +117,8 @@ RelativeRect networkMenuPosition(
 /// the others are shown faded, with a line saying why. With
 /// [offerAddNetwork] a divider and "Add network", the dashed plus that joins
 /// another chat to this one, end the menu; picking it returns
-/// [addNetworkChoice].
+/// [addNetworkChoice]. A [sendFrom] row (see `SendFromMenuEntry`) comes
+/// after the networks, under a divider.
 Future<String?> showMergedNetworkMenu(
   BuildContext anchorContext, {
   required List<MergedNetwork> networks,
@@ -125,13 +126,14 @@ Future<String?> showMergedNetworkMenu(
   String? defaultRoomId,
   bool locked = false,
   bool offerAddNetwork = false,
+  PopupMenuEntry<String>? sendFrom,
 }) {
   final l10n = L10n.of(anchorContext);
   final theme = Theme.of(anchorContext);
   final menuHeight = MenuRows.menuHeight(
     (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
-    twoLineRows: networks.length,
-    dividers: offerAddNetwork ? 1 : 0,
+    twoLineRows: networks.length + (sendFrom != null ? 1 : 0),
+    dividers: (offerAddNetwork ? 1 : 0) + (sendFrom != null ? 1 : 0),
   );
   final secondLine = theme.textTheme.bodySmall?.copyWith(
     color: theme.colorScheme.onSurfaceVariant,
@@ -187,6 +189,10 @@ Future<String?> showMergedNetworkMenu(
             style: secondLine,
           ),
         ),
+      if (sendFrom != null) ...[
+        const PopupMenuDivider(height: MenuRows.dividerHeight),
+        sendFrom,
+      ],
       if (offerAddNetwork) ...[
         const PopupMenuDivider(height: MenuRows.dividerHeight),
         menuRow(
