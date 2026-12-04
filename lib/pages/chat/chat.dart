@@ -42,6 +42,7 @@ import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_selector.dart';
+import 'package:fluffychat/utils/forward_content.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -1210,6 +1211,7 @@ class ChatController extends State<ChatPageWithRoom>
     loadTimelineFuture = _getTimeline();
     try {
       await loadTimelineFuture;
+      if (!mounted || this.timeline == null) return;
       final timeline = this.timeline;
       if (timeline is MergedTimeline) {
         final contact = mergedContact;
@@ -1238,7 +1240,12 @@ class ChatController extends State<ChatPageWithRoom>
       // Read marker is existing but not found in first events. Try a single
       // requestHistory call before opening timeline on event context:
       if (readMarkerEventId.isNotEmpty && readMarkerEventIndex == -1) {
-        await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        try {
+          await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        } catch (e, s) {
+          // Best effort only. We show the scroll up banner instead.
+          Logs().w('Unable to request history to find read marker', e, s);
+        }
         readMarkerEventIndex = timeline!.events
             .filterByVisibleInGui(
               exceptionEventId: readMarkerEventId,
@@ -2691,7 +2698,7 @@ class ChatController extends State<ChatPageWithRoom>
       '/rooms/newprivatechat',
       extra: SharedDraft([
         for (final event in forwardEvents)
-          ContentShareItem(event.content.copy()),
+          ContentShareItem(forwardableContent(event.content)),
       ]),
     );
   }
@@ -2827,6 +2834,7 @@ class ChatController extends State<ChatPageWithRoom>
     bool timelineReloaded = false,
     bool openThread = false,
   }) async {
+    if (!mounted) return;
     releaseReadMarker();
     final foundEvent = timeline!.events.firstWhereOrNull(
       (event) => event.eventId == eventId,

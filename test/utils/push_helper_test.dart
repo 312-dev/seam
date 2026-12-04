@@ -555,6 +555,20 @@ void main() {
     MessagingStyleInformation styleOf(_Shown shown) =>
         shown.details!.android!.styleInformation as MessagingStyleInformation;
 
+    test('that was redacted or is out of reach shows nothing', () async {
+      _knownRoom(client);
+      // What the SDK throws when neither the event nor /notifications has
+      // the message.
+      client.loadEvent = () => Future.error(
+        Exception('Unable to find event for this push notification!'),
+      );
+
+      await push(withEvent);
+
+      expect(plugin.notifications, isEmpty);
+      expect(fallbackWarnings(), isEmpty);
+    });
+
     test('shows its room with "New message", as the room\'s own '
         'notification', () async {
       _knownRoom(client);
@@ -984,6 +998,29 @@ void main() {
         android.channels,
         contains(AndroidConversationNotifications.channelIdOf(_roomId)),
       );
+    });
+
+    test('keeps no crash report when the homeserver answers with an '
+        'error', () async {
+      client.loadEvent = () => Future.error(
+        MatrixException.fromJson({
+          'errcode': 'M_FORBIDDEN',
+          'error': 'You are not allowed to view this event',
+        }),
+      );
+
+      await expectLater(
+        push(
+          const PushNotification(
+            devices: _devices,
+            roomId: _roomId,
+            eventId: r'$event',
+          ),
+        ),
+        throwsA(isA<MatrixException>()),
+      );
+
+      expect(await crashReportWritten(), isFalse);
     });
   });
 
