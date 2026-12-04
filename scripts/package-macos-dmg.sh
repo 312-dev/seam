@@ -10,14 +10,16 @@
 # it signed with the team's Developer ID Application certificate, has Apple
 # notarize the app and the disk image, and staples both tickets.
 #
-# Run it from the repository root in a login session, so codesign can reach
-# the login keychain that holds the certificate's private key:
+# Run it from the repository root where codesign can reach a keychain that
+# holds the certificate and its private key (on a Mac in use, a login
+# session):
 #
 #   ASC_KEY_PATH=/path/AuthKey_XXXX.p8 ASC_KEY_ID=XXXX ASC_ISSUER_ID=<uuid> \
 #     scripts/package-macos-dmg.sh [--build-number N] [--dmg-only APP]
 #
 # The three ASC_ variables name an App Store Connect API key; Xcode uses it to
-# fetch the provisioning profiles and notarytool to submit. --dmg-only skips
+# download the provisioning profiles when they are not installed, and
+# notarytool to submit. --dmg-only skips
 # the build and signing and wraps an existing APP in a disk image, unsigned
 # and not notarized, to check the image's layout.
 #
@@ -93,12 +95,24 @@ fi
 
 # Apple notarizes only code built with the hardened runtime, which the Mac App
 # Store build does not need, so it is switched on for this archive alone.
+#
+# The archive is signed by hand with the Developer ID identity and the two
+# Developer ID provisioning profiles that the export options name, so that a
+# machine holding only that identity, such as a CI runner, can build it. The
+# app claims keychain-access-groups, which Xcode signs only with a profile;
+# SEAM_RUNNER_PROFILE and SEAM_SHARE_PROFILE are each target's
+# PROVISIONING_PROFILE_SPECIFIER in the project.
+identity="Developer ID Application: 312.dev LLC (8MRX27GBLK)"
 fvm flutter build macos --config-only --release \
   ${build_number:+--build-number="$build_number"}
 xcodebuild archive -workspace macos/Runner.xcworkspace -scheme Runner \
   -configuration Release -destination 'generic/platform=macOS' \
   -archivePath "$archive" -derivedDataPath build/macos-signed-dd \
-  SEAM_DIRECT_DOWNLOAD=1 ENABLE_HARDENED_RUNTIME=YES "${xcode_auth[@]}"
+  SEAM_DIRECT_DOWNLOAD=1 ENABLE_HARDENED_RUNTIME=YES \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
+  SEAM_RUNNER_PROFILE="Seam Developer ID" \
+  SEAM_SHARE_PROFILE="Seam Share Developer ID" \
+  OTHER_CODE_SIGN_FLAGS=--timestamp "${xcode_auth[@]}"
 xcodebuild -exportArchive -archivePath "$archive" -exportPath "$export_dir" \
   -exportOptionsPlist macos/packaging/ExportOptions-developer-id.plist \
   "${xcode_auth[@]}"
@@ -114,7 +128,6 @@ rm "$out/Seam.zip"
 
 dmg="$out/Seam-$(app_version "$app").dmg"
 make_dmg "$app" "$dmg"
-identity="$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Developer ID Application: .*\)$/\1/p' | head -1)"
 codesign --sign "$identity" --timestamp "$dmg"
 xcrun notarytool submit "$dmg" "${notary_auth[@]}" --wait
 xcrun stapler staple "$dmg"

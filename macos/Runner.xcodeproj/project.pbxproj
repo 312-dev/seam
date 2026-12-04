@@ -744,7 +744,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 12.2;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.threeonetwo.seam;
 				PRODUCT_COPYRIGHT = "Copyright © 2026 312.dev LLC and the FluffyChat authors.";
-				PROVISIONING_PROFILE_SPECIFIER = "";
+				PROVISIONING_PROFILE_SPECIFIER = "$(SEAM_RUNNER_PROFILE)";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -831,6 +831,7 @@
 				OTHER_LDFLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.threeonetwo.seam.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(SEAM_SHARE_PROFILE)";
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
