@@ -25,8 +25,9 @@
 //                           is not part of the render)
 //
 // The network names and colours are in _networks, to swap in one edit;
-// a PNG in build/store_logos/<bridge ID>.png replaces a network's drawn
-// logo.
+// a PNG in test/mockups/store_logos/<bridge ID>.png replaces a network's drawn
+// logo. The PNGs there are generic Material Symbols glyphs on each network's
+// colour (handset, lock, cloud, headset), none of them a network's own mark.
 //
 //   flutter test test/mockups/store_shots_test.dart [--plain-name "iphone media"]
 
@@ -76,7 +77,7 @@ const _seed = Color(0xFF1A5AD7);
 
 /// The stand-in networks by bridge ID: the name each space carries and the
 /// colour of its drawn logo (see [_logo]), which a PNG in
-/// build/store_logos/<bridge ID>.png replaces.
+/// test/mockups/store_logos/<bridge ID>.png replaces.
 const _networks = <String, (String, Color)>{
   'whatsapp': ('WhatsApp', Color(0xFF25D366)),
   'signal': ('Signal', Color(0xFF3A76F0)),
@@ -170,7 +171,7 @@ const _chatWindow = _Device(
 );
 
 /// Media the client serves, by media ID: the networks' logos (from
-/// build/store_logos when there, else drawn), avatars, the voice note.
+/// test/mockups/store_logos when there, else drawn), avatars, the voice note.
 final _media = <String, Uint8List>{};
 
 http.Response _json(int status, Object body) => http.Response(
@@ -235,7 +236,7 @@ Future<Uint8List> _png(ui.Picture picture, int size) async {
 }
 
 /// A stand-in network logo, 192 square: a white speech bubble on [color],
-/// for a network with no PNG of its own in build/store_logos.
+/// for a network with no PNG of its own in test/mockups/store_logos.
 Future<Uint8List> _logo(Color color) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -331,7 +332,7 @@ Future<Uint8List> _picture(int seed) {
 Future<void> _makeMedia() async {
   if (_media.isNotEmpty) return;
   for (final MapEntry(:key, :value) in _networks.entries) {
-    final file = File('build/store_logos/$key.png');
+    final file = File('test/mockups/store_logos/$key.png');
     _media['logo-$key'] = file.existsSync()
         ? file.readAsBytesSync()
         : await _logo(value.$2);
