@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:fluffychat/utils/failed_send.dart';
+import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
@@ -175,6 +176,83 @@ void main() {
     expect(room.log, isEmpty);
     expect(shown(timeline, 'one').status, EventStatus.error);
     expect(indexOf(timeline, 'one'), 0);
+  });
+
+  /// The chat closed and opened again: a new timeline of the room, from
+  /// what is stored on this device.
+  Future<Timeline> reopen(Room room, Timeline timeline) async {
+    timeline.cancelSubscriptions();
+    return room.getTimeline();
+  }
+
+  test('reopened while it is sent, a retried message is still at the '
+      'newest end', () async {
+    final (room, timeline) = await open(['one', 'two', 'three']);
+    room.gate = Completer<void>();
+    FailedSend.retry(await failed(room, 'one'), timeline);
+    await settle();
+    final again = await reopen(room, timeline);
+    expect(indexOf(again, 'one'), 0);
+    expect(shown(again, 'one').status, EventStatus.sending);
+    room.gate!.complete();
+    await settle();
+    again.cancelSubscriptions();
+  });
+
+  test('reopened after it failed again, a retried message is still at the '
+      'newest end', () async {
+    final (room, timeline) = await open(['one', 'two', 'three']);
+    room.failing.add('one');
+    FailedSend.retry(await failed(room, 'one'), timeline);
+    await settle();
+    final again = await reopen(room, timeline);
+    expect(indexOf(again, 'one'), 0);
+    expect(shown(again, 'one').status, EventStatus.error);
+    again.cancelSubscriptions();
+  });
+
+  group('a merged contact', () {
+    /// The merged timeline of the room [open] made and a second room.
+    Future<MergedTimeline> merge(_RetryRoom room, Timeline own) async {
+      own.cancelSubscriptions();
+      final other = client.rooms.firstWhere(
+        (r) => !r.isSpace && r.id != room.id,
+      );
+      return MergedTimeline.open([room, other]);
+    }
+
+    test('a retry sits at the newest end, once, from the tap', () async {
+      final (room, own) = await open(['one', 'two', 'three']);
+      final merged = await merge(room, own);
+      room
+        ..failing.add('two')
+        ..gate = Completer<void>();
+      expect(indexOf(merged, 'two'), isNot(0));
+      FailedSend.retry(await failed(room, 'two'), merged);
+      await settle();
+      expect(indexOf(merged, 'two'), 0);
+      expect(shown(merged, 'two').status, EventStatus.sending);
+      room.gate!.complete();
+      await settle();
+      // Failed again: still there, once.
+      expect(indexOf(merged, 'two'), 0);
+      expect(shown(merged, 'two').status, EventStatus.error);
+      merged.cancelSubscriptions();
+    });
+
+    test('several retries line up in the order tapped', () async {
+      final (room, own) = await open(['one', 'two', 'three']);
+      final merged = await merge(room, own);
+      final three = await failed(room, 'three');
+      final one = await failed(room, 'one');
+      FailedSend.retry(three, merged);
+      FailedSend.retry(one, merged);
+      await settle();
+      expect(room.log, ['three', 'one']);
+      expect(indexOf(merged, 'one'), 0);
+      expect(indexOf(merged, 'three'), 1);
+      merged.cancelSubscriptions();
+    });
   });
 
   test(

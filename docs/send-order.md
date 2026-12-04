@@ -81,10 +81,12 @@ file whose cached copy is gone cannot be sent again: the SDK removes it and the 
 
 At the tap a retried message leaves its place and shows as sending (Queued for a text while it
 waits its turn) at the newest end of the timeline, below the messages already there, which is
-where the server and the other person will have it (`showRetriedAtNewestEnd`). It is stored with
-the time of the retry, which a merged contact's timeline sorts by; in a single room's timeline it
-is moved to the front, since the SDK updates a message in the place it already has. If it fails
-again it stays failed there. Several retries line up there in the order they were tapped.
+where the server and the other person will have it (`showRetriedAtNewestEnd`). The SDK updates a
+message in the place it already has, in the open timeline and in its stored order of unsent
+messages, so the message is stored again as a new one, at the front, with the time of the retry
+(which a merged contact's timeline sorts by), and moved to the front of the open room timeline. If
+it fails again it stays failed there, also when the chat is opened again. Several retries line up
+there in the order they were tapped.
 
 ## What does not go through the queue
 
