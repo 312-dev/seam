@@ -78,9 +78,10 @@ class NewPrivateChat extends StatefulWidget {
 
   /// Shown as the share sheet over the app that shared rather than as a
   /// page (see NewPrivateChatSheetView). The share goes out as it does from
-  /// the page; then [onSent] gets the chat's route and name.
+  /// the page; then [onSent] gets the chat's route and name, and the
+  /// toast that says where it went ([shareSentToast]).
   final bool asSheet;
-  final void Function(String route, String name)? onSent;
+  final void Function(String route, String name, String toast)? onSent;
 
   /// The conversation a Direct Share picked, as its shortcut ID: a room ID,
   /// or `contact_<id>` for a merged contact. It starts in the To field.
@@ -1480,7 +1481,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     final l10n = L10n.of(context);
     _sent = true;
     if (widget.asSheet) {
-      widget.onSent?.call(route, name);
+      widget.onSent?.call(route, name, shareSentToast(l10n, room, name));
       return;
     }
     context.go(route);
@@ -1526,6 +1527,7 @@ class NewPrivateChatController extends State<NewPrivateChat> {
     widget.onSent?.call(
       chat == null ? '/rooms/${target.id}' : _routeOf(chat),
       name,
+      shareSentToast(L10n.of(context), target, name),
     );
   }
 

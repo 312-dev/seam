@@ -1090,13 +1090,16 @@ The share sheet:
   shared text is never stored as one.
 - Sending folds it away as soon as the share starts going out; large files
   go on uploading behind it (`SendKeepAlive`). "Sent to <name>" then shows
-  for a moment with View, which opens the chat. Closing it unsent sends
+  for a moment, with View, which opens the chat, where the main window shows
+  the sheet; on Android it is a toast (below). Closing it unsent sends
   nothing.
 - **Android:** `ShareSheetActivity`, a see-through window on the shared
   engine, shows the sheet over the app that shared, rising from the bottom
   to 48 under the status bar. Its close button, a swipe down or the scrim
-  close it and return to that app, as does the confirmation timing out;
-  View opens the chat in the main window. A conversation picked in Android's
+  close it and return to that app. Sending closes it too, at once, with a
+  system toast saying where the share went and no View: nothing of Seam's
+  may stay open over that app (`ShareSheetActivity` says why). A
+  conversation picked in Android's
   Direct Share starts in the To field (Android share sheet, below). A
   matrix.to link shared from another app goes out as a link.
 - **iOS:** the share extension saves what was shared in the app group and

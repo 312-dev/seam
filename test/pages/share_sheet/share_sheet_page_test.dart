@@ -602,38 +602,22 @@ void main() {
       expect(drewOnGoogle.sentTexts.map((sent) => sent.text), [_link]);
       expect(drewOnIMessage.sentTexts, isEmpty);
       expect(calls.map((c) => c.method), ['confirm']);
-      expect(find.text('Sent to Drew Andersen'), findsOneWidget);
+      expect(calls.single.arguments, startsWith('Sent to Drew Andersen'));
+      expect(find.byType(SnackBar), findsNothing);
       await done(tester);
     });
 
-    testWidgets('sending folds the sheet away and confirms over the app '
-        'that shared', (tester) async {
+    testWidgets('sending folds the sheet away and hands the window its '
+        'toast, with no snack bar', (tester) async {
       await open(tester, link, target: '!mia:x');
       await tester.tap(find.byKey(const Key('send_button')));
       await settle(tester);
       expect(mia.sentTexts.map((sent) => sent.text), [_link]);
       expect(find.byType(ChatPageWithRoom), findsNothing);
+      // The window shows the toast and closes itself.
       expect(calls.map((c) => c.method), ['confirm']);
-      expect(find.text('Sent to Mia Chen'), findsOneWidget);
-      await tester.tap(find.text('View'));
-      await settle(tester);
-      expect(calls.last.method, 'openChat');
-      expect(calls.last.arguments, '/rooms/!mia:x');
-      await done(tester);
-    });
-
-    testWidgets('the confirmation goes on its own and the window closes', (
-      tester,
-    ) async {
-      await open(tester, link, target: '!mia:x');
-      await tester.tap(find.byKey(const Key('send_button')));
-      await settle(tester);
-      expect(find.text('Sent to Mia Chen'), findsOneWidget);
-      // A snack bar's four seconds, then its exit.
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      expect(find.text('Sent to Mia Chen'), findsNothing);
-      expect(calls.map((c) => c.method), ['confirm', 'finish']);
+      expect(calls.single.arguments, 'Sent to Mia Chen on iMessage');
+      expect(find.byType(SnackBar), findsNothing);
       await done(tester);
     });
 
@@ -661,7 +645,8 @@ void main() {
       await settle(tester);
       expect(find.byType(ChatPageWithRoom), findsNothing);
       expect(calls.map((c) => c.method), ['confirm']);
-      expect(find.text('Sent to Mia Chen'), findsOneWidget);
+      expect(calls.single.arguments, 'Sent to Mia Chen on iMessage');
+      expect(find.byType(SnackBar), findsNothing);
       expect(mia.sentFiles, isEmpty);
       upload.complete();
       await settle(tester);
@@ -916,7 +901,7 @@ void main() {
 
     /// The sheet for [share] presented over a page of the main window, with
     /// [target] in the To field; what it returns lands in [sent].
-    Future<List<({String route, String name})?>> present(
+    Future<List<({String route, String name, String toast})?>> present(
       WidgetTester tester,
       SharedDraft share, {
       String? target,
@@ -924,7 +909,7 @@ void main() {
       tester.view.physicalSize = window;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final sent = <({String route, String name})?>[];
+      final sent = <({String route, String name, String toast})?>[];
       final prefs = await SharedPreferences.getInstance();
       await tester.pumpWidget(
         Provider<MatrixState>.value(
@@ -997,7 +982,13 @@ void main() {
         await settle(tester);
         expect(mia.sentTexts.map((sent) => sent.text), [_link]);
         expect(find.byType(Dialog), findsNothing);
-        expect(sent, [(route: '/rooms/!mia:x', name: 'Mia Chen')]);
+        expect(sent, [
+          (
+            route: '/rooms/!mia:x',
+            name: 'Mia Chen',
+            toast: 'Sent to Mia Chen on iMessage',
+          ),
+        ]);
         // The window that shared is not Seam's: nothing goes back to it.
         expect(calls, isEmpty);
         await done(tester);

@@ -6,12 +6,8 @@ package chat.fluffy.fluffychat
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowManager
+import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -27,9 +23,8 @@ import io.flutter.plugin.common.MethodChannel
  * on screen behind it, on the app's one shared Flutter engine (see
  * [EngineOwnership]). Dart shows the share page while it is open
  * (`ShareSheet`) and reads what was shared from this activity's intent
- * through receive_sharing_intent. After sending, the window shrinks to a
- * strip at the bottom of the screen for the confirmation, touches outside
- * it going to the app below, and closes when the confirmation goes.
+ * through receive_sharing_intent. After sending, the window closes at
+ * once with a toast saying where the share went.
  */
 class ShareSheetActivity : FlutterFragmentActivity() {
 
@@ -87,43 +82,20 @@ class ShareSheetActivity : FlutterFragmentActivity() {
         }
     }
 
-    /**
-     * Shrinks the window to a strip at the bottom of the screen, [height]
-     * logical pixels above the navigation bar, for the confirmation of what
-     * was sent. Touches outside it reach the app below, which also keeps
-     * the keyboard and the back gesture.
-     */
-    private fun showConfirmation(height: Double) {
-        val density = resources.displayMetrics.density
-        val navigationBar = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.decorView.rootWindowInsets
-                ?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
-        } else {
-            0
-        }
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-        )
-        window.setGravity(Gravity.BOTTOM)
-        window.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            (height * density).toInt() + navigationBar,
-        )
-    }
-
     private fun onCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "pending" -> result.success(
                 if (open == null) null else mapOf("target" to target),
             )
+            // The confirmation is a toast and the window closes at once.
+            // An activity left open over the app that shared stays the
+            // focused app, so a Back with no focusable window ends in an
+            // ANR, and Android's input sink under it takes every touch
+            // meant for that app.
             "confirm" -> {
-                showConfirmation(call.arguments as? Double ?: CONFIRMATION_HEIGHT)
-                result.success(null)
-            }
-            "openChat" -> {
-                val route = call.arguments as String
-                startActivity(SendingService.openChatIntent(this, route))
+                (call.arguments as? String)?.let {
+                    Toast.makeText(applicationContext, it, Toast.LENGTH_SHORT).show()
+                }
                 finish()
                 result.success(null)
             }
@@ -137,9 +109,6 @@ class ShareSheetActivity : FlutterFragmentActivity() {
 
     companion object {
         const val CHANNEL_NAME = "chat.fluffy.fluffychat/share_sheet"
-
-        /** The confirmation strip's height above the navigation bar, in dp. */
-        const val CONFIRMATION_HEIGHT = 96.0
 
         /** The share sheet while it is open. */
         private var open: ShareSheetActivity? = null
