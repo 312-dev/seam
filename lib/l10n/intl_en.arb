@@ -5638,6 +5638,8 @@
   "@checkForUpdatesAutomatically": {"description": "Switch in Settings, Updates: whether Seam looks for a newer version once a day at start"},
   "checkForUpdatesNow": "Check now",
   "@checkForUpdatesNow": {"description": "Row in Settings, Updates, that looks for a newer version right away"},
+  "checkForUpdatesMenuItem": "Check for Updates…",
+  "@checkForUpdatesMenuItem": {"description": "Item in the macOS app menu of a directly downloaded build, under About Seam, that looks for a newer version right away. Title case and the ellipsis follow the macOS menu convention"},
   "checkingForUpdates": "Checking for updates…",
   "@checkingForUpdates": {"description": "Shown under Check now while the check runs"},
   "seamIsUpToDate": "Seam is up to date",

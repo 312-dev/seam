@@ -8,6 +8,8 @@
 	<string>8MRX27GBLK</string>
 	<key>signingStyle</key>
 	<string>automatic</string>
+	<key>signingCertificate</key>
+	<string>Developer ID Application: 312.dev LLC (8MRX27GBLK)</string>
 	<key>destination</key>
 	<string>export</string>
 </dict>
