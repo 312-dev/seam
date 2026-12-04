@@ -1,15 +1,26 @@
 # Input to flatpak-flutter (https://github.com/TheAppgineer/flatpak-flutter),
 # which Flutter's Linux deployment guide lists for Flathub: it turns this
-# into dev._312.seam.Seam.yml plus pubspec-sources.json, cargo-sources.json
-# and a rustup module, so flatpak-builder can build Seam with no network, as
-# Flathub requires. Regenerate after any dependency or Flutter change:
+# into dev._312.seam.Seam.yml plus generated/ (the pub, cargo, Flutter SDK
+# and rustup sources and patches), so flatpak-builder can build Seam with no
+# network, as Flathub requires. foreign.json beside this file names sqlite3
+# with no sources: flatpak-flutter would otherwise add the hook's prebuilt
+# library and a patch, and Seam builds SQLCipher below instead. Regenerate
+# after any dependency or Flutter change:
 #   flatpak-flutter.py --app-module seam flatpak/flatpak-flutter.yml
 # docs/linux.md has the whole procedure.
 id: dev._312.seam.Seam
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
+# clang, which Flutter's Linux runner builds with; the GNOME 51 SDK has none.
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.llvm22
 command: seam
+build-options:
+  # CMake in the GNOME 51 SDK installs to /app/lib64 unless told otherwise,
+  # where pkg-config and the loader do not look (the ayatana shared modules
+  # fail to find each other).
+  libdir: /app/lib
 finish-args:
   - --share=ipc
   - --share=network
@@ -18,9 +29,13 @@ finish-args:
   - --device=dri
   - --socket=pulseaudio
   # Notifications while Seam runs (flutter_local_notifications talks to this
-  # name directly). The database key goes through the Secret portal, which
-  # libsecret uses inside the sandbox on its own, so no keyring access.
+  # name directly).
   - --talk-name=org.freedesktop.Notifications
+  # The database key lives in the Secret Service. flutter_secure_storage
+  # opens it over D-Bus (secret_service_get_sync), not through the Secret
+  # portal; without this name it reports the keyring locked and Seam keeps
+  # its database unencrypted.
+  - --talk-name=org.freedesktop.secrets
   - --filesystem=xdg-download
 modules:
   # tray_manager links libayatana-appindicator3 (the tray is Windows-only,
@@ -28,15 +43,27 @@ modules:
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
 
   # The database cipher, built here: Seam's sqlite3 hook would otherwise
-  # download a prebuilt library. The app module points the hook at this one.
+  # download a prebuilt library. The app module points the hook at this one
+  # by path. It is installed as libsqlcipher.so, with no soname, so it never
+  # stands in for the runtime's libsqlite3 (GTK loads that one too), and
+  # linked with -Bsymbolic so its calls into itself never bind to the
+  # runtime's copy (the hook does the same for the SQLite it compiles).
   - name: sqlcipher
     buildsystem: autotools
     config-opts:
       - --disable-static
-      - --enable-tempstore=yes
+      - --with-tempstore=yes
       - --disable-tcl
+      - --soname=none
       - CFLAGS=-DSQLITE_HAS_CODEC -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown
-      - LDFLAGS=-lcrypto
+      - LDFLAGS=-lcrypto -Wl,-Bsymbolic
+    post-install:
+      - mv /app/lib/libsqlite3.so.3.* /app/lib/libsqlcipher.so
+      - rm /app/lib/libsqlite3.so /app/lib/libsqlite3.so.0 /app/lib/pkgconfig/sqlite3.pc
+    cleanup:
+      - /bin/sqlite3
+      - /include/sqlite3*.h
+      - /share/man/man1/sqlite3.1
     sources:
       - type: git
         url: https://github.com/sqlcipher/sqlcipher.git
@@ -79,11 +106,18 @@ modules:
 
   - name: seam
     buildsystem: simple
+    # The Flutter source below, as an online build would use it. flatpak-flutter
+    # points the path at its offline SDK module and adds rustup's paths here.
+    build-options:
+      append-path: /usr/lib/sdk/llvm22/bin:/run/build/seam/flutter/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
+      env:
+        PUB_CACHE: /run/build/seam/.pub-cache
     build-commands:
       # The sqlcipher module above instead of a download (see pubspec.yaml,
       # hooks.user_defines.sqlite3).
       - >-
-        sed -i 's/^      source: sqlcipher$/      source: system\n      name: sqlcipher/'
+        sed -i 's#^      source: sqlcipher$#      source: system\n      name: /app/lib/libsqlcipher.so#'
         pubspec.yaml
       - flutter build linux --release --no-pub --dart-define=SEAM_DISTRIBUTION=flatpak
       - cp -a build/linux/x64/release/bundle /app/seam
@@ -93,8 +127,10 @@ modules:
     sources:
       - type: git
         url: https://github.com/312-dev/seam.git
-        # The release's tag and commit go here.
-        branch: feat/linux-desktop
+        # The release's tag and commit go here. flatpak-flutter reads only tag
+        # and commit (a branch key is ignored and it clones the default
+        # branch), so this pins a commit of feat/linux-desktop until then.
+        commit: 3bf1aae585edb0296221630bea3e62e83bbd4997
       - type: git
         url: https://github.com/flutter/flutter.git
         tag: 3.47.9

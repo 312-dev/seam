@@ -111,12 +111,26 @@ so every pub package, crate and the Flutter SDK must be a manifest source. flatp
 ([repository](https://github.com/TheAppgineer/flatpak-flutter), listed in
 [Flutter's Linux deployment guide](https://docs.flutter.dev/deployment/linux)) writes them:
 
-    flatpak-flutter.py --app-module seam flatpak/flatpak-flutter.yml
+    cp flatpak/flatpak-flutter.yml flatpak/foreign.json <work dir>/
+    git clone --depth 1 https://github.com/flathub/shared-modules.git <work dir>/shared-modules
+    cd <work dir> && flatpak-flutter.py --app-module seam flatpak-flutter.yml
+    flatpak-builder --user --force-clean --repo=repo build-dir dev._312.seam.Seam.yml
 
-It produces `dev._312.seam.Seam.yml`, `pubspec-sources.json`, `cargo-sources.json` (vodozemac
-through cargokit) and a rustup module, and patches the downloads it knows about (media_kit's
-mimalloc). Seam's own module builds SQLCipher from source and points the sqlite3 build hook at it
-(`source: system`), instead of the prebuilt library the hook downloads elsewhere.
+It produces `dev._312.seam.Seam.yml` and `generated/`: pub and cargo sources (vodozemac through
+cargokit), the Flutter SDK and rustup modules, and patches for the downloads it knows about. It
+clones the source at the `commit` (or `tag`) the input names; a `branch` key is ignored and it
+takes the default branch, so the input pins a commit. On Flathub, `shared-modules` is a git
+submodule of the app's repository. The build needs org.gnome.Sdk//51 and
+org.freedesktop.Sdk.Extension.llvm22//26.08 (clang for Flutter's Linux runner).
+
+SQLite: Seam's own module builds SQLCipher from source as `/app/lib/libsqlcipher.so` (no soname,
+linked with `-Bsymbolic`, so it never stands in for the runtime's libsqlite3 that GTK loads), and
+the app module points the sqlite3 build hook at that path (`source: system`). `foreign.json` names
+sqlite3 with no sources, so flatpak-flutter does not add the hook's prebuilt library.
+
+The database key: flutter_secure_storage opens the Secret Service over D-Bus, not the Secret
+portal, so the manifest has `--talk-name=org.freedesktop.secrets`; without it the keyring reads as
+locked and the database stays unencrypted.
 
 Publishing: the generated manifest and its source files go to a pull request against
 flathub/flathub (new-pr branch), with `flathub.json`. After it is accepted, verify the app in the
