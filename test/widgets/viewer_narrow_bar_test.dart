@@ -6,8 +6,10 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/linux_title_bar.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -20,7 +22,8 @@ import '../pages/chat_list/chat_list_fakes.dart';
 /// The desktop viewer's top bar holds up to eleven controls in one row. A
 /// chat window opens 480 points wide and narrows to 320, so the bar gives
 /// its actions to the More menu, and then the zoom and the count away, as
-/// the window narrows.
+/// the window narrows. On Linux the bar holds GNOME's window buttons, at
+/// the end or the start as the desktop's layout puts them.
 void main() {
   late FakeChatListClient client;
   late FakeChatListRoom room;
@@ -31,6 +34,10 @@ void main() {
   });
 
   tearDown(() {
+    LinuxTitleBar.debugDrawn = null;
+    LinuxTitleBar.settings.value = const LinuxTitleBarSettings();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('window_manager'), null);
     PlatformInfos.debugOperatingSystem = null;
     ImageViewer.debugDesktopLayout = null;
     tearDownFakeChatList(client);
@@ -60,9 +67,29 @@ void main() {
   }
 
   /// Opens the viewer with every action it can have, in a window [width]
-  /// wide.
-  Future<void> open(WidgetTester tester, String os, double width) async {
+  /// wide; on Linux with the app drawing the title bar, its buttons where
+  /// [layout] (a `gtk-decoration-layout`) puts them.
+  Future<void> open(
+    WidgetTester tester,
+    String os,
+    double width, {
+    String? layout,
+  }) async {
     PlatformInfos.debugOperatingSystem = os;
+    if (layout != null) {
+      LinuxTitleBar.debugDrawn = true;
+      LinuxTitleBar.settings.value = LinuxTitleBarSettings(
+        layout: WindowControlLayout.parse(layout),
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('window_manager'),
+            (call) async => switch (call.method) {
+              'isMaximized' || 'isFullScreen' => false,
+              _ => null,
+            },
+          );
+    }
     ImageViewer.debugDesktopLayout = true;
     tester.view.physicalSize = Size(width, 720);
     tester.view.devicePixelRatio = 1;
@@ -109,36 +136,47 @@ void main() {
     expect(find.byType(ImageViewer), findsOneWidget);
   }
 
-  for (final os in ['macos', 'windows']) {
+  for (final (os, layout) in [
+    ('macos', null),
+    ('windows', null),
+    // Ubuntu's buttons, at the end, and the same three at the start.
+    ('linux', ':minimize,maximize,close'),
+    ('linux', 'close,minimize,maximize:'),
+  ]) {
+    final on = layout == null ? os : '$os "$layout"';
     for (var width = 320.0; width <= 920; width += 20) {
-      testWidgets('the bar fits a $width wide window on $os', (tester) async {
-        await open(tester, os, width);
+      testWidgets('the bar fits a $width wide window on $on', (tester) async {
+        await open(tester, os, width, layout: layout);
         expect(tester.takeException(), isNull);
         expect(find.byTooltip('Close'), findsOneWidget);
         await finishFakeChatList(tester, client);
       });
     }
 
-    testWidgets('a wide window on $os has its actions in the bar', (
+    testWidgets('a wide window on $on has its actions in the bar', (
       tester,
     ) async {
-      await open(tester, os, 1280);
+      await open(tester, os, 1280, layout: layout);
       expect(find.byTooltip('Forward'), findsOneWidget);
       expect(find.byTooltip('Download file'), findsOneWidget);
       expect(find.text('Fit'), findsOneWidget);
       await finishFakeChatList(tester, client);
     });
 
-    testWidgets('a chat window on $os has them in the More menu', (
+    testWidgets('a chat window on $on has them in the More menu', (
       tester,
     ) async {
-      await open(tester, os, 480);
+      await open(tester, os, 480, layout: layout);
       expect(find.byTooltip('Forward'), findsNothing);
       await tester.tap(find.byTooltip('More'));
       await settle(tester);
       expect(find.text('Forward'), findsOneWidget);
       expect(find.text('Download file'), findsOneWidget);
-      expect(find.text('Full screen'), findsOneWidget);
+      // Full screen is for Windows and macOS only (ImageViewer.canFullScreen).
+      expect(
+        find.text('Full screen'),
+        os == 'linux' ? findsNothing : findsOneWidget,
+      );
       await finishFakeChatList(tester, client);
     });
   }
