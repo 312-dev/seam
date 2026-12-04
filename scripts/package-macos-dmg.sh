@@ -15,11 +15,14 @@
 # session):
 #
 #   ASC_KEY_PATH=/path/AuthKey_XXXX.p8 ASC_KEY_ID=XXXX ASC_ISSUER_ID=<uuid> \
-#     scripts/package-macos-dmg.sh [--build-number N] [--dmg-only APP]
+#     scripts/package-macos-dmg.sh [--build-number N] [--notary-timeout T] \
+#       [--dmg-only APP]
 #
 # The three ASC_ variables name an App Store Connect API key; Xcode uses it to
 # download the provisioning profiles when they are not installed, and
-# notarytool to submit. --dmg-only skips
+# notarytool to submit. --notary-timeout bounds each wait for Apple's verdict
+# (notarytool's --timeout, such as 45m); without it the wait has no limit.
+# --dmg-only skips
 # the build and signing and wraps an existing APP in a disk image, unsigned
 # and not notarized, to check the image's layout.
 #
@@ -28,10 +31,12 @@
 set -euo pipefail
 
 build_number=""
+notary_timeout=""
 dmg_only=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-number) build_number="$2"; shift 2 ;;
+    --notary-timeout) notary_timeout="$2"; shift 2 ;;
     --dmg-only) dmg_only="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -75,7 +80,8 @@ xcode_auth=(-allowProvisioningUpdates
   -authenticationKeyID "$ASC_KEY_ID"
   -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 notary_auth=(--key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID"
-  --issuer "$ASC_ISSUER_ID")
+  --issuer "$ASC_ISSUER_ID" --wait
+  ${notary_timeout:+--timeout "$notary_timeout"})
 
 # Sparkle's release archive, checked against the SHA-256 its GitHub release
 # publishes. It holds Sparkle.framework, which the build links and embeds.
@@ -122,14 +128,14 @@ codesign --verify --deep --strict --verbose=2 "$app"
 
 # notarytool takes an archive, not a bundle.
 ditto -c -k --keepParent "$app" "$out/Seam.zip"
-xcrun notarytool submit "$out/Seam.zip" "${notary_auth[@]}" --wait
+xcrun notarytool submit "$out/Seam.zip" "${notary_auth[@]}"
 xcrun stapler staple "$app"
 rm "$out/Seam.zip"
 
 dmg="$out/Seam-$(app_version "$app").dmg"
 make_dmg "$app" "$dmg"
 codesign --sign "$identity" --timestamp "$dmg"
-xcrun notarytool submit "$dmg" "${notary_auth[@]}" --wait
+xcrun notarytool submit "$dmg" "${notary_auth[@]}"
 xcrun stapler staple "$dmg"
 
 spctl --assess --type execute -vv "$app"
