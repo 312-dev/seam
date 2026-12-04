@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/reader_stack.dart';
 import 'package:fluffychat/pages/chat/status_mark.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_status_extension.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -17,7 +18,9 @@ import 'package:matrix/matrix.dart';
 /// where the network reports read receipts, who has read it.
 ///
 /// One [StatusMark] in the status line's own colour follows the message
-/// from sending (beside the "Sending" label) to sent. A photo or video
+/// from sending (beside the "Sending" label) to sent. While the message
+/// waits behind an earlier one in its room's send queue it shows the clock
+/// instead of the spinner, beside "Queued" ([isQueuedToSend]). A photo or video
 /// shows no sending mark, only the ring over its media, and its mark starts
 /// at sent. A message that failed to send has no mark here: the bubble
 /// shows an error circle and its own status line (see [Message]). In a
@@ -92,6 +95,7 @@ class _ReadStatusMarkState extends State<ReadStatusMark> {
         };
         final label = switch (state) {
           StatusMarkState.failed => l10n.couldNotBeSent,
+          StatusMarkState.sending when isQueuedToSend(event) => l10n.queued,
           StatusMarkState.sending => l10n.sending,
           StatusMarkState.read => l10n.messageRead,
           _ => l10n.sent,
@@ -116,7 +120,15 @@ class _ReadStatusMarkState extends State<ReadStatusMark> {
           ],
           child: Tooltip(
             message: label,
-            child: StatusMark(state: state, color: widget.color),
+            child: StatusMark(
+              state: state,
+              color: widget.color,
+              // A queued message waits its turn: the clock, as in the chat
+              // list, where the spinner says it is on its way.
+              sending: isQueuedToSend(event)
+                  ? StatusMarkSending.clock
+                  : StatusMarkSending.spinner,
+            ),
           ),
         );
         if (!group) return mark;

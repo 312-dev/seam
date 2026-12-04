@@ -29,6 +29,7 @@ each one records how the feature works and why it was built that way.
 |---|---|
 | [merged-contacts.md](merged-contacts.md) | One person on several networks shown as one chat: the data model, how links sync between devices, the timeline and the network switcher |
 | [media-browser.md](media-browser.md) | Where a chat's lists of images, videos, links and files come from, and what they cost |
+| [send-order.md](send-order.md) | Why messages sent close together arrive in order, the send queue's clusters, Cancel sending and Retry all |
 | [haptics.md](haptics.md) | Which message events produce a haptic, on which platforms |
 | [sounds.md](sounds.md) | The interface and notification sounds, when each plays, and their licence |
 | [platform-parity.md](platform-parity.md) | What each platform has and lacks, feature by feature |

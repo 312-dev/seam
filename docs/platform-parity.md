@@ -48,6 +48,7 @@ through the equivalent above. "n/a" means the platform has nothing to match.
 | Menus with icons, 48 dp rows on phones and 44 dp on desktops | yes | yes | yes | yes | The Windows composer's right-click menu is a native Win32 menu by design |
 | Link preview icons | yes | yes | yes | yes | |
 | Media auth refresh and Try again | yes | yes | yes | yes | |
+| Messages sent in order (send queue), Queued, Cancel sending, retries in the order tapped | yes | yes | yes | yes | Shared Dart code; seen in tests and renders, not yet on a device |
 | Push fallback with room names | yes | partial: the Notification Service Extension has its own room-name fallback; push only in builds with `SEAM_PUSH_GATEWAY_URL`; whether its placeholder is replaced after the next sync is being checked | n/a: notifications come from the running app's sync | n/a: as macOS | iOS: seam-apple is checking what happens to the placeholder today before calling it a gap; a push through the push gateway arrived on an iPhone on 2026-12-02 (Apple's sandbox) |
 | Group avatars in New chat | yes | yes | yes | yes | |
 | Contacts per bridge (bridge contact search) | yes | yes | yes | yes | |

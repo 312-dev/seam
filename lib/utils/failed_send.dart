@@ -2,10 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:matrix/matrix.dart';
@@ -26,13 +28,17 @@ abstract final class FailedSend {
       .where((edit) => edit.status.isError)
       .toList();
 
-  /// Sends [event] again through the room it failed in, and its failed
-  /// edits with it.
+  /// Sends [event] again through the room it failed in, in its turn in the
+  /// room's send queue, taken now (see [retryInQueue]), and then its failed
+  /// edits.
   static void retry(Event event, Timeline timeline) {
-    if (event.status.isError) event.sendAgain();
-    for (final edit in failedEdits(event, timeline)) {
-      edit.sendAgain();
-    }
+    final edits = failedEdits(event, timeline);
+    unawaited(() async {
+      if (event.status.isError) await retryInQueue(event);
+      for (final edit in edits) {
+        await edit.sendAgain();
+      }
+    }());
   }
 
   /// Removes [event] and its failed edits without sending them.

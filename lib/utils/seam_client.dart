@@ -7,9 +7,11 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:collection';
+import 'dart:typed_data';
 
 import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/online_status.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:matrix/matrix.dart';
 
 /// The app's [Client].
@@ -22,6 +24,9 @@ import 'package:matrix/matrix.dart';
 /// This client builds the map once per `m.direct` event instead, and hands
 /// out that one map unmodifiable: no caller in the SDK or the app writes to
 /// it, and a write would change it for every later caller.
+///
+/// It also holds a file's event, once uploaded, for its turn in the room's
+/// send queue ([uploadContent]).
 class SeamClient extends Client {
   SeamClient(
     super.clientName, {
@@ -64,6 +69,25 @@ class SeamClient extends Client {
     } catch (e, s) {
       Logs().w('Unable to send the presence of $userId', e, s);
     }
+  }
+
+  /// A file sent ahead of its turn in its room's send queue uploads at once
+  /// and waits here, once uploaded, for the turn to send its event, as
+  /// `Room.sendFileEvent` sends it straight after the upload (see
+  /// [runAheadOfTurn] and docs/send-order.md).
+  @override
+  Future<Uri> uploadContent(
+    Uint8List file, {
+    String? filename,
+    String? contentType,
+  }) async {
+    final uri = await super.uploadContent(
+      file,
+      filename: filename,
+      contentType: contentType,
+    );
+    await awaitSendTurn();
+    return uri;
   }
 
   @override
