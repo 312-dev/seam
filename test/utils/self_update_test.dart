@@ -20,6 +20,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -193,10 +194,11 @@ void main() {
   test('AppImageUpdate next to the AppImage is found', () async {
     final dir = await Directory.systemTemp.createTemp('seam-appimage-test');
     addTearDown(() => dir.delete(recursive: true));
-    final tool = File('${dir.path}/appimageupdatetool-x86_64.AppImage')
+    // Paths with the host's separator, as a directory listing gives them.
+    final tool = File(p.join(dir.path, 'appimageupdatetool-x86_64.AppImage'))
       ..writeAsStringSync('');
     final updater = AppImageUpdater(
-      appImagePath: '${dir.path}/Seam-2.11.6-x86_64.AppImage',
+      appImagePath: p.join(dir.path, 'Seam-2.11.6-x86_64.AppImage'),
     );
     expect(updater.findTool(const ['appimageupdatetool']), tool.path);
     expect(updater.findTool(const ['no-such-updater']), isNull);
