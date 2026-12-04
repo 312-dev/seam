@@ -22,6 +22,7 @@ import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import 'attachment_panel.dart';
 import 'chat.dart';
 import 'composer_attachments.dart';
 import 'input_bar.dart';
@@ -217,16 +218,27 @@ class ChatInputRow extends StatelessWidget {
               : <Widget>[
                   // Files attach to whatever is being written, a reply or
                   // an edit included, so the attach button always shows.
-                  ComposerIconButton(
-                    buttonKey: const ValueKey('composer-attach'),
-                    tooltip: L10n.of(context).addAttachment,
-                    icon: Icon(
-                      controller.showAttachmentPanel
-                          ? Icons.close
-                          : Icons.add_circle_outline,
+                  if (controller.usesAttachMenu(context))
+                    AttachmentMenu(
+                      controller: controller,
+                      button: (context, onPressed) => ComposerIconButton(
+                        buttonKey: const ValueKey('composer-attach'),
+                        tooltip: L10n.of(context).addAttachment,
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: onPressed,
+                      ),
+                    )
+                  else
+                    ComposerIconButton(
+                      buttonKey: const ValueKey('composer-attach'),
+                      tooltip: L10n.of(context).addAttachment,
+                      icon: Icon(
+                        controller.showAttachmentPanel
+                            ? Icons.close
+                            : Icons.add_circle_outline,
+                      ),
+                      onPressed: controller.toggleAttachmentPanel,
                     ),
-                    onPressed: controller.toggleAttachmentPanel,
-                  ),
                   if (Matrix.of(context).isMultiAccount &&
                       Matrix.of(context).hasComplexBundles &&
                       Matrix.of(context).currentBundle!.length > 1)

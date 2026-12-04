@@ -1015,8 +1015,9 @@ member means no limit. The features are read on every build and each time
 a menu opens, so a new declaration shows in the open chat, and the time
 limits count from the message's `origin_server_ts` when the menu opens. An
 action on a message follows that message's own room, which in a merged
-contact need not be the composer's; the attachment panel and the
-formatting keys follow the composer's room.
+contact need not be the composer's; the add button's actions (the
+attachment panel on phones, its menu on desktop and in wide windows) and
+the formatting keys follow the composer's room.
 
 | Action | Where | Member |
 |---|---|---|
@@ -1026,7 +1027,7 @@ formatting keys follow the composer's room.
 | Undo send (the user's message), Remove (a moderator, someone else's) | message menu, selection app bar | `delete`, `delete_max_age` |
 | Delete (for the user alone) | message menu, selection app bar | `delete_for_me` where `delete` is not offered |
 | Reactions | menu pill, reaction row under a selected message, double tap | `reaction`; `allowed_reactions` (only those emoji, no any-emoji button); `custom_emoji_reactions` (the Stickers tab) |
-| Location, Poll | attachment panel | `location_message`, `poll` |
+| Location (phones only), Poll | add button's panel or menu | `location_message`, `poll` |
 | Ctrl/Cmd+B, Ctrl/Cmd+I | composer | `formatting` `bold`, `italic` |
 
 Delete redacts, as Undo send does: a redaction is all a bridge is sent,

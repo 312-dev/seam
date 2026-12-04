@@ -2784,6 +2784,8 @@
     }
   },
   "scheduleMessage": "Schedule message…",
+  "scheduleTextOnly": "Only text can be scheduled. Send or remove the attachments first.",
+  "scheduleNeedsText": "Type a message first, then schedule it.",
   "scheduledMessages": "Scheduled messages",
   "messageScheduledFor": "Message scheduled for {time}",
   "@messageScheduledFor": {

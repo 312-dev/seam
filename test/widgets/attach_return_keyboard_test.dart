@@ -9,7 +9,9 @@ import 'dart:async';
 import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/utils/android_spell_check.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/services.dart';
@@ -129,6 +131,12 @@ void main() {
   });
 
   tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AndroidSpellCheckService.channelName),
+          null,
+        );
+    PlatformInfos.debugOperatingSystem = null;
     EarlyMediaPicker.override = null;
     tearDownFakeChatList(client);
   });
@@ -144,7 +152,15 @@ void main() {
 
   late GoRouter router;
 
+  /// Opens the chat on a phone, where the add button opens the panel.
   Future<ChatController> open(WidgetTester tester, {double width = 400}) async {
+    PlatformInfos.debugOperatingSystem = 'android';
+    // Android's spell checker, which finds no typos here.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AndroidSpellCheckService.channelName),
+          (_) async => const <Object?>[],
+        );
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

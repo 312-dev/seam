@@ -553,6 +553,17 @@ class ChatController extends State<ChatPageWithRoom>
   /// keyboard.
   bool showAttachmentPanel = false;
 
+  /// Whether the add button opens a menu instead of the attachment panel:
+  /// on desktop, and in a window wide enough for two columns, where there
+  /// is no on-screen keyboard for the panel to stand in for.
+  bool usesAttachMenu(BuildContext context) =>
+      !PlatformInfos.isMobile || FluffyThemes.isColumnMode(context);
+
+  /// Whether the homeserver can hold a message to send later, asked once
+  /// when the chat opens. The add button's actions offer Schedule message
+  /// only then.
+  bool canSchedule = false;
+
   /// Files staged in the composer, sent ahead of the text on the next send.
   final List<XFile> pendingAttachments = [];
 
@@ -1152,6 +1163,9 @@ class ChatController extends State<ChatPageWithRoom>
         .listen((_) => _revealOwnSend());
 
     _loadDraft();
+    widget.room.client.canScheduleMessages.then((can) {
+      if (mounted && can != canSchedule) setState(() => canSchedule = can);
+    });
     FeedbackCues.instance.warmUp();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _stageShare();
@@ -1723,6 +1737,27 @@ class ChatController extends State<ChatPageWithRoom>
     } else {
       await _showScheduledMessages();
     }
+  }
+
+  /// Why Schedule message cannot be used right now, or null when it can:
+  /// only typed text is scheduled, so it needs text and no staged files.
+  String? scheduleUnavailableReason(L10n l10n) {
+    if (pendingAttachments.isNotEmpty) return l10n.scheduleTextOnly;
+    if (sendController.text.trim().isEmpty) return l10n.scheduleNeedsText;
+    return null;
+  }
+
+  /// Schedule message from the add button's actions: picks a time for the
+  /// typed text, or says why it cannot be scheduled.
+  Future<void> scheduleFromAttach() async {
+    final reason = scheduleUnavailableReason(L10n.of(context));
+    if (reason != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(reason)));
+      return;
+    }
+    await _scheduleTypedMessage();
   }
 
   Future<void> _scheduleTypedMessage() async {

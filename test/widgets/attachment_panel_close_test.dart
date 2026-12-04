@@ -8,6 +8,8 @@ import 'package:file_picker_platform_interface/file_picker_platform_interface.da
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
+import 'package:fluffychat/utils/android_spell_check.dart';
+import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter/services.dart';
@@ -119,7 +121,15 @@ void main() {
         );
   });
 
-  tearDown(() => tearDownFakeChatList(client));
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AndroidSpellCheckService.channelName),
+          null,
+        );
+    PlatformInfos.debugOperatingSystem = null;
+    tearDownFakeChatList(client);
+  });
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 5; i++) {
@@ -130,7 +140,15 @@ void main() {
     }
   }
 
+  /// Opens the chat on a phone, where the add button opens the panel.
   Future<ChatController> open(WidgetTester tester, double width) async {
+    PlatformInfos.debugOperatingSystem = 'android';
+    // Android's spell checker, which finds no typos here.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AndroidSpellCheckService.channelName),
+          (_) async => const <Object?>[],
+        );
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -175,7 +193,9 @@ void main() {
     expect(chat.pendingAttachments, hasLength(picked ? 1 : 0));
   }
 
-  for (final width in [1000.0, 400.0]) {
+  // A phone, and a window short of two columns (wider ones get the add
+  // button's menu instead; see attach_menu_test.dart).
+  for (final width in [600.0, 400.0]) {
     for (final cancel in [false, true]) {
       final outcome = cancel ? 'cancelled' : 'picked';
       final wide = '${width.toInt()} wide';
@@ -219,8 +239,8 @@ void main() {
         });
       }
 
-      // The phone's camera entries, run as the panel runs them; the test
-      // host is not a phone, so the panel does not list them here.
+      // The phone's camera entries, run as the panel runs them, since the
+      // system camera cannot be faked behind the panel's buttons here.
       final actions = <String, Future<void> Function(ChatController)>{
         'camera': (chat) =>
             chat.attachFromPanel(chat.openCameraAction, media: true),
