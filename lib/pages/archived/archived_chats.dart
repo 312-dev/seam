@@ -167,9 +167,12 @@ class _ArchivedChat extends StatelessWidget {
 
   List<Room> get _rooms => contact?.rooms ?? [room];
 
-  Future<void> _unarchive(BuildContext context) async {
-    if (await unarchiveChats(context, _rooms)) onChanged();
-  }
+  Future<void> _unarchive(BuildContext context) => unarchiveChats(
+    ScaffoldMessenger.of(context),
+    L10n.of(context),
+    _rooms,
+    onChanged: onChanged,
+  );
 
   Future<void> _showMenu(BuildContext context, Offset position) async {
     final overlay =

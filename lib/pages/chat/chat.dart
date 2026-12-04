@@ -62,6 +62,7 @@ import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pasted_file_type.dart';
 import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/read_up_to.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
@@ -3243,11 +3244,25 @@ class ChatController extends State<ChatPageWithRoom>
       // The pinned bar lists the pins of the room shown.
       final events = room.pinnedEventIds
         ..removeWhere((oldEvent) => oldEvent == eventId);
-      showFutureLoadingDialog(
-        context: context,
-        future: () => room.setPinnedEvents(events),
-      );
+      _setPinnedQuickly(room, events, L10n.of(context).couldntUnpinMessage);
     }
+  }
+
+  /// Shows [eventIds] as [room]'s pins at once and sends them behind; if
+  /// the server refuses, the pins go back and a snack bar says [failure].
+  Future<void> _setPinnedQuickly(
+    Room room,
+    List<String> eventIds,
+    String failure,
+  ) async {
+    final change = room.setPinnedEventsQuickly(eventIds);
+    setState(() {});
+    final sent = await reportQuickActions(
+      ScaffoldMessenger.of(context),
+      failure,
+      [change],
+    );
+    if (!sent && mounted) setState(() {});
   }
 
   void pinEvent() {
@@ -3263,9 +3278,11 @@ class ChatController extends State<ChatPageWithRoom>
     } else {
       pinnedEventIds.addAll(selectedEventIds);
     }
-    showFutureLoadingDialog(
-      context: context,
-      future: () => room.setPinnedEvents(pinnedEventIds),
+    final l10n = L10n.of(context);
+    _setPinnedQuickly(
+      room,
+      pinnedEventIds,
+      unpin ? l10n.couldntUnpinMessage : l10n.couldntPinMessage,
     );
   }
 

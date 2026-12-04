@@ -8,7 +8,6 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/sender_user_builder.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/widgets/avatar.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -189,7 +188,8 @@ class _ReactorsSheetState extends State<ReactorsSheet> {
       if (!mounted) return;
       final route = ModalRoute.of(context);
       if (route == null) return;
-      // A loading dialog still on top of the sheet would take a pop.
+      // A route still on top of the sheet, such as a dialog, would take
+      // the pop.
       if (route.isCurrent) {
         Navigator.of(context).pop();
       } else {
@@ -198,10 +198,30 @@ class _ReactorsSheetState extends State<ReactorsSheet> {
     });
   }
 
-  Future<void> _remove(Event reaction) => showFutureLoadingDialog(
-    context: context,
-    future: reaction.status.isSent ? reaction.redactEvent : reaction.cancelSend,
-  );
+  /// Takes the user's [reaction] off at once and redacts it behind; if the
+  /// server refuses, it comes back and a snack bar says so. One still being
+  /// sent is only cancelled, which needs no server.
+  Future<void> _remove(Event reaction) async {
+    if (!reaction.status.isSent) return reaction.cancelSend();
+    final messenger = ScaffoldMessenger.of(context);
+    final failure = L10n.of(context).couldntRemoveReaction;
+    final timeline = widget.timeline;
+    void changed() {
+      ReactionChanges.notify(timeline);
+      timeline.onUpdate?.call();
+    }
+
+    timeline.removeAggregatedEvent(reaction);
+    changed();
+    try {
+      await reaction.redactEvent();
+    } catch (e, s) {
+      Logs().w('Unable to remove the reaction', e, s);
+      timeline.addAggregatedEvent(reaction);
+      changed();
+      messenger.showSnackBar(SnackBar(content: Text(failure)));
+    }
+  }
 
   Widget _tab({
     required Key key,

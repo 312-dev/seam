@@ -104,6 +104,19 @@ class FakeChatListClient extends Client {
   /// content as JSON, a space apart.
   final roomAccountDataWrites = <String>[];
 
+  /// The answers of the server to the requests of the quick actions, one
+  /// per request in the order sent: each waits for its completer, as a slow
+  /// server would, and an error refuses it. A request past the list is
+  /// answered at once.
+  final answers = <Completer<void>>[];
+  var _answered = 0;
+
+  /// Waits for the next of [answers].
+  Future<void> server() async {
+    if (_answered >= answers.length) return;
+    await answers[_answered++].future;
+  }
+
   @override
   Future<void> setAccountDataPerRoom(
     String userId,
@@ -111,11 +124,73 @@ class FakeChatListClient extends Client {
     String type,
     Map<String, Object?> content,
   ) async {
+    final room = getRoomById(roomId);
+    if (type == 'm.marked_unread' && room is FakeChatListRoom) {
+      room.calls.add('unread:${content['unread']}');
+    }
+    await server();
     roomAccountDataWrites.add('$roomId $type ${jsonEncode(content)}');
-    getRoomById(roomId)?.roomAccountData[type] = BasicEvent(
-      type: type,
-      content: content,
-    );
+    room?.roomAccountData[type] = BasicEvent(type: type, content: content);
+  }
+
+  @override
+  Future<void> setPushRule(
+    PushRuleKind kind,
+    String ruleId,
+    List<Object?> actions, {
+    String? before,
+    String? after,
+    List<PushCondition>? conditions,
+    String? pattern,
+  }) async {
+    final room = getRoomById(ruleId);
+    if (room is FakeChatListRoom) {
+      room.calls.add(
+        'push:${kind == PushRuleKind.room ? 'mentionsOnly' : 'dontNotify'}',
+      );
+    }
+    await server();
+  }
+
+  /// The room state sent, as `type roomId content`, in order.
+  final statesSent = <String>[];
+
+  @override
+  Future<String> setRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey,
+    Map<String, Object?> body,
+  ) async {
+    statesSent.add('$eventType $roomId ${jsonEncode(body)}');
+    await server();
+    return '\$state${statesSent.length}';
+  }
+
+  /// The status messages sent, in order.
+  final statusesSent = <String?>[];
+
+  @override
+  Future<CachedPresence> fetchCurrentPresence(
+    String userId, {
+    bool fetchOnlyFromCached = false,
+  }) async => presences[userId] ?? CachedPresence.neverSeen(userId);
+
+  @override
+  Future<void> setPresence(
+    String userId,
+    PresenceType presence, {
+    String? statusMsg,
+  }) async {
+    statusesSent.add(statusMsg);
+    await server();
+  }
+
+  @override
+  Future<void> deletePushRule(PushRuleKind kind, String ruleId) async {
+    final room = getRoomById(ruleId);
+    if (room is FakeChatListRoom) room.calls.add('push:notify');
+    await server();
   }
 }
 
@@ -131,23 +206,54 @@ class FakeChatListRoom extends Room {
   final calls = <String>[];
 
   @override
-  Future<void> setFavourite(bool favourite) async =>
-      calls.add('favourite:$favourite');
+  Future<void> setFavourite(bool favourite) async {
+    calls.add('favourite:$favourite');
+    await _server();
+  }
+
+  Future<void> _server() async {
+    final client = this.client;
+    if (client is FakeChatListClient) await client.server();
+  }
+
+  /// Records the favourite and low priority tags without an order as
+  /// [setFavourite] and [setLowPriority] do, which the chat list's quick
+  /// actions go through; a pin's order keeps its tag and order.
+  void _tag(String tag, bool on, double? order) => calls.add(switch (tag) {
+    TagType.favourite when order == null => 'favourite:$on',
+    TagType.lowPriority when order == null => 'lowPriority:$on',
+    _ => on ? 'tag:$tag:$order' : 'untag:$tag',
+  });
 
   @override
-  Future<void> addTag(String tag, {double? order}) async =>
-      calls.add('tag:$tag:$order');
+  Future<void> addTag(String tag, {double? order}) async {
+    _tag(tag, true, order);
+    await _server();
+  }
 
   @override
-  Future<void> setLowPriority(bool lowPriority) async =>
-      calls.add('lowPriority:$lowPriority');
+  Future<void> removeTag(String tag) async {
+    _tag(tag, false, null);
+    await _server();
+  }
 
   @override
-  Future<void> setPushRuleState(PushRuleState newState) async =>
-      calls.add('push:${newState.name}');
+  Future<void> setLowPriority(bool lowPriority) async {
+    calls.add('lowPriority:$lowPriority');
+    await _server();
+  }
 
   @override
-  Future<void> markUnread(bool unread) async => calls.add('unread:$unread');
+  Future<void> setPushRuleState(PushRuleState newState) async {
+    calls.add('push:${newState.name}');
+    await _server();
+  }
+
+  @override
+  Future<void> markUnread(bool unread) async {
+    calls.add('unread:$unread');
+    await _server();
+  }
 
   /// The events [setReadMarker] was asked to move the read marker to.
   final readMarkers = <String?>[];
@@ -160,6 +266,7 @@ class FakeChatListRoom extends Room {
   }) async {
     readMarkers.add(eventId);
     calls.add('read');
+    await _server();
   }
 
   @override

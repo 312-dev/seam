@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,22 +110,21 @@ Future<bool> confirmDeleteChatsForMe(
 }
 
 /// Archives [rooms] and offers to undo that in a snackbar naming [name],
-/// the chat as listed, or the number of chats when it is null. [onChanged]
-/// runs once the rooms are archived and again after an undo.
-Future<void> archiveChatsWithUndo(
+/// the chat as listed, or the number of chats when it is null. The chats
+/// leave the list at once and the change is sent behind (see
+/// [QuickActions]); if the server refuses, they come back with a snack bar
+/// saying so. [onChanged] runs whenever the rooms change, archived or back.
+/// Returns once the snack bar shows, without waiting for the server.
+void archiveChatsWithUndo(
   BuildContext context,
   List<Room> rooms, {
   String? name,
   VoidCallback? onChanged,
-}) async {
+}) {
   if (rooms.isEmpty) return;
   final l10n = L10n.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final result = await showFutureLoadingDialog(
-    context: context,
-    future: () => ChatVisibility.archive(rooms),
-  );
-  if (result.error != null) return;
+  final changes = [for (final room in rooms) room.setArchivedQuickly(true)];
   onChanged?.call();
   messenger.showSnackBar(
     SnackBar(
@@ -135,20 +137,33 @@ Future<void> archiveChatsWithUndo(
       persist: false,
       action: SnackBarAction(
         label: l10n.undo,
-        onPressed: () async {
-          await ChatVisibility.unarchive(rooms);
-          onChanged?.call();
-        },
+        onPressed: () =>
+            unarchiveChats(messenger, l10n, rooms, onChanged: onChanged),
       ),
     ),
   );
+  unawaited(
+    reportQuickActions(messenger, l10n.couldntArchive, changes).then((sent) {
+      if (!sent) onChanged?.call();
+    }),
+  );
 }
 
-/// Puts archived [rooms] back in the chat list.
-Future<bool> unarchiveChats(BuildContext context, List<Room> rooms) async {
-  final result = await showFutureLoadingDialog(
-    context: context,
-    future: () => ChatVisibility.unarchive(rooms),
-  );
-  return result.error == null;
+/// Puts archived [rooms] back in the chat list at once, as
+/// [archiveChatsWithUndo] takes them out, saying on [messenger] if the
+/// server refuses. [onChanged] runs whenever the rooms change.
+Future<void> unarchiveChats(
+  ScaffoldMessengerState messenger,
+  L10n l10n,
+  List<Room> rooms, {
+  VoidCallback? onChanged,
+}) async {
+  final changes = [
+    for (final room in rooms)
+      if (room.hasArchiveMarker) room.setArchivedQuickly(false),
+  ];
+  onChanged?.call();
+  if (!await reportQuickActions(messenger, l10n.couldntUnarchive, changes)) {
+    onChanged?.call();
+  }
 }

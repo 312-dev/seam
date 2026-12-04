@@ -39,7 +39,9 @@ import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/utils/online_status.dart';
+import 'package:fluffychat/utils/optimistic.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/release_notes/whats_new.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
@@ -273,7 +275,8 @@ class ChatListController extends State<ChatList>
   }
 
   /// Rebuilds the list after chats were archived, deleted or brought back
-  /// here, ahead of the echo of their account data.
+  /// here, or a quick action changed one, ahead of the echo of their
+  /// account data.
   void chatsChanged() {
     if (mounted) setState(() {});
   }
@@ -1012,6 +1015,11 @@ class ChatListController extends State<ChatList>
 
   StreamSubscription? _onRoomTagUpdate;
 
+  /// Rebuilds the list when a quick action changes a chat or puts it back
+  /// (see [Optimistic]): its tiles are otherwise handed back unchanged until
+  /// a sync touches them.
+  StreamSubscription<void>? _quickActions;
+
   @override
   void didUpdateWidget(covariant ChatList oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -1107,6 +1115,7 @@ class ChatListController extends State<ChatList>
 
     scrollController.addListener(_onScroll);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _quickActions = Optimistic.changes.listen((_) => chatsChanged());
     _waitForFirstSync();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.activeSpace != null) {
@@ -1170,6 +1179,7 @@ class ChatListController extends State<ChatList>
     _intentDataStreamSubscription?.cancel();
     _intentFileStreamSubscription?.cancel();
     _onRoomTagUpdate?.cancel();
+    _quickActions?.cancel();
     _unwatchMergedContacts();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _firstClickTimer?.cancel();
@@ -1233,30 +1243,15 @@ class ChatListController extends State<ChatList>
         .toList();
   }
 
-  /// Moves the read marker to the newest event of every unread chat of the
-  /// active account, or of [space] only, in small batches so large accounts
-  /// are not rate limited.
+  /// Marks every unread chat of the active account read, or those of
+  /// [space] only: at once, sending behind (see [QuickActions]).
   Future<void> markAllAsRead([Room? space]) async {
     final rooms = unreadChats(space);
     if (rooms.isEmpty) return;
-    await showFutureLoadingDialog(
-      context: context,
-      future: () async {
-        for (var i = 0; i < rooms.length; i += 10) {
-          await Future.wait(
-            rooms.skip(i).take(10).map((room) async {
-              if (room.markedUnread) await room.markUnread(false);
-              final eventId = room.lastEvent?.eventId;
-              if (eventId == null) return;
-              await room.setReadMarker(
-                eventId,
-                mRead: eventId,
-                public: AppSettings.sendPublicReadReceipts.value,
-              );
-            }),
-          );
-        }
-      },
+    await reportQuickActions(
+      ScaffoldMessenger.of(context),
+      L10n.of(context).couldntMarkRead,
+      [for (final room in rooms) room.markReadQuickly()],
     );
   }
 
@@ -1336,13 +1331,31 @@ class ChatListController extends State<ChatList>
     );
     if (input == null) return;
     if (!mounted) return;
-    await showFutureLoadingDialog(
-      context: context,
-      future: () => client.setPresence(
-        client.userID!,
-        OnlineStatus.ownPresence(null) ?? PresenceType.online,
-        statusMsg: input,
-      ),
+    // Shown at once, as the server will tell everyone, and sent behind.
+    // The SDK's presence cache is where the screens read the user's own.
+    final me = client.userID!;
+    final presence = OnlineStatus.ownPresence(null) ?? PresenceType.online;
+    await reportQuickActions(
+      ScaffoldMessenger.of(context),
+      l10n.couldntSetStatus,
+      [
+        Optimistic.apply<CachedPresence>(
+          key: '${identityHashCode(client)}|status',
+          read: () => currentPresence,
+          write: (shown) {
+            // ignore: deprecated_member_use
+            client.presences[me] = shown;
+            client.onPresenceChanged.add(shown);
+          },
+          value: CachedPresence.fromJson({
+            ...currentPresence.toJson(),
+            'user_id': me,
+            'presence': presence.name,
+            'status_msg': input,
+          }),
+          send: (_) => client.setPresence(me, presence, statusMsg: input),
+        ),
+      ],
     );
   }
 
