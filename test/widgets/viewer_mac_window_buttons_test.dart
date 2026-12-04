@@ -6,6 +6,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/mac_window_chrome.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -21,7 +22,8 @@ import '../pages/chat_list/chat_list_fakes.dart';
 /// The desktop viewer on macOS leaves the window's buttons and its moving to
 /// AppKit: the Windows ones it draws (`WindowButtons`, `WindowMoveArea`) call
 /// window_manager, which the Mac app never initializes, and its first call
-/// there ends the app.
+/// there ends the app. The buttons AppKit draws float over the viewer's top
+/// left corner, so its bar starts below them.
 void main() {
   late FakeChatListClient client;
   late FakeChatListRoom room;
@@ -35,6 +37,7 @@ void main() {
   tearDown(() {
     PlatformInfos.debugOperatingSystem = null;
     ImageViewer.debugDesktopLayout = null;
+    MacWindowChrome.debugReset();
     tearDownFakeChatList(client);
   });
 
@@ -76,6 +79,7 @@ void main() {
       Provider<MatrixState>.value(
         value: FakeMatrix(client, prefs),
         child: MaterialApp(
+          builder: (context, child) => MacTitleBarInset(child: child!),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: Builder(
@@ -104,6 +108,22 @@ void main() {
     expect(find.byType(ImageViewer), findsOneWidget);
     expect(find.byType(WindowButtons), findsNothing);
     expect(find.byType(WindowMoveArea), findsNothing);
+    await finishFakeChatList(tester, client);
+  });
+
+  testWidgets('its bar starts below the window buttons', (tester) async {
+    MacWindowChrome.titleBarHeight.value = 32;
+    await open(tester);
+    expect(tester.getTopLeft(find.byTooltip('Close')).dy, greaterThan(32));
+    await finishFakeChatList(tester, client);
+  });
+
+  testWidgets('in full screen its bar is at the top of the window', (
+    tester,
+  ) async {
+    // No band: the window buttons slide away in full screen.
+    await open(tester);
+    expect(tester.getTopLeft(find.byTooltip('Close')).dy, lessThan(32));
     await finishFakeChatList(tester, client);
   });
 

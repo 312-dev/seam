@@ -13,6 +13,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
+import 'package:fluffychat/utils/mac_window_chrome.dart';
 import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -179,8 +180,10 @@ class FluffyChatApp extends StatelessWidget {
             child: Matrix(clients: clients, store: store, child: content),
           );
           if (PlatformInfos.isMacOS) {
-            return AppZoomScope(
-              child: MacMenuBar(router: router, child: app),
+            return MacTitleBarInset(
+              child: AppZoomScope(
+                child: MacMenuBar(router: router, child: app),
+              ),
             );
           }
           if (!PlatformInfos.isWindows) return AppZoomScope(child: app);

@@ -21,6 +21,7 @@ import 'package:fluffychat/utils/dev_control/dev_control_flag.dart';
 import 'package:fluffychat/utils/dynamic_primary_color.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/logcat_mirror.dart';
+import 'package:fluffychat/utils/mac_window_chrome.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/start_push_foreground_service.dart';
@@ -215,6 +216,9 @@ Future<void> startGui(
     WindowsActivation.init(args);
     ChatWindows.instance.backend = createChatWindowBackend();
   }
+
+  // Before the first frame, so the app never draws under the window buttons.
+  if (PlatformInfos.isMacOS) await MacWindowChrome.init();
 
   Future<Widget> loadApp() async {
     // Fetch the pin for the applock if existing for mobile applications.

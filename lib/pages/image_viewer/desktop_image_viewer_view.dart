@@ -7,6 +7,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/download_progress.dart';
+import 'package:fluffychat/utils/mac_window_chrome.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -44,14 +45,19 @@ class DesktopImageViewerView extends StatelessWidget {
         : null;
     final filmstrip =
         controller.filmstripVisible && controller.allEvents.length > 1;
+    // On macOS the window buttons float over the viewer's top left corner, so
+    // its bar starts below the band they take (none in full screen).
+    final windowButtons = MacWindowChrome.titleBarHeight.value > 0
+        ? MediaQuery.paddingOf(context).top
+        : 0.0;
     return Theme(
       data: theme,
       child: KeyboardListener(
         focusNode: controller.focusNode,
         autofocus: true,
         onKeyEvent: controller.onKeyEvent,
-        // The window has no insets of its own; the title bar's padding is
-        // the title bar's, which the viewer covers.
+        // The viewer covers the whole window, a title bar the app draws
+        // included, so the padding kept for that bar is dropped.
         child: MediaQuery.removePadding(
           context: context,
           removeTop: true,
@@ -63,12 +69,12 @@ class DesktopImageViewerView extends StatelessWidget {
               body: Stack(
                 children: [
                   Positioned.fill(child: _pages(context)),
-                  const Positioned(
+                  Positioned(
                     top: 0,
                     left: 0,
                     right: 0,
-                    height: 128,
-                    child: _Scrim(top: true),
+                    height: 128 + windowButtons,
+                    child: const _Scrim(top: true),
                   ).fadeWith(chrome),
                   if (video != null || filmstrip)
                     const Positioned(
@@ -79,7 +85,7 @@ class DesktopImageViewerView extends StatelessWidget {
                       child: _Scrim(top: false),
                     ).fadeWith(chrome),
                   Positioned(
-                    top: 0,
+                    top: windowButtons,
                     left: 0,
                     right: 0,
                     child: _onChrome(_TopBar(controller)).fadeWith(chrome),
@@ -378,7 +384,8 @@ class _TopBar extends StatelessWidget {
             ),
           ],
           // Windows: the bar stands in for the covered title bar. On macOS the
-          // title bar stays above the viewer and moves the window itself.
+          // band above the bar, where the window buttons are, moves the
+          // window itself.
           Expanded(
             child: PlatformInfos.isWindows
                 ? const WindowMoveArea(child: SizedBox.expand())
