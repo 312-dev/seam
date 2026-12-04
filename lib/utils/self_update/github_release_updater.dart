@@ -108,15 +108,15 @@ abstract class GitHubReleaseUpdater implements SelfUpdater {
 }
 
 /// The Windows direct download: the installer from the latest release,
-/// opened in the browser. The Microsoft Store build (`WindowsPackage`) gets
+/// `Seam-<version>-windows-x64-setup.exe` (windows/installer.iss), opened in
+/// the browser. The Microsoft Store build (`WindowsPackage`) gets
 /// [UnavailableUpdater] instead.
 class WindowsInstallerUpdater extends GitHubReleaseUpdater {
-  static const String installerAssetName = 'fluffychat-windows-x64-setup.exe';
-
   const WindowsInstallerUpdater();
 
   @override
-  bool isOwnAsset(String name) => name == installerAssetName;
+  bool isOwnAsset(String name) =>
+      RegExp(r'^Seam-.*-windows-x64-setup\.exe$').hasMatch(name);
 
   @override
   Future<UpdateInstallResult> install(UpdateAvailable update) async {

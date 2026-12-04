@@ -92,8 +92,5 @@ by the macOS job:
 ## Not covered yet
 
 - The Windows installer is not code-signed, so SmartScreen warns on first run.
-- The Windows direct build's updater still looks for `fluffychat-windows-x64-setup.exe`
-  (`WindowsInstallerUpdater` in `lib/utils/self_update/github_release_updater.dart`), so it finds
-  no update in a release until it matches `Seam-*-windows-x64-setup.exe`.
 - The AppImage is not GPG-signed (`docs/linux.md`).
 - No direct Android APK: there is no direct-download build of the app with its own updater.
