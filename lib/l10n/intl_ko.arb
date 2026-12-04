@@ -2216,16 +2216,6 @@
     "loginWithMatrixId": "Matrix-ID로 로그인",
     "doesNotSeemToBeAValidHomeserver": "호환되는 홈서버가 아닌 것 같습니다. URL을 올바르게 입력됐나요?",
     "continueText": "계속하기",
-    "updateInstalled": "🎉 {version} 업데이트가 설치되었습니다!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "변경 기록",
     "blur": "블러:",
     "sendImages": "이미지 {count}개 보내기",
     "@sendImages": {

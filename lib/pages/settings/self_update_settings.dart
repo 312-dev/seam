@@ -6,6 +6,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/self_update/self_updater.dart';
 import 'package:fluffychat/utils/self_update/update_prompt.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
+import 'package:fluffychat/widgets/update_notes_prompt.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Settings' Updates section: whether Seam checks for updates on its own,
@@ -59,7 +60,17 @@ class _SelfUpdateSettingsState extends State<SelfUpdateSettings> {
     });
   }
 
+  /// Shows the notes of every version up to [update] first, and installs
+  /// it if the user chooses to.
   Future<void> _install(UpdateAvailable update) async {
+    if (!await askToUpdateWithNotes(
+          context,
+          incoming: update.version,
+          inPlace: _updater!.installsInPlace,
+        ) ||
+        !mounted) {
+      return;
+    }
     setState(() => _installing = true);
     final result = await UpdatePrompt.install(
       ScaffoldMessenger.of(context),

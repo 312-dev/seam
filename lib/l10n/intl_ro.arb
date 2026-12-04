@@ -1944,14 +1944,6 @@
             }
         }
     },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "@noUsersFoundWithQuery": {
         "type": "String",
         "placeholders": {

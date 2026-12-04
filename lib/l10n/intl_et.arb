@@ -2192,16 +2192,6 @@
     "changeTheChatPermissions": "Muuda vestluse õigusi",
     "changeTheDescriptionOfTheGroup": "Muuda vestluse/jututoa kirjeldust",
     "chatPermissionsDescription": "Määra erinevatele kasutajatele selles vestluses vajalikud õigused. Tüüpiliselt on need 0, 50 ja 100 (vastavalt kasutajad, moderaatorid ja peakasutajad), kuid igasugused vahepealsed variatsioonid on ka võimalikud.",
-    "updateInstalled": "🎉 Versiooniuuendus {version} on paigaldatud!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Muudatuste logi",
     "sendCanceled": "Saatmine on katkestatud",
     "noChatsFoundHere": "Siin ei leidu veel ühtegi vestlust. Alusta uut vestlust klõpsides allpool asuvat nuppu. ⤵️",
     "loginWithMatrixId": "Logi sisse Matrixi kasutajatunnuse alusel",

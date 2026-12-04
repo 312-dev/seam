@@ -2058,16 +2058,6 @@
     "inviteOtherUsers": "他のユーザーをこのチャットに招待する",
     "changeTheChatPermissions": "チャット権限を変更する",
     "changeTheDescriptionOfTheGroup": "チャットの説明を変更する",
-    "updateInstalled": "🎉 アップデート {version} をインストールしました！",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "変更履歴",
     "sendCanceled": "送信を取り消しました",
     "loginWithMatrixId": "Matrix-IDでログイン",
     "calculatingFileSize": "ファイルサイズを計算しています…",

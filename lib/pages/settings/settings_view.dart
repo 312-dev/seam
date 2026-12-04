@@ -12,6 +12,7 @@ import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
+import 'package:fluffychat/widgets/release_notes_view.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -200,6 +201,7 @@ class SettingsView extends StatelessWidget {
                                   AppSettings.termsOfUseUrl.value,
                                 ),
                               ),
+                            const WhatsNewSettingsTile(),
                             SettingsTile(
                               leading: const Icon(Icons.info_outline_rounded),
                               title: Text(l10n.about),

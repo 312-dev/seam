@@ -2229,16 +2229,6 @@
     "sendRoomNotifications": "Skicka en @rum notis",
     "changeTheDescriptionOfTheGroup": "Ändra beskrivningen på chatten",
     "chatPermissionsDescription": "Definiera vilket tillståndsnivå som krävs för vissa handlingar i chatten. Tillståndsnivåerna 0, 50 och 100 representerar ofta användare, moderatorer och admins, men vilken gradering som helst fungerar.",
-    "updateInstalled": "🎉 Uppdatering {version} installerad!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Ändringslogg",
     "sendCanceled": "Skickande avbröts",
     "loginWithMatrixId": "Logga in med Matrix-ID",
     "doesNotSeemToBeAValidHomeserver": "Verkar inte vara en kompatibel hemserver. Fel URL?",

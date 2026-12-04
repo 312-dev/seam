@@ -5,6 +5,7 @@
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/self_update/self_updater.dart';
+import 'package:fluffychat/widgets/update_notes_prompt.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,8 +17,10 @@ abstract class UpdatePrompt {
 
   /// Once a day, if this build updates itself and the user has not turned
   /// automatic checks off, looks for a newer version and shows a banner
-  /// offering it. A version the user closed the banner for is not offered
-  /// again. Backends with their own schedule (Sparkle) are left to it.
+  /// offering it. Its install button first shows the notes of every version
+  /// up to the new one (`askToUpdateWithNotes`), where the user can also
+  /// skip that version. A version the user closed the banner for is not
+  /// offered again. Backends with their own schedule (Sparkle) are left to it.
   static Future<void> checkAtStart(BuildContext context) async {
     final updater = await SelfUpdater.instance;
     if (!updater.isAvailable || updater.schedulesOwnChecks) return;
@@ -53,8 +56,15 @@ abstract class UpdatePrompt {
             child: Text(l10n.close),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               scaffoldMessenger.hideCurrentMaterialBanner();
+              if (!await askToUpdateWithNotes(
+                context,
+                incoming: result.version,
+                inPlace: updater.installsInPlace,
+              )) {
+                return;
+              }
               install(scaffoldMessenger, l10n, updater, result);
             },
             child: Text(installLabel(l10n, updater)),

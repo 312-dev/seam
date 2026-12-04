@@ -1966,7 +1966,6 @@
     "thisDevice": "Tämä laite:",
     "gallery": "Galleria",
     "files": "Tiedostot",
-    "changelog": "Muutosloki",
     "continueText": "Jatka",
     "serverInformation": "Palvelimen tiedot:",
     "name": "Nimi",
@@ -2238,15 +2237,6 @@
     "sendRoomNotifications": "Lähetä @room-ilmoituksia",
     "changeTheDescriptionOfTheGroup": "Muuta keskustelun kuvausta",
     "chatPermissionsDescription": "Määritä tarvittava tehotaso tietyille toiminnoille tässä pikakeskustelussa. Tehotasot 0, 50 ja 100 edustavat yleensä käyttäjiä, valvoja ja ylläpitäjiä, mutta mikä tahansa porrastus on mahdollinen.",
-    "updateInstalled": "🎉 Päivitys {version} asennettu!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "Lähetys peruttu",
     "loginWithMatrixId": "Kirjaudu sisään Matrix-tunnuksella",
     "doesNotSeemToBeAValidHomeserver": "Ei näytä olevan yhteensopiva kotipalvelin. Väärä URL-osoite?",

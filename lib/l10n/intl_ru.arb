@@ -2153,16 +2153,6 @@
     },
     "sendCanceled": "Отправка отменена",
     "noChatsFoundHere": "Не было найдено ни одного чата. Начать с кем-нибудь новый чат можно, нажав кнопку ниже. ⤵️",
-    "updateInstalled": "🎉 Обновление {version} успешно установлено!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Список изменений",
     "doesNotSeemToBeAValidHomeserver": "Этот домашний сервер выглядит несовместимым. Нет ли в ссылке опечаток?",
     "noMoreChatsFound": "Больше чатов не обнаружено...",
     "oneOfYourDevicesIsNotVerified": "Одно из ваших устройств не подтверждено",
