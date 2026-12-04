@@ -42,6 +42,9 @@ class ImageViewerView extends StatelessWidget {
     final theme = FluffyThemes.buildTheme(context, Brightness.dark);
     final progress = controller.dragProgress;
     final chrome = controller.chromeVisible && controller.dragOffset == 0;
+    final dragsVideo =
+        !controller.zoomed &&
+        controller.currentEvent.messageType == MessageTypes.Video;
     return Theme(
       data: theme,
       child: KeyboardListener(
@@ -54,13 +57,14 @@ class ImageViewerView extends StatelessWidget {
             builder: (context, hovered) => Stack(
               children: [
                 Positioned.fill(
+                  // A video's drag down to close. A picture's is its
+                  // ZoomableMedia's, where a second finger can still turn
+                  // it into a pinch.
                   child: GestureDetector(
-                    onVerticalDragUpdate: controller.zoomed
-                        ? null
-                        : controller.onDragUpdate,
-                    onVerticalDragEnd: controller.zoomed
-                        ? null
-                        : controller.onDragEnd,
+                    onVerticalDragUpdate: dragsVideo
+                        ? controller.onDragUpdate
+                        : null,
+                    onVerticalDragEnd: dragsVideo ? controller.onDragEnd : null,
                     child: Transform.translate(
                       offset: Offset(0, controller.dragOffset),
                       child: Transform.scale(
@@ -158,9 +162,9 @@ class ImageViewerView extends StatelessWidget {
               key: ValueKey(event.eventId),
               onTap: controller.toggleChrome,
               onZoomChanged: controller.onZoomChanged,
-              // A pinch or a pan gets the bars out of the way.
-              onInteractionStart: (_) => controller.hideChrome(),
-              onInteractionEnd: controller.onInteractionEnds,
+              onInteractionStart: controller.onPictureInteractionStart,
+              onInteractionUpdate: controller.onPictureInteractionUpdate,
+              onInteractionEnd: controller.onPictureInteractionEnd,
               child: Hero(
                 tag: event.eventId,
                 flightShuttleBuilder: ViewerPicture.flight,
@@ -528,6 +532,7 @@ class ZoomableMedia extends StatefulWidget {
   /// fits.
   final ValueChanged<double>? onScaleChanged;
   final GestureScaleStartCallback? onInteractionStart;
+  final GestureScaleUpdateCallback? onInteractionUpdate;
   final GestureScaleEndCallback? onInteractionEnd;
 
   const ZoomableMedia({
@@ -536,6 +541,7 @@ class ZoomableMedia extends StatefulWidget {
     required this.onZoomChanged,
     this.onScaleChanged,
     this.onInteractionStart,
+    this.onInteractionUpdate,
     this.onInteractionEnd,
     super.key,
   });
@@ -736,6 +742,7 @@ class ZoomableMediaState extends State<ZoomableMedia>
         scaleFactor: 600,
         panEnabled: _zoomed,
         onInteractionStart: widget.onInteractionStart,
+        onInteractionUpdate: widget.onInteractionUpdate,
         onInteractionEnd: widget.onInteractionEnd,
         child: Center(child: widget.child),
       ),

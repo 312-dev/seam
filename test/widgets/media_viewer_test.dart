@@ -248,4 +248,135 @@ void main() {
     expect(find.byTooltip('Reply'), findsNothing);
     expect(find.byTooltip('Forward'), findsWidgets);
   });
+
+  group('pinch and the drag down to close', () {
+    /// How far the picture shown is zoomed in, 1 when it fits.
+    double scaleOf(WidgetTester tester) => tester
+        .state<ZoomableMediaState>(find.byKey(const ValueKey('\$picture2')))
+        .transform
+        .value
+        .getMaxScaleOnAxis();
+
+    /// Moves [gesture] by [by] in [steps] frames.
+    Future<void> moveBy(
+      WidgetTester tester,
+      TestGesture gesture,
+      Offset by, {
+      int steps = 6,
+    }) async {
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(by / steps.toDouble());
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets('a pinch whose first finger slid down first still zooms', (
+      tester,
+    ) async {
+      final viewer = await open(tester);
+      final at = middle(tester);
+      final first = await tester.createGesture(pointer: 1);
+      final second = await tester.createGesture(pointer: 2);
+      await first.down(at - const Offset(60, 0));
+      await tester.pump();
+      // Past the touch slop downwards before the second finger lands, as a
+      // hand settling onto the screen does.
+      await moveBy(tester, first, const Offset(0, 30));
+      await second.down(at + const Offset(60, 30));
+      await tester.pump();
+      await moveBy(tester, first, const Offset(-80, 0));
+      await moveBy(tester, second, const Offset(80, 0));
+      await first.up();
+      await second.up();
+      await settle(tester);
+
+      expect(scaleOf(tester), greaterThan(1.2), reason: 'the pinch zoomed');
+      expect(viewer.dragOffset, 0, reason: 'no drag to close under way');
+      expect(find.byType(ImageViewer), findsOneWidget);
+    });
+
+    testWidgets('a second finger on a drag down under way puts the picture '
+        'back and zooms', (tester) async {
+      final viewer = await open(tester);
+      final at = middle(tester);
+      final first = await tester.createGesture(pointer: 1);
+      final second = await tester.createGesture(pointer: 2);
+      await first.down(at - const Offset(60, 0));
+      await tester.pump();
+      await moveBy(tester, first, const Offset(0, 80));
+      expect(viewer.dragOffset, greaterThan(0), reason: 'dragging to close');
+
+      await second.down(at + const Offset(60, 80));
+      await tester.pump();
+      await moveBy(tester, first, const Offset(-80, 0));
+      await moveBy(tester, second, const Offset(80, 0));
+      await first.up();
+      await second.up();
+      await settle(tester);
+
+      expect(scaleOf(tester), greaterThan(1.2), reason: 'the pinch zoomed');
+      expect(viewer.dragOffset, 0, reason: 'the picture went back');
+      expect(find.byType(ImageViewer), findsOneWidget);
+    });
+
+    testWidgets('a pinch drifting down zooms and does not close', (
+      tester,
+    ) async {
+      final viewer = await open(tester);
+      final at = middle(tester);
+      final first = await tester.createGesture(pointer: 1);
+      final second = await tester.createGesture(pointer: 2);
+      await first.down(at - const Offset(60, 0));
+      await second.down(at + const Offset(60, 0));
+      await tester.pump();
+      // Both fingers spread a little and drift down together, more down
+      // than apart at first.
+      for (var i = 0; i < 12; i++) {
+        await first.moveBy(const Offset(-4, 6));
+        await second.moveBy(const Offset(4, 6));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await moveBy(tester, first, const Offset(-60, 0));
+      await moveBy(tester, second, const Offset(60, 0));
+      await first.up();
+      await second.up();
+      await settle(tester);
+
+      expect(scaleOf(tester), greaterThan(1.2), reason: 'the pinch zoomed');
+      expect(viewer.dragOffset, 0, reason: 'no drag to close under way');
+      expect(find.byType(ImageViewer), findsOneWidget);
+    });
+
+    testWidgets('a one finger drag down on a zoomed picture pans it', (
+      tester,
+    ) async {
+      final viewer = await open(tester);
+      final at = middle(tester);
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(at);
+      await settle(tester);
+      expect(viewer.zoomed, isTrue);
+      final zoomed = tester
+          .state<ZoomableMediaState>(find.byKey(const ValueKey('\$picture2')))
+          .transform
+          .value
+          .clone();
+
+      await tester.timedDragFrom(
+        at,
+        const Offset(0, 320),
+        const Duration(milliseconds: 600),
+      );
+      await settle(tester);
+
+      expect(find.byType(ImageViewer), findsOneWidget);
+      expect(viewer.dragOffset, 0);
+      final panned = tester
+          .state<ZoomableMediaState>(find.byKey(const ValueKey('\$picture2')))
+          .transform
+          .value;
+      expect(panned.getTranslation().y, greaterThan(zoomed.getTranslation().y));
+    });
+  });
 }
