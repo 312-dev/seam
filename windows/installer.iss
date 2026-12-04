@@ -19,8 +19,8 @@ AppVersion={#AppVersion}
 AppVerName=Seam {#AppVersion}
 AppPublisher=Grayson Adams
 AppPublisherURL=https://seam.312.dev
-AppSupportURL=https://github.com/GraysonCAdams/fluffychat/issues
-AppUpdatesURL=https://github.com/GraysonCAdams/fluffychat/releases
+AppSupportURL=https://github.com/312-dev/seam/issues
+AppUpdatesURL=https://github.com/312-dev/seam/releases
 VersionInfoVersion={#AppVersion}
 ; Per-user installation into %LOCALAPPDATA%\Programs, so that neither the
 ; installation nor updates require admin rights.
