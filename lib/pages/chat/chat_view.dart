@@ -427,246 +427,262 @@ class ChatView extends StatelessWidget {
                       bottom: panelOpen ? 0 : bottomInset,
                     ),
                     // Only the open panel keeps the inset, to pad its own
-                    // content with; the timeline pads itself explicitly.
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeBottom: !panelOpen,
-                      child: Stack(
-                        children: <Widget>[
-                          if (accountConfig.wallpaperUrl != null)
-                            // Its own layer, so scrolling the timeline on top
-                            // does not paint the blurred wallpaper again.
-                            RepaintBoundary(
-                              child: ImageFiltered(
-                                imageFilter: ui.ImageFilter.blur(
-                                  sigmaX: accountConfig.wallpaperBlur ?? 0.0,
-                                  sigmaY: accountConfig.wallpaperBlur ?? 0.0,
-                                ),
-                                child: MxcImage(
-                                  cacheKey: accountConfig.wallpaperUrl
-                                      .toString(),
-                                  uri: accountConfig.wallpaperUrl,
-                                  fit: BoxFit.cover,
-                                  height: MediaQuery.sizeOf(context).height,
-                                  width: MediaQuery.sizeOf(context).width,
-                                  isThumbnail: false,
-                                  // Blurring is linear, so fading the image
-                                  // before the blur looks the same as fading
-                                  // the blurred result, without the offscreen
-                                  // layer an Opacity widget needs.
-                                  opacity:
-                                      accountConfig.wallpaperOpacity ?? 0.5,
-                                  placeholder: (_) => Container(),
-                                ),
-                              ),
-                            ),
-                          // Message effects play over the timeline.
-                          ScreenEffectHost(
-                            child: GestureDetector(
-                              onTap: controller.clearSingleSelectedEvent,
-                              child: ChatEventList(controller: controller),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            // The timeline leaves room for the composer as tall
-                            // as it is laid out, from its first layout on: a
-                            // draft put back when the chat opens can make it
-                            // several lines tall before anything changes.
-                            child: _ReportSize(
-                              onSize: (size) =>
-                                  controller.inputBarHeight.value = size.height,
-                              child: Container(
-                                key: controller.inputBarKey,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      theme.colorScheme.surface.withAlpha(0),
-                                      theme.colorScheme.surface,
-                                      theme.colorScheme.surface,
-                                    ],
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
+                    // content with; the timeline pads itself explicitly. The
+                    // Builder reads the body's MediaQuery, whose top padding
+                    // includes the app bar the timeline scrolls under.
+                    child: Builder(
+                      builder: (context) => MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: !panelOpen,
+                        child: Stack(
+                          children: <Widget>[
+                            if (accountConfig.wallpaperUrl != null)
+                              // Its own layer, so scrolling the timeline on top
+                              // does not paint the blurred wallpaper again.
+                              RepaintBoundary(
+                                child: ImageFiltered(
+                                  imageFilter: ui.ImageFilter.blur(
+                                    sigmaX: accountConfig.wallpaperBlur ?? 0.0,
+                                    sigmaY: accountConfig.wallpaperBlur ?? 0.0,
+                                  ),
+                                  child: MxcImage(
+                                    cacheKey: accountConfig.wallpaperUrl
+                                        .toString(),
+                                    uri: accountConfig.wallpaperUrl,
+                                    fit: BoxFit.cover,
+                                    height: MediaQuery.sizeOf(context).height,
+                                    width: MediaQuery.sizeOf(context).width,
+                                    isThumbnail: false,
+                                    // Blurring is linear, so fading the image
+                                    // before the blur looks the same as fading
+                                    // the blurred result, without the offscreen
+                                    // layer an Opacity widget needs.
+                                    opacity:
+                                        accountConfig.wallpaperOpacity ?? 0.5,
+                                    placeholder: (_) => Container(),
                                   ),
                                 ),
-                                alignment: Alignment.center,
-                                child: AnimatedContainer(
-                                  duration: FluffyThemes.animationDuration,
-                                  curve: FluffyThemes.animationCurve,
-                                  margin: EdgeInsets.all(
-                                    bottomSheetPadding,
-                                  ).copyWith(bottom: panelOpen ? 0 : null),
-                                  child: controller.room.isExtinct
-                                      ? ElevatedButton.icon(
-                                          icon: const Icon(Icons.chevron_right),
-                                          label: Text(
-                                            L10n.of(context).enterNewChat,
-                                          ),
-                                          onPressed:
-                                              controller.goToNewRoomAction,
-                                        )
-                                      : !controller
-                                                .room
-                                                .canSendDefaultMessages &&
-                                            controller.room.membership !=
-                                                Membership.invite
-                                      ? const SizedBox.shrink()
-                                      : Material(
-                                          clipBehavior: Clip.hardEdge,
-                                          // The composer draws its own pill
-                                          // beside the send button.
-                                          color:
-                                              controller.room.membership ==
-                                                  .invite
-                                              ? theme
-                                                    .colorScheme
-                                                    .surfaceContainer
-                                              : Colors.transparent,
-                                          // Square at the bottom while the
-                                          // attachment panel meets the
-                                          // screen's edge.
-                                          borderRadius: BorderRadius.vertical(
-                                            top: const Radius.circular(32),
-                                            bottom: Radius.circular(
-                                              panelOpen ? 0 : 32,
+                              ),
+                            // Message effects play over the timeline.
+                            ScreenEffectHost(
+                              child: GestureDetector(
+                                onTap: controller.clearSingleSelectedEvent,
+                                child: ChatEventList(controller: controller),
+                              ),
+                            ),
+                            Positioned(
+                              bottom: 0,
+                              left: 0,
+                              right: 0,
+                              // The timeline leaves room for the composer as tall
+                              // as it is laid out, from its first layout on: a
+                              // draft put back when the chat opens can make it
+                              // several lines tall before anything changes.
+                              child: _ReportSize(
+                                onSize: (size) =>
+                                    controller.inputBarHeight.value =
+                                        size.height,
+                                child: Container(
+                                  key: controller.inputBarKey,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        theme.colorScheme.surface.withAlpha(0),
+                                        theme.colorScheme.surface,
+                                        theme.colorScheme.surface,
+                                      ],
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: AnimatedContainer(
+                                    duration: FluffyThemes.animationDuration,
+                                    curve: FluffyThemes.animationCurve,
+                                    margin: EdgeInsets.all(
+                                      bottomSheetPadding,
+                                    ).copyWith(bottom: panelOpen ? 0 : null),
+                                    child: controller.room.isExtinct
+                                        ? ElevatedButton.icon(
+                                            icon: const Icon(
+                                              Icons.chevron_right,
                                             ),
-                                          ),
-                                          child:
-                                              controller.room.membership ==
-                                                  .invite
-                                              ? Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: TextButton.icon(
-                                                        style: TextButton.styleFrom(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                16,
-                                                              ),
-                                                          foregroundColor: theme
-                                                              .colorScheme
-                                                              .error,
-                                                        ),
-                                                        icon: const Icon(
-                                                          Icons.cancel_outlined,
-                                                        ),
-                                                        onPressed: controller
-                                                            .leaveChat,
-                                                        label: Text(
-                                                          L10n.of(
-                                                            context,
-                                                          ).decline,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    Expanded(
-                                                      child: TextButton.icon(
-                                                        style: TextButton.styleFrom(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                16,
-                                                              ),
-                                                        ),
-                                                        icon: const Icon(
-                                                          Icons.check_outlined,
-                                                        ),
-                                                        onPressed:
-                                                            controller.joinChat,
-                                                        label: Text(
-                                                          L10n.of(
-                                                            context,
-                                                          ).accept,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                )
-                                              : controller
-                                                        .room
-                                                        .isAbandonedDMRoom ==
-                                                    true
-                                              ? Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: TextButton.icon(
-                                                        style: TextButton.styleFrom(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                16,
-                                                              ),
-                                                          foregroundColor: theme
-                                                              .colorScheme
-                                                              .error,
-                                                        ),
-                                                        icon: const Icon(
-                                                          Icons
-                                                              .archive_outlined,
-                                                        ),
-                                                        onPressed: controller
-                                                            .leaveChat,
-                                                        label: Text(
-                                                          L10n.of(
-                                                            context,
-                                                          ).leave,
+                                            label: Text(
+                                              L10n.of(context).enterNewChat,
+                                            ),
+                                            onPressed:
+                                                controller.goToNewRoomAction,
+                                          )
+                                        : !controller
+                                                  .room
+                                                  .canSendDefaultMessages &&
+                                              controller.room.membership !=
+                                                  Membership.invite
+                                        ? const SizedBox.shrink()
+                                        : Material(
+                                            clipBehavior: Clip.hardEdge,
+                                            // The composer draws its own pill
+                                            // beside the send button.
+                                            color:
+                                                controller.room.membership ==
+                                                    .invite
+                                                ? theme
+                                                      .colorScheme
+                                                      .surfaceContainer
+                                                : Colors.transparent,
+                                            // Square at the bottom while the
+                                            // attachment panel meets the
+                                            // screen's edge.
+                                            borderRadius: BorderRadius.vertical(
+                                              top: const Radius.circular(32),
+                                              bottom: Radius.circular(
+                                                panelOpen ? 0 : 32,
+                                              ),
+                                            ),
+                                            child:
+                                                controller.room.membership ==
+                                                    .invite
+                                                ? Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: TextButton.icon(
+                                                          style: TextButton.styleFrom(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                  16,
+                                                                ),
+                                                            foregroundColor:
+                                                                theme
+                                                                    .colorScheme
+                                                                    .error,
+                                                          ),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .cancel_outlined,
+                                                          ),
+                                                          onPressed: controller
+                                                              .leaveChat,
+                                                          label: Text(
+                                                            L10n.of(
+                                                              context,
+                                                            ).decline,
+                                                          ),
                                                         ),
                                                       ),
-                                                    ),
-                                                    Expanded(
-                                                      child: TextButton.icon(
-                                                        style: TextButton.styleFrom(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                16,
-                                                              ),
-                                                        ),
-                                                        icon: const Icon(
-                                                          Icons.forum_outlined,
-                                                        ),
-                                                        onPressed: controller
-                                                            .recreateChat,
-                                                        label: Text(
-                                                          L10n.of(
-                                                            context,
-                                                          ).reopenChat,
+                                                      Expanded(
+                                                        child: TextButton.icon(
+                                                          style: TextButton.styleFrom(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                  16,
+                                                                ),
+                                                          ),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .check_outlined,
+                                                          ),
+                                                          onPressed: controller
+                                                              .joinChat,
+                                                          label: Text(
+                                                            L10n.of(
+                                                              context,
+                                                            ).accept,
+                                                          ),
                                                         ),
                                                       ),
-                                                    ),
-                                                  ],
-                                                )
-                                              : Column(
-                                                  mainAxisSize: .min,
-                                                  children: [
-                                                    TermsComposerGate(
-                                                      client: controller
+                                                    ],
+                                                  )
+                                                : controller
                                                           .room
-                                                          .client,
-                                                      child: ChatComposer(
+                                                          .isAbandonedDMRoom ==
+                                                      true
+                                                ? Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: TextButton.icon(
+                                                          style: TextButton.styleFrom(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                  16,
+                                                                ),
+                                                            foregroundColor:
+                                                                theme
+                                                                    .colorScheme
+                                                                    .error,
+                                                          ),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .archive_outlined,
+                                                          ),
+                                                          onPressed: controller
+                                                              .leaveChat,
+                                                          label: Text(
+                                                            L10n.of(
+                                                              context,
+                                                            ).leave,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Expanded(
+                                                        child: TextButton.icon(
+                                                          style: TextButton.styleFrom(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                  16,
+                                                                ),
+                                                          ),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .forum_outlined,
+                                                          ),
+                                                          onPressed: controller
+                                                              .recreateChat,
+                                                          label: Text(
+                                                            L10n.of(
+                                                              context,
+                                                            ).reopenChat,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  )
+                                                : Column(
+                                                    mainAxisSize: .min,
+                                                    children: [
+                                                      TermsComposerGate(
+                                                        client: controller
+                                                            .room
+                                                            .client,
+                                                        child: ChatComposer(
+                                                          controller,
+                                                        ),
+                                                      ),
+                                                      ChatEmojiPicker(
                                                         controller,
                                                       ),
-                                                    ),
-                                                    ChatEmojiPicker(controller),
-                                                    AttachmentPanel(controller),
-                                                  ],
-                                                ),
-                                        ),
+                                                      AttachmentPanel(
+                                                        controller,
+                                                      ),
+                                                    ],
+                                                  ),
+                                          ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (controller.dragging)
-                            Container(
-                              color: theme.scaffoldBackgroundColor.withAlpha(
-                                230,
+                            if (controller.dragging)
+                              Container(
+                                color: theme.scaffoldBackgroundColor.withAlpha(
+                                  230,
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.upload_outlined,
+                                  size: 100,
+                                ),
                               ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.upload_outlined,
-                                size: 100,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
