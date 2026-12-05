@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
+import 'package:fluffychat/utils/ordered_send.dart';
 import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/send_attachments.dart';
@@ -15,6 +16,13 @@ import 'package:matrix/matrix.dart';
 import 'message_search/search_test_client.dart';
 
 /// Records, in order, what the chat is shown and what is sent.
+///
+/// Files are prepared two at a time and each reaches [sendFileEvent] as
+/// soon as it is ready, which may be before its turn: in the app that is
+/// only its upload starting, and the app's client holds the event until
+/// its turn ([awaitSendTurn], as `SeamClient.uploadContent` calls it). This
+/// waits for the turn the same way, so a send is recorded in the order its
+/// event would reach the server.
 class _RecordingRoom extends Room {
   _RecordingRoom(Client client, this.log)
     : super(id: '!instant:example.com', client: client);
@@ -34,6 +42,7 @@ class _RecordingRoom extends Room {
     String? threadLastEventId,
     bool displayPendingEvent = true,
   }) async {
+    await awaitSendTurn();
     log.add('send|$txid|${file.msgType}');
     return null;
   }
