@@ -29,9 +29,9 @@
 //
 // In build/chat_categories/bundles/:
 //
-//   <theme>_bundles           Personal chats listed, and Updates, Offers and
-//                             older Codes each collapsed into one row, placed
-//                             by its newest message
+//   <theme>_bundles           Personal chats listed, and Updates, Offers,
+//                             Junk and older Codes each collapsed into one
+//                             row, placed by its newest message
 //   <theme>_bundle_updates    the Updates bundle opened
 //   <theme>_bundles_mail_bar  bundles under the Mail-style bar
 //
@@ -39,6 +39,13 @@
 //
 //   <theme>_bundle_icons      the bundle avatars with why each icon, and an
 //                             opened bundle's title
+//   <theme>_settings_chat     Settings > Chat, its Chat list section with a
+//                             Bundles row
+//   <theme>_settings_bundles  Settings > Chat > Bundles: the master switch
+//                             and one switch per bundle, all on
+//   <theme>_settings_bundles_offers_off   the same with Offers off
+//   <theme>_bundles_offers_off            the chat list with Offers off: its
+//                                         chats are ordinary rows again
 //
 // The chat list, its header, pinned row and chat rows are the real widgets.
 // A category is stood in for by a tag on each chat (u.Personal and so on),
@@ -59,6 +66,7 @@ import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
+import 'package:fluffychat/widgets/settings_list.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -83,7 +91,15 @@ enum _Category {
   personal('Personal', Icons.person_outline, Color(0xFF1A73E8)),
   updates('Updates', Icons.receipt_long_outlined, Color(0xFF8E44AD)),
   codes('Codes', Icons.pin_outlined, Color(0xFF188038)),
-  offers('Offers', Icons.sell_outlined, Color(0xFFD93025));
+  offers('Offers', Icons.sell_outlined, Color(0xFFD93025)),
+
+  /// Likely scams: a bundle only, silent, its unread count on its row. Not
+  /// offered as a filter chip, tab or menu row.
+  junk('Junk', Icons.report_outlined, Color(0xFF5F6368));
+
+  /// The categories the chip row, tabs, menu and move sheet offer.
+  static List<_Category> get filters =>
+      values.where((c) => c != junk).toList();
 
   const _Category(this.label, this.icon, this.seed);
   final String label;
@@ -201,6 +217,15 @@ final _chats = <_Chat>[
   _c('!gcode:x', 'Google', '@gmessages_Google:x', 'Google Messages', [
     'G-582014 is your Google verification code.',
   ], 600, _Category.codes),
+  _c('!toll:x', '+12095550133', '@gmessages_tel=3a+12095550133:x',
+      'Google Messages', [
+    'E-ZPass: You have an unpaid toll of \$4.15. Pay now to avoid a \$50 '
+        'fee: ezpass-pay.example',
+  ], 200, _Category.junk, unread: 1),
+  _c('!linda:x', '+14085550111', '@gmessages_tel=3a+14085550111:x',
+      'Google Messages', [
+    'Hi Linda, are we still on for golf this Saturday?',
+  ], 900, _Category.junk, unread: 1),
   _c('!gym:x', '45678', '@gmessages_tel=3a45678:x', 'Google Messages', [
     'Brightline Fitness: Your first month free when you join by Sunday! '
         'Msg&data rates may apply. Reply STOP to opt out',
@@ -310,13 +335,16 @@ void main() {
           debugShowCheckedModeBanner: false,
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          builder: (context, _) => Theme(
+          // A navigator under the theme, for widgets that need an overlay
+          // (tooltips, an app bar's back button).
+          builder: (context, navigator) => Theme(
             data: FluffyThemes.buildTheme(context, brightness),
-            child: Builder(
-              builder: (context) => Material(
-                color: Theme.of(context).colorScheme.surface,
-                child: child,
-              ),
+            child: navigator!,
+          ),
+          home: Builder(
+            builder: (context) => Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: child,
             ),
           ),
         ),
@@ -328,16 +356,24 @@ void main() {
     return image;
   }
 
-  /// Collapses Updates, Offers and the older Codes into one row each, as
+  /// Collapses Updates, Offers, Junk and the older Codes into one row each, as
   /// bundle rooms standing in for the rows a build would draw: named for
   /// the category, its icon as the avatar, the newest message with its
   /// sender as the preview, and the unread chats inside as the count. The
   /// chats they hold leave the list. A code under 10 minutes old stays out
   /// of its bundle, as its own row with its Copy button.
-  Future<void> bundle(WidgetTester tester, Brightness brightness) async {
+  ///
+  /// The categories in [off] are switched off in settings: their chats stay
+  /// in the list as ordinary rows.
+  Future<void> bundle(
+    WidgetTester tester,
+    Brightness brightness, {
+    Set<_Category> off = const {},
+  }) async {
     final now = DateTime(2026, 12, 4, 9, 41);
     final media = <String, Uint8List>{};
     for (final category in _Category.values.skip(1)) {
+      if (off.contains(category)) continue;
       final icon = await strip(
         tester,
         brightness,
@@ -402,9 +438,10 @@ void main() {
     double width = _width,
     _Category? category,
     bool bundled = false,
+    Set<_Category> off = const {},
     Future<void> Function(BuildContext context)? then,
   }) async {
-    if (bundled) await bundle(tester, brightness);
+    if (bundled) await bundle(tester, brightness, off: off);
     setSize(tester, height, width: width);
     debugDisableShadows = false;
     final prefs = await SharedPreferences.getInstance();
@@ -645,6 +682,38 @@ void main() {
       );
     });
 
+    testWidgets('$theme settings', (tester) async {
+      save(
+        'final/${theme}_settings_chat',
+        await strip(tester, brightness, _height, const _ChatSettings()),
+      );
+      save(
+        'final/${theme}_settings_bundles',
+        await strip(tester, brightness, _height, const _BundleSettings()),
+      );
+      save(
+        'final/${theme}_settings_bundles_offers_off',
+        await strip(
+          tester,
+          brightness,
+          _height,
+          const _BundleSettings(off: {_Category.offers}),
+        ),
+      );
+    });
+
+    testWidgets('$theme bundles with offers off', (tester) async {
+      save(
+        'final/${theme}_bundles_offers_off',
+        await list(
+          tester,
+          brightness,
+          bundled: true,
+          off: {_Category.offers},
+        ),
+      );
+    });
+
     testWidgets('$theme icon sheet', (tester) async {
       save(
         'final/${theme}_bundle_icons',
@@ -716,11 +785,19 @@ class _Client extends FakeChatListClient {
 
 /// [category]'s colours in the current brightness: its seed made into a
 /// Material 3 scheme, so each category keeps one hue in light and dark.
-ColorScheme _schemeOf(BuildContext context, _Category category) =>
-    ColorScheme.fromSeed(
-      seedColor: category.seed,
-      brightness: Theme.of(context).brightness,
-    );
+ColorScheme _schemeOf(BuildContext context, _Category category) {
+  final theme = Theme.of(context);
+  final scheme = ColorScheme.fromSeed(
+    seedColor: category.seed,
+    brightness: theme.brightness,
+  );
+  // Junk takes the theme's neutral container: a grey seed comes out blue.
+  if (category != _Category.junk) return scheme;
+  return scheme.copyWith(
+    primaryContainer: theme.colorScheme.surfaceContainerHighest,
+    onPrimaryContainer: theme.colorScheme.onSurfaceVariant,
+  );
+}
 
 /// Option A in the style of Apple Mail's category bar (iOS 18.2): every
 /// category is a stadium-shaped button in one row that always fits; the
@@ -738,7 +815,7 @@ class _MailBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final items = <_Category?>[null, ..._Category.values];
+    final items = <_Category?>[null, ..._Category.filters];
 
     Widget button(_Category? item) {
       final isSelected = item == selected;
@@ -860,8 +937,7 @@ class _BundleHeader extends StatelessWidget {
 
 /// The bundle icons side by side as they would sit in the list: each
 /// bundle's avatar, name and why its icon was picked, then an opened
-/// bundle's title with the same icon. Junk is the proposed fifth bundle,
-/// for scams, and is shown here only.
+/// bundle's title with the same icon.
 class _IconSheet extends StatelessWidget {
   const _IconSheet();
 
@@ -882,8 +958,8 @@ class _IconSheet extends StatelessWidget {
     (
       'Junk',
       Icons.report_outlined,
-      Color(0xFF5F6368),
-      'report: likely scams, never notify',
+      null,
+      'report: likely scams, silent, unread count shown',
     ),
   ];
 
@@ -896,10 +972,12 @@ class _IconSheet extends StatelessWidget {
         for (final (label, icon, seed, why) in _bundles)
           Builder(
             builder: (context) {
-              final scheme = ColorScheme.fromSeed(
-                seedColor: seed,
-                brightness: theme.brightness,
-              );
+              final scheme = seed == null
+                  ? _schemeOf(context, _Category.junk)
+                  : ColorScheme.fromSeed(
+                      seedColor: seed,
+                      brightness: theme.brightness,
+                    );
               return ListTile(
                 minTileHeight: 72,
                 leading: CircleAvatar(
@@ -930,6 +1008,132 @@ class _IconSheet extends StatelessWidget {
               Text('Updates', style: theme.textTheme.titleLarge),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Settings > Chat as built, its Chat list section gaining a Bundles row
+/// that opens [_BundleSettings]. The switches of the rows already there
+/// are drawn as their settings would show them by default.
+class _ChatSettings extends StatelessWidget {
+  const _ChatSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    SettingsTile toggle(String title, {String? subtitle, bool on = false}) =>
+        SettingsTile(
+          title: Text(title),
+          subtitle: subtitle == null ? null : Text(subtitle),
+          trailing: Switch(value: on, onChanged: (_) {}),
+        );
+    return SettingsPage(
+      title: l10n.chat,
+      nested: true,
+      children: [
+        SettingsSectionHeader(l10n.settingsChatList),
+        SettingsGroup(
+          children: [
+            SettingsTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('Bundles'),
+              subtitle: const Text('On: Updates, Codes, Offers, Junk'),
+              onTap: () {},
+              trailing: SettingsTile.chevron,
+            ),
+            toggle(
+              l10n.suggestContactsFromChats,
+              subtitle: l10n.suggestContactsFromChatsDescription,
+              on: true,
+            ),
+            toggle(
+              l10n.openSpacesAsChatList,
+              subtitle: l10n.openSpacesAsChatListDescription,
+            ),
+            toggle(l10n.hideRoomsInSpaces),
+            SettingsTile(
+              title: Text(l10n.mergedContacts),
+              subtitle: Text(l10n.mergedContactsDescription),
+              onTap: () {},
+              trailing: SettingsTile.chevron,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Settings > Chat > Bundles: a master switch, then one switch per bundle
+/// with its icon, all on by default. A bundle switched off puts its chats
+/// back in the list as ordinary rows. Synced through account data.
+class _BundleSettings extends StatelessWidget {
+  final Set<_Category> off;
+  const _BundleSettings({this.off = const {}});
+
+  static const _examples = {
+    _Category.updates: 'Orders, deliveries, bills, pharmacy, trips',
+    _Category.codes: 'Verification codes; a new one stays on top for 10 min',
+    _Category.offers: 'Sales, coupons and other marketing',
+    _Category.junk: 'Likely scams. Never notifies',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsPage(
+      title: 'Bundles',
+      nested: true,
+      children: [
+        SettingsGroup(
+          children: [
+            SettingsTile(
+              title: const Text('Sort chats into bundles'),
+              subtitle: const Text(
+                'Texts from businesses collapse into one row per bundle. '
+                'People always stay in the list.',
+              ),
+              trailing: Switch(value: true, onChanged: (_) {}),
+            ),
+          ],
+        ),
+        const SettingsSectionHeader(
+          'Bundles',
+          description: 'A bundle switched off puts its chats back in the '
+              'list.',
+        ),
+        SettingsGroup(
+          children: [
+            for (final category in _Category.values.skip(1))
+              Builder(
+                builder: (context) {
+                  final scheme = _schemeOf(context, category);
+                  return SettingsTile(
+                    leading: CircleAvatar(
+                      radius: 20,
+                      backgroundColor: scheme.primaryContainer,
+                      child: Icon(
+                        category.icon,
+                        size: 22,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    title: Text(category.label),
+                    subtitle: Text(_examples[category]!),
+                    trailing: Switch(
+                      value: !off.contains(category),
+                      onChanged: (_) {},
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+        const SettingsCaption(
+          'Synced to your other Seam devices through your Matrix account. '
+          'Your homeserver can see these switches and which chats you moved, '
+          'not your messages.',
         ),
       ],
     );
@@ -979,7 +1183,7 @@ class _ChipRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           chip('All', null),
-          for (final category in _Category.values)
+          for (final category in _Category.filters)
             chip(category.label, category),
         ],
       ),
@@ -993,13 +1197,13 @@ class _TabRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: _Category.values.length + 1,
+    length: _Category.filters.length + 1,
     child: TabBar(
       isScrollable: true,
       tabAlignment: TabAlignment.start,
       tabs: [
         const Tab(text: 'All'),
-        for (final category in _Category.values)
+        for (final category in _Category.filters)
           Tab(
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1120,7 +1324,7 @@ Future<void> _showCategoryMenu(BuildContext anchor) async {
       ),
       const PopupMenuDivider(),
       heading('Categories'),
-      for (final category in _Category.values)
+      for (final category in _Category.filters)
         row(category.icon, category.label, _unreadChats(category)),
       const PopupMenuDivider(),
       heading('Networks'),
@@ -1166,7 +1370,7 @@ Future<void> _showMoveSheet(BuildContext context) => showModalBottomSheet<void>(
             onChanged: (_) {},
             child: Column(
               children: [
-                for (final category in _Category.values)
+                for (final category in _Category.filters)
                   RadioListTile<_Category>(
                     value: category,
                     secondary: Icon(category.icon),

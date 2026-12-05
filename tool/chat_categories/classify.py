@@ -3,7 +3,8 @@
 Sorts a chat into personal, updates, codes, offers or spam from what the
 device knows about it: who the sender is (a short code, an alphanumeric
 sender ID, a ten-digit number, a saved contact), whether it is a group,
-whether the user has ever replied, and the text of its latest message.
+which network it is on, how many messages the user has sent in it, and the
+text of its latest message.
 Nothing leaves the device and nothing is learned: every decision is a rule
 below, in the order it is tried.
 
@@ -217,7 +218,17 @@ class Chat:
     text: str
     kind: str = "dm"
     saved_contact: bool = False
-    replied: bool = False
+    # Messages the user has sent in the chat.
+    sent: int = 0
+    # Whether the chat is SMS (or RCS) through a phone bridge. Chats on
+    # other networks (WhatsApp, Signal, Matrix) are always Personal.
+    sms: bool = True
+
+
+# Messages the user must have sent to an SMS sender, short code included,
+# before the chat counts as Personal whatever it says (Apple Messages uses
+# the same three).
+SENT_FOR_PERSONAL = 3
 
 
 def classify(chat: Chat) -> tuple[str, str]:
@@ -228,6 +239,10 @@ def classify(chat: Chat) -> tuple[str, str]:
         return "personal", "group"
     if kind == "contact":
         return "personal", "saved contact"
+    if not chat.sms:
+        return "personal", "not SMS"
+    if chat.sent >= SENT_FOR_PERSONAL:
+        return "personal", f"sent {SENT_FOR_PERSONAL} or more"
     business = kind in BUSINESS
     code = find_one_time_code(text)
     if code is not None and kind != "named":
@@ -237,8 +252,6 @@ def classify(chat: Chat) -> tuple[str, str]:
     if kind == "named":
         # Matrix, WhatsApp or Signal names: people, not short codes.
         return "personal", "named sender"
-    if kind == "number" and chat.replied:
-        return "personal", "replied to a number"
     strong = _STRONG_UPDATE.search(text)
     promo = _PROMO.search(text)
     weak = _WEAK_UPDATE.search(text)

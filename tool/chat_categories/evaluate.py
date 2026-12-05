@@ -3,7 +3,9 @@
     python3 tool/chat_categories/evaluate.py [--uci PATH] [--show-errors] SET.jsonl...
 
 Each set is JSON lines with sender, kind, saved_contact, replied, text,
-label and, for updates, sub (see dev.jsonl). --uci also scores the UCI SMS
+label and, for updates, sub (see dev.jsonl). The sets say only whether the
+user ever replied, not how often, so a reply counts as --replied-as sent
+messages (default 1, the cautious reading; 3 shows the other extreme). --uci also scores the UCI SMS
 Spam Collection (https://archive.ics.uci.edu/dataset/228, CC BY 4.0),
 which has text only: its messages are scored as from an unknown ten-digit
 number never replied to, ham counted as personal and spam as anything but
@@ -29,6 +31,9 @@ def load(path: str) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+REPLIED_AS = 1
+
+
 def predict(row: dict) -> str:
     return classify(
         Chat(
@@ -36,7 +41,7 @@ def predict(row: dict) -> str:
             text=row["text"],
             kind=row.get("kind", "dm"),
             saved_contact=row.get("saved_contact", False),
-            replied=row.get("replied", False),
+            sent=REPLIED_AS if row.get("replied") else 0,
         )
     )[0]
 
@@ -115,7 +120,10 @@ def main() -> None:
     parser.add_argument("sets", nargs="*")
     parser.add_argument("--uci")
     parser.add_argument("--show-errors", action="store_true")
+    parser.add_argument("--replied-as", type=int, default=1)
     args = parser.parse_args()
+    global REPLIED_AS
+    REPLIED_AS = args.replied_as
     for path in args.sets:
         report(Path(path).name, load(path), args.show_errors)
     if args.uci:

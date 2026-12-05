@@ -10,8 +10,10 @@ Models are trained on TRAIN only and scored on TEST, so the rules (tuned on
 dev.jsonl) and the models see the same held-out messages. Each model gets
 the sender type (contact, short code, number, ...) and the group, contact
 and replied flags as features along with the text. Also scored: the hybrid,
-where the rules settle groups, contacts, named senders, numbers replied to
-and one-time codes, and the model sorts the rest.
+where the rules settle groups, contacts, named senders and one-time codes,
+and the model sorts the rest. The sets say only whether the user replied,
+so a reply counts as one sent message, short of the three that make an SMS
+chat Personal (see classify.SENT_FOR_PERSONAL).
 """
 
 from __future__ import annotations
@@ -93,8 +95,6 @@ def rules_settle(row: dict) -> str | None:
     kind = sender_type(row["sender"], row.get("saved_contact", False))
     if row.get("kind") == "group" or kind in ("contact", "named"):
         return "personal"
-    if kind == "number" and row.get("replied"):
-        return "personal"
     if find_one_time_code(row["text"]) is not None:
         return "codes"
     if kind in BUSINESS and _CODE_PHRASE.search(row["text"]):
@@ -109,7 +109,7 @@ def rule_label(row: dict) -> str:
             text=row["text"],
             kind=row.get("kind", "dm"),
             saved_contact=row.get("saved_contact", False),
-            replied=row.get("replied", False),
+            sent=1 if row.get("replied") else 0,
         )
     )[0]
 
@@ -152,7 +152,7 @@ def main() -> None:
                 text=r["text"],
                 kind=r.get("kind", "dm"),
                 saved_contact=r.get("saved_contact", False),
-                replied=r.get("replied", False),
+                sent=1 if r.get("replied") else 0,
             )
         )[0]
         for r in test
