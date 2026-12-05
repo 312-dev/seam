@@ -462,13 +462,14 @@ class ImageViewerController extends State<ImageViewer>
   }
 
   /// Only an end with no finger left ends the touch; the others are a
-  /// finger landing or lifting.
+  /// finger landing or lifting. [_endDrag] is the only close a picture's
+  /// gesture makes: the viewer sits on the root navigator, so a second pop
+  /// in the same gesture would take the app's pages under it.
   void onPictureInteractionEnd(ScaleEndDetails details) {
     if (details.pointerCount > 0) return;
     final pinched = _pinching;
     _pinching = false;
     if (!pinched) _endDrag(details.velocity.pixelsPerSecond.dy);
-    onInteractionEnds(details);
   }
 
   void _dragBy(double dy) {
@@ -568,18 +569,6 @@ class ImageViewerController extends State<ImageViewer>
 
   /// Save this file with a system call.
   void shareFileAction(BuildContext context) => currentEvent.shareFile(context);
-
-  static const maxScaleFactor = 1.5;
-
-  /// Go back if user swiped it away
-  void onInteractionEnds(ScaleEndDetails endDetails) {
-    if (PlatformInfos.usesTouchscreen == false) {
-      if (endDetails.velocity.pixelsPerSecond.dy >
-          MediaQuery.sizeOf(context).height * maxScaleFactor) {
-        Navigator.of(context, rootNavigator: false).pop();
-      }
-    }
-  }
 
   @override
   void dispose() {
