@@ -180,7 +180,9 @@ const _chatWindow = _Device(
 );
 
 /// Media the client serves, by media ID: the networks' logos (from
-/// test/mockups/store_logos when there, else drawn), avatars, the voice note.
+/// test/mockups/store_logos when there, else drawn), avatars (a photograph
+/// from test/mockups/store_avatars for the people who have one, an abstract
+/// drawing or the letter avatar for the rest), the voice note.
 final _media = <String, Uint8List>{};
 
 http.Response _json(int status, Object body) => http.Response(
@@ -369,6 +371,17 @@ Future<void> _makeMedia() async {
     const Color(0xFFF6C3E8),
     const Offset(110, 170),
   );
+  // A photograph named after a person's avatar key replaces whatever was
+  // drawn for that key.
+  final photos = Directory('test/mockups/store_avatars');
+  if (photos.existsSync()) {
+    for (final file in photos.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (!name.endsWith('.png')) continue;
+      _media['av-${name.substring(0, name.length - 4)}'] = file
+          .readAsBytesSync();
+    }
+  }
 }
 
 /// The manifest's entry for each file written, kept across runs of single
@@ -1155,7 +1168,7 @@ Future<void> _cast(_Client client) async {
     (_at(0, 8, 56), true, 'Bring chalk, mine ran out'),
     (_at(0, 9, 10), false, 'Got it. Ramen after?'),
     (_at(0, 9, 12), true, 'Obviously. The place by the station'),
-  ])..pin(0.3);
+  ], avatar: 'av-marcus')..pin(0.3);
   final encryption = Event(
     content: {'algorithm': AlgorithmTypes.megolmV1AesSha2},
     type: EventTypes.Encryption,
@@ -1251,7 +1264,7 @@ Future<void> _cast(_Client client) async {
     (_at(1, 15, 43), false, 'Same lake, more days'),
     (_at(1, 16, 2), true, 'Are you around this weekend?'),
     (_at(1, 16, 5), false, 'After the hike works for me'),
-  ], phone: _sarahPhone);
+  ], phone: _sarahPhone, avatar: 'av-sarah');
   final voice = Event(
     content: {
       'msgtype': MessageTypes.Audio,
@@ -1296,7 +1309,7 @@ Future<void> _cast(_Client client) async {
   );
   direct('!jake:x', 'Jake Miller', '@telegram_609174235:x', 'telegram', [
     (_at(6, 15, 20), true, 'Found a spot for the van, see you there'),
-  ]);
+  ], avatar: 'av-jake');
   direct('!lauren:x', 'Lauren Price', '@whatsapp_13125550146:x', 'whatsapp', [
     (_at(10, 18, 30), true, 'The photos came out really nice'),
   ]);
@@ -1305,7 +1318,7 @@ Future<void> _cast(_Client client) async {
   ]);
   direct('!megan:x', 'Megan Hayes', '@whatsapp_13125550127:x', 'whatsapp', [
     (_at(14, 9, 50), true, 'Can you send me the playlist from the party?'),
-  ]);
+  ], avatar: 'av-megan');
   direct('!malik:x', 'Malik Johnson', '@whatsapp_13125550135:x', 'whatsapp', [
     (
       _at(16, 17, 25),
