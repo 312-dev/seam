@@ -150,7 +150,9 @@ android {
 androidComponents {
     onVariants { variant ->
         if (variant.buildType != "release") {
-            variant.applicationId.set("chat.fluffy.fluffychat.fork")
+            // Experiment branch exp/avatar-aa: its own id, so installing or
+            // uninstalling the lab leaves any other debug install alone.
+            variant.applicationId.set("chat.fluffy.fluffychat.aalab")
         }
     }
 }

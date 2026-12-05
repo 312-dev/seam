@@ -9,6 +9,7 @@ import 'dart:ui';
 
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/debug/avatar_aa_lab.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
 import 'package:fluffychat/utils/app_zoom/zoom_binding.dart';
@@ -61,6 +62,9 @@ void _capLogHistory(LogEvent _) {
 }
 
 void main(List<String> args) => runZonedGuarded(() async {
+  // Experiment branch only: the avatar anti-aliasing lab replaces the app in
+  // a debug or profile build made with SEAM_AVATAR_AA_LAB=true.
+  if (avatarAaLabRequested) return runAvatarAaLab();
   // Forward Flutter errors to global error reporter
   FlutterError.onError = (details) => Zone.current.handleUncaughtError(
     details.exception,

@@ -8,6 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
@@ -23,6 +24,18 @@ class MainActivity : FlutterFragmentActivity() {
 
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        // Avatar AA lab (exp/avatar-aa): a debuggable build reads the lab's
+        // launch extras before the shared engine is first made, which is the
+        // only time engine arguments are read. Start with `am start -S`.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && engine == null) {
+            intent?.let {
+                aaLabArgs = mapOf(
+                    "mode" to it.getStringExtra("aa_mode"),
+                    "variant" to it.getStringExtra("aa_variant"),
+                    "sdf" to it.getBooleanExtra("aa_sdf", false),
+                )
+            }
+        }
         return provideEngine(getApplicationContext())
     }
 
@@ -137,6 +150,9 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         var engine: FlutterEngine? = null
 
+        /** The avatar AA lab's launch extras (exp/avatar-aa only). */
+        var aaLabArgs: Map<String, Any?> = emptyMap()
+
         const val SHARE_CHANNEL_NAME = "chat.fluffy.fluffychat/share"
 
         /** FlutterFragmentActivity's tag for its fragment, which it keeps private. */
@@ -146,8 +162,18 @@ class MainActivity : FlutterFragmentActivity() {
         var pendingShareShortcutId: String? = null
         fun provideEngine(context: Context): FlutterEngine {
             engine?.let { return it }
-            val eng = FlutterEngine(context, emptyArray(), true, false)
+            val sdf = aaLabArgs["sdf"] == true
+            val eng = FlutterEngine(
+                context,
+                if (sdf) arrayOf("--impeller-use-sdfs") else emptyArray(),
+                true,
+                false,
+            )
             engine = eng
+            MethodChannel(eng.dartExecutor.binaryMessenger, "seam/aa_lab")
+                .setMethodCallHandler { call, result ->
+                    if (call.method == "args") result.success(aaLabArgs) else result.notImplemented()
+                }
             // These channels are registered with the engine rather than an
             // activity: a push that starts the app in the background
             // (UnifiedPushService) or a bubble opened while it is closed runs
