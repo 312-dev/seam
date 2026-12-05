@@ -13,15 +13,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-/// A link a card can play in place (YouTube, Vimeo, Spotify): the
-/// provider's embed page for it and the shape of the player.
+/// A link a card can play in place (YouTube, Vimeo, Spotify, Apple Music):
+/// the provider's embed page for it and the shape of the player.
 ///
 /// Nothing here touches the network. The card shows the homeserver's
 /// thumbnail and title until its play button is tapped, and only then does
 /// [InlineEmbedPlayer] load [embedUrl], so the provider learns of the link
 /// only when the user asks to play it.
 class InlineEmbed {
-  /// The provider: `youtube`, `vimeo` or `spotify`.
+  /// The provider: `youtube`, `vimeo`, `spotify` or `applemusic`.
   final String provider;
 
   /// The provider's ID of the video or track.
@@ -41,8 +41,9 @@ class InlineEmbed {
   bool get isStrip => height != null;
 
   /// JavaScript, run in the page holding the player's iframe, that pauses
-  /// it.
-  final String pauseScript;
+  /// it. Null for a player with no way to be paused from outside (Apple
+  /// Music), which the card unloads instead.
+  final String? pauseScript;
 
   const InlineEmbed({
     required this.provider,
@@ -56,7 +57,10 @@ class InlineEmbed {
   /// The embed for [link], or null when no provider plays it inline.
   static InlineEmbed? of(Uri link) {
     if (link.scheme != 'https' && link.scheme != 'http') return null;
-    return _youTube(link) ?? _vimeo(link) ?? _spotify(link);
+    return _youTube(link) ??
+        _vimeo(link) ??
+        _spotify(link) ??
+        _appleMusic(link);
   }
 
   static final _youTubeId = RegExp(r'^[A-Za-z0-9_-]{11}$');
@@ -179,6 +183,34 @@ class InlineEmbed {
       pauseScript:
           "document.querySelector('iframe')?.contentWindow"
           "?.postMessage({command: 'pause'}, '*');",
+    );
+  }
+
+  static const _appleMusicKinds = {'album', 'playlist', 'song'};
+
+  /// An Apple Music album, playlist or song on `music.apple.com`
+  /// (`/<country>/<kind>/<name>/<id>`, an album's track picked with `?i=`),
+  /// in Apple's embed player at its compact height, 175 pixels. It plays
+  /// previews, or whole songs for a listener signed in to Apple Music in
+  /// the web view.
+  static InlineEmbed? _appleMusic(Uri link) {
+    if (link.host.toLowerCase() != 'music.apple.com') return null;
+    final segments = link.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segments.length < 3 ||
+        segments.length > 4 ||
+        segments.first.length != 2 ||
+        !_appleMusicKinds.contains(segments[1])) {
+      return null;
+    }
+    final track = link.queryParameters['i'];
+    return InlineEmbed(
+      provider: 'applemusic',
+      id: track ?? segments.last,
+      embedUrl: Uri.https('embed.music.apple.com', segments.join('/'), {
+        'i': ?track,
+      }),
+      height: 175,
+      pauseScript: null,
     );
   }
 
@@ -315,9 +347,10 @@ class _WebViewEmbedState extends State<_WebViewEmbed> {
       _page(widget.embed),
       baseUrl: InlineEmbedPlayer.origin,
     );
-    widget.handle.attach(
-      () => _controller.runJavaScript(widget.embed.pauseScript),
-    );
+    final pauseScript = widget.embed.pauseScript;
+    if (pauseScript != null) {
+      widget.handle.attach(() => _controller.runJavaScript(pauseScript));
+    }
   }
 
   static String _page(InlineEmbed embed) {

@@ -85,7 +85,7 @@ class LinkCardsBuilder extends StatelessWidget {
 /// empty box.
 ///
 /// A link [InlineEmbed] can play gets a play button: a video (YouTube,
-/// Vimeo) over its picture, and an audio player (Spotify) on a strip of
+/// Vimeo) over its picture, and an audio player (Spotify, Apple Music) on a strip of
 /// the player's height ([_buildStrip]). Tapping it swaps the picture or the
 /// strip for the provider's player
 /// ([InlineEmbedPlayer]) where the platform has a web view, or opens the
@@ -127,6 +127,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
   InlineEmbedHandle? _player;
   ScrollPosition? _scroll;
   bool _inView = true;
+  bool _checkScheduled = false;
 
   InlineEmbed? get _embed {
     final link = widget.link;
@@ -147,8 +148,21 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
   }
 
   /// Pauses the player once no part of the card is inside the scrolling
-  /// timeline's viewport.
+  /// timeline's viewport; one that cannot be paused
+  /// ([InlineEmbed.pauseScript] null) is unloaded, and the card shows its
+  /// play button again.
   void _pauseWhenOutOfView() {
+    // The position moves before the list lays out again: the card's place
+    // is read once the frame has it.
+    if (_checkScheduled) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      if (mounted) _checkInView();
+    });
+  }
+
+  void _checkInView() {
     final card = context.findRenderObject();
     final viewport = Scrollable.maybeOf(context)?.context.findRenderObject();
     if (card is! RenderBox || viewport is! RenderBox || !card.attached) {
@@ -157,7 +171,15 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
     final cardRect = card.localToGlobal(Offset.zero) & card.size;
     final viewportRect = viewport.localToGlobal(Offset.zero) & viewport.size;
     final inView = cardRect.overlaps(viewportRect);
-    if (_inView && !inView) _player?.pause();
+    if (_inView && !inView) {
+      if (_embed?.pauseScript == null) {
+        _scroll?.removeListener(_pauseWhenOutOfView);
+        _scroll = null;
+        setState(() => _player = null);
+      } else {
+        _player?.pause();
+      }
+    }
     _inView = inView;
   }
 

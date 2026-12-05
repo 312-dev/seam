@@ -91,6 +91,30 @@ void main() {
     );
   });
 
+  test('Apple Music plays albums, songs and playlists in a strip', () {
+    final track = embed(
+      'https://music.apple.com/us/album/blue-in-green/1440858598?i=1440858609',
+    )!;
+    expect(track.provider, 'applemusic');
+    expect(
+      track.embedUrl.toString(),
+      'https://embed.music.apple.com/us/album/blue-in-green/1440858598'
+      '?i=1440858609',
+    );
+    expect(track.height, 175);
+    expect(track.pauseScript, isNull);
+    expect(
+      embed(
+        'https://music.apple.com/gb/playlist/chill/pl.u-123',
+      )?.embedUrl.path,
+      '/gb/playlist/chill/pl.u-123',
+    );
+    expect(
+      embed('https://music.apple.com/us/artist/miles-davis/44984'),
+      isNull,
+    );
+  });
+
   test('a plain page has no player', () {
     expect(embed('https://example.com/story'), isNull);
   });
