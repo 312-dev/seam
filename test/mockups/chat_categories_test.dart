@@ -35,6 +35,11 @@
 //   <theme>_bundle_updates    the Updates bundle opened
 //   <theme>_bundles_mail_bar  bundles under the Mail-style bar
 //
+// In build/chat_categories/final/:
+//
+//   <theme>_bundle_icons      the bundle avatars with why each icon, and an
+//                             opened bundle's title
+//
 // The chat list, its header, pinned row and chat rows are the real widgets.
 // A category is stood in for by a tag on each chat (u.Personal and so on),
 // so the real tag filter narrows the list. The chip row, tab bar and notes
@@ -77,7 +82,7 @@ const _out = 'build/chat_categories';
 enum _Category {
   personal('Personal', Icons.person_outline, Color(0xFF1A73E8)),
   updates('Updates', Icons.receipt_long_outlined, Color(0xFF8E44AD)),
-  codes('Codes', Icons.password, Color(0xFF188038)),
+  codes('Codes', Icons.pin_outlined, Color(0xFF188038)),
   offers('Offers', Icons.sell_outlined, Color(0xFFD93025));
 
   const _Category(this.label, this.icon, this.seed);
@@ -640,6 +645,13 @@ void main() {
       );
     });
 
+    testWidgets('$theme icon sheet', (tester) async {
+      save(
+        'final/${theme}_bundle_icons',
+        await strip(tester, brightness, 420, const _IconSheet()),
+      );
+    });
+
     testWidgets('$theme codes', (tester) async {
       const height = 56.0;
       final note = await strip(tester, brightness, height, const _CodesNote());
@@ -842,6 +854,84 @@ class _BundleHeader extends StatelessWidget {
           IconButton(onPressed: () {}, icon: const Icon(Icons.more_vert)),
         ],
       ),
+    );
+  }
+}
+
+/// The bundle icons side by side as they would sit in the list: each
+/// bundle's avatar, name and why its icon was picked, then an opened
+/// bundle's title with the same icon. Junk is the proposed fifth bundle,
+/// for scams, and is shown here only.
+class _IconSheet extends StatelessWidget {
+  const _IconSheet();
+
+  static const _bundles = [
+    (
+      'Updates',
+      Icons.receipt_long_outlined,
+      Color(0xFF8E44AD),
+      'receipt_long: orders, bills, pharmacy, trips',
+    ),
+    (
+      'Codes',
+      Icons.pin_outlined,
+      Color(0xFF188038),
+      'pin: a number to type in; not push_pin',
+    ),
+    ('Offers', Icons.sell_outlined, Color(0xFFD93025), 'sell: a price tag'),
+    (
+      'Junk',
+      Icons.report_outlined,
+      Color(0xFF5F6368),
+      'report: likely scams, never notify',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (label, icon, seed, why) in _bundles)
+          Builder(
+            builder: (context) {
+              final scheme = ColorScheme.fromSeed(
+                seedColor: seed,
+                brightness: theme.brightness,
+              );
+              return ListTile(
+                minTileHeight: 72,
+                leading: CircleAvatar(
+                  radius: 24,
+                  backgroundColor: scheme.primaryContainer,
+                  child: Icon(icon, size: 26, color: scheme.onPrimaryContainer),
+                ),
+                title: Text(label, style: theme.textTheme.titleMedium),
+                subtitle: Text(why),
+              );
+            },
+          ),
+        const Divider(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: Row(
+            children: [
+              IconButton(onPressed: () {}, icon: const Icon(Icons.arrow_back)),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.receipt_long_outlined,
+                color: ColorScheme.fromSeed(
+                  seedColor: const Color(0xFF8E44AD),
+                  brightness: theme.brightness,
+                ).primary,
+              ),
+              const SizedBox(width: 8),
+              Text('Updates', style: theme.textTheme.titleLarge),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
