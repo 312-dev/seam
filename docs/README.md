@@ -27,6 +27,7 @@ each one records how the feature works and why it was built that way.
 
 | Page | Covers |
 |---|---|
+| [chat-categories.md](chat-categories.md) | Texts from businesses folded into Updates, Codes, Offers and Junk rows: the rules, the list, Move to, the synced switches |
 | [merged-contacts.md](merged-contacts.md) | One person on several networks shown as one chat: the data model, how links sync between devices, the timeline and the network switcher |
 | [media-browser.md](media-browser.md) | Where a chat's lists of images, videos, links and files come from, and what they cost |
 | [send-order.md](send-order.md) | Why messages sent close together arrive in order, the send queue's clusters, Cancel sending and Retry all |
