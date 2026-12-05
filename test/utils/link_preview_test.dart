@@ -117,6 +117,63 @@ void main() {
       expect(icon({}), isFalse);
     });
 
+    group('og:video', () {
+      LinkPreviewData preview(Map<String, Object?> video) =>
+          LinkPreviewData.fromOpenGraph({
+            'matched_url': 'https://example.com/clip',
+            'og:title': 't',
+            ...video,
+          })!;
+
+      test('keeps a direct MP4 or WebM file, by type or extension', () {
+        expect(
+          preview({
+            'og:video': 'https://cdn.example.com/a',
+            'og:video:type': 'video/mp4',
+            'og:video:width': 1280,
+            'og:video:height': 720,
+          }).video,
+          Uri.parse('https://cdn.example.com/a'),
+        );
+        expect(
+          preview({'og:video': 'https://cdn.example.com/b.webm'}).video,
+          Uri.parse('https://cdn.example.com/b.webm'),
+        );
+        expect(
+          preview({
+            'og:video:width': '640',
+            'og:video:height': '360',
+            'og:video': 'https://cdn.example.com/c.mp4',
+          }).videoWidth,
+          640,
+        );
+      });
+
+      test('prefers the secure URL', () {
+        expect(
+          preview({
+            'og:video': 'http://cdn.example.com/a.mp4',
+            'og:video:secure_url': 'https://cdn.example.com/a.mp4',
+          }).video!.scheme,
+          'https',
+        );
+      });
+
+      test('drops a player page, which is not a file', () {
+        expect(
+          preview({
+            'og:video': 'https://www.youtube.com/embed/X7sbn9LMZOg',
+            'og:video:type': 'text/html',
+          }).video,
+          isNull,
+        );
+        expect(
+          preview({'og:video': 'https://cdn.example.com/stream.m3u8'}).video,
+          isNull,
+        );
+      });
+    });
+
     test('drops an SVG image, which Flutter cannot draw', () {
       final preview = LinkPreviewData.fromOpenGraph({
         'matched_url': 'https://example.com',

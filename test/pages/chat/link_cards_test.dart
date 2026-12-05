@@ -279,4 +279,27 @@ void main() {
       await unpumpLinkCardChat(tester);
     });
   });
+
+  testWidgets('a page with an og:video file plays it in its card on a tap', (
+    tester,
+  ) async {
+    final room = linkCardChat(client, '!clip$run:x', [(clipLink, false)]);
+    await pumpLinkCardChat(tester, client, room);
+
+    final play = find.byTooltip('Play video');
+    expect(play, findsOneWidget);
+    expect(playersBuilt, isEmpty);
+    expect(
+      client.requests.where((url) => url.host == 'cdn.example.com'),
+      isEmpty,
+    );
+
+    await tester.tap(play);
+    await settleLinkCards(tester);
+    expect(find.byKey(const ValueKey('fake-player')), findsOneWidget);
+    expect(playersBuilt.single.provider, 'video');
+    expect(playersBuilt.single.embedUrl, Uri.parse(clipFile));
+    expect(playersBuilt.single.aspectRatio, closeTo(16 / 9, 0.001));
+    await unpumpLinkCardChat(tester);
+  });
 }

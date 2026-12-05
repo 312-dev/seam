@@ -4,30 +4,35 @@
 
 import 'dart:convert';
 
+import 'package:fluffychat/pages/image_viewer/video_player.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matrix/matrix.dart';
+import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-/// A link a card can play in place (YouTube, Vimeo, Spotify, Apple Music):
-/// the provider's embed page for it and the shape of the player.
+/// A link a card can play in place (YouTube, Vimeo, Spotify, Apple Music,
+/// or a page's own video file): the provider's embed page for it, or the
+/// file, and the shape of the player.
 ///
 /// Nothing here touches the network. The card shows the homeserver's
 /// thumbnail and title until its play button is tapped, and only then does
 /// [InlineEmbedPlayer] load [embedUrl], so the provider learns of the link
 /// only when the user asks to play it.
 class InlineEmbed {
-  /// The provider: `youtube`, `vimeo`, `spotify` or `applemusic`.
+  /// The provider: `youtube`, `vimeo`, `spotify` or `applemusic`, or
+  /// `video` for a page's video file ([isFile]).
   final String provider;
 
   /// The provider's ID of the video or track.
   final String id;
 
-  /// The page the player loads.
+  /// The page the player loads, or the video file.
   final Uri embedUrl;
 
   /// The player's width over its height, for a video.
@@ -39,6 +44,14 @@ class InlineEmbed {
 
   /// Whether the player is an audio strip of [height].
   bool get isStrip => height != null;
+
+  /// Whether [embedUrl] is a video file (`og:video`), which the app's own
+  /// video player plays, rather than a provider's page.
+  bool get isFile => provider == 'video';
+
+  /// Whether the player can be paused from outside; one that cannot is
+  /// unloaded instead.
+  bool get canPause => pauseScript != null || isFile;
 
   /// JavaScript, run in the page holding the player's iframe, that pauses
   /// it. Null for a player with no way to be paused from outside (Apple
@@ -53,6 +66,19 @@ class InlineEmbed {
     this.aspectRatio,
     this.height,
   }) : assert((aspectRatio == null) != (height == null));
+
+  /// The video file a page offers ([file], from `og:video`) of [width] by
+  /// [height] when the page says, else 16:9.
+  factory InlineEmbed.videoFile(Uri file, {int? width, int? height}) =>
+      InlineEmbed(
+        provider: 'video',
+        id: file.toString(),
+        embedUrl: file,
+        aspectRatio: width != null && height != null && width > 0 && height > 0
+            ? (width / height).clamp(0.5, 2.5)
+            : 16 / 9,
+        pauseScript: null,
+      );
 
   /// The embed for [link], or null when no provider plays it inline.
   static InlineEmbed? of(Uri link) {
@@ -270,13 +296,17 @@ class InlineEmbedPlayer {
   @visibleForTesting
   static InlineEmbedPlayerBuilder? debugBuilder;
 
-  /// Whether a card plays in place on this platform.
-  static bool get supported =>
+  /// Whether a card plays [embed] in place on this platform: a provider's
+  /// page where there is a web view, a video file wherever the app plays
+  /// videos (all but Linux).
+  static bool supportedFor(InlineEmbed embed) =>
       debugSupported ??
-      (!kIsWeb &&
-          (PlatformInfos.isAndroid ||
-              PlatformInfos.isIOS ||
-              PlatformInfos.isMacOS));
+      (embed.isFile
+          ? PlatformInfos.supportsVideoPlayer
+          : !kIsWeb &&
+                (PlatformInfos.isAndroid ||
+                    PlatformInfos.isIOS ||
+                    PlatformInfos.isMacOS));
 
   static Widget build(
     BuildContext context,
@@ -284,7 +314,9 @@ class InlineEmbedPlayer {
     InlineEmbedHandle handle,
   ) =>
       debugBuilder?.call(context, embed, handle) ??
-      _WebViewEmbed(embed: embed, handle: handle);
+      (embed.isFile
+          ? _FileVideo(embed: embed, handle: handle)
+          : _WebViewEmbed(embed: embed, handle: handle));
 }
 
 class _WebViewEmbed extends StatefulWidget {
@@ -400,4 +432,103 @@ class _WebViewEmbedState extends State<_WebViewEmbed> {
 
   @override
   Widget build(BuildContext context) => WebViewWidget(controller: _controller);
+}
+
+/// A page's video file played by the app's own video player (video_player,
+/// as chat videos are): it starts on its own, a tap pauses and resumes it,
+/// and the bar under it seeks.
+class _FileVideo extends StatefulWidget {
+  final InlineEmbed embed;
+  final InlineEmbedHandle handle;
+
+  const _FileVideo({required this.embed, required this.handle});
+
+  @override
+  State<_FileVideo> createState() => _FileVideoState();
+}
+
+class _FileVideoState extends State<_FileVideo> {
+  late final VideoPlayerController _controller =
+      VideoPlayerController.networkUrl(
+        widget.embed.embedUrl,
+        viewType: eventVideoViewType,
+      );
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.handle.attach(_controller.pause);
+    _controller.initialize().then(
+      (_) {
+        if (!mounted) return;
+        setState(() {});
+        _controller.play();
+      },
+      onError: (Object e, StackTrace s) {
+        Logs().w('Could not play ${widget.embed.embedUrl}', e, s);
+        if (mounted) setState(() => _failed = true);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.handle.detach();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _toggle() =>
+      _controller.value.isPlaying ? _controller.pause() : _controller.play();
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget child;
+    if (_failed) {
+      child = const Center(
+        child: Icon(Icons.error_outline, color: Colors.white70),
+      );
+    } else if (!_controller.value.isInitialized) {
+      child = const Center(child: CircularProgressIndicator.adaptive());
+    } else {
+      child = GestureDetector(
+        onTap: _toggle,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: AspectRatio(
+                aspectRatio: _controller.value.aspectRatio,
+                child: VideoPlayer(_controller),
+              ),
+            ),
+            ValueListenableBuilder(
+              valueListenable: _controller,
+              builder: (context, value, _) => value.isPlaying
+                  ? const SizedBox.shrink()
+                  : const Center(
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 48,
+                      ),
+                    ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: VideoProgressIndicator(
+                _controller,
+                allowScrubbing: true,
+                padding: const EdgeInsets.only(top: 12),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return ColoredBox(color: Colors.black, child: child);
+  }
 }

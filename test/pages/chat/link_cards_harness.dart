@@ -31,6 +31,8 @@ import '../chat_list/chat_list_fakes.dart';
 const youTubeLink = 'https://www.youtube.com/watch?v=X7sbn9LMZOg';
 const storyLink = 'https://example.com/story';
 const vimeoLink = 'https://vimeo.com/76979871';
+const clipLink = 'https://news.example.com/clip';
+const clipFile = 'https://cdn.example.com/clip.mp4';
 const spotifyLink = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 const appleMusicLink =
     'https://music.apple.com/us/album/blue-in-green/1440858598?i=1440858609';
@@ -79,6 +81,18 @@ class LinkCardClient extends FakeChatListClient {
       'og:image:width': 1200,
       'og:image:height': 630,
       'og:image:type': 'image/jpeg',
+    },
+    clipLink: {
+      'og:title': 'Sunset over the bay, filmed from a drone',
+      'og:site_name': 'Example News',
+      'og:image': 'mxc://x.example/story',
+      'og:image:width': 1200,
+      'og:image:height': 630,
+      'og:image:type': 'image/jpeg',
+      'og:video': clipFile,
+      'og:video:type': 'video/mp4',
+      'og:video:width': 1280,
+      'og:video:height': 720,
     },
     storyLink: {
       'og:title': 'The night the lights went out',

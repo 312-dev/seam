@@ -85,14 +85,15 @@ class LinkCardsBuilder extends StatelessWidget {
 /// empty box.
 ///
 /// A link [InlineEmbed] can play gets a play button: a video (YouTube,
-/// Vimeo) over its picture, and an audio player (Spotify, Apple Music) on a strip of
+/// Vimeo, or a video file the page offers as `og:video`) over its picture, and an audio player (Spotify, Apple Music) on a strip of
 /// the player's height ([_buildStrip]). Tapping it swaps the picture or the
-/// strip for the provider's player
-/// ([InlineEmbedPlayer]) where the platform has a web view, or opens the
-/// link in the browser where it has none. Until then nothing is loaded
-/// from the provider: the picture and title come from the homeserver. The
-/// player pauses when it scrolls out of view and stops when the chat
-/// closes. Tapping the card anywhere else opens the link.
+/// strip for the provider's player ([InlineEmbedPlayer]) where the
+/// platform can play it (a web view for a provider's page, the app's video
+/// player for a file), or opens the link in the browser where it cannot.
+/// Until then nothing is loaded from the provider or the file's host: the
+/// picture and title come from the homeserver. The player pauses when it
+/// scrolls out of view and stops when the chat closes. Tapping the card
+/// anywhere else opens the link.
 class LinkPreviewCard extends StatefulWidget {
   final LinkPreviewData preview;
   final Client client;
@@ -131,8 +132,17 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
 
   InlineEmbed? get _embed {
     final link = widget.link;
+    final preview = widget.preview;
+    final video = preview.video;
     return (link == null ? null : InlineEmbed.of(link)) ??
-        InlineEmbed.of(widget.preview.url);
+        InlineEmbed.of(preview.url) ??
+        (video == null
+            ? null
+            : InlineEmbed.videoFile(
+                video,
+                width: preview.videoWidth,
+                height: preview.videoHeight,
+              ));
   }
 
   void _openLink() => UrlLauncher(
@@ -141,7 +151,10 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
   ).launchUrl();
 
   void _play() {
-    if (!InlineEmbedPlayer.supported) return _openLink();
+    final embed = _embed;
+    if (embed == null || !InlineEmbedPlayer.supportedFor(embed)) {
+      return _openLink();
+    }
     setState(() => _player = InlineEmbedHandle());
     _scroll = Scrollable.maybeOf(context)?.position
       ?..addListener(_pauseWhenOutOfView);
@@ -149,7 +162,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
 
   /// Pauses the player once no part of the card is inside the scrolling
   /// timeline's viewport; one that cannot be paused
-  /// ([InlineEmbed.pauseScript] null) is unloaded, and the card shows its
+  /// ([InlineEmbed.canPause] false) is unloaded, and the card shows its
   /// play button again.
   void _pauseWhenOutOfView() {
     // The position moves before the list lays out again: the card's place
@@ -172,7 +185,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
     final viewportRect = viewport.localToGlobal(Offset.zero) & viewport.size;
     final inView = cardRect.overlaps(viewportRect);
     if (_inView && !inView) {
-      if (_embed?.pauseScript == null) {
+      if (!(_embed?.canPause ?? true)) {
         _scroll?.removeListener(_pauseWhenOutOfView);
         _scroll = null;
         setState(() => _player = null);

@@ -29,6 +29,13 @@ class LinkPreviewData {
   /// gives it.
   final int? imageSize;
 
+  /// A video file the page offers (`og:video`), which the card plays in
+  /// place: an MP4 or WebM at an http(s) address. Null when there is none,
+  /// or when it is a player page or a stream rather than a file.
+  final Uri? video;
+  final int? videoWidth;
+  final int? videoHeight;
+
   const LinkPreviewData({
     required this.url,
     this.title,
@@ -39,6 +46,9 @@ class LinkPreviewData {
     this.imageHeight,
     this.imageType,
     this.imageSize,
+    this.video,
+    this.videoWidth,
+    this.videoHeight,
   });
 
   /// Whether [image] is the site's icon rather than a picture of the page:
@@ -99,6 +109,16 @@ class LinkPreviewData {
         ? imageUri
         : null;
 
+    final videoType = text('og:video:type')?.toLowerCase();
+    Uri? video;
+    for (final key in ['og:video:secure_url', 'og:video:url', 'og:video']) {
+      final uri = _httpUri(text(key));
+      if (uri != null && _isVideoFile(uri, videoType)) {
+        video = uri;
+        break;
+      }
+    }
+
     final title = text('og:title');
     final description = text('og:description');
     if (title == null && description == null && image == null) return null;
@@ -113,7 +133,21 @@ class LinkPreviewData {
       imageHeight: number('og:image:height'),
       imageType: imageType,
       imageSize: number('matrix:image:size'),
+      video: video,
+      videoWidth: video == null ? null : number('og:video:width'),
+      videoHeight: video == null ? null : number('og:video:height'),
     );
+  }
+
+  static const _videoTypes = {'video/mp4', 'video/webm'};
+
+  /// Whether [uri] is a video file the app's player can open: by
+  /// `og:video:type` when the page gives it, else by the file's extension.
+  /// A player page (`text/html`, as YouTube's) or a stream is not.
+  static bool _isVideoFile(Uri uri, String? type) {
+    if (type != null) return _videoTypes.contains(type);
+    final path = uri.path.toLowerCase();
+    return path.endsWith('.mp4') || path.endsWith('.webm');
   }
 
   static Uri? _httpUri(String? value) {
