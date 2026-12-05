@@ -134,7 +134,38 @@ object EmbeddedPhotoPicker {
                     }
                 },
             )
-            setEmbeddedPhotoPickerFeatureInfo(featureInfo(params))
+        }
+
+        init {
+            // The view opens its session (with the feature info) at its size
+            // when its posted open runs, and drops any resize until the
+            // session is open: opened before the first layout, the picker
+            // stays 0x0 and never draws. So the info goes in once the view
+            // has its size.
+            val info = featureInfo(params)
+            if (view.width > 0 && view.height > 0) {
+                view.setEmbeddedPhotoPickerFeatureInfo(info)
+            } else {
+                view.addOnLayoutChangeListener(
+                    object : View.OnLayoutChangeListener {
+                        override fun onLayoutChange(
+                            v: View,
+                            left: Int,
+                            top: Int,
+                            right: Int,
+                            bottom: Int,
+                            oldLeft: Int,
+                            oldTop: Int,
+                            oldRight: Int,
+                            oldBottom: Int,
+                        ) {
+                            if (right - left <= 0 || bottom - top <= 0) return
+                            v.removeOnLayoutChangeListener(this)
+                            view.setEmbeddedPhotoPickerFeatureInfo(info)
+                        }
+                    },
+                )
+            }
         }
 
         init {
