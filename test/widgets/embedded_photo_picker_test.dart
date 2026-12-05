@@ -366,6 +366,37 @@ void main() {
     );
   });
 
+  for (final picker in [true, false]) {
+    testWidgets(
+      'edge to edge, ${picker ? 'the picker panel' : 'the button '
+                'panel'} runs to the bottom of the screen behind the gesture bar, its '
+      'content above it, and the closed composer keeps clear of it',
+      (tester) async {
+        supported = picker;
+        final chat = await open(tester);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+        tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+        await settle(tester);
+        final screen = tester.view.physicalSize.height;
+        final attach = find.byKey(const ValueKey('composer-attach'));
+        final closedBottom = tester.getRect(attach).bottom;
+        expect(closedBottom, lessThanOrEqualTo(screen - 48));
+        await openPanel(tester);
+        final panel = find.byKey(
+          ValueKey(picker ? 'attachment-picker-panel' : 'attachment-panel'),
+        );
+        expect(tester.getRect(panel).bottom, screen);
+        final content = picker
+            ? find.byKey(const ValueKey('fake-picker'))
+            : find.bySemanticsLabel('Gallery');
+        expect(tester.getRect(content).bottom, lessThanOrEqualTo(screen - 48));
+        chat.toggleAttachmentPanel();
+        await settle(tester);
+        expect(tester.getRect(attach).bottom, closedBottom);
+      },
+    );
+  }
+
   testWidgets('expanded with a pick staged, the composer and its tile stay '
       'in view under the header', (tester) async {
     final chat = await open(tester);

@@ -144,6 +144,7 @@ class AttachmentPanel extends StatelessWidget {
           : controller.embeddedPickerSupported
           ? _PickerPanel(controller)
           : Container(
+              key: const ValueKey('attachment-panel'),
               clipBehavior: Clip.hardEdge,
               // Keeps the panel clear of the composer above it.
               margin: const EdgeInsets.only(top: 8),
@@ -312,7 +313,7 @@ class _PickerPanel extends StatelessWidget {
     final l10n = L10n.of(context);
     final expanded = controller.attachmentPanelExpanded;
     // The view's own insets: the chat's header and safe area have already
-    // taken theirs out of the MediaQuery this far down.
+    // taken the top and side ones out of the MediaQuery this far down.
     final media = MediaQueryData.fromView(View.of(context));
     final expandedHeight = min(
       media.size.height * expandedShare,
@@ -329,7 +330,11 @@ class _PickerPanel extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       width: double.infinity,
-      height: expanded ? max(expandedHeight, height) : height,
+      // Runs on behind the gesture bar or navigation buttons, which the
+      // SafeArea below keeps the content out of.
+      height:
+          (expanded ? max(expandedHeight, height) : height) +
+          MediaQuery.paddingOf(context).bottom,
       child: Material(
         color: theme.colorScheme.surfaceContainer,
         child: SafeArea(
