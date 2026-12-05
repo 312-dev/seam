@@ -44,6 +44,7 @@ circle falls back to tessellated geometry (MSAA).
 | V2 | CustomPainter drawCircle, solid | drawCircle with ImageShader |
 | V2b | as V2 | saveLayer, solid drawCircle, image with BlendMode.srcIn |
 | V3 | CPU 16x16-supersampled disc mask, drawn 1:1 | photo x mask, drawn 1:1 |
+| V5 | ShaderMask dstIn, 1 px radial ramp, over the content | same, photo behind RepaintBoundary + fade-in |
 | V4 | V0/V0c on an engine started with `--impeller-use-sdfs` (expected no-op on 3.47.9) | |
 
 Build: `--dart-define=SEAM_AVATAR_AA_LAB=true`; app id `chat.fluffy.fluffychat.aalab`.
@@ -153,4 +154,6 @@ not need V3 (V1/V2 already measure 0.011). Bake time: 44 ms for the first 48 dp 
 
 - [x] Phase 1 source findings
 - [x] Lab built in code, analyze pending
-- [ ] Phase 2: waiting for emulator-5580 hand-off
+- [x] Phase 2 edges on emulator (GLES, no MSAA; V4 and bench skipped by coordinator)
+- [x] V5 added (code only, not analyzed or built: Windows memory)
+- [ ] Pixel run (arm64 profile): waiting for Grayson's OK

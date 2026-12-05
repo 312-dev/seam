@@ -10,7 +10,7 @@
 // a release build shows it (see main.dart); MainActivity passes the launch
 // extras over the `seam/aa_lab` channel:
 //   aa_mode     "static" (default) or "bench"
-//   aa_variant  for "bench": V0, V0c, V1, V2, V2b or V3
+//   aa_variant  for "bench": V0, V0c, V1, V2, V2b, V3 or V5
 //   aa_sdf      true: the engine was started with --impeller-use-sdfs
 
 import 'dart:async';
@@ -36,7 +36,7 @@ const _channel = MethodChannel('seam/aa_lab');
 const _photoRing = Color(0xFF2F6DB5);
 const _photoPlainFrom = 0.55;
 
-const _variants = ['V0', 'V0c', 'V1', 'V2', 'V2b', 'V3'];
+const _variants = ['V0', 'V0c', 'V1', 'V2', 'V2b', 'V3', 'V5'];
 const _sizes = [72.0, 48.0, 32.0];
 const _letterName = 'Grayson Adams';
 
@@ -232,7 +232,71 @@ class _VariantAvatar extends StatelessWidget {
           ),
         );
     }
+      case 'V5':
+        // The avatar's own content, unclipped, under a circular mask layer.
+        // The photo sits behind a RepaintBoundary and fades in, as MxcImage's
+        // does, so the mask has to compose with a child that has layers.
+        return SizedBox.square(
+          dimension: size,
+          child: _RampMask(
+            size: size,
+            child: photo == null
+                ? ColoredBox(
+                    color: colors.fill,
+                    child: Center(child: letters),
+                  )
+                : ColoredBox(
+                    color: Colors.white,
+                    child: RepaintBoundary(
+                      child: Image(
+                        image: ResizeImage(
+                          MemoryImage(photo),
+                          width: (size * dpr).round(),
+                          height: (size * dpr).round(),
+                        ),
+                        width: size,
+                        height: size,
+                        fit: BoxFit.cover,
+                        frameBuilder: (context, child, frame, sync) =>
+                            AnimatedOpacity(
+                              opacity: frame == null && !sync ? 0 : 1,
+                              duration: const Duration(milliseconds: 250),
+                              child: child,
+                            ),
+                      ),
+                    ),
+                  ),
+          ),
+        );
+    }
     throw ArgumentError(variant);
+  }
+}
+
+/// V5: [child] kept only inside the circle, through a [ShaderMask] whose
+/// radial gradient falls from opaque to transparent across one device pixel
+/// at the radius ([BlendMode.dstIn]). A mask layer, so it works over a child
+/// that has layers of its own, unlike a clip-free saveLayer in a painter.
+class _RampMask extends StatelessWidget {
+  final double size;
+  final Widget child;
+
+  const _RampMask({required this.size, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final px = 1 / MediaQuery.devicePixelRatioOf(context);
+    final r = size / 2;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => ui.Gradient.radial(
+        rect.center,
+        r + px / 2,
+        const [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+        [0, (r - px / 2) / (r + px / 2), 1],
+      ),
+      child: child,
+    );
   }
 }
 
