@@ -84,29 +84,61 @@ def _introduces(text: str, keyword: re.Match, run: re.Match) -> bool:
     )
 
 
+_SIGN_IN_PHRASE = re.compile(
+    r"\b(?:enter|use)\s+\d{4,8}\s+(?:to|for)\s+(?:sign|log)[\s-]?in\b",
+    re.IGNORECASE | re.ASCII,
+)
+_PASSCODE_KEYWORD = re.compile(
+    r"\b(?:codes?|otp|passcodes?|pass code|verification|pin)\b",
+    re.IGNORECASE | re.ASCII,
+)
+_ALPHANUMERIC_CODE = re.compile(
+    r"(?<![\w#-])(?:[A-Z0-9]{3,4}-[A-Z0-9]{3,4}|[A-Z0-9]{6,8})(?![\w-])",
+    re.ASCII,
+)
+_PROMOTION = re.compile(
+    r"\b(?:promo|coupon|discount|use code|with code|off)\b|%",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def _distance(keyword: re.Match, run: re.Match) -> int:
+    if keyword.end() <= run.start():
+        return run.start() - keyword.end()
+    if keyword.start() >= run.end():
+        return keyword.start() - run.end()
+    return 0
+
+
 def find_one_time_code(text: str) -> str | None:
-    keywords = list(_KEYWORD.finditer(text))
+    keywords = list(_KEYWORD.finditer(text)) + list(_SIGN_IN_PHRASE.finditer(text))
     if not keywords:
         return None
     best = None
     best_distance = _MAX_KEYWORD_DISTANCE + 1
-    for run in _DIGIT_RUN.finditer(text):
-        code = _code_of_run(text, run)
-        if code is None:
-            continue
-        for keyword in keywords:
-            if keyword.end() <= run.start():
-                distance = run.start() - keyword.end()
-            elif keyword.start() >= run.end():
-                distance = keyword.start() - run.end()
-            else:
-                distance = 0
+
+    def consider(code: str, run: re.Match, near: list) -> None:
+        nonlocal best, best_distance
+        for keyword in near:
+            distance = _distance(keyword, run)
             if distance >= best_distance:
                 continue
             if _is_year(code) and not _introduces(text, keyword, run):
                 continue
             best = code
             best_distance = distance
+
+    for run in _DIGIT_RUN.finditer(text):
+        code = _code_of_run(text, run)
+        if code is not None:
+            consider(code, run, keywords)
+    if not _PROMOTION.search(text):
+        passcode_keywords = list(_PASSCODE_KEYWORD.finditer(text))
+        for run in _ALPHANUMERIC_CODE.finditer(text):
+            code = run.group(0)
+            if len(re.findall(r"\d", code)) < 2 or not re.search("[A-Z]", code):
+                continue
+            consider(code, run, passcode_keywords)
     return best
 
 

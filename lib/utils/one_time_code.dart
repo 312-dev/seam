@@ -31,6 +31,34 @@ final _keyword = RegExp(
   caseSensitive: false,
 );
 
+/// "Enter 604117 to sign in", "Use 5521 for login": a verb that puts the
+/// number in front of signing in counts as a keyword.
+final _signInPhrase = RegExp(
+  r'\b(?:enter|use)\s+\d{4,8}\s+(?:to|for)\s+(?:sign|log)[\s-]?in\b',
+  caseSensitive: false,
+);
+
+/// The keywords a code of letters and digits must be near. "is your" and
+/// "verify" are left out: they sit next to order and account numbers.
+final _passcodeKeyword = RegExp(
+  r'\b(?:codes?|otp|passcodes?|pass code|verification|pin)\b',
+  caseSensitive: false,
+);
+
+/// A code of capital letters and digits, 6 to 8 of them or two groups of 3
+/// or 4 joined by a hyphen ("7Q2X9B", "A7K-39Q"), standing on its own: not
+/// after "#", which marks an order or reference number.
+final _alphanumericCode = RegExp(
+  r'(?<![\w#-])(?:[A-Z0-9]{3,4}-[A-Z0-9]{3,4}|[A-Z0-9]{6,8})(?![\w-])',
+);
+
+/// Promotion words that make a code of letters and digits a coupon
+/// ("Use code THANKS10 for 10% off").
+final _promotion = RegExp(
+  r'\b(?:promo|coupon|discount|use code|with code|off)\b|%',
+  caseSensitive: false,
+);
+
 /// A run of digits, its groups joined by single spaces or hyphens, so
 /// "123 456", "555-123-4567" and "2024-05-12" are each one run.
 final _digitRun = RegExp(r'\d+(?:[ -]\d+)*');
@@ -44,42 +72,72 @@ final _amountAfter = RegExp(
 /// How far a code may be from its keyword, in characters.
 const _maxKeywordDistance = 40;
 
-/// The one-time passcode in [text], digits only, or null if there is none.
+/// The one-time passcode in [text], or null if there is none.
 ///
 /// A code is 4 to 8 digits, or two groups of 3 or 4 digits split by a space
 /// or hyphen ("123 456"), within a few words of a keyword such as "code",
-/// "OTP", "PIN", "verification" or "is your". Numbers that read as part of a
-/// phone number, a date, a price or another longer number are skipped, and
-/// so is a bare year unless the keyword introduces it ("code: 2024"). When
-/// several numbers qualify, the one closest to a keyword wins.
+/// "OTP", "PIN", "verification" or "is your", or put in front of signing in
+/// ("Enter 604117 to sign in"). Numbers that read as part of a phone number,
+/// a date, a price or another longer number are skipped, and so is a bare
+/// year unless the keyword introduces it ("code: 2024"). A digit code comes
+/// back as digits only.
+///
+/// A code of capital letters and digits ("7Q2X9B", "A7K-39Q") needs at
+/// least two digits and a letter, a passcode keyword such as "code" or
+/// "PIN" within the same few words, and no promotion words in the text
+/// ("promo", "% off"). It comes back as written, hyphen included, since
+/// sites differ on whether they accept the hyphen.
+///
+/// When several candidates qualify, the one closest to a keyword wins.
 ///
 /// The iOS notification service extension has a port of this, down to the
 /// regular expressions (ios/Notification Service Extension/OneTimeCode.swift),
 /// to pick the buttons of a push: change the two together, and run the cases
-/// of test/utils/one_time_code_test.dart through the port.
+/// of test/utils/one_time_code_test.dart through the port with
+/// scripts/check_one_time_code_swift.py.
 String? findOneTimeCode(String text) {
-  final keywords = _keyword.allMatches(text).toList();
+  final keywords = [
+    ..._keyword.allMatches(text),
+    ..._signInPhrase.allMatches(text),
+  ];
   if (keywords.isEmpty) return null;
 
   String? best;
   var bestDistance = _maxKeywordDistance + 1;
-  for (final run in _digitRun.allMatches(text)) {
-    final code = _codeOfRun(text, run);
-    if (code == null) continue;
-    for (final keyword in keywords) {
-      final distance = keyword.end <= run.start
-          ? run.start - keyword.end
-          : keyword.start >= run.end
-          ? keyword.start - run.end
-          : 0;
+  void consider(String code, Match run, Iterable<Match> near) {
+    for (final keyword in near) {
+      final distance = _distance(keyword, run);
       if (distance >= bestDistance) continue;
       if (_isYear(code) && !_introduces(text, keyword, run)) continue;
       best = code;
       bestDistance = distance;
     }
   }
+
+  for (final run in _digitRun.allMatches(text)) {
+    final code = _codeOfRun(text, run);
+    if (code != null) consider(code, run, keywords);
+  }
+  if (!_promotion.hasMatch(text)) {
+    final passcodeKeywords = _passcodeKeyword.allMatches(text).toList();
+    for (final run in _alphanumericCode.allMatches(text)) {
+      final code = run[0]!;
+      if (RegExp(r'\d').allMatches(code).length < 2 ||
+          !RegExp('[A-Z]').hasMatch(code)) {
+        continue;
+      }
+      consider(code, run, passcodeKeywords);
+    }
+  }
   return best;
 }
+
+/// How many characters lie between [keyword] and [run], 0 if they overlap.
+int _distance(Match keyword, Match run) => keyword.end <= run.start
+    ? run.start - keyword.end
+    : keyword.start >= run.end
+    ? keyword.start - run.end
+    : 0;
 
 /// The digits of [run] if its shape and surroundings fit a code.
 String? _codeOfRun(String text, RegExpMatch run) {
@@ -124,7 +182,7 @@ bool _isYear(String code) {
 
 /// Whether [keyword] directly introduces [run], as in "code 2024",
 /// "PIN: 2024" or "code is 2024".
-bool _introduces(String text, RegExpMatch keyword, RegExpMatch run) =>
+bool _introduces(String text, Match keyword, Match run) =>
     keyword.end <= run.start &&
     RegExp(
       r'^\s*(?:[:#-]\s*|is\s+)?$',

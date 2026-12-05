@@ -11,7 +11,8 @@ import Foundation
 /// This is a port of `findOneTimeCode` in lib/utils/one_time_code.dart,
 /// which picks the buttons of every notification the app shows itself. The
 /// two must give the same answer for every text: change them together, and
-/// run the cases of test/utils/one_time_code_test.dart through this file.
+/// run the cases of test/utils/one_time_code_test.dart through this file
+/// with scripts/check_one_time_code_swift.py.
 ///
 /// The Dart regular expressions work on UTF-16 code units with ASCII `\d`,
 /// `\w` and `\b`, ASCII-only case folding and JavaScript's `\s`. ICU's
@@ -33,6 +34,29 @@ enum OneTimeCode {
         pattern: notWordBefore
             + "(?:codes?|otp|passcodes?|pass code|verification|verify|pin|one[- ]time|2fa|is your)"
             + notWordAfter)
+
+    /// "Enter 604117 to sign in", "Use 5521 for login": a verb that puts
+    /// the number in front of signing in counts as a keyword.
+    private static let signInPhrase = try! NSRegularExpression(
+        pattern: notWordBefore + "(?:enter|use)\(space)+[0-9]{4,8}\(space)+(?:to|for)\(space)+"
+            + "(?:sign|log)(?:\(space)|-)?in" + notWordAfter)
+
+    /// The keywords a code of letters and digits must be near. "is your"
+    /// and "verify" are left out: they sit next to order and account numbers.
+    private static let passcodeKeyword = try! NSRegularExpression(
+        pattern: notWordBefore + "(?:codes?|otp|passcodes?|pass code|verification|pin)" + notWordAfter)
+
+    /// A code of capital letters and digits, 6 to 8 of them or two groups
+    /// of 3 or 4 joined by a hyphen ("7Q2X9B", "A7K-39Q"), standing on its
+    /// own: not after "#", which marks an order or reference number. Matched
+    /// against the text as written, not the lowercased copy.
+    private static let alphanumericCode = try! NSRegularExpression(
+        pattern: "(?<![A-Za-z0-9_#-])(?:[A-Z0-9]{3,4}-[A-Z0-9]{3,4}|[A-Z0-9]{6,8})(?![A-Za-z0-9_-])")
+
+    /// Promotion words that make a code of letters and digits a coupon
+    /// ("Use code THANKS10 for 10% off").
+    private static let promotion = try! NSRegularExpression(
+        pattern: notWordBefore + "(?:promo|coupon|discount|use code|with code|off)" + notWordAfter + "|%")
 
     /// A run of digits, its groups joined by single spaces or hyphens, so
     /// "123 456", "555-123-4567" and "2024-05-12" are each one run.
@@ -69,43 +93,70 @@ enum OneTimeCode {
         characters.utf16.contains(unit)
     }
 
-    /// The one-time passcode in `text`, digits only, or nil if there is none.
+    /// The one-time passcode in `text`, or nil if there is none.
     ///
     /// A code is 4 to 8 digits, or two groups of 3 or 4 digits split by a
     /// space or hyphen ("123 456"), within a few words of a keyword such as
-    /// "code", "OTP", "PIN", "verification" or "is your". Numbers that read
-    /// as part of a phone number, a date, a price or another longer number
-    /// are skipped, and so is a bare year unless the keyword introduces it
-    /// ("code: 2024"). When several numbers qualify, the one closest to a
-    /// keyword wins.
+    /// "code", "OTP", "PIN", "verification" or "is your", or put in front of
+    /// signing in ("Enter 604117 to sign in"). Numbers that read as part of
+    /// a phone number, a date, a price or another longer number are
+    /// skipped, and so is a bare year unless the keyword introduces it
+    /// ("code: 2024"). A digit code comes back as digits only.
+    ///
+    /// A code of capital letters and digits ("7Q2X9B", "A7K-39Q") needs at
+    /// least two digits and a letter, a passcode keyword such as "code" or
+    /// "PIN" within the same few words, and no promotion words in the text
+    /// ("promo", "% off"). It comes back as written, hyphen included.
+    ///
+    /// When several candidates qualify, the one closest to a keyword wins.
     static func find(in text: String) -> String? {
         let units = Array(text.utf16)
         let lowered = units.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 0x20 : $0 }
         let subject = NSString(characters: lowered, length: lowered.count)
+        let original = NSString(characters: units, length: units.count)
         let whole = NSRange(location: 0, length: subject.length)
 
-        let keywords = keyword.matches(in: subject as String, range: whole).map(\.range)
+        let keywords =
+            (keyword.matches(in: subject as String, range: whole)
+            + signInPhrase.matches(in: subject as String, range: whole)).map(\.range)
         if keywords.isEmpty { return nil }
 
         var best: String?
         var bestDistance = maxKeywordDistance + 1
-        for match in digitRun.matches(in: subject as String, range: whole) {
-            let run = match.range
-            guard let code = codeOfRun(units, subject, run) else { continue }
-            for keyword in keywords {
-                let distance =
-                    keyword.upperBound <= run.location
-                    ? run.location - keyword.upperBound
-                    : keyword.location >= run.upperBound
-                        ? keyword.location - run.upperBound
-                        : 0
+        func consider(_ code: String, _ run: NSRange, _ near: [NSRange]) {
+            for keyword in near {
+                let distance = distanceBetween(keyword, run)
                 if distance >= bestDistance { continue }
                 if isYear(code) && !introduces(subject, keyword, run) { continue }
                 best = code
                 bestDistance = distance
             }
         }
+
+        for match in digitRun.matches(in: subject as String, range: whole) {
+            if let code = codeOfRun(units, subject, match.range) {
+                consider(code, match.range, keywords)
+            }
+        }
+        if promotion.firstMatch(in: subject as String, range: whole) == nil {
+            let passcodeKeywords = passcodeKeyword.matches(in: subject as String, range: whole).map(\.range)
+            for match in alphanumericCode.matches(in: original as String, range: whole) {
+                let code = original.substring(with: match.range)
+                let digits = code.utf16.filter(isDigit).count
+                if digits < 2 || !code.utf16.contains(where: { $0 >= 0x41 && $0 <= 0x5A }) { continue }
+                consider(code, match.range, passcodeKeywords)
+            }
+        }
         return best
+    }
+
+    /// How many code units lie between `keyword` and `run`, 0 if they overlap.
+    private static func distanceBetween(_ keyword: NSRange, _ run: NSRange) -> Int {
+        keyword.upperBound <= run.location
+            ? run.location - keyword.upperBound
+            : keyword.location >= run.upperBound
+                ? keyword.location - run.upperBound
+                : 0
     }
 
     /// The digits of `run` if its shape and surroundings fit a code.

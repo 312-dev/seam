@@ -19,6 +19,15 @@ void main() {
       'Your PIN is 2024': '2024',
       'Your code is 482913. It expires on 12/05/2025.': '482913',
       'Order 55512 shipped. Your one-time code is 730114': '730114',
+      'Northbank: Enter 604117 to sign in.': '604117',
+      'Use 5521 to verify your phone number': '5521',
+      '482913 is your Acme login': '482913',
+      'my code for the wifi is 4471': '4471',
+      // Letters and digits, kept as written.
+      'Your Parcelo security code is A7K-39Q. Do not share.': 'A7K-39Q',
+      'Your temporary passcode is 7Q2X9B. It expires in 30 minutes.': '7Q2X9B',
+      'Your Mesa Health portal access code is 4D8F2K.': '4D8F2K',
+      'Your OTP: K4M7Q2': 'K4M7Q2',
     };
     cases.forEach((text, code) {
       test(text, () => expect(findOneTimeCode(text), code));
@@ -49,6 +58,20 @@ void main() {
       'Your code is 123',
       'Your code is 123456789',
       'Your code is abc12345',
+      // References and promo codes.
+      'Your order #A7K39Q has shipped',
+      'Order 48213 confirmed',
+      'Total \$142.00',
+      'Your table is at 7:30',
+      'Call 1-855-555-0187',
+      'Use code THANKS10 for 10% off',
+      'Your promo code is SAVE20',
+      'Gate C17. Flight UA 1184 boards at 7:05',
+      'Confirmation 88132',
+      'Enter 2025 to win',
+      // Letters and digits without two digits and a letter.
+      'Your code is ABCDEFG',
+      'Your code is A1BCDE',
     ];
     for (final text in cases) {
       test(text, () => expect(findOneTimeCode(text), isNull));

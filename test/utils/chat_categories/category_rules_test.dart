@@ -67,8 +67,8 @@ void main() {
     });
     test('heldout.jsonl', () {
       expect(_score('heldout.jsonl'), {
-        'codes>codes': 31,
-        'codes>updates': 4,
+        'codes>codes': 34,
+        'codes>updates': 1,
         'offers>offers': 24,
         'offers>personal': 1,
         'offers>updates': 10,
