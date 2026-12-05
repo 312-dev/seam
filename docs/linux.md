@@ -126,9 +126,10 @@ The snap opens on Wayland whenever a Wayland socket exists; `DISABLE_WAYLAND=1` 
 Without `password-manager-service` connected, Seam cannot reach the Secret Service and keeps its
 database unencrypted (it says so on start).
 
-Publishing: a Snapcraft account (Ubuntu One), `snapcraft register seam` (or `seam-messenger` if
-`seam` is taken), `snapcraft upload --release=edge seam_*.snap`, and a request in the Snapcraft
-forum for `password-manager-service` to connect automatically.
+Publishing: the snap is registered as `seam` (https://snapcraft.io/seam) to the 312dev Snapcraft
+account (Ubuntu One; credentials in 1Password). `snapcraft upload --release=stable seam_*.snap`
+publishes a build. The listing's icon, banner and screenshots are set in the store, not in the
+snap. Automatic connection of `password-manager-service` is requested in the Snapcraft forum.
 
 ## Flathub
 
