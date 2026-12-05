@@ -15,6 +15,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/media_load_watch.dart';
+import 'package:fluffychat/widgets/circle_baked_image.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image_byte_cache.dart';
 import 'package:flutter/foundation.dart';
@@ -65,6 +66,12 @@ class MxcImage extends StatefulWidget {
   /// over the placeholder, and bytes that do not decode show a broken image
   /// icon.
   final VoidCallback? onError;
+
+  /// Draws a still picture cut into the circle that fills its [width],
+  /// over this color, with a smooth edge (see [CircleBakedPicture]), so it
+  /// needs no clip. An animation (a GIF, WebP or Lottie file) is clipped
+  /// round instead. Needs a [width] equal to its [height].
+  final Color? circleBackdrop;
 
   /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
   /// 100 MB or 3000 images at most, the least recently used let go first.
@@ -132,6 +139,7 @@ class MxcImage extends StatefulWidget {
     this.maxDecodeDimension,
     this.centered = false,
     this.onError,
+    this.circleBackdrop,
     super.key,
   });
 
@@ -660,16 +668,19 @@ class _MxcImageState extends State<MxcImage> {
             placeholder: widget.placeholder,
           )
         : (ungzippedLottieData != null
-              ? _withOpacity(
-                  Lottie.memory(
-                    ungzippedLottieData,
-                    width: widget.width,
-                    height: widget.height,
-                    fit: widget.fit,
-                    errorBuilder: errorFallback,
+              ? _clipRound(
+                  _withOpacity(
+                    Lottie.memory(
+                      ungzippedLottieData,
+                      width: widget.width,
+                      height: widget.height,
+                      fit: widget.fit,
+                      errorBuilder: errorFallback,
+                    ),
                   ),
                 )
-              : Image(
+              : _circlePicture(context, data, errorFallback) ??
+                    Image(
                   image: _imageProvider(context, data),
                   width: widget.width,
                   height: widget.height,
@@ -746,6 +757,67 @@ class _MxcImageState extends State<MxcImage> {
       Positioned(key: topChildKey, child: topChild),
     ],
   );
+
+  /// [child] clipped to the circle of [MxcImage.circleBackdrop], for what
+  /// cannot be cut round ahead of drawing; as it is without one.
+  Widget _clipRound(Widget child) =>
+      widget.circleBackdrop == null ? child : ClipOval(child: child);
+
+  /// [data] cut round when [MxcImage.circleBackdrop] asks for it; null
+  /// otherwise. A picture that turns out to be animated is drawn clipped
+  /// round instead.
+  Widget? _circlePicture(
+    BuildContext context,
+    Uint8List data,
+    ImageErrorWidgetBuilder errorFallback,
+  ) {
+    final backdrop = widget.circleBackdrop;
+    final size = widget.width;
+    if (backdrop == null || size == null || !size.isFinite || size <= 0) {
+      return null;
+    }
+    final frameBuilder = _watch == null
+        ? null
+        : (BuildContext context, Widget child, int? frame, bool synchronous) {
+            if (frame != null || synchronous) _finishWatch();
+            return child;
+          };
+    return CircleBakedPicture(
+      bytes: data,
+      size: size,
+      backdrop: backdrop,
+      opacity: _opacity,
+      frameBuilder: frameBuilder,
+      errorBuilder: (context, error, stackTrace) {
+        if (error is CircleBakeAnimatedSource) {
+          return ClipOval(
+            child: ColoredBox(
+              color: backdrop,
+              child: Image(
+                image: _imageProvider(context, data),
+                width: size,
+                height: size,
+                fit: widget.fit,
+                opacity: _opacity,
+                filterQuality: FilterQuality.low,
+                frameBuilder: frameBuilder,
+                errorBuilder: (context, error, stackTrace) {
+                  _finishWatch();
+                  return _clipRound(
+                    _withOpacity(errorFallback(context, error, stackTrace)),
+                  );
+                },
+              ),
+            ),
+          );
+        }
+        _finishWatch();
+        return _clipRound(
+          _withOpacity(errorFallback(context, error, stackTrace)),
+        );
+      },
+    );
+  }
 
   /// Applies [MxcImage.opacity] to content that cannot paint with an
   /// opacity of its own.

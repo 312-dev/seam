@@ -11,12 +11,14 @@ import 'package:material_ui/material_ui.dart';
 
 /// Draws [child] on [background] at twice the logical size and returns its
 /// pixels as RGBA bytes, row by row, with the width in physical pixels.
+/// [settle] runs between building and drawing, to let pictures load.
 Future<(Uint8List, int)> renderPixels(
   WidgetTester tester,
   Widget child, {
   required Color background,
   Size size = const Size(64, 64),
   Brightness brightness = Brightness.dark,
+  Future<void> Function()? settle,
 }) async {
   const pixelRatio = 2.0;
   final key = GlobalKey();
@@ -37,6 +39,7 @@ Future<(Uint8List, int)> renderPixels(
       ),
     ),
   );
+  await settle?.call();
   final bytes = await tester.runAsync(() async {
     final boundary =
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -106,4 +109,35 @@ Future<List<Color>> bubbleEdgeColors(WidgetTester tester, Finder text) async {
       at(x, rect.bottom - 3),
     ],
   ];
+}
+
+/// A [width] by [height] PNG in one opaque [color].
+Future<Uint8List> solidPng(
+  WidgetTester tester,
+  Color color, {
+  int width = 300,
+  int height = 300,
+}) async {
+  final bytes = await tester.runAsync(() async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Paint()..color = color,
+    );
+    final image = await recorder.endRecording().toImage(width, height);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  return bytes!;
+}
+
+/// Lets decoding and baking, which run outside the fake clock, finish.
+Future<void> settleImages(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
 }

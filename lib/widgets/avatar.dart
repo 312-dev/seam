@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/string_color.dart';
+import 'package:fluffychat/widgets/circle_baked_image.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:fluffychat/widgets/presence_builder.dart';
@@ -109,111 +110,145 @@ class Avatar extends StatelessWidget {
           borderRadius: borderRadius,
           side: BorderSide.none,
         );
-    final container = Stack(
-      children: [
-        SizedBox(
-          width: size,
-          height: size,
-          // Only the border is painted outside the clip. A fill under the
-          // clipped picture would have an anti-aliased edge of its own on
-          // the same path, and the two partly covered edge pixels let it
-          // show through as a dark (or light) fringe around the avatar.
-          child: Material(
-            type: MaterialType.transparency,
-            shape: shape,
-            // The picture reaches the middle of the border, so both edges of
-            // the border lie over opaque paint: clipped to the outer path
-            // the picture would show through the border's outer edge, and
-            // clipped to the inner path the background would show between
-            // the picture and the border.
-            child: ClipPath(
-              clipper: _InnerShapeClipper(
-                _halfBorder(shape),
-                Directionality.of(context),
-              ),
-              // Without a picture there is nothing to load or fade to:
-              // MxcImage would only cross-fade from this same placeholder to
-              // itself, so the placeholder is shown on its own.
-              child: noPic
-                  ? Container(
-                      decoration: BoxDecoration(
-                        color:
-                            backgroundColor ??
-                            fallbackLetters.avatarColors.fill,
-                      ),
-                      alignment: Alignment.center,
-                      child: numberIcon != null
-                          ? Icon(
-                              numberIcon,
-                              color:
-                                  textColor ??
-                                  fallbackLetters.avatarColors.onFill,
-                              size: (size / 2).roundToDouble(),
-                            )
-                          // The initials only stand for the name, which a
-                          // screen reader hears from the row or button the
-                          // avatar sits in.
-                          : Text(
-                              fallbackLetters,
-                              semanticsLabel: '',
-                              textAlign: TextAlign.center,
-                              // The theme's font, as everywhere else.
-                              style: TextStyle(
-                                color:
-                                    textColor ??
-                                    fallbackLetters.avatarColors.onFill,
-                                fontWeight: FontWeight.bold,
-                                fontSize: (size / 2.5).roundToDouble(),
-                              ),
-                            ),
-                    )
-                  // Behind a picture with transparent parts, and the
-                  // placeholder. The ClipPath above is the only clip: a
-                  // second one on the picture's own edge would let this
-                  // backdrop show through it.
-                  : ColoredBox(
-                      color: theme.brightness == Brightness.light
-                          ? Colors.white
-                          : Colors.black,
-                      child: photo != null
-                          ? Image.memory(
-                              photo,
-                              key: const ValueKey('avatar-photo'),
-                              fit: BoxFit.cover,
-                              width: size,
-                              height: size,
-                              gaplessPlayback: true,
-                              cacheWidth:
-                                  (size *
-                                          (MediaQuery.maybeDevicePixelRatioOf(
-                                                context,
-                                              ) ??
-                                              1))
-                                      .round(),
-                            )
-                          : MxcImage(
-                              client: client,
-                              key: ValueKey(mxContent.toString()),
-                              cacheKey:
-                                  '${mxContent}_${size}_${animated ? 'animated' : 'static'}',
-                              uri: mxContent,
-                              isThumbnail: !animated,
-                              animated: animated,
-                              fit: BoxFit.cover,
-                              width: size,
-                              height: size,
-                              placeholder: (_) => Center(
-                                child: Icon(
-                                  Icons.person_2,
-                                  color: theme.colorScheme.tertiary,
-                                  size: size / 1.5,
-                                ),
-                              ),
-                            ),
-                    ),
+    final fill = backgroundColor ?? fallbackLetters.avatarColors.fill;
+    final onFill = textColor ?? fallbackLetters.avatarColors.onFill;
+    final letters = numberIcon != null
+        ? Icon(numberIcon, color: onFill, size: (size / 2).roundToDouble())
+        // The initials only stand for the name, which a screen reader hears
+        // from the row or button the avatar sits in.
+        : Text(
+            fallbackLetters,
+            semanticsLabel: '',
+            textAlign: TextAlign.center,
+            // The theme's font, as everywhere else.
+            style: TextStyle(
+              color: onFill,
+              fontWeight: FontWeight.bold,
+              fontSize: (size / 2.5).roundToDouble(),
+            ),
+          );
+    // Behind a picture with transparent parts, and the placeholder.
+    final backdrop = theme.brightness == Brightness.light
+        ? Colors.white
+        : Colors.black;
+    final placeholderIcon = Icon(
+      Icons.person_2,
+      color: theme.colorScheme.tertiary,
+      size: size / 1.5,
+    );
+    final cacheKey =
+        '${mxContent}_${size}_${animated ? 'animated' : 'static'}';
+    final pixelWidth =
+        (size * (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1)).round();
+
+    // A clipped circle gets a jagged edge on Android, where Impeller
+    // anti-aliases clips only by 4x multisampling. A round avatar is drawn
+    // without one: its letters on a filled circle, which is drawn with an
+    // analytically smooth edge, and its picture cut round ahead of drawing
+    // (see CircleBakedPicture). Animated pictures are still clipped.
+    final round = _isCircle(shape, size);
+    final Widget avatar;
+    if (round && noPic) {
+      avatar = DecoratedBox(
+        decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+        // The text style a Material would give the letters.
+        child: DefaultTextStyle(
+          style: theme.textTheme.bodyMedium ?? const TextStyle(),
+          child: Center(child: letters),
+        ),
+      );
+    } else if (round && photo != null) {
+      avatar = CircleBakedPicture(
+        key: const ValueKey('avatar-photo'),
+        bytes: photo,
+        size: size,
+        backdrop: backdrop,
+        errorBuilder: (context, _, _) => ClipOval(
+          child: ColoredBox(
+            color: backdrop,
+            child: Image.memory(
+              photo,
+              fit: BoxFit.cover,
+              width: size,
+              height: size,
+              gaplessPlayback: true,
+              cacheWidth: pixelWidth,
             ),
           ),
         ),
+      );
+    } else if (round && !animated) {
+      avatar = MxcImage(
+        client: client,
+        key: ValueKey(mxContent.toString()),
+        cacheKey: cacheKey,
+        uri: mxContent,
+        fit: BoxFit.cover,
+        width: size,
+        height: size,
+        circleBackdrop: backdrop,
+        placeholder: (_) => DecoratedBox(
+          decoration: BoxDecoration(color: backdrop, shape: BoxShape.circle),
+          child: Center(child: placeholderIcon),
+        ),
+      );
+    } else {
+      avatar = Material(
+        type: MaterialType.transparency,
+        shape: shape,
+        // Only the border is painted outside the clip. A fill under the
+        // clipped picture would have an anti-aliased edge of its own on
+        // the same path, and the two partly covered edge pixels let it
+        // show through as a dark (or light) fringe around the avatar.
+        //
+        // The picture reaches the middle of the border, so both edges of
+        // the border lie over opaque paint: clipped to the outer path the
+        // picture would show through the border's outer edge, and clipped
+        // to the inner path the background would show between the picture
+        // and the border.
+        child: ClipPath(
+          clipper: _InnerShapeClipper(
+            _halfBorder(shape),
+            Directionality.of(context),
+          ),
+          // Without a picture there is nothing to load or fade to:
+          // MxcImage would only cross-fade from this same placeholder to
+          // itself, so the placeholder is shown on its own.
+          child: noPic
+              ? ColoredBox(color: fill, child: Center(child: letters))
+              // The ClipPath above is the only clip: a second one on the
+              // picture's own edge would let this backdrop show through it.
+              : ColoredBox(
+                  color: backdrop,
+                  child: photo != null
+                      ? Image.memory(
+                          photo,
+                          key: const ValueKey('avatar-photo'),
+                          fit: BoxFit.cover,
+                          width: size,
+                          height: size,
+                          gaplessPlayback: true,
+                          cacheWidth: pixelWidth,
+                        )
+                      : MxcImage(
+                          client: client,
+                          key: ValueKey(mxContent.toString()),
+                          cacheKey: cacheKey,
+                          uri: mxContent,
+                          isThumbnail: !animated,
+                          animated: animated,
+                          fit: BoxFit.cover,
+                          width: size,
+                          height: size,
+                          placeholder: (_) => Center(child: placeholderIcon),
+                        ),
+                ),
+        ),
+      );
+    }
+    final container = Stack(
+      children: [
+        SizedBox(width: size, height: size, child: avatar),
         if (presenceUserId != null)
           PresenceBuilder(
             client: client,
@@ -265,6 +300,18 @@ class Avatar extends StatelessWidget {
     );
   }
 }
+
+/// Whether [shape] is the circle that fills a [size] square, with no
+/// border: a [CircleBorder], or a [RoundedSuperellipseBorder] whose corners
+/// are half its side (which is a circle).
+bool _isCircle(ShapeBorder shape, double size) => switch (shape) {
+  CircleBorder(:final side, :final eccentricity) =>
+    side == BorderSide.none && eccentricity == 0,
+  RoundedSuperellipseBorder(:final side, :final borderRadius) =>
+    side == BorderSide.none &&
+        borderRadius == BorderRadius.circular(size / 2),
+  _ => false,
+};
 
 /// [shape] with its border half as wide, whose inner path runs along the
 /// middle of [shape]'s border. Shapes other than an [OutlinedBorder] are
