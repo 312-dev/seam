@@ -2,11 +2,15 @@
 # compiled out (SEAM_DISTRIBUTION=snap). Build and test steps, and what
 # publishing needs: docs/linux.md.
 #
-# The name is not registered yet: "seam" if the store has it, else
-# "seam-messenger". Renaming the snap means renaming the app below too, and
-# the command users type (`seam`, or `seam-messenger.seam`).
+# Registered in the Snap Store as "seam" (https://snapcraft.io/seam), by the
+# 312dev account. The links below fill the store listing's contact, source
+# and issue fields; its icon, banner and screenshots are uploaded separately.
 name: seam
 title: Seam
+website: https://seam.312.dev
+contact: https://seam.312.dev/support
+source-code: https://github.com/312-dev/seam
+issues: https://github.com/312-dev/seam/issues
 base: core24
 adopt-info: seam
 license: AGPL-3.0-or-later
