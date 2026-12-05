@@ -101,6 +101,54 @@ the layout (checked against the 12 cells that survive). The emulator process exi
 second cold start (SDF pass, about 19:34); V4, the profile build and the bench are not done, and
 aalab is still installed in AVD seam36.
 
+## Production sketch: V2b in lib/widgets/avatar.dart (not built)
+
+Today every avatar is `Material(shape) > ClipPath(_InnerShapeClipper) > content`; the clip is
+the jagged edge (MSAA on the Pixel, none on the GLES emulator).
+
+- **When it applies:** only when the outline is a circle: the default shape (a
+  `RoundedSuperellipseBorder` whose radius is half the size, which is a circle, see above) or a
+  `CircleBorder`, with no border side. Spaces (`AppConfig.spaceBorderRadius` 11 dp rounded
+  squares, chat_list_item.dart:408-421, space_view.dart:395, chat_list_body.dart:1339) and the
+  small bordered space badge (chat_list_item.dart:462) keep the ClipPath: their corners are not
+  circles, and `drawRSuperellipse` without SDF is tessellated (MSAA) too.
+- **Letters:** drop the ClipPath and the coloured `Container`; paint the fill with one
+  solid `drawCircle` (a `DecoratedBox(BoxDecoration(shape: BoxShape.circle, color: ...))` takes
+  that path, `box_decoration.dart:431-438`) and put the initials or the number icon on top.
+  No layer, no clip: measured 0.011 mean (V1/V2 letters).
+- **Photos:** the content is a widget subtree (`MxcImage`: cache, fade, placeholder, Lottie and
+  GIF animation; `Image.memory` for address-book photos), so the lab's V2b (a `CustomPainter`
+  drawing a `ui.Image`) cannot be dropped in as is. Two ways to keep the subtree:
+  1. A render object that paints the child into `saveLayer`, then a solid `drawCircle` with
+     `BlendMode.dstIn`, then `restore`. Only safe while the child does not need compositing
+     (a fade or Lottie with its own layer would split the canvas), so it needs a fallback.
+  2. `ShaderMask(blendMode: dstIn)` whose shader is a `RadialGradient` going from opaque to
+     transparent across one device pixel at the radius. That is a layer (`ShaderMaskLayer`), so
+     it composes with any child. Same edge model as circle.frag (a linear ramp about 1 px wide).
+     **Not measured:** it would need a V5 row in the lab before it is trusted.
+  Either way the `ColoredBox` backdrop stays inside the mask, the presence dot stays outside,
+  and both photo paths cost one offscreen layer per visible avatar (same as V2b).
+- **Touches:** `Avatar.build` (choose the circle path), a new mask widget or render object,
+  `_InnerShapeClipper`/`_halfBorder` kept for the non-circular shapes, and the comment block
+  about the fringe (avatar.dart: "Only the border is painted outside the clip ..."), which
+  has to describe the mask instead.
+
+## V3 memory per cached avatar (2.625 dpr, RGBA8 premultiplied, no mipmaps)
+
+| size | px | baked image |
+|---|---|---|
+| 32 dp | 84 x 84 | 28,224 B (27.6 KiB) |
+| 48 dp | 126 x 126 | 63,504 B (62.0 KiB) |
+| 72 dp | 189 x 189 | 142,884 B (139.5 KiB) |
+
+That is per avatar per size, for the CPU-side bytes during the bake and again for the GPU
+texture. On top of the decoded thumbnail the image cache already holds at the same size
+(`cacheWidth = size * dpr`), unless the baked copy replaces it, so a photo costs roughly 2x
+today's. Letter discs: 12 colour buckets (`string_color.dart` `_hues`) x sizes, but letters do
+not need V3 (V1/V2 already measure 0.011). Bake time: 44 ms for the first 48 dp disc in a debug
+(JIT) build; not measured in profile or release. At 3.5 dpr every figure grows by
+(3.5 / 2.625)^2 = 1.78x.
+
 ## State
 
 - [x] Phase 1 source findings
