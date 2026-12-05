@@ -74,6 +74,13 @@ sub-pixel offset, which the `fit` columns absorb, or a sample pattern other than
 rotated grid used here). To split the Pixel number, run measure.py on that screenshot with a
 cells file `{"cells": {"pixel": [left, top, width]}}` in device px.
 
+## Pixel baseline (coordinator's run of measure.py on the 2.11.6 store build)
+
+48 dp letter avatars gloria / sal / way: `rse_fit` mean 0.039 / 0.037 / 0.044, max about 0.29,
+3 partial levels, all within 0.04 of 25/50/75 %. Same as the synthetic 4x MSAA RSE polygon
+(0.042), so the residual is 4x MSAA on the flattened outline; the earlier 0.107 was shape plus a
+sub-pixel offset of the hand-picked cells. **A variant must beat about 0.04 and 3 levels.**
+
 ## State
 
 - [x] Phase 1 source findings
