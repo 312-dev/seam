@@ -150,10 +150,37 @@ not need V3 (V1/V2 already measure 0.011). Bake time: 44 ms for the first 48 dp 
 (JIT) build; not measured in profile or release. At 3.5 dpr every figure grows by
 (3.5 / 2.625)^2 = 1.78x.
 
+## Pixel results (Pixel 10 Pro, 1080x2410 @ 420 dpi, Impeller Vulkan, arm64 profile build)
+
+Edges, mean / max |error| vs the shape drawn (V0: rse_fit; others: fitted circle), 72 ; 48 ; 32 dp:
+
+| variant | letter | photo | levels (48 dp) |
+|---|---|---|---|
+| V0 shipped | 0.040 ; 0.042 ; 0.044 (max 0.21-0.27) | same | 3, all at 25/50/75 % |
+| V0c, V1/V2 photo | 0.044-0.050 | 0.045-0.050 | 3 |
+| V1/V2/V2b letter | 0.018 ; 0.013 ; 0.014 (max 0.06-0.11) | | 33 |
+| V2b photo | | 0.022 ; 0.015 ; 0.015 (max 0.09-0.16) | 32 |
+| V3 | 0.003 (max 0.018) | 0.001 (max 0.006) | 36-48 |
+| V5 | 0.031 ; 0.029 ; 0.027 (max 0.21-0.23) | 0.018 ; 0.014 ; 0.014 | 25-30, clustered |
+
+Scroll bench (400-row list of 48 dp avatars, 2 x 2 linear 8 s passes, FrameTiming, 120 Hz so
+8.33 ms budget, one run each):
+
+| variant | frames | jank | raster p50 / p90 / p99 ms | build p90 ms |
+|---|---|---|---|---|
+| V0 | 3779 | 17 | 3.73 / 4.59 / 5.85 | 2.95 |
+| V2b | 3817 | 206 | 4.83 / 7.86 / 9.62 | 2.73 |
+| V3 | 3793 | 17 | 3.31 / 4.14 / 4.97 | 2.66 |
+| V5 | 3857 | 548 | 6.55 / 8.75 / 10.86 | 2.36 |
+
+`dumpsys gfxinfo` saw only 60 HWUI frames per run (the window chrome, not Flutter's surface),
+so it says nothing here. V3's bench is a best case: every row shares one baked photo and one
+disc per colour (bake under 1 ms in AOT, rounded to 0).
+
 ## State
 
 - [x] Phase 1 source findings
 - [x] Lab built in code, analyze pending
 - [x] Phase 2 edges on emulator (GLES, no MSAA; V4 and bench skipped by coordinator)
 - [x] V5 added (code only, not analyzed or built: Windows memory)
-- [ ] Pixel run (arm64 profile): waiting for Grayson's OK
+- [x] Pixel run done; aalab uninstalled from the phone (pm list packages | grep aalab empty)
