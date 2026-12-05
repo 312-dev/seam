@@ -34,6 +34,7 @@ import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
+import 'package:fluffychat/utils/combined_camera.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
@@ -2193,6 +2194,62 @@ class ChatController extends State<ChatPageWithRoom>
     if (!mounted) return;
 
     addPendingAttachments(files);
+  }
+
+  /// The attachment panel's Camera entry, for a photo or a video. On iOS
+  /// it opens Apple's camera, whose own switcher chooses between the two
+  /// ([openCombinedCameraAction]); elsewhere a sheet asks which first, then
+  /// the system camera opens for it ([openCameraAction],
+  /// [openVideoCameraAction]). Completes once the camera is done, or at once
+  /// when the sheet is dismissed.
+  Future<void> openCameraChooserAction() async {
+    if (PlatformInfos.isIOS) return openCombinedCameraAction();
+    final l10n = L10n.of(context);
+    final video = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text(l10n.photo),
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: Text(l10n.video),
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (video == null || !mounted) return;
+    return video ? openVideoCameraAction() : openCameraAction();
+  }
+
+  /// Apple's camera with its Photo and Video switcher ([CombinedCamera]),
+  /// staging what was taken. A build without the native side falls back to
+  /// image_picker's photo camera.
+  Future<void> openCombinedCameraAction() async {
+    final hadFocus = inputFocus.hasFocus;
+    inputFocus.unfocus();
+    final XFile? file;
+    try {
+      file = await CombinedCamera.instance.capture();
+    } on MissingPluginException {
+      return openCameraAction();
+    } on PlatformException catch (e, s) {
+      _onAttachmentError(e, s);
+      return _restoreFocus(hadFocus);
+    }
+    if (file == null) return _restoreFocus(hadFocus);
+    if (!mounted) return;
+
+    addPendingAttachments([file]);
   }
 
   Future<void> openCameraAction() async {

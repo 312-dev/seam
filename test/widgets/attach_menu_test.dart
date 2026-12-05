@@ -222,6 +222,8 @@ void main() {
       expect(chat.showAttachmentPanel, isTrue);
       expect(find.byType(MenuItemButton), findsNothing);
       expect(find.bySemanticsLabel(schedule), findsOneWidget);
+      // Past the edge of a phone's row until scrolled to.
+      await tester.ensureVisible(find.bySemanticsLabel(schedule));
       await tester.tap(find.bySemanticsLabel(schedule));
       await settle(tester);
       expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -236,8 +238,8 @@ void main() {
       expect(find.bySemanticsLabel(schedule), findsNothing);
     });
 
-    testWidgets('the panel is as tall as its buttons', (tester) async {
-      // A chat without location or polls: one row of four buttons.
+    testWidgets('the panel is as tall as its row of buttons', (tester) async {
+      // A chat without location or polls: Gallery, Camera and Files.
       room.setState(
         StrippedStateEvent(
           type: 'com.beeper.room_features',
@@ -250,15 +252,63 @@ void main() {
       await tapAdd(tester);
       expect(chat.showAttachmentPanel, isTrue);
       final panel = tester.getRect(find.byType(AttachmentPanel));
-      final buttons = tester.getRect(
-        find.descendant(
-          of: find.byType(AttachmentPanel),
-          matching: find.byType(Wrap),
-        ),
+      final row = tester.getRect(
+        find.byKey(const ValueKey('attachment-action-row')),
       );
-      // The grid's bottom padding, then the panel ends.
-      expect(panel.bottom, moreOrLessEquals(buttons.bottom + 16));
-      expect(panel.height, lessThan(200));
+      expect(panel.bottom, moreOrLessEquals(row.bottom));
+      expect(panel.height, lessThan(160));
+    });
+
+    testWidgets('one Camera entry, for photos and videos alike', (
+      tester,
+    ) async {
+      final chat = await open(tester, phone: true);
+      await tapAdd(tester);
+      expect(chat.showAttachmentPanel, isTrue);
+      expect(find.bySemanticsLabel('Camera'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Video')), findsNothing);
+    });
+
+    testWidgets('the actions scroll sideways in one row, each a target of '
+        '48 dp or more', (tester) async {
+      // A room without features offers location and polls, and with
+      // Schedule message that is six entries, more than a phone's width.
+      client.schedules = true;
+      final chat = await open(tester, phone: true);
+      await tapAdd(tester);
+      expect(chat.showAttachmentPanel, isTrue);
+      final row = find.byKey(const ValueKey('attachment-action-row'));
+      final scrollable = find.descendant(
+        of: row,
+        matching: find.byType(Scrollable),
+      );
+      expect(
+        tester.widget<Scrollable>(scrollable.first).axisDirection,
+        AxisDirection.right,
+      );
+      final labels = ['Gallery', 'Camera', 'Files', 'Location', 'Poll'];
+      final tops = <double>{};
+      for (final label in [...labels, schedule]) {
+        final target = tester.getRect(find.bySemanticsLabel(label));
+        expect(target.width, greaterThanOrEqualTo(48), reason: label);
+        expect(target.height, greaterThanOrEqualTo(48), reason: label);
+        tops.add(target.top);
+      }
+      expect(tops, hasLength(1), reason: 'one row');
+      final rowRect = tester.getRect(row);
+      // The fifth peeks past the edge, a sign the row scrolls.
+      final fifth = tester.getRect(find.bySemanticsLabel('Poll'));
+      expect(fifth.left, lessThan(rowRect.right - 16), reason: 'peeks');
+      expect(fifth.right, greaterThan(rowRect.right), reason: 'in part');
+      final last = tester.getRect(find.bySemanticsLabel(schedule));
+      expect(last.left, greaterThan(rowRect.right), reason: 'off screen');
+      await tester.drag(scrollable.first, const Offset(-400, 0));
+      await settle(tester);
+      expect(
+        tester.getRect(find.bySemanticsLabel(schedule)).right,
+        lessThanOrEqualTo(rowRect.right),
+        reason: 'scrolled into view',
+      );
     });
   });
 }

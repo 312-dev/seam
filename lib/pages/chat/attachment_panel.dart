@@ -36,9 +36,10 @@ class AttachmentAction {
   });
 }
 
-/// The add button's actions: gallery, camera, video camera, files,
-/// location, poll and Schedule message. The cameras and location show only
-/// on phones. Location and poll show only where the composer's room takes
+/// The add button's actions: gallery, camera, files, location, poll and
+/// Schedule message. Camera, for a photo or a video
+/// ([ChatController.openCameraChooserAction]), and location show only on
+/// phones. Location and poll show only where the composer's room takes
 /// them: in a bridged chat, where its `com.beeper.room_features` supports
 /// them (see [RoomFeatures]), read on every build. Schedule message shows
 /// only where the homeserver can hold a message
@@ -62,16 +63,7 @@ List<AttachmentAction> attachmentActions(
         icon: Icons.photo_camera_outlined,
         label: l10n.camera,
         onTap: () => controller.attachFromPanel(
-          controller.openCameraAction,
-          media: true,
-        ),
-      ),
-    if (PlatformInfos.isMobile)
-      AttachmentAction(
-        icon: Icons.videocam_outlined,
-        label: l10n.videoCamera,
-        onTap: () => controller.attachFromPanel(
-          controller.openVideoCameraAction,
+          controller.openCameraChooserAction,
           media: true,
         ),
       ),
@@ -107,8 +99,8 @@ List<AttachmentAction> attachmentActions(
 }
 
 /// The panel the composer's add button opens on phones, in place of the
-/// keyboard: a grid of round tonal buttons for the [attachmentActions],
-/// as tall as its rows of buttons.
+/// keyboard: the [attachmentActions] as an [AttachmentActionRow], and the
+/// panel only as tall as that row.
 ///
 /// Every action here opens a full-screen route, a sheet or a system picker
 /// that covers the panel, so the panel stays open underneath. That keeps the
@@ -116,9 +108,9 @@ List<AttachmentAction> attachmentActions(
 /// above the input.
 ///
 /// Where the device has the embedded system photo picker
-/// ([ChatController.embeddedPickerSupported]) the panel shows it instead:
-/// the actions as a compact row over the newest photos and videos, which
-/// are staged as they are picked while the panel stays open for more.
+/// ([ChatController.embeddedPickerSupported]) the panel shows it as well:
+/// the same row over the newest photos and videos, which are staged as they
+/// are picked while the panel stays open for more.
 ///
 /// Where the add button opens the [AttachmentMenu] instead
 /// ([ChatController.usesAttachMenu]) the panel stays closed.
@@ -126,8 +118,6 @@ class AttachmentPanel extends StatelessWidget {
   final ChatController controller;
 
   const AttachmentPanel(this.controller, {super.key});
-
-  static const int _columns = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -159,24 +149,9 @@ class AttachmentPanel extends StatelessWidget {
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final cellWidth = constraints.maxWidth / _columns;
-                        return Wrap(
-                          runSpacing: 24,
-                          children: [
-                            for (final action in attachmentActions(
-                              context,
-                              controller,
-                            ))
-                              SizedBox(
-                                width: cellWidth,
-                                child: _AttachmentButton(action: action),
-                              ),
-                          ],
-                        );
-                      },
+                    padding: const EdgeInsets.only(top: 16),
+                    child: AttachmentActionRow(
+                      actions: attachmentActions(context, controller),
                     ),
                   ),
                 ),
@@ -186,6 +161,55 @@ class AttachmentPanel extends StatelessWidget {
   }
 }
 
+/// The [actions] in one row that scrolls sideways, as the plus panel of
+/// Google Messages lays them out: a stadium button over a one-line label in
+/// each cell. The cells share the row's width so that four and a half of
+/// them show, leaving the fifth to peek past the edge as a sign that the row
+/// scrolls, within [minCellWidth] and [maxCellWidth].
+class AttachmentActionRow extends StatelessWidget {
+  final List<AttachmentAction> actions;
+
+  const AttachmentActionRow({required this.actions, super.key});
+
+  /// The narrowest a cell gets, its label included.
+  static const double minCellWidth = 80;
+
+  /// The widest a cell gets, on a wide screen where they all fit.
+  static const double maxCellWidth = 100;
+
+  /// The cells that show across the row, the last one in part.
+  static const double _cellsShown = 4.4;
+
+  static const double _inset = 16;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final cellWidth = ((constraints.maxWidth - _inset) / _cellsShown).clamp(
+        minCellWidth,
+        maxCellWidth,
+      );
+      return SingleChildScrollView(
+        key: const ValueKey('attachment-action-row'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final action in actions)
+              SizedBox(
+                width: cellWidth,
+                child: _AttachmentButton(action: action),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// One action of the [AttachmentActionRow]: a 72 by 56 tonal stadium
+/// holding its icon, over its label on one line.
 class _AttachmentButton extends StatelessWidget {
   final AttachmentAction action;
 
@@ -224,14 +248,15 @@ class _AttachmentButton extends StatelessWidget {
                   ),
                   child: Icon(
                     action.icon,
-                    size: 26,
+                    size: 24,
                     color: available ? theme.colorScheme.onSurface : dim,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   action.shortLabel ?? action.label,
-                  maxLines: 2,
+                  maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -290,7 +315,7 @@ class AttachmentMenu extends StatelessWidget {
 }
 
 /// The panel with the embedded system photo picker: a drag handle that
-/// expands it, the [attachmentActions] as a compact row, and the picker,
+/// expands it, the [AttachmentActionRow], and the picker,
 /// the keyboard's height or most of the screen when expanded.
 class _PickerPanel extends StatelessWidget {
   final ChatController controller;
@@ -370,15 +395,8 @@ class _PickerPanel extends StatelessWidget {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final action in attachmentActions(context, controller))
-                      Expanded(child: _CompactAction(action: action)),
-                  ],
-                ),
+              AttachmentActionRow(
+                actions: attachmentActions(context, controller),
               ),
               Expanded(
                 // The picker draws, and takes touches, above the whole app
@@ -393,57 +411,6 @@ class _PickerPanel extends StatelessWidget {
                         accent: theme.colorScheme.primary,
                       )
                     : const SizedBox.expand(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// An action in the picker panel's compact row: a small tonal button over
-/// its label.
-class _CompactAction extends StatelessWidget {
-  final AttachmentAction action;
-
-  const _CompactAction({required this.action});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final available = action.unavailableReason == null;
-    final dim = theme.colorScheme.onSurface.withAlpha(97);
-    return Semantics(
-      button: true,
-      label: action.label,
-      hint: action.unavailableReason,
-      excludeSemantics: true,
-      onTap: action.onTap,
-      child: Tooltip(
-        message: action.unavailableReason ?? action.label,
-        child: InkWell(
-          onTap: action.onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton.filledTonal(
-                onPressed: action.onTap,
-                icon: Icon(
-                  action.icon,
-                  size: 22,
-                  color: available ? null : dim,
-                ),
-              ),
-              Text(
-                action.shortLabel ?? action.label,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: available ? theme.colorScheme.onSurfaceVariant : dim,
-                ),
               ),
             ],
           ),
