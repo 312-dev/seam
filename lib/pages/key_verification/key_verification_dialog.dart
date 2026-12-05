@@ -57,7 +57,13 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
     originalOnUpdate = request.onUpdate;
     request.onUpdate = () {
       originalOnUpdate?.call();
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      if (request.state == KeyVerificationState.error &&
+          request.canceledCode == 'm.accepted') {
+        _dismiss();
+        return;
+      }
+      setState(() {});
     };
     if (!ownDevice) {
       request.client.getProfileFromUserId(request.userId).then((p) {
@@ -83,6 +89,23 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
   }
 
   void _close([bool? verified]) => Navigator.of(context).pop(verified);
+
+  /// `m.accepted` means the request was settled elsewhere: another of the
+  /// account's devices took it, or this device was confirmed through a
+  /// different verification. Nothing is left to show, so the page goes away
+  /// instead of reporting an error. It may sit under another page by then
+  /// (an incoming verification opens on top of this device's own waiting
+  /// one), so it removes its own route rather than popping the top one.
+  void _dismiss() {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    final navigator = Navigator.of(context);
+    if (route.isCurrent) {
+      navigator.pop(false);
+    } else {
+      navigator.removeRoute(route);
+    }
+  }
 
   /// The other side: a device name for your own devices, a name for people.
   String get otherName {

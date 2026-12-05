@@ -78,6 +78,53 @@ class _ExistingIdentity extends BootstrapCrypto {
   }
 }
 
+/// This device's own request, which no other device has answered.
+class _UnansweredRequest extends Fake implements KeyVerification {
+  @override
+  KeyVerificationState state = KeyVerificationState.waitingAccept;
+  @override
+  void Function()? onUpdate;
+  @override
+  String? canceledCode;
+
+  @override
+  Future<void> cancel([String code = 'm.unknown', bool quiet = false]) async {
+    canceledCode = code;
+    state = KeyVerificationState.error;
+    onUpdate?.call();
+  }
+}
+
+/// An existing identity whose secrets arrive through a verification the
+/// other device started, while this device's own request stays unanswered.
+class _ConfirmedFromOtherDevice extends _ExistingIdentity {
+  _ConfirmedFromOtherDevice(super.client);
+  final request = _UnansweredRequest();
+  bool connected = false;
+
+  @override
+  Future<CryptoIdentityState> state() async => (
+    connected: connected,
+    crossSigningEnabled: true,
+    initialized: true,
+    keyBackupEnabled: true,
+  );
+
+  @override
+  Future<KeyVerification?> requestVerification() async => request;
+}
+
+/// A verification another of the account's devices started with this one.
+class _IncomingRequest extends Fake implements KeyVerification {
+  _IncomingRequest(this.userId);
+  @override
+  final String userId;
+  @override
+  KeyVerificationState state = KeyVerificationState.askAccept;
+  @override
+  void Function()? onUpdate;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Client client;
@@ -180,4 +227,60 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 40)),
   );
+
+  test('confirmed through a verification from the other device, the wait '
+      'ends and the unanswered request is withdrawn', () async {
+    final crypto = _ConfirmedFromOtherDevice(client);
+    final viewModel = await settled(crypto);
+    await viewModel.useAnotherDevice();
+    expect(viewModel.step, BootstrapStep.waitingForDevice);
+
+    // A sync before the secrets arrive changes nothing.
+    client.onSync.add(SyncUpdate(nextBatch: 'one'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(viewModel.step, BootstrapStep.waitingForDevice);
+    expect(crypto.request.canceledCode, isNull);
+
+    // The other device's verification has finished and shared the
+    // secrets; they arrive with the next sync.
+    crypto.connected = true;
+    client.onSync.add(SyncUpdate(nextBatch: 'two'));
+    for (var i = 0; i < 50; i++) {
+      if (viewModel.step == BootstrapStep.confirmed) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(viewModel.step, BootstrapStep.confirmed);
+    expect(crypto.request.canceledCode, 'm.accepted');
+    viewModel.dispose();
+  });
+
+  test('confirmed through a verification from the other device that shares '
+      'no secrets, the wait ends and says no keys came', () async {
+    final crypto = _ConfirmedFromOtherDevice(client);
+    final viewModel = await settled(crypto);
+    await viewModel.useAnotherDevice();
+
+    // The other device starts its own verification; it is accepted here
+    // and finishes, while this device's request stays unanswered.
+    final incoming = _IncomingRequest(client.userID!);
+    client.onKeyVerificationRequest.add(incoming);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(crypto.request.canceledCode, isNull);
+    incoming.state = KeyVerificationState.done;
+
+    for (var i = 0; i < 30; i++) {
+      if (crypto.request.canceledCode != null) break;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(crypto.request.canceledCode, 'm.accepted');
+    expect(viewModel.value.keyVerification, same(incoming));
+    expect(viewModel.value.waitingForSecrets, isTrue);
+    expect(viewModel.takeVerificationPrompt(), isFalse);
+
+    // The wait for secrets checks once a second, ten times.
+    await Future<void>.delayed(const Duration(seconds: 12));
+    expect(viewModel.value.noSecretsreceived, isTrue);
+    expect(viewModel.step, BootstrapStep.waitingForDevice);
+    viewModel.dispose();
+  }, timeout: const Timeout(Duration(seconds: 40)));
 }
