@@ -117,7 +117,9 @@ RelativeRect networkMenuPosition(
 /// the others are shown faded, with a line saying why. With
 /// [offerAddNetwork] a divider and "Add network", the dashed plus that joins
 /// another chat to this one, end the menu; picking it returns
-/// [addNetworkChoice].
+/// [addNetworkChoice]. A [sendFrom] entry, the address an iMessage direct
+/// chat sends from (see `SendFromMenuEntry`), is nested right under the
+/// selected network's row.
 Future<String?> showMergedNetworkMenu(
   BuildContext anchorContext, {
   required List<MergedNetwork> networks,
@@ -125,11 +127,12 @@ Future<String?> showMergedNetworkMenu(
   String? defaultRoomId,
   bool locked = false,
   bool offerAddNetwork = false,
+  PopupMenuEntry<String>? sendFrom,
 }) {
   final l10n = L10n.of(anchorContext);
   final theme = Theme.of(anchorContext);
   final menuHeight = MenuRows.menuHeight(
-    (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
+    (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0) + (sendFrom != null ? 1 : 0),
     twoLineRows: networks.length,
     dividers: offerAddNetwork ? 1 : 0,
   );
@@ -138,13 +141,14 @@ Future<String?> showMergedNetworkMenu(
   );
   return showMenu<String>(
     context: anchorContext,
-    // Leaves focus where it is, so opening the menu from the composer does
-    // not close the keyboard.
-    requestFocus: false,
+    // With a keyboard, as on desktop, focus moves into the menu so its
+    // arrows work; on a phone it stays where it is, so opening the menu
+    // from the composer does not close the keyboard.
+    requestFocus: MenuRows.forPointer,
     position: networkMenuPosition(anchorContext, menuHeight),
     constraints: const BoxConstraints(minWidth: 112, maxWidth: 280),
     items: [
-      for (final network in networks)
+      for (final network in networks) ...[
         PopupMenuItem(
           key: ValueKey('network-${network.room.id}'),
           value: network.room.id,
@@ -175,6 +179,8 @@ Future<String?> showMergedNetworkMenu(
             ),
           ),
         ),
+        if (sendFrom != null && network.room.id == selectedRoomId) sendFrom,
+      ],
       if (locked)
         PopupMenuItem(
           enabled: false,

@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:collection/collection.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
@@ -43,6 +44,7 @@ import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/file_selector.dart';
+import 'package:fluffychat/utils/forward_content.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
@@ -63,6 +65,7 @@ import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/pasted_file_type.dart';
 import 'package:fluffychat/utils/pending_pick.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/read_up_to.dart';
 import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/utils/room_kind.dart';
@@ -1324,6 +1327,7 @@ class ChatController extends State<ChatPageWithRoom>
     loadTimelineFuture = _getTimeline();
     try {
       await loadTimelineFuture;
+      if (!mounted || this.timeline == null) return;
       final timeline = this.timeline;
       if (timeline is MergedTimeline) {
         final contact = mergedContact;
@@ -1352,7 +1356,12 @@ class ChatController extends State<ChatPageWithRoom>
       // Read marker is existing but not found in first events. Try a single
       // requestHistory call before opening timeline on event context:
       if (readMarkerEventId.isNotEmpty && readMarkerEventIndex == -1) {
-        await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        try {
+          await timeline?.requestHistory(historyCount: _loadHistoryCount);
+        } catch (e, s) {
+          // Best effort only. We show the scroll up banner instead.
+          Logs().w('Unable to request history to find read marker', e, s);
+        }
         readMarkerEventIndex = timeline!.events
             .filterByVisibleInGui(
               exceptionEventId: readMarkerEventId,
@@ -2256,7 +2265,7 @@ class ChatController extends State<ChatPageWithRoom>
     if (link == null) return false;
     final fromPanel = WindowsClipboard.holdsEmojiPanelContent;
     if (fromPanel) {
-      final now = DateTime.now();
+      final now = clock.now();
       final last = _panelGif;
       if (last != null &&
           last.link == link &&
@@ -2805,7 +2814,7 @@ class ChatController extends State<ChatPageWithRoom>
       '/rooms/newprivatechat',
       extra: SharedDraft([
         for (final event in forwardEvents)
-          ContentShareItem(event.content.copy()),
+          ContentShareItem(forwardableContent(event.content)),
       ]),
     );
   }
@@ -2941,6 +2950,7 @@ class ChatController extends State<ChatPageWithRoom>
     bool timelineReloaded = false,
     bool openThread = false,
   }) async {
+    if (!mounted) return;
     releaseReadMarker();
     final foundEvent = timeline!.events.firstWhereOrNull(
       (event) => event.eventId == eventId,
@@ -3370,11 +3380,25 @@ class ChatController extends State<ChatPageWithRoom>
       // The pinned bar lists the pins of the room shown.
       final events = room.pinnedEventIds
         ..removeWhere((oldEvent) => oldEvent == eventId);
-      showFutureLoadingDialog(
-        context: context,
-        future: () => room.setPinnedEvents(events),
-      );
+      _setPinnedQuickly(room, events, L10n.of(context).couldntUnpinMessage);
     }
+  }
+
+  /// Shows [eventIds] as [room]'s pins at once and sends them behind; if
+  /// the server refuses, the pins go back and a snack bar says [failure].
+  Future<void> _setPinnedQuickly(
+    Room room,
+    List<String> eventIds,
+    String failure,
+  ) async {
+    final change = room.setPinnedEventsQuickly(eventIds);
+    setState(() {});
+    final sent = await reportQuickActions(
+      ScaffoldMessenger.of(context),
+      failure,
+      [change],
+    );
+    if (!sent && mounted) setState(() {});
   }
 
   void pinEvent() {
@@ -3390,9 +3414,11 @@ class ChatController extends State<ChatPageWithRoom>
     } else {
       pinnedEventIds.addAll(selectedEventIds);
     }
-    showFutureLoadingDialog(
-      context: context,
-      future: () => room.setPinnedEvents(pinnedEventIds),
+    final l10n = L10n.of(context);
+    _setPinnedQuickly(
+      room,
+      pinnedEventIds,
+      unpin ? l10n.couldntUnpinMessage : l10n.couldntPinMessage,
     );
   }
 

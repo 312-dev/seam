@@ -15,6 +15,12 @@ import 'package:matrix/matrix.dart';
 Future<MatrixFile> Function(Event event) downloadForwardedAttachment =
     (event) => event.downloadAndDecryptAttachment();
 
+/// A copy of a message's [content] to forward to another chat. Its relation
+/// (reply, thread, edit) points at an event of the chat it came from, so it
+/// is left out.
+Map<String, Object?> forwardableContent(Map<String, Object?> content) =>
+    content.copy()..remove('m.relates_to');
+
 /// Keys of a media event's content that describe the uploaded file, which a
 /// forward that uploads again does not carry over.
 const _uploadKeys = {

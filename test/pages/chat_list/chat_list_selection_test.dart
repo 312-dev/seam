@@ -207,20 +207,13 @@ void main() {
     final other = rooms['!sms:x']!;
 
     await select(tester, ['Harrison Young', 'Squad Goals']);
-    await tester.tap(find.byTooltip('Pin'));
-    await tester.pumpAndSettle();
-    for (final room in picked) {
-      expect(room.calls, ['favourite:true']);
-    }
-    // The action ends the selection.
-    expect(find.byType(ChatListSelectionBar), findsNothing);
-
-    await select(tester, ['Harrison Young', 'Squad Goals']);
     await tester.tap(find.byTooltip('Hide alerts'));
     await tester.pumpAndSettle();
     for (final room in picked) {
-      expect(room.calls.last, 'push:mentionsOnly');
+      expect(room.calls, ['push:mentionsOnly']);
     }
+    // The action ends the selection.
+    expect(find.byType(ChatListSelectionBar), findsNothing);
 
     // One of the two is unread, so the bar offers to read both: only the
     // unread one has a read marker to move.
@@ -236,6 +229,14 @@ void main() {
     await tester.pumpAndSettle();
     for (final room in picked) {
       expect(room.calls.last, 'unread:true');
+    }
+
+    // Last, as pinned chats leave the list for the pinned row.
+    await select(tester, ['Harrison Young', 'Squad Goals']);
+    await tester.tap(find.byTooltip('Pin'));
+    await tester.pumpAndSettle();
+    for (final room in picked) {
+      expect(room.calls.last, 'favourite:true');
     }
     expect(other.calls, isEmpty);
     await finish(tester);

@@ -253,6 +253,37 @@ Future<void> parkUnsentFile(
 Future<void> setSendStatus(Room room, String txid, EventStatus status) =>
     showSendStatus(room, txid, status);
 
+/// Shows the failed message [txid], tried again, as sending at the newest
+/// end of the timeline, where it stays whether it is sent or fails again,
+/// and when the chat is opened again. The SDK updates a message in the
+/// place it already has, in the open timeline and in the stored order of
+/// unsent messages, so it is stored again as a new one, at the front, with
+/// the time of the retry (which a merged contact's timeline sorts by), and
+/// moved to the front of [roomTimeline], the open timeline of [room].
+/// Holds its placeholder ([holdSendingPlaceholder]).
+Future<void> showRetriedAtNewestEnd(
+  Room room,
+  String txid,
+  Timeline? roomTimeline,
+) async {
+  final event = await room.client.database.getEventById(txid, room);
+  if (event == null) return;
+  holdSendingPlaceholder(room, txid);
+  await room.client.database.removeEvent(txid, room.id);
+  await _putLocalEvent(room, txid, event.content, {
+    ...event.unsigned ?? {},
+    messageSendingStatusKey: EventStatus.sending.intValue,
+  });
+  if (roomTimeline == null || roomTimeline.room.id != room.id) return;
+  final events = roomTimeline.events;
+  final index = events.indexWhere(
+    (e) => e.transactionId == txid || e.eventId == txid,
+  );
+  if (index <= 0) return;
+  events.insert(0, events.removeAt(index));
+  roomTimeline.onUpdate?.call();
+}
+
 Future<void> _showSendStatus(Room room, String txid, EventStatus status) async {
   // Only as stored here: an unsent message is not on the server, and one
   // the SDK removed (a retry whose file is gone) stays removed.

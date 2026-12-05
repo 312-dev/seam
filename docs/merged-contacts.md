@@ -284,29 +284,68 @@ composer keeps the message.
   sheet, New chat's latest-activity default after the user wrote from
   another app, `last_received` mode. The notes are kept on the device
   (`AppSettings.sendWarningChoices`), not synced.
-- Address warning: an iMessage chat can send from either of the user's
-  addresses, a phone number or an email. The bridge says which in the
-  `net.graysons.imessage.handles` room state (a draft contract; every name
-  it defines is in `imessage_handles_contract.dart`, sent by the bridge
-  bot): `addressed_handle`, the user's address the person last wrote to,
-  and `send_handle`, the one the next message goes out from. A message in
-  a one-to-one chat, replies included, asks when both are known and
-  differ, unless `chosen_by` is `client` or Seam noted that address for
-  the chat since the person last wrote there ("Use" with that address
-  notes it). The dialog reads "Different address", "Sal messaged you at
-  (404) 555-0112, but this reply would come from gray@example.com.", with
-  "Use (404) 555-0112", "Use gray@example.com" and Cancel; phone numbers
-  show as the app formats them everywhere (`formatPhoneForDisplay`, below).
-  "Use" with the address they wrote to sends `PUT .../net.graysons.bridge/
-  imessage/net.graysons.imessage/v1/send_handle?room_id=...` with the address
-  (the provisioning proxy and token) and sends once it answers 200: the
-  bridge stores the choice before answering and reads it for each message,
-  so the message goes out from the new address without waiting for the
-  changed state event, and until that event syncs the answer stands in for
-  it. A 400 (an address the account cannot send from, or an email in an SMS
-  chat), a 404 (a chat the bridge does not know), an answer that still
-  sends from the other address, or no answer shows a snackbar and sends
-  nothing.
+- Address warning: an iMessage chat can send from any of the user's
+  addresses, phone numbers and emails. The bridge says which in the
+  `net.graysons.imessage.handles` room state (contract v1; every name it
+  defines is in `imessage_handles_contract.dart`, sent by the bridge bot):
+  `addressed`, the user's address the person last wrote to, `send_from`,
+  the one the next message goes out from, `reason`, `chosen_by` and
+  `changeable`. A message in a one-to-one chat, replies included, asks when
+  both are known and differ and the chat can change its address, unless
+  `chosen_by` is `client` or Seam noted that address for the chat since the
+  person last wrote there ("Use" with that address notes it). In practice
+  it asks after the user replied from another address on their iPhone or
+  Mac (`chosen_by` `apple_device`), since the bridge clears a choice when
+  the person writes to another address. SMS chats and groups never ask.
+  The dialog reads "Different address", "Sal messaged you at (404)
+  555-0112, but this reply would come from gray@example.com.", with "Use
+  (404) 555-0112", "Use gray@example.com" and Cancel; phone numbers show as
+  the app formats them everywhere (`formatPhoneForDisplay`, below). "Use"
+  with the address they wrote to sends `PUT .../net.graysons.bridge/
+  imessage/v3/send_handle/{roomId}` with `{"send_from": null}`, clearing
+  the choice ("Automatic"), on the provisioning proxy with the user's own
+  access token, and sends once the bridge answers 200 with that address:
+  the bridge stores the choice before answering and reads it for each
+  message, so the message goes out from it without waiting for the changed
+  state event, and until that event syncs the answer stands in for it. A
+  400 (an address the account cannot send from), 404 (a chat the bridge
+  does not know), 409 (a chat that cannot change its address), 503 (the
+  bridge is not connected), an answer that still sends from the other
+  address, or no answer shows a snackbar and sends nothing.
+- Send from (`lib/pages/chat/send_from_menu.dart`): in an iMessage direct
+  chat (`isIMessageDirectChat`: one-to-one, its ghost an `@imessage_` one)
+  the network menu has a From item (`SendFromMenuEntry`) of its own right
+  under the checked iMessage row, nested under it: "From (404) 555-0112"
+  lined up with the network's name, a "↳" (`subdirectory_arrow_right`) in
+  the logo's place, and a chevron at its end. It is a normal menu row, 48
+  dp on a phone and 44 dp with a mouse, and does one thing, opening the
+  submenu of addresses, as Material 3 asks of a menu item; the iMessage row
+  itself only picks the network. Why it sends from there is the item's
+  tooltip and part of its semantics label, not shown: "The number Sal
+  wrote to" (or "The address" for an email), "Chosen on your iPhone or
+  Mac", "You chose this" or "Your default address". With no state event
+  yet (a direct chat gets one on the first change or the first message
+  sent from Matrix) it asks the bridge as the menu opens, `GET` on the
+  same path, reading "From: checking…" until it answers and "From: not
+  known yet" when it cannot tell (the reason in the tooltip), disabled in
+  both; the answer stands until a state event comes. The submenu lists
+  "Automatic" (the address the person writes to), then each of the user's
+  addresses (`available`) with a phone or mail icon, the current choice
+  checked. In a window 600 dp wide or more (Material 3's medium width)
+  with room beside the menu it cascades there, its first row level with
+  the item, to the menu's left when it fits and else its right; narrower,
+  as on a phone, it takes the menu's place, opening where the menu did
+  with a "‹ From" back row first. The right arrow opens it from the item
+  (the left in a right-to-left language); the left arrow or Escape closes
+  it. A pick sends the `PUT` with that address, or `null` for Automatic,
+  and returns to the network menu, still open, the item showing a
+  progress ring in the chevron's place until the bridge answers and then
+  the new address (`SendFromController`, kept by the network button so a
+  switch outlives the menu closing). A failure shows "Couldn't change the
+  address: ...", and after a 409 the bridge is asked again, so the item
+  turns disabled. An SMS chat shows its address disabled, with no chevron
+  ("SMS chats can't change this" in the tooltip); a group has no item and
+  asks nothing, since a group always sends from the account's address.
 - Asked from the chat's send (text, attachments, keyboard-inserted GIFs,
   effects), voice messages, stickers, and New chat's send. Never asked,
   so never held up: a reply from a notification (Android, which Android
@@ -1147,8 +1186,10 @@ The share sheet:
   `merged_network_menu.dart`): each network with its logo, name and who it
   reaches there (the phone number, email address or name Chat details
   shows, or a group's number of people), the current one checked and the
-  contact's default marked "Default", then "Add network", which opens the
-  sheet to join another chat. Picking a network switches to it, keeps it
+  contact's default marked "Default", the checked one, when it is an
+  iMessage direct chat, with a From item nested under it saying the
+  user's address it sends from, which opens a submenu to switch it (see
+  "Send from" under "Send warnings"); then "Add network", which opens the sheet to join another chat. Picking a network switches to it, keeps it
   as the contact's network, and counts as chosen on purpose for the
   network warning (see "Send warnings"). With exactly two networks a long
   press flips straight to the other one, with a selection tick

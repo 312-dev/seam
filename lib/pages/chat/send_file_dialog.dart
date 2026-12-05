@@ -231,6 +231,8 @@ class SendFileDialogState extends State<SendFileDialog> {
                   txid: prepared.txid,
                   thumbnail: thumbnail,
                   extraContent: extraContent,
+                  threadRootEventId: widget.threadRootEventId,
+                  threadLastEventId: widget.threadLastEventId,
                 );
               }
             } finally {

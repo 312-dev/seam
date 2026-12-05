@@ -33,12 +33,14 @@ class _FakeMatrix extends MatrixState {
   Client get client => fakeClient;
 }
 
-/// The fake homeserver, recording the requests that change something and
-/// failing the redactions while [failRedactions] is set.
+/// The fake homeserver, recording the requests that change something,
+/// failing the redactions while [failRedactions] is set and holding them
+/// until [holdRedactions] completes.
 class _Server extends http.BaseClient {
   final _api = FakeMatrixApi();
   final writes = <String>[];
   bool failRedactions = false;
+  Completer<void>? holdRedactions;
 
   Iterable<String> get redactions =>
       writes.where((w) => w.contains('/redact/'));
@@ -49,6 +51,9 @@ class _Server extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.method == 'PUT') {
       writes.add('${request.method} ${Uri.decodeFull(request.url.path)}');
+      if (request.url.path.contains('/redact/')) {
+        await holdRedactions?.future;
+      }
       if (failRedactions && request.url.path.contains('/redact/')) {
         return http.StreamedResponse(
           Stream.value(
@@ -91,6 +96,7 @@ void main() {
   setUp(() {
     server.writes.clear();
     server.failRedactions = false;
+    server.holdRedactions = null;
   });
 
   final sentAt = DateTime(2026, 11, 20, 10, 58);
@@ -432,7 +438,33 @@ void main() {
       expect(server.redactions.single, isNot(contains(room.id)));
     });
 
-    testWidgets('a failed removal shows the error and keeps the row', (
+    testWidgets('the own row goes at once, without a loading dialog', (
+      tester,
+    ) async {
+      server.holdRedactions = Completer();
+      await pumpMessage(
+        tester,
+        reactions: [reaction('\$mine', '👍', me), reaction('\$b', '👍', bob)],
+      );
+      await tester.tap(chip('👍'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(rowOf(reaction('\$mine', '', me)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byWidgetPredicate((w) => w is LoadingDialog), findsNothing);
+      expect(rowOf(reaction('\$mine', '', me)), findsNothing);
+      expect(rowOf(reaction('\$b', '', bob)), findsOneWidget);
+
+      server.holdRedactions!.complete();
+      await settleRequest(tester);
+      expect(server.redactions, hasLength(1));
+      expect(rowOf(reaction('\$mine', '', me)), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a failed removal brings the row back and says so', (
       tester,
     ) async {
       server.failRedactions = true;
@@ -446,16 +478,10 @@ void main() {
       await tester.tap(rowOf(reaction('\$mine', '', me)));
       await settleRequest(tester);
 
-      final dialog = find.byWidgetPredicate((w) => w is LoadingDialog);
-      expect(dialog, findsOneWidget);
-      // The dialog shows the failure, not a spinner.
-      expect((tester.state(dialog) as dynamic).exception, isNotNull);
-      await tester.tap(
-        find.descendant(of: dialog, matching: find.byType(TextButton)),
-      );
-      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate((w) => w is LoadingDialog), findsNothing);
       expect(find.byType(ReactorsSheet), findsOneWidget);
       expect(rowOf(reaction('\$mine', '', me)), findsOneWidget);
+      expect(find.text("Couldn't remove the reaction"), findsOneWidget);
     });
 
     testWidgets('a reaction still sending is removed without a redaction', (
