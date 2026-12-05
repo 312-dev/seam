@@ -72,6 +72,25 @@ void main() {
     expect(embed('https://vimeo.com/channels/staffpicks'), isNull);
   });
 
+  test('Spotify plays tracks, albums, playlists and episodes in a strip', () {
+    for (final kind in ['track', 'album', 'playlist', 'episode']) {
+      final found = embed(
+        'https://open.spotify.com/intl-de/$kind/4cOdK2wGLETKBW3PvgPWqT?si=x',
+      )!;
+      expect(found.provider, 'spotify');
+      expect(
+        found.embedUrl.toString(),
+        'https://open.spotify.com/embed/$kind/4cOdK2wGLETKBW3PvgPWqT',
+      );
+      expect(found.isStrip, isTrue);
+      expect(found.height, 152);
+    }
+    expect(
+      embed('https://open.spotify.com/artist/0kbYTNQb4Pb1rPbbaF0pT4'),
+      isNull,
+    );
+  });
+
   test('a plain page has no player', () {
     expect(embed('https://example.com/story'), isNull);
   });

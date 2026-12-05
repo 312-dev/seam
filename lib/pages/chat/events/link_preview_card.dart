@@ -84,8 +84,10 @@ class LinkCardsBuilder extends StatelessWidget {
 /// picture that cannot load takes no space, so the card never shows an
 /// empty box.
 ///
-/// A link [InlineEmbed] can play (YouTube) gets a play button over its
-/// picture. Tapping it swaps the picture for the provider's player
+/// A link [InlineEmbed] can play gets a play button: a video (YouTube,
+/// Vimeo) over its picture, and an audio player (Spotify) on a strip of
+/// the player's height ([_buildStrip]). Tapping it swaps the picture or the
+/// strip for the provider's player
 /// ([InlineEmbedPlayer]) where the platform has a web view, or opens the
 /// link in the browser where it has none. Until then nothing is loaded
 /// from the provider: the picture and title come from the homeserver. The
@@ -173,6 +175,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
     final image = preview.image;
     final icon = preview.imageIsIcon;
     final embed = _embed;
+    if (embed != null && embed.isStrip) return _buildStrip(context, embed);
     final width = preview.imageWidth;
     final height = preview.imageHeight;
     // Wide banners keep their shape; tall or unknown images are cropped to
@@ -213,7 +216,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
     Widget? media;
     if (embed != null && player != null) {
       media = AspectRatio(
-        aspectRatio: embed.aspectRatio,
+        aspectRatio: embed.aspectRatio!,
         child: InlineEmbedPlayer.build(context, embed, player),
       );
     } else if (image != null && !icon) {
@@ -228,7 +231,7 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
       );
     } else if (embed != null) {
       media = AspectRatio(
-        aspectRatio: embed.aspectRatio,
+        aspectRatio: embed.aspectRatio!,
         child: const ColoredBox(color: Colors.black),
       );
     }
@@ -277,6 +280,118 @@ class _LinkPreviewCardState extends State<LinkPreviewCard> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A card for an audio player ([InlineEmbed.isStrip]): before the tap, a
+/// strip as tall as the provider's compact player with the artwork, the
+/// title, the artist line (the page's description) and a play button; after
+/// it, the player itself in the same space, so the chat does not move.
+extension on _LinkPreviewCardState {
+  Widget _buildStrip(BuildContext context, InlineEmbed embed) {
+    final theme = Theme.of(context);
+    final preview = widget.preview;
+    final height = embed.height!;
+    final player = _player;
+    final image = preview.image;
+    final artworkSize = height - 24;
+    final title = preview.title ?? preview.description;
+    final description = preview.title == null ? null : preview.description;
+    final site = preview.siteName ?? preview.url.host;
+
+    final Widget content;
+    if (player != null) {
+      content = InlineEmbedPlayer.build(context, embed, player);
+    } else {
+      content = Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox.square(
+                dimension: artworkSize,
+                child: image == null
+                    ? ColoredBox(
+                        color: theme.colorScheme.surfaceContainerLow,
+                        child: Icon(
+                          Icons.music_note_outlined,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : MxcImage(
+                        uri: image,
+                        client: widget.client,
+                        fit: BoxFit.cover,
+                        width: artworkSize,
+                        height: artworkSize,
+                        isThumbnail: true,
+                        placeholder: (_) => ColoredBox(
+                          color: theme.colorScheme.surfaceContainerLow,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (title != null)
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        height: 1.3,
+                      ),
+                    ),
+                  if (description != null)
+                    Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    site,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _PlayButton(
+              provider: embed.provider,
+              tooltip: L10n.of(context).play,
+              onPressed: _play,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: LinkPreviewCard.width,
+      height: height,
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: widget.borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: player != null
+            ? content
+            : InkWell(onTap: _openLink, child: content),
       ),
     );
   }

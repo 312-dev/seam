@@ -13,15 +13,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-/// A link a card can play in place (YouTube, Vimeo): the provider's embed
-/// page for it and the shape of the player.
+/// A link a card can play in place (YouTube, Vimeo, Spotify): the
+/// provider's embed page for it and the shape of the player.
 ///
 /// Nothing here touches the network. The card shows the homeserver's
 /// thumbnail and title until its play button is tapped, and only then does
 /// [InlineEmbedPlayer] load [embedUrl], so the provider learns of the link
 /// only when the user asks to play it.
 class InlineEmbed {
-  /// The provider: `youtube` or `vimeo`.
+  /// The provider: `youtube`, `vimeo` or `spotify`.
   final String provider;
 
   /// The provider's ID of the video or track.
@@ -30,8 +30,15 @@ class InlineEmbed {
   /// The page the player loads.
   final Uri embedUrl;
 
-  /// The player's width over its height.
-  final double aspectRatio;
+  /// The player's width over its height, for a video.
+  final double? aspectRatio;
+
+  /// The player's height, for an audio player, which is a strip of the
+  /// provider's compact height across the card rather than a video frame.
+  final double? height;
+
+  /// Whether the player is an audio strip of [height].
+  bool get isStrip => height != null;
 
   /// JavaScript, run in the page holding the player's iframe, that pauses
   /// it.
@@ -41,14 +48,15 @@ class InlineEmbed {
     required this.provider,
     required this.id,
     required this.embedUrl,
-    required this.aspectRatio,
     required this.pauseScript,
-  });
+    this.aspectRatio,
+    this.height,
+  }) : assert((aspectRatio == null) != (height == null));
 
   /// The embed for [link], or null when no provider plays it inline.
   static InlineEmbed? of(Uri link) {
     if (link.scheme != 'https' && link.scheme != 'http') return null;
-    return _youTube(link) ?? _vimeo(link);
+    return _youTube(link) ?? _vimeo(link) ?? _spotify(link);
   }
 
   static final _youTubeId = RegExp(r'^[A-Za-z0-9_-]{11}$');
@@ -138,6 +146,39 @@ class InlineEmbed {
       }),
       aspectRatio: 16 / 9,
       pauseScript: _postToFrame('{"method":"pause"}'),
+    );
+  }
+
+  static const _spotifyKinds = {'track', 'album', 'playlist', 'episode'};
+  static final _spotifyId = RegExp(r'^[A-Za-z0-9]{22}$');
+
+  /// A Spotify track, album, playlist or podcast episode on
+  /// `open.spotify.com` (with or without an `intl-xx` language prefix), in
+  /// Spotify's compact embed player, 152 pixels high. It plays a preview,
+  /// or the whole thing for a listener signed in to Spotify in the web
+  /// view.
+  static InlineEmbed? _spotify(Uri link) {
+    if (link.host.toLowerCase() != 'open.spotify.com') return null;
+    var segments = link.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segments.isNotEmpty && segments.first.startsWith('intl-')) {
+      segments = segments.sublist(1);
+    }
+    if (segments.length != 2 ||
+        !_spotifyKinds.contains(segments.first) ||
+        !_spotifyId.hasMatch(segments.last)) {
+      return null;
+    }
+    final [kind, id] = segments;
+    return InlineEmbed(
+      provider: 'spotify',
+      id: id,
+      embedUrl: Uri.https('open.spotify.com', '/embed/$kind/$id'),
+      height: 152,
+      // The embed's own message for pausing, as Spotify's iFrame API sends
+      // it.
+      pauseScript:
+          "document.querySelector('iframe')?.contentWindow"
+          "?.postMessage({command: 'pause'}, '*');",
     );
   }
 
