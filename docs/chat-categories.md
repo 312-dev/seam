@@ -74,6 +74,21 @@ The homeserver sees the switches and which chats were moved, not why.
 ## Notifications
 
 A chat listed in Junk never notifies (`pushHelper`); its unread count still
-shows on the Junk row. The iOS notification service extension shows pushes
-itself and does not run the rules, so on iOS a Junk text still notifies (see
+shows on the Junk row.
+
+On iOS the notification service extension shows a push itself while the app
+is not running, and iOS lets an extension withhold a notification only with
+the `com.apple.developer.usernotifications.filtering` entitlement, which the
+app does not have. So there a Junk text is delivered quietly: it joins
+Notification Center with no banner, no sound and no lit screen, and the app
+removes it the next time it comes to the front (see
 `docs/platform-parity.md`).
+
+The extension decides Junk with a Swift port of the Junk rule
+(`ios/Notification Service Extension/ChatJunk.swift`), reading the switches,
+the chat's correction, `m.direct`, the bridge state, the merged contacts and
+the stored events of the account's database. Change it together with the
+Dart rules; `scripts/check_chat_junk_swift.py` runs the labelled sets and the
+cases of the Dart test through it. Where the extension cannot tell what the
+app knows it shows the push as any other: a chat only its bridge calls
+one-to-one, which `m.direct` does not list, is not treated as Junk there.

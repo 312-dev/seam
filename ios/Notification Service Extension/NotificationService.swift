@@ -200,6 +200,22 @@ class NotificationService: UNNotificationServiceExtension {
                     event.isReaction
                     ? event.relation?.key
                     : (event.isEdit ? event.newContentBody : nil) ?? event.body
+                // Read after the event was loaded, as loading it may have
+                // refreshed the access token.
+                let account = try? decryptor.readAccount()
+                // A chat the app lists in Junk is delivered quietly, and
+                // without the sender's pictures or a place among the
+                // system's conversations.
+                if let account,
+                    self.listedInJunk(
+                        database: database, roomId: roomId, roomName: bestAttemptContent.title,
+                        event: event, ownUserId: account.userId)
+                {
+                    if let text { bestAttemptContent.body = text }
+                    Self.deliverQuietly(bestAttemptContent)
+                    contentHandler(bestAttemptContent)
+                    return
+                }
                 if let text {
                     // In a chat with one other person the title already is
                     // their name.
@@ -211,9 +227,6 @@ class NotificationService: UNNotificationServiceExtension {
                     // As a communication notification the banner carries the
                     // sender's picture where the app icon would be, and in
                     // a group the group's picture and name with it.
-                    // Read after the event was loaded, as loading it may
-                    // have refreshed the access token.
-                    let account = try? decryptor.readAccount()
                     // A message with a one-time code offers Copy code in
                     // place of Mute (`darwinCodeCategory`), and the button
                     // takes the code from the payload's last field
@@ -250,6 +263,101 @@ class NotificationService: UNNotificationServiceExtension {
             }
             contentHandler(bestAttemptContent)
         }
+    }
+
+    /// The thread every quiet Junk notification is filed under. The app
+    /// removes the delivered notifications of this thread when it comes to
+    /// the front (`JunkNotifications` in Runner/AppDelegate.swift).
+    static let junkThreadIdentifier = "junk"
+
+    /// Makes `content` a notification that only joins the list in
+    /// Notification Center: no banner, no sound and no lit screen. The
+    /// extension cannot withhold a notification, which takes the
+    /// `com.apple.developer.usernotifications.filtering` entitlement.
+    static func deliverQuietly(_ content: UNMutableNotificationContent) {
+        content.interruptionLevel = .passive
+        content.sound = nil
+        content.threadIdentifier = junkThreadIdentifier
+    }
+
+    /// Whether the app lists the chat of `event` in Junk, as `_listedInJunk`
+    /// in lib/utils/push_helper.dart decides for the notifications the app
+    /// shows itself: the rules and what surrounds them are in `ChatJunk`.
+    /// `roomName` is the chat's name as the notification's title has it.
+    ///
+    /// Everything is read from the account's database. A chat counts as
+    /// one-to-one SMS only when `m.direct` lists it under ghosts of an SMS
+    /// bridge alone and no bridge state calls it a group; the app also
+    /// takes a bridge's word for a chat `m.direct` does not list. Whatever
+    /// cannot be read makes the answer false.
+    func listedInJunk(
+        database: SqlCipherDatabase, roomId: String, roomName: String, event: NotificationEvent,
+        ownUserId: String
+    ) -> Bool {
+        do {
+            func accountData(_ type: String) throws -> String? {
+                try database.scalar(query: "SELECT v FROM box_account_data WHERE k=?", args: [type])
+            }
+            guard ChatJunk.junkIsOn(settingsContent: try accountData("dev.threeonetwo.seam.chat_categories"))
+            else { return false }
+            // The user's own pick for the chat stands in for the rules.
+            let correction = ChatJunk.correction(
+                roomAccountDataEvent: try database.scalar(
+                    query: "SELECT v FROM box_room_account_data WHERE k=?",
+                    args: [[roomId, "dev.threeonetwo.seam.chat_category"].joined(separator: "|")]))
+            if let correction { return correction == "junk" }
+
+            let partners = ChatJunk.directPartners(directContent: try accountData("m.direct"), roomId: roomId)
+            let isSms =
+                !partners.isEmpty
+                && partners.allSatisfy { ChatJunk.bridgeId(ofUser: $0).map(ChatJunk.smsBridges.contains) ?? false }
+            var facts = ChatJunk.Facts(sender: roomName, text: event.body ?? "")
+            facts.isSms = isSms
+            // Checked before the slower reads below, which most pushes
+            // then never need.
+            guard ChatJunk.rulesSayJunk(facts) else { return false }
+
+            for type in ["m.bridge", "uk.half-shot.bridge"] {
+                let states = try database.execute(
+                    query: "SELECT v FROM box_preload_room_states WHERE instr(k, ?) = 1",
+                    args: [[roomId, type, ""].joined(separator: "|")])
+                for state in states where ChatJunk.bridgeSaysOneToOne(bridgeStateEvent: state.first ?? nil) == false {
+                    return false
+                }
+            }
+            if ChatJunk.isInMergedContact(
+                contactsContent: try accountData("im.fluffychat.merged_contacts"), roomId: roomId)
+            {
+                return false
+            }
+            facts.sentCount = try sentCount(database: database, roomId: roomId, ownUserId: ownUserId)
+            return ChatJunk.rulesSayJunk(facts)
+        } catch {
+            os_log("[SeamPush] Unable to read the chat's category: %{public}@", type: .error, String(describing: error))
+            return false
+        }
+    }
+
+    /// How many messages `ownUserId` sent among the newest events stored
+    /// for the room, counted up to `ChatJunk.sentForPersonal`: what
+    /// `SentCounts` in lib/utils/chat_categories/sent_counts.dart reads
+    /// from the same store, messages still being sent included.
+    func sentCount(database: SqlCipherDatabase, roomId: String, ownUserId: String) throws -> Int {
+        func eventIds(_ fragment: String) throws -> [String] {
+            ChatJunk.eventIds(
+                timelineFragment: try database.scalar(
+                    query: "SELECT v FROM box_timeline_fragments WHERE k=?",
+                    args: [[roomId, fragment].joined(separator: "|")]))
+        }
+        var count = 0
+        for eventId in try eventIds("SENDING") + eventIds("").prefix(ChatJunk.scannedEvents) {
+            let stored = try database.scalar(
+                query: "SELECT v FROM box_events WHERE k=?",
+                args: [[roomId, eventId].joined(separator: "|")])
+            if ChatJunk.isSent(storedEvent: stored, by: ownUserId) { count += 1 }
+            if count >= ChatJunk.sentForPersonal { break }
+        }
+        return count
     }
 
     /// How long after it was sent a code is offered for copying, in seconds:

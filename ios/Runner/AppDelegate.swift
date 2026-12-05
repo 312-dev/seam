@@ -16,6 +16,7 @@ import flutter_local_notifications
       GeneratedPluginRegistrant.register(with: registry)
     }
     SendingTask.shared.register()
+    JunkNotifications.clearWhenActive()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -51,6 +52,28 @@ import flutter_local_notifications
   ) {
     ApnsTokenChannel.shared.didFail(error: error)
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+}
+
+/// Removes the quiet notifications of chats listed in Junk from
+/// Notification Center each time the app comes to the front. The
+/// notification service extension files them under one thread
+/// (`junkThreadIdentifier` in Notification Service Extension/
+/// NotificationService.swift) because it cannot withhold them; the Junk row
+/// of the chat list shows their unread count.
+enum JunkNotifications {
+  private static let threadIdentifier = "junk"
+
+  static func clearWhenActive() {
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { _ in
+      let center = UNUserNotificationCenter.current()
+      center.getDeliveredNotifications { delivered in
+        let junk = delivered.filter { $0.request.content.threadIdentifier == threadIdentifier }
+        center.removeDeliveredNotifications(withIdentifiers: junk.map(\.request.identifier))
+      }
+    }
   }
 }
 

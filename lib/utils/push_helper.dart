@@ -973,7 +973,10 @@ const darwinMessageCategory = 'seam.message';
 const darwinCodeCategory = 'seam.code';
 
 /// Whether the chat of [event], its newest message, is listed in Junk (see
-/// [ChatCategorizer]), once the messages sent in it are counted.
+/// [ChatCategorizer]), once the messages sent in it are counted. The iOS
+/// notification service extension decides the same for the pushes it shows
+/// (`listedInJunk` in ios/Notification Service Extension/
+/// NotificationService.swift).
 Future<bool> _listedInJunk(Client client, Event event) async {
   final categorizer = ChatCategorizer.forClient(client);
   await categorizer.sentCounts.ready(event.room);

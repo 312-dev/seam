@@ -167,7 +167,9 @@ final _link = RegExp(
 /// The category of a chat from [facts], and the name of the rule that
 /// chose it. The rules run in order and the first that applies wins; the
 /// same rules, with the sets they are measured on, are in
-/// tool/chat_categories/classify.py: change the two together.
+/// tool/chat_categories/classify.py: change the two together. The path that
+/// ends in Junk is also in ios/Notification Service Extension/ChatJunk.swift,
+/// which scripts/check_chat_junk_swift.py checks against these.
 ({ChatCategory category, String rule}) categorizeChat(ChatCategoryFacts facts) {
   ({ChatCategory category, String rule}) result(ChatCategory c, String r) =>
       (category: c, rule: r);

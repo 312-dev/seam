@@ -6,7 +6,8 @@
 import Foundation
 
 /// Finds the one-time passcode in a message, so that a push for one gets
-/// the Copy code button (`NotificationService.oneTimeCode(of:ownUserId:)`).
+/// the Copy code button (`NotificationService.oneTimeCode(of:ownUserId:now:)`)
+/// and is not taken for Junk (`ChatJunk.rulesSayJunk`).
 ///
 /// This is a port of `findOneTimeCode` in lib/utils/one_time_code.dart,
 /// which picks the buttons of every notification the app shows itself. The
