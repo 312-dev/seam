@@ -444,6 +444,25 @@ void main() {
       expect(plugin.shown, isEmpty);
     });
 
+    test(
+      'that names no account clears on the account it falls back to',
+      () async {
+        client.oneShot = () async => client.onSync.add(_roomReadSync());
+
+        await push(
+          const PushNotification(
+            devices: [PushNotificationDevice(data: {})],
+            roomId: _roomId,
+            counts: PushNotificationCounts(unread: 3),
+          ),
+        );
+
+        expect(plugin.cancelled, ['${_clientName}_$_roomId'.hashCode]);
+        expect(plugin.shown, isEmpty);
+        expect(await crashReportWritten(), isFalse);
+      },
+    );
+
     test('that fails while clearing shows no fallback', () async {
       client.oneShot = () async => client.onSync.add(_roomReadSync());
       plugin.cancelFails = true;
