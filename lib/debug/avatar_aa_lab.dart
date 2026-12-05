@@ -231,7 +231,6 @@ class _VariantAvatar extends StatelessWidget {
             ],
           ),
         );
-    }
       case 'V5':
         // The avatar's own content, unclipped, under a circular mask layer.
         // The photo sits behind a RepaintBoundary and fades in, as MxcImage's
