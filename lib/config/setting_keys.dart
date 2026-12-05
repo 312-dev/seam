@@ -60,7 +60,9 @@ enum AppSettings<T> {
   hideUnknownEvents<bool>('chat.fluffy.hideUnknownEvents', true),
   autoplayImages<bool>('chat.fluffy.autoplay_images', true),
   // Link preview cards from the homeserver's preview_url. Previews a bridge
-  // put in the message itself are shown regardless.
+  // put in the message itself are shown regardless. Off, a link stays text
+  // in its bubble. A card that plays (InlineEmbedPlayer) loads the
+  // provider's player only when its play button is tapped.
   linkPreviews<bool>('chat.fluffy.link_previews', true),
   // Off: the homeserver fetches the page, so asking it for a preview tells
   // it the URL, which end-to-end encryption otherwise keeps from it.

@@ -3,83 +3,108 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:fluffychat/widgets/inline_embed_player.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-/// The link preview cards under a text message. Previews the event carries
-/// (`com.beeper.linkpreviews`, set by the bridges) are shown as they are;
-/// otherwise the first link in the body (a reply's own text, not the message
-/// it quotes) is looked up on the homeserver, as
-/// [shouldFetchServerPreview] and the link preview settings allow. Shows
-/// nothing when there is no preview.
-class LinkPreviews extends StatelessWidget {
+/// Finds the link preview cards of a text message and hands them to
+/// [builder], which lays the message out around them: an empty list while
+/// there is none (yet), so the message first shows as plain text.
+///
+/// Previews the event carries (`com.beeper.linkpreviews`, set by the
+/// bridges) are used as they are. Otherwise the first link of the message's
+/// own text (a reply's, not the message it quotes) is looked up on the
+/// homeserver, as [shouldFetchServerPreview] and the link preview settings
+/// allow. The lookup is made when the message is built, however old it is,
+/// and an answer already in the session's cache is used from the first
+/// frame, so a message scrolled back to keeps its layout.
+class LinkCardsBuilder extends StatelessWidget {
   final Event event;
-  final Color textColor;
+  final Widget Function(BuildContext context, List<LinkPreviewData> cards)
+  builder;
 
-  const LinkPreviews({super.key, required this.event, required this.textColor});
+  const LinkCardsBuilder({
+    super.key,
+    required this.event,
+    required this.builder,
+  });
+
+  static const _textTypes = {
+    MessageTypes.Text,
+    MessageTypes.Notice,
+    MessageTypes.Emote,
+  };
 
   @override
   Widget build(BuildContext context) {
-    final bridged = bridgeLinkPreviews(event);
-    if (bridged != null) {
-      if (bridged.isEmpty) return const SizedBox.shrink();
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final preview in bridged)
-            LinkPreviewCard(
-              preview: preview,
-              client: event.room.client,
-              textColor: textColor,
-            ),
-        ],
-      );
+    if (event.type != EventTypes.Message ||
+        !_textTypes.contains(event.messageType) ||
+        event.redacted) {
+      return builder(context, const []);
     }
+    final bridged = bridgeLinkPreviews(event);
+    if (bridged != null) return builder(context, bridged);
 
     if (!shouldFetchServerPreview(
       event,
       enabled: AppSettings.linkPreviews.value,
       inEncryptedRooms: AppSettings.linkPreviewsInEncryptedRooms.value,
     )) {
-      return const SizedBox.shrink();
+      return builder(context, const []);
     }
-    // A reply's body starts with the quoted message; its links are not
-    // this message's own.
-    final link = firstLinkIn(
-      event.calcUnlocalizedBody(hideReply: event.inReplyToEventId() != null),
-    );
-    if (link == null) return const SizedBox.shrink();
+    final link = firstLinkIn(ownTextOf(event));
+    if (link == null) return builder(context, const []);
 
+    final client = event.room.client;
+    final settled = settledServerLinkPreview(client, link);
+    if (settled.settled) {
+      final preview = settled.preview;
+      return builder(context, preview == null ? const [] : [preview]);
+    }
     return FutureBuilder<LinkPreviewData?>(
-      future: serverLinkPreview(event.room.client, link),
+      future: serverLinkPreview(client, link),
       builder: (context, snapshot) {
         final preview = snapshot.data;
-        if (preview == null) return const SizedBox.shrink();
-        return LinkPreviewCard(
-          preview: preview,
-          client: event.room.client,
-          textColor: textColor,
-        );
+        return builder(context, preview == null ? const [] : [preview]);
       },
     );
   }
 }
 
-/// One link preview: a picture of the page above its title, description and
-/// site, or, when the only picture is the site's icon
-/// ([LinkPreviewData.imageIsIcon]), that icon small beside the text, as
-/// iMessage and Google Messages show such links. A picture that cannot load
-/// takes no space, so the card never shows an empty box.
-class LinkPreviewCard extends StatelessWidget {
+/// One link preview as a card of its own beside the message's bubble, as
+/// iMessage shows links: the page's picture on top and a footer with its
+/// title and site. The card is the theme's neutral surface in light and
+/// dark alike, so a thumbnail never sits on the bubble colour. Without a
+/// picture the card is the footer alone; a site icon
+/// ([LinkPreviewData.imageIsIcon]) sits small beside the footer's text. A
+/// picture that cannot load takes no space, so the card never shows an
+/// empty box.
+///
+/// A link [InlineEmbed] can play (YouTube) gets a play button over its
+/// picture. Tapping it swaps the picture for the provider's player
+/// ([InlineEmbedPlayer]) where the platform has a web view, or opens the
+/// link in the browser where it has none. Until then nothing is loaded
+/// from the provider: the picture and title come from the homeserver. The
+/// player pauses when it scrolls out of view and stops when the chat
+/// closes. Tapping the card anywhere else opens the link.
+class LinkPreviewCard extends StatefulWidget {
   final LinkPreviewData preview;
   final Client client;
-  final Color textColor;
 
-  static const double maxWidth = 320;
+  /// The link as the message has it, which decides what plays inline (the
+  /// page's own [LinkPreviewData.url] can name another address).
+  final Uri? link;
+
+  /// The card's corners: those of a bubble in the same place.
+  final BorderRadius borderRadius;
+
+  /// The card's width, at most: about two thirds of a phone's width, as
+  /// iMessage draws a link.
+  static const double width = 280;
 
   /// The site icon's side: the height of a title line and the site line.
   static const double iconSize = 36;
@@ -88,14 +113,66 @@ class LinkPreviewCard extends StatelessWidget {
     super.key,
     required this.preview,
     required this.client,
-    required this.textColor,
+    required this.borderRadius,
+    this.link,
   });
+
+  @override
+  State<LinkPreviewCard> createState() => _LinkPreviewCardState();
+}
+
+class _LinkPreviewCardState extends State<LinkPreviewCard> {
+  InlineEmbedHandle? _player;
+  ScrollPosition? _scroll;
+  bool _inView = true;
+
+  InlineEmbed? get _embed {
+    final link = widget.link;
+    return (link == null ? null : InlineEmbed.of(link)) ??
+        InlineEmbed.of(widget.preview.url);
+  }
+
+  void _openLink() => UrlLauncher(
+    context,
+    (widget.link ?? widget.preview.url).toString(),
+  ).launchUrl();
+
+  void _play() {
+    if (!InlineEmbedPlayer.supported) return _openLink();
+    setState(() => _player = InlineEmbedHandle());
+    _scroll = Scrollable.maybeOf(context)?.position
+      ?..addListener(_pauseWhenOutOfView);
+  }
+
+  /// Pauses the player once no part of the card is inside the scrolling
+  /// timeline's viewport.
+  void _pauseWhenOutOfView() {
+    final card = context.findRenderObject();
+    final viewport = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (card is! RenderBox || viewport is! RenderBox || !card.attached) {
+      return;
+    }
+    final cardRect = card.localToGlobal(Offset.zero) & card.size;
+    final viewportRect = viewport.localToGlobal(Offset.zero) & viewport.size;
+    final inView = cardRect.overlaps(viewportRect);
+    if (_inView && !inView) _player?.pause();
+    _inView = inView;
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_pauseWhenOutOfView);
+    _player?.pause();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final preview = widget.preview;
     final image = preview.image;
     final icon = preview.imageIsIcon;
+    final embed = _embed;
     final width = preview.imageWidth;
     final height = preview.imageHeight;
     // Wide banners keep their shape; tall or unknown images are cropped to
@@ -103,11 +180,11 @@ class LinkPreviewCard extends StatelessWidget {
     final aspectRatio = width != null && height != null && height > 0
         ? (width / height).clamp(1.0, 2.5)
         : 1.91;
-    final title = preview.title;
-    final description = preview.description;
-    final site = preview.siteName ?? preview.url.host;
+    final title = preview.title ?? preview.description;
+    final host = preview.url.host;
+    final site = host.startsWith('www.') ? host.substring(4) : host;
 
-    final text = Column(
+    final footerText = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -116,66 +193,135 @@ class LinkPreviewCard extends StatelessWidget {
             title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(color: textColor),
-          ),
-        if (description != null)
-          Text(
-            description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: textColor.withAlpha(200),
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSurface,
+              height: 1.3,
             ),
           ),
         Text(
           site,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: textColor.withAlpha(160),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],
     );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: maxWidth),
+    final player = _player;
+    Widget? media;
+    if (embed != null && player != null) {
+      media = AspectRatio(
+        aspectRatio: embed.aspectRatio,
+        child: InlineEmbedPlayer.build(context, embed, player),
+      );
+    } else if (image != null && !icon) {
+      media = _PreviewImage(
+        key: ValueKey(image),
+        uri: image,
+        client: widget.client,
+        heroAspectRatio: aspectRatio,
+        // A video's picture holds its place, so its play button has
+        // somewhere to sit while it loads or if it fails.
+        keepsPlace: embed != null,
+      );
+    } else if (embed != null) {
+      media = AspectRatio(
+        aspectRatio: embed.aspectRatio,
+        child: const ColoredBox(color: Colors.black),
+      );
+    }
+    if (embed != null && player == null && media != null) {
+      media = Stack(
+        alignment: Alignment.center,
+        children: [
+          media,
+          _PlayButton(
+            provider: embed.provider,
+            tooltip: L10n.of(context).playVideo,
+            onPressed: _play,
+          ),
+        ],
+      );
+    }
+
+    return SizedBox(
+      width: LinkPreviewCard.width,
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: widget.borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _openLink,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?media,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                child: image != null && icon
+                    ? Row(
+                        children: [
+                          _PreviewImage(
+                            key: ValueKey(image),
+                            uri: image,
+                            client: widget.client,
+                          ),
+                          Expanded(child: footerText),
+                        ],
+                      )
+                    : footerText,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The play button over a playable card's picture: YouTube's red one for a
+/// YouTube video, as the approved design shows it, else a dark disc.
+class _PlayButton extends StatelessWidget {
+  final String provider;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  const _PlayButton({
+    required this.provider,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  /// YouTube's brand red.
+  static const _youTubeRed = Color(0xFFFF0033);
+
+  @override
+  Widget build(BuildContext context) {
+    final youTube = provider == 'youtube';
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
         child: Material(
-          color: textColor.withAlpha(20),
-          borderRadius: BorderRadius.circular(12),
+          color: youTube ? _youTubeRed : Colors.black.withAlpha(160),
+          shape: youTube
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+              : const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () =>
-                UrlLauncher(context, preview.url.toString()).launchUrl(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (image != null && !icon)
-                  _PreviewImage(
-                    key: ValueKey(image),
-                    uri: image,
-                    client: client,
-                    heroAspectRatio: aspectRatio,
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  child: image != null && icon
-                      ? Row(
-                          children: [
-                            _PreviewImage(
-                              key: ValueKey(image),
-                              uri: image,
-                              client: client,
-                            ),
-                            Expanded(child: text),
-                          ],
-                        )
-                      : text,
-                ),
-              ],
+            onTap: onPressed,
+            child: SizedBox(
+              width: youTube ? 62 : 56,
+              height: youTube ? 44 : 56,
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 32,
+              ),
             ),
           ),
         ),
@@ -184,23 +330,26 @@ class LinkPreviewCard extends StatelessWidget {
   }
 }
 
-/// A link preview's picture: above the text when [heroAspectRatio] is
-/// given, else a [LinkPreviewCard.iconSize] site icon before it.
+/// A link preview's picture: above the footer when [heroAspectRatio] is
+/// given, else a [LinkPreviewCard.iconSize] site icon before its text.
 ///
 /// A hero asks for the thumbnail first and, when that fails, for the
 /// original once. An icon asks for the original straight away: a server
 /// cannot thumbnail the ICO most icons are, and the file is small. Once
-/// nothing can be shown, the picture takes no space at all.
+/// nothing can be shown, the picture takes no space at all, unless it
+/// [keepsPlace], when an empty dark frame of its shape stays.
 class _PreviewImage extends StatefulWidget {
   final Uri uri;
   final Client client;
   final double? heroAspectRatio;
+  final bool keepsPlace;
 
   const _PreviewImage({
     super.key,
     required this.uri,
     required this.client,
     this.heroAspectRatio,
+    this.keepsPlace = false,
   });
 
   @override
@@ -221,8 +370,15 @@ class _PreviewImageState extends State<_PreviewImage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return const SizedBox.shrink();
     final aspectRatio = widget.heroAspectRatio;
+    if (_failed) {
+      return widget.keepsPlace && aspectRatio != null
+          ? AspectRatio(
+              aspectRatio: aspectRatio,
+              child: const ColoredBox(color: Colors.black),
+            )
+          : const SizedBox.shrink();
+    }
     if (aspectRatio == null) {
       const size = LinkPreviewCard.iconSize;
       return Padding(
@@ -250,10 +406,12 @@ class _PreviewImageState extends State<_PreviewImage> {
         uri: widget.uri,
         client: widget.client,
         fit: BoxFit.cover,
-        width: LinkPreviewCard.maxWidth,
-        height: LinkPreviewCard.maxWidth / aspectRatio,
+        width: LinkPreviewCard.width,
+        height: LinkPreviewCard.width / aspectRatio,
         isThumbnail: _thumbnail,
-        placeholder: (_) => const SizedBox.shrink(),
+        placeholder: (_) => widget.keepsPlace
+            ? const ColoredBox(color: Colors.black)
+            : const SizedBox.shrink(),
         onError: _onError,
       ),
     );

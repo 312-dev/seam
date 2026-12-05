@@ -20,6 +20,7 @@ import 'package:fluffychat/utils/edit_history.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
 import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
@@ -41,6 +42,7 @@ import '../../../config/app_config.dart';
 import '../read_status_mark.dart';
 import '../sticker_picker_dialog.dart';
 import 'liftable_bubble.dart';
+import 'link_preview_card.dart';
 import 'media_caption.dart';
 import 'message_content.dart';
 import 'message_detections.dart';
@@ -263,19 +265,31 @@ class Message extends StatelessWidget {
       editHistoryOpen: editHistoryOpen,
       versionLabel: versionLabel,
     );
-    // The gap, the corners and the line open and close together.
-    return _LineOpen(
-      open: ownLine,
-      builder: (context, own) => _LineOpen(
-        open: upperShowsStatusLine,
-        builder: (context, upper) => _buildMessage(context, own, upper),
+    // A text message with a link preview is laid out around its cards (see
+    // [_buildMessage]), which can arrive after its first frame.
+    return LinkCardsBuilder(
+      event: event.getDisplayEvent(timeline),
+      // The gap, the corners and the line open and close together.
+      builder: (context, cards) => _LineOpen(
+        open: ownLine,
+        builder: (context, own) => _LineOpen(
+          open: upperShowsStatusLine,
+          builder: (context, upper) =>
+              _buildMessage(context, own, upper, cards: cards),
+        ),
       ),
     );
   }
 
   /// The message with the line under its bubble [ownOpen] open (0 to 1) and
-  /// the line under the message above [upperOpen] open.
-  Widget _buildMessage(BuildContext context, double ownOpen, double upperOpen) {
+  /// the line under the message above [upperOpen] open, and the link
+  /// preview [cards] of its text, each a [LinkPreviewCard] under it.
+  Widget _buildMessage(
+    BuildContext context,
+    double ownOpen,
+    double upperOpen, {
+    List<LinkPreviewData> cards = const [],
+  }) {
     final theme = Theme.of(context);
 
     if (!{
@@ -395,7 +409,23 @@ class Message extends StatelessWidget {
     final captionBelow = hasMediaCaption(displayEvent);
     final bareEmoji =
         MessageContent.isBigEmoji(displayEvent, bigEmojis) && !quotesReply;
+    // A message with link preview [cards] sits in no bubble either, as
+    // iMessage lays out a link: its words, without the link when it opens
+    // or ends them (see [textBesideCard]), are a text bubble of their own,
+    // with the quote of a reply, and each card is a bubble under it. A
+    // message that is only a link is its card alone.
+    final cardsBelow = cards.isNotEmpty;
+    final cardLink = cardsBelow
+        ? firstLinkMatchIn(ownTextOf(displayEvent))
+        : null;
+    final wordsBesideCard = !cardsBelow
+        ? null
+        : cardLink == null
+        ? ownTextOf(displayEvent).trim()
+        : textBesideCard(ownTextOf(displayEvent), cardLink);
+    final hasWords = wordsBesideCard?.isNotEmpty ?? false;
     final noBubble =
+        cardsBelow ||
         (fromPendingMedia && !timedOut) ||
         ({
               MessageTypes.Video,
@@ -406,6 +436,64 @@ class Message extends StatelessWidget {
         bareEmoji;
 
     if (ownMessage) color = ownBubbleColor;
+
+    // The quote of the message a reply answers, at the top of its bubble.
+    Widget replyQuote() => ReplyEventBuilder(
+      event: event,
+      timeline: timeline,
+      builder: (context, foundReplyEvent) {
+        final replyEvent =
+            foundReplyEvent ??
+            Event(
+              eventId: event.inReplyToEventId() ?? '\$fake_event_id',
+              content: {'msgtype': 'm.text', 'body': '...'},
+              senderId: event.senderId,
+              type: 'm.room.message',
+              room: event.room,
+              status: EventStatus.sent,
+              originServerTs: DateTime.now(),
+            );
+        return Padding(
+          padding: const EdgeInsets.only(left: 16, right: 16, top: 8),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: ReplyContent.borderRadius,
+            child: InkWell(
+              borderRadius: ReplyContent.borderRadius,
+              onTap: () => scrollToEventId(replyEvent.eventId),
+              child: AbsorbPointer(
+                child: ReplyContent(
+                  replyEvent,
+                  ownMessage: ownMessage,
+                  foregroundColor: onNetworkColor,
+                  timeline: timeline,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    // The message itself: its media, or its text.
+    Widget messageContent() => MessageContent(
+      displayEvent,
+      fromPendingMedia: fromPendingMedia,
+      noBubble: bareEmoji,
+      // With no bubble behind it, an
+      // emote's "*" before the emoji
+      // is drawn as text on the chat.
+      textColor: bareEmoji ? theme.colorScheme.onSurface : textColor,
+      linkColor: linkColor,
+      onInfoTab: onInfoTab,
+      borderRadius: borderRadius,
+      timeline: timeline,
+      selected: selected,
+      bigEmojis: bigEmojis,
+      captionBelow: captionBelow,
+      wordsBesideCard: wordsBesideCard,
+      cardLink: cardLink,
+    );
 
     final sentReactions = <String>{};
     if (singleSelected) {
@@ -1183,95 +1271,61 @@ class Message extends StatelessWidget {
                                                                         mainAxisSize:
                                                                             .min,
                                                                         // The caption
-                                                                        // bubble sits on
-                                                                        // the media's
-                                                                        // side.
+                                                                        // bubble, or the
+                                                                        // link cards,
+                                                                        // sit on the
+                                                                        // sender's side.
                                                                         crossAxisAlignment:
-                                                                            captionBelow &&
+                                                                            (captionBelow ||
+                                                                                    cardsBelow) &&
                                                                                 ownMessage
                                                                             ? CrossAxisAlignment.end
                                                                             : CrossAxisAlignment.start,
                                                                         children: <Widget>[
-                                                                          if (quotesReply)
-                                                                            ReplyEventBuilder(
-                                                                              event: event,
-                                                                              timeline: timeline,
-                                                                              builder:
-                                                                                  (
-                                                                                    context,
-                                                                                    foundReplyEvent,
-                                                                                  ) {
-                                                                                    final replyEvent =
-                                                                                        foundReplyEvent ??
-                                                                                        Event(
-                                                                                          eventId:
-                                                                                              event.inReplyToEventId() ??
-                                                                                              '\$fake_event_id',
-                                                                                          content: {
-                                                                                            'msgtype': 'm.text',
-                                                                                            'body': '...',
-                                                                                          },
-                                                                                          senderId: event.senderId,
-                                                                                          type: 'm.room.message',
-                                                                                          room: event.room,
-                                                                                          status: EventStatus.sent,
-                                                                                          originServerTs: DateTime.now(),
-                                                                                        );
-                                                                                    return Padding(
-                                                                                      padding: const EdgeInsets.only(
-                                                                                        left: 16,
-                                                                                        right: 16,
-                                                                                        top: 8,
-                                                                                      ),
-                                                                                      child: Material(
-                                                                                        color: Colors.transparent,
-                                                                                        borderRadius: ReplyContent.borderRadius,
-                                                                                        child: InkWell(
-                                                                                          borderRadius: ReplyContent.borderRadius,
-                                                                                          onTap: () => scrollToEventId(
-                                                                                            replyEvent.eventId,
-                                                                                          ),
-                                                                                          child: AbsorbPointer(
-                                                                                            child: ReplyContent(
-                                                                                              replyEvent,
-                                                                                              ownMessage: ownMessage,
-                                                                                              foregroundColor: onNetworkColor,
-                                                                                              timeline: timeline,
-                                                                                            ),
-                                                                                          ),
-                                                                                        ),
-                                                                                      ),
-                                                                                    );
-                                                                                  },
-                                                                            ),
-                                                                          MessageContent(
-                                                                            displayEvent,
-                                                                            fromPendingMedia:
-                                                                                fromPendingMedia,
-                                                                            noBubble:
-                                                                                bareEmoji,
-                                                                            // With no bubble behind it, an
-                                                                            // emote's "*" before the emoji
-                                                                            // is drawn as text on the chat.
-                                                                            textColor:
-                                                                                bareEmoji
-                                                                                ? theme.colorScheme.onSurface
-                                                                                : textColor,
-                                                                            linkColor:
-                                                                                linkColor,
-                                                                            onInfoTab:
-                                                                                onInfoTab,
-                                                                            borderRadius:
-                                                                                borderRadius,
-                                                                            timeline:
-                                                                                timeline,
-                                                                            selected:
-                                                                                selected,
-                                                                            bigEmojis:
-                                                                                bigEmojis,
-                                                                            captionBelow:
-                                                                                captionBelow,
-                                                                          ),
+                                                                          if (!cardsBelow) ...[
+                                                                            if (quotesReply)
+                                                                              replyQuote(),
+                                                                            messageContent(),
+                                                                          ] else ...[
+                                                                            if (quotesReply ||
+                                                                                hasWords)
+                                                                              DecoratedBox(
+                                                                                decoration: BoxDecoration(
+                                                                                  color: color,
+                                                                                  borderRadius: borderRadius,
+                                                                                ),
+                                                                                child: Column(
+                                                                                  mainAxisSize: .min,
+                                                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                                                  children: [
+                                                                                    if (quotesReply) replyQuote(),
+                                                                                    if (hasWords) messageContent(),
+                                                                                  ],
+                                                                                ),
+                                                                              ),
+                                                                            for (final (
+                                                                                  index,
+                                                                                  card,
+                                                                                )
+                                                                                in cards.indexed)
+                                                                              Padding(
+                                                                                padding: EdgeInsets.only(
+                                                                                  top:
+                                                                                      index >
+                                                                                              0 ||
+                                                                                          quotesReply ||
+                                                                                          hasWords
+                                                                                      ? 4
+                                                                                      : 0,
+                                                                                ),
+                                                                                child: LinkPreviewCard(
+                                                                                  preview: card,
+                                                                                  client: client,
+                                                                                  link: cardLink?.uri,
+                                                                                  borderRadius: borderRadius,
+                                                                                ),
+                                                                              ),
+                                                                          ],
                                                                           if (captionBelow)
                                                                             Padding(
                                                                               padding: const EdgeInsets.only(

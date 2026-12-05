@@ -14,6 +14,7 @@ import 'package:fluffychat/pages/chat/reaction_emoji_popover.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
 import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/feedback_cues.dart';
+import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/event_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/send_router.dart';
 import 'package:fluffychat/utils/message_effects.dart';
@@ -22,6 +23,7 @@ import 'package:fluffychat/utils/room_features.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -30,6 +32,7 @@ enum _MessageAction {
   thread,
   edit,
   copy,
+  copyLink,
   forward,
   pin,
   download,
@@ -131,6 +134,19 @@ Future<void> showMessageContextMenu(
   final selected = controller.selectedEvents.any(
     (e) => e.eventId == event.eventId,
   );
+  // The link in the message's own text, which shows as a card and is left
+  // out of the text beside it (see [textBesideCard]), so it gets a copy of
+  // its own.
+  final shown = timeline == null ? event : event.getDisplayEvent(timeline);
+  final link =
+      shown.type == EventTypes.Message &&
+          const {
+            MessageTypes.Text,
+            MessageTypes.Notice,
+            MessageTypes.Emote,
+          }.contains(shown.messageType)
+      ? firstLinkMatchIn(ownTextOf(shown))
+      : null;
 
   PopupMenuItem<Object> item(
     _MessageAction value,
@@ -205,6 +221,8 @@ Future<void> showMessageContextMenu(
               Icons.copy_outlined,
               l10n.copyToClipboard,
             ),
+            if (link != null)
+              item(_MessageAction.copyLink, Icons.link, l10n.copyLink),
             item(_MessageAction.forward, Icons.forward_outlined, l10n.forward),
             if (controller.canPinSelectedEvents)
               item(
@@ -299,6 +317,10 @@ Future<void> showMessageContextMenu(
         controller.editSelectedEventAction();
       case _MessageAction.copy:
         controller.copyEventsAction();
+      case _MessageAction.copyLink:
+        if (link != null) {
+          await Clipboard.setData(ClipboardData(text: link.text));
+        }
       case _MessageAction.forward:
         await controller.forwardEventsAction();
       case _MessageAction.pin:

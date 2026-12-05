@@ -75,17 +75,37 @@ void main() {
           supportedLocales: L10n.supportedLocales,
           home: Scaffold(
             body: Center(
-              child: MessageContent(
-                event,
-                timeline: Timeline(
-                  room: room,
-                  chunk: TimelineChunk(events: [event]),
-                ),
-                textColor: Colors.black,
-                linkColor: Colors.blue,
-                borderRadius: BorderRadius.zero,
-                selected: false,
-                bigEmojis: const {},
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MessageContent(
+                    event,
+                    timeline: Timeline(
+                      room: room,
+                      chunk: TimelineChunk(events: [event]),
+                    ),
+                    textColor: Colors.black,
+                    linkColor: Colors.blue,
+                    borderRadius: BorderRadius.zero,
+                    selected: false,
+                    bigEmojis: const {},
+                  ),
+                  // The cards [Message] lays out under the text.
+                  LinkCardsBuilder(
+                    event: event,
+                    builder: (context, cards) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final card in cards)
+                          LinkPreviewCard(
+                            preview: card,
+                            client: client,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -130,8 +150,8 @@ void main() {
     );
     expect(find.byType(LinkPreviewCard), findsOneWidget);
     expect(find.text('The story'), findsOneWidget);
-    expect(find.text('What happened next'), findsOneWidget);
-    expect(find.text('Example News'), findsOneWidget);
+    // The card's footer names the site by its address, as iMessage does.
+    expect(find.text('example.com'), findsOneWidget);
   });
 
   testWidgets('an empty bridge list shows no card', (tester) async {
@@ -301,7 +321,7 @@ void main() {
       // No space is kept for it: the title starts at the card's padding.
       final card = tester.getRect(inCard(find.byType(InkWell)));
       final title = tester.getRect(inCard(find.text('Metropolis')));
-      expect(title.left - card.left, 12);
+      expect(title.left - card.left, 14);
       expect(server.mediaRequests, ['download missing-favicon']);
     });
 

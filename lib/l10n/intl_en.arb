@@ -656,6 +656,10 @@
     "type": "String",
     "placeholders": {}
   },
+  "copyLink": "Copy link",
+  "@copyLink": {
+    "description": "Message menu item that copies the link in a message, which shows as a link card"
+  },
   "couldNotDecryptMessage": "Could not decrypt message: {error}",
   "@couldNotDecryptMessage": {
     "type": "String",

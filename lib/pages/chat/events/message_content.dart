@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/pages/chat/events/poll.dart';
 import 'package:fluffychat/pages/chat/events/video_player.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer.dart';
+import 'package:fluffychat/utils/link_preview.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/pending_media.dart';
 import 'package:fluffychat/utils/plain_mentions.dart';
@@ -25,7 +26,6 @@ import 'audio_player.dart';
 import 'cute_events.dart';
 import 'html_message.dart';
 import 'image_bubble.dart';
-import 'link_preview_card.dart';
 import 'map_bubble.dart';
 import 'message_download_content.dart';
 import 'sender_user_builder.dart';
@@ -54,6 +54,15 @@ class MessageContent extends StatelessWidget {
   /// message shows it in a bubble of its own (see [MediaCaption]).
   final bool captionBelow;
 
+  /// The text to show instead of the message's own, when its link shows as
+  /// a card beside it (see [textBesideCard]): its words without the link.
+  /// Null shows the text as sent.
+  final String? wordsBesideCard;
+
+  /// The link [wordsBesideCard] leaves out, for taking it out of a
+  /// formatted message's HTML too (see [htmlBesideCard]).
+  final LinkMatch? cardLink;
+
   /// The room a message's text keeps from the edges of its bubble.
   static const EdgeInsets textPadding = EdgeInsets.symmetric(
     horizontal: 16,
@@ -66,6 +75,8 @@ class MessageContent extends StatelessWidget {
     this.fromPendingMedia = false,
     this.captionBelow = false,
     this.noBubble = false,
+    this.wordsBesideCard,
+    this.cardLink,
     super.key,
     required this.timeline,
     required this.textColor,
@@ -260,15 +271,19 @@ class MessageContent extends StatelessWidget {
                 fontSize: fontSize,
               );
             }
-            var html = AppSettings.renderHtml.value && event.isRichMessage
-                ? effectBodyHtml(event, event.formattedText)
+            final words = wordsBesideCard;
+            final link = cardLink;
+            final richHtml = AppSettings.renderHtml.value && event.isRichMessage
+                ? words == null
+                      ? event.formattedText
+                      : link == null
+                      ? null
+                      : htmlBesideCard(event.formattedText, link)
+                : null;
+            var html = richHtml != null
+                ? effectBodyHtml(event, richHtml)
                 // Plain text shows its "@Name" mentions as mentions too.
-                : PlainMentions.htmlOf(
-                    event,
-                    event.calcUnlocalizedBody(
-                      hideReply: event.inReplyToEventId() != null,
-                    ),
-                  );
+                : PlainMentions.htmlOf(event, words ?? ownTextOf(event));
             if (event.messageType == MessageTypes.Emote) {
               html = '* $html';
             }
@@ -308,14 +323,7 @@ class MessageContent extends StatelessWidget {
                 child: text,
               );
             }
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                text,
-                LinkPreviews(event: event, textColor: textColor),
-              ],
-            );
+            return text;
         }
       case PollEventContent.startType:
         if (event.redacted) {

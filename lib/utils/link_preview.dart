@@ -144,9 +144,20 @@ List<LinkPreviewData>? bridgeLinkPreviews(Event event) {
 
 final _linkPattern = RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false);
 
+/// A link as written in a message: its [text] and where it sits in the
+/// text it was found in.
+class LinkMatch {
+  final String text;
+  final Uri uri;
+  final int start;
+  final int end;
+
+  const LinkMatch(this.text, this.uri, this.start, this.end);
+}
+
 /// The first http(s) link in [body], without the punctuation a sentence
 /// puts after it.
-Uri? firstLinkIn(String body) {
+LinkMatch? firstLinkMatchIn(String body) {
   for (final match in _linkPattern.allMatches(body)) {
     var link = match.group(0)!;
     while (link.isNotEmpty && '.,;:!?)]}'.contains(link[link.length - 1])) {
@@ -160,7 +171,63 @@ Uri? firstLinkIn(String body) {
       link = link.substring(0, link.length - 1);
     }
     final uri = Uri.tryParse(link);
-    if (uri != null && uri.host.isNotEmpty) return uri;
+    if (uri != null && uri.host.isNotEmpty) {
+      return LinkMatch(link, uri, match.start, match.start + link.length);
+    }
+  }
+  return null;
+}
+
+/// The first http(s) link in [body], as [firstLinkMatchIn] finds it.
+Uri? firstLinkIn(String body) => firstLinkMatchIn(body)?.uri;
+
+/// The text of [event] that is its own: a reply's body without the message
+/// it quotes, whose links are not this message's.
+String ownTextOf(Event event) =>
+    event.calcUnlocalizedBody(hideReply: event.inReplyToEventId() != null);
+
+/// [text] without [link] when the link opens or ends it, as a message
+/// whose link shows as a card says it: the words around the card. Empty
+/// when the link is all there is. A link in the middle of a sentence stays
+/// where it is, so the sentence still reads.
+String textBesideCard(String text, LinkMatch link) {
+  final before = text.substring(0, link.start).trim();
+  final after = text.substring(link.end).trim();
+  if (before.isEmpty) return after;
+  if (after.isEmpty) return before;
+  return text.trim();
+}
+
+/// [html] without the anchor for [link] when the anchor opens or ends it,
+/// as [textBesideCard] does for plain text; null when the anchor is not
+/// there, so the caller can fall back to the plain text.
+String? htmlBesideCard(String html, LinkMatch link) {
+  final escaped = RegExp.escape(link.text).replaceAll('&', '&(?:amp;)?');
+  final anchor = RegExp(
+    '<a\\s[^>]*href=["\']$escaped["\'][^>]*>.*?</a>',
+    caseSensitive: false,
+    dotAll: true,
+  );
+  final bare = RegExp(escaped);
+  // A reply's quote of the message it answers is not this message's text.
+  final trimmed = html
+      .replaceFirst(
+        RegExp(
+          '^\\s*<mx-reply>.*?</mx-reply>',
+          caseSensitive: false,
+          dotAll: true,
+        ),
+        '',
+      )
+      .trim();
+  for (final pattern in [anchor, bare]) {
+    final match = pattern.firstMatch(trimmed);
+    if (match == null) continue;
+    final before = trimmed.substring(0, match.start).trim();
+    final after = trimmed.substring(match.end).trim();
+    if (before.isEmpty) return after;
+    if (after.isEmpty) return before;
+    return trimmed;
   }
   return null;
 }
@@ -186,25 +253,51 @@ bool shouldFetchServerPreview(
 /// expires.
 final _serverPreviews = <String, Future<LinkPreviewData?>>{};
 
+/// The answers of [_serverPreviews] that have come, so a message scrolled
+/// back to is laid out with its card from its first frame.
+final _settledPreviews = <String, LinkPreviewData?>{};
+
+String _previewKey(Client client, Uri url) => '${client.userID}|$url';
+
 /// The homeserver's preview of [url], or null when it has none or the
 /// request fails (preview_url disabled, the page unreachable, no
 /// OpenGraph data). Never throws.
-Future<LinkPreviewData?> serverLinkPreview(Client client, Uri url) =>
-    _serverPreviews.putIfAbsent('${client.userID}|$url', () async {
-      try {
-        final preview = await client.getUrlPreview(url);
-        // The SDK lifts these two keys out of the other properties.
-        return LinkPreviewData.fromOpenGraph({
-          ...preview.additionalProperties,
-          if (preview.ogImage != null) 'og:image': preview.ogImage.toString(),
-          if (preview.matrixImageSize != null)
-            'matrix:image:size': preview.matrixImageSize,
-        }, fallbackUrl: url);
-      } catch (e) {
-        Logs().v('No link preview from the server for $url', e);
-        return null;
-      }
-    });
+Future<LinkPreviewData?> serverLinkPreview(Client client, Uri url) {
+  final key = _previewKey(client, url);
+  return _serverPreviews.putIfAbsent(key, () async {
+    LinkPreviewData? data;
+    try {
+      final preview = await client.getUrlPreview(url);
+      // The SDK lifts these two keys out of the other properties.
+      data = LinkPreviewData.fromOpenGraph({
+        ...preview.additionalProperties,
+        if (preview.ogImage != null) 'og:image': preview.ogImage.toString(),
+        if (preview.matrixImageSize != null)
+          'matrix:image:size': preview.matrixImageSize,
+      }, fallbackUrl: url);
+    } catch (e) {
+      Logs().v('No link preview from the server for $url', e);
+    }
+    _settledPreviews[key] = data;
+    return data;
+  });
+}
+
+/// What [serverLinkPreview] answered for [url], if it has: `settled` is
+/// false while the answer has not come or the link was never asked about.
+({bool settled, LinkPreviewData? preview}) settledServerLinkPreview(
+  Client client,
+  Uri url,
+) {
+  final key = _previewKey(client, url);
+  return (
+    settled: _settledPreviews.containsKey(key),
+    preview: _settledPreviews[key],
+  );
+}
 
 /// Forgets every cached server preview. For tests.
-void clearServerLinkPreviewCache() => _serverPreviews.clear();
+void clearServerLinkPreviewCache() {
+  _serverPreviews.clear();
+  _settledPreviews.clear();
+}
