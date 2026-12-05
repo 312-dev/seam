@@ -524,8 +524,14 @@ class ChatView extends StatelessWidget {
                                                     .colorScheme
                                                     .surfaceContainer
                                               : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(
-                                            32,
+                                          // Square at the bottom while the
+                                          // attachment panel meets the
+                                          // screen's edge.
+                                          borderRadius: BorderRadius.vertical(
+                                            top: const Radius.circular(32),
+                                            bottom: Radius.circular(
+                                              panelOpen ? 0 : 32,
+                                            ),
                                           ),
                                           child:
                                               controller.room.membership ==

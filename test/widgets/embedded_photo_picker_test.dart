@@ -369,8 +369,9 @@ void main() {
   for (final picker in [true, false]) {
     testWidgets(
       'edge to edge, ${picker ? 'the picker panel' : 'the button '
-                'panel'} runs to the bottom of the screen behind the gesture bar, its '
-      'content above it, and the closed composer keeps clear of it',
+                'panel'} runs to the bottom of the screen behind the gesture bar with '
+      'square corners there, ${picker ? 'the photos under it too' : 'its '
+                'buttons above it'}, and the closed composer keeps clear of it',
       (tester) async {
         supported = picker;
         final chat = await open(tester);
@@ -389,7 +390,24 @@ void main() {
         final content = picker
             ? find.byKey(const ValueKey('fake-picker'))
             : find.bySemanticsLabel('Gallery');
-        expect(tester.getRect(content).bottom, lessThanOrEqualTo(screen - 48));
+        expect(
+          tester.getRect(content).bottom,
+          picker ? screen : lessThanOrEqualTo(screen - 48),
+        );
+        // Nothing around the panel rounds off its bottom corners.
+        final clips = tester.widgetList<Material>(
+          find.ancestor(
+            of: panel,
+            matching: find.byWidgetPredicate(
+              (w) => w is Material && w.borderRadius != null,
+            ),
+          ),
+        );
+        for (final clip in clips) {
+          final radius = clip.borderRadius!.resolve(TextDirection.ltr);
+          expect(radius.bottomLeft, Radius.zero);
+          expect(radius.bottomRight, Radius.zero);
+        }
         chat.toggleAttachmentPanel();
         await settle(tester);
         expect(tester.getRect(attach).bottom, closedBottom);

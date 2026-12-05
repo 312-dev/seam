@@ -330,8 +330,9 @@ class _PickerPanel extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       width: double.infinity,
-      // Runs on behind the gesture bar or navigation buttons, which the
-      // SafeArea below keeps the content out of.
+      // Runs on behind the gesture bar or navigation buttons, and the photos
+      // with it, as under a keyboard: the system draws its handle or buttons
+      // over them and keeps the swipe up for itself.
       height:
           (expanded ? max(expandedHeight, height) : height) +
           MediaQuery.paddingOf(context).bottom,
@@ -339,6 +340,7 @@ class _PickerPanel extends StatelessWidget {
         color: theme.colorScheme.surfaceContainer,
         child: SafeArea(
           top: false,
+          bottom: false,
           child: Column(
             children: [
               // md.comp.sheet.bottom.docked.drag-handle: 32 by 4.
