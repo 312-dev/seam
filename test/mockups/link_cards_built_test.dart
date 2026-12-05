@@ -12,6 +12,7 @@
 //   incoming   the same from Sam, on the left
 //   youtube    a YouTube link before its play button is tapped
 //   playing    the same after the tap, with a stand-in for the player
+//   spotify    a Spotify track's strip before its play button is tapped
 //
 //   flutter test test/mockups/link_cards_built_test.dart
 
@@ -27,7 +28,7 @@ import '../pages/chat/link_cards_harness.dart';
 
 const _out = 'build/link_cards';
 
-enum _Frame { own, incoming, youtube, playing }
+enum _Frame { own, incoming, youtube, playing, spotify }
 
 void main() {
   late LinkCardClient client;
@@ -84,21 +85,18 @@ void main() {
   for (final brightness in Brightness.values) {
     for (final frame in _Frame.values) {
       testWidgets('${brightness.name} ${frame.name}', (tester) async {
-        final room = linkCardChat(
-          client,
-          '!built$run:x',
-          switch (frame) {
-            _Frame.own => [
-              (storyLink, true),
-              ('watch this lol $youTubeLink', true),
-            ],
-            _Frame.incoming => [
-              (storyLink, false),
-              ('this is wild $youTubeLink', false),
-            ],
-            _Frame.youtube || _Frame.playing => [(youTubeLink, true)],
-          },
-        );
+        final room = linkCardChat(client, '!built$run:x', switch (frame) {
+          _Frame.own => [
+            (storyLink, true),
+            ('watch this lol $youTubeLink', true),
+          ],
+          _Frame.incoming => [
+            (storyLink, false),
+            ('this is wild $youTubeLink', false),
+          ],
+          _Frame.youtube || _Frame.playing => [(youTubeLink, true)],
+          _Frame.spotify => [('this one', false), (spotifyLink, false)],
+        });
         const shot = ValueKey('shot');
         await pumpLinkCardChat(
           tester,

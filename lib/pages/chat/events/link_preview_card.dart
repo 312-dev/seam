@@ -331,7 +331,8 @@ extension on _LinkPreviewCardState {
     final height = embed.height!;
     final player = _player;
     final image = preview.image;
-    final artworkSize = height - 24;
+    // Room for two lines of title beside it in a card this narrow.
+    const artworkSize = 88.0;
     final title = preview.title ?? preview.description;
     final description = preview.title == null ? null : preview.description;
     final site = preview.siteName ?? preview.url.host;
