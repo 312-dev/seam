@@ -29,9 +29,10 @@
 //
 // In build/chat_categories/bundles/:
 //
-//   <theme>_bundles           Personal chats listed, and Updates, Offers,
-//                             Junk and older Codes each collapsed into one
-//                             row, placed by its newest message
+//   <theme>_bundles           Personal chats listed, and Updates, Codes,
+//                             Offers and Junk each collapsed into one row,
+//                             placed by its newest message; the Codes row
+//                             shows a fresh code with its Copy button
 //   <theme>_bundle_updates    the Updates bundle opened
 //   <theme>_bundles_mail_bar  bundles under the Mail-style bar
 //
@@ -46,6 +47,9 @@
 //   <theme>_settings_bundles_offers_off   the same with Offers off
 //   <theme>_bundles_offers_off            the chat list with Offers off: its
 //                                         chats are ordinary rows again
+//   <theme>_bundles_codes_later           10 minutes on: the Codes row is
+//                                         an ordinary row, no Copy button
+//   <theme>_bundle_codes                  the Codes list opened from its row
 //
 // The chat list, its header, pinned row and chat rows are the real widgets.
 // A category is stood in for by a tag on each chat (u.Personal and so on),
@@ -64,6 +68,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
+import 'package:fluffychat/utils/one_time_code.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/settings_list.dart';
@@ -125,6 +130,7 @@ typedef _Chat = ({
   bool pinned,
   bool group,
   String? speaker,
+  String? brand,
 });
 
 _Chat _c(
@@ -139,6 +145,7 @@ _Chat _c(
   bool pinned = false,
   bool group = false,
   String? speaker,
+  String? brand,
 }) => (
   id: id,
   name: name,
@@ -151,52 +158,79 @@ _Chat _c(
   pinned: pinned,
   group: group,
   speaker: speaker,
+  brand: brand,
+);
+
+/// The people in the mockups: fictional, common US names, kept in one
+/// place so they can follow the shared list the store listings use.
+const _people = (
+  pinned: 'Emily Carter',
+  traveller: 'Jake Miller',
+  hiker: 'Megan Hayes',
+  reader: 'Ryan Parker',
+  climber: 'Lauren',
+  parent: 'Mom',
+);
+
+/// The businesses: invented names, and short codes in the 555xx block
+/// (no US short code range is set aside for fiction, so these are picked
+/// to read as made up, like 555 phone numbers).
+const _brands = (
+  bank: 'Quillfield Bank',
+  pharmacy: 'Brindlewood Pharmacy',
+  store: 'Larkspur Home',
+  grocer: 'Pantryhop',
+  insurer: 'Wexmoor Health',
+  parking: 'Curbly',
+  dentist: 'Fernhill Dental',
+  app: 'Tandemly',
+  gym: 'Kettleridge Fitness',
 );
 
 final _chats = <_Chat>[
-  _c('!maya:x', 'Maya Okafor', '@imessage_tel=3a+13125550101:x', 'iMessage', [
+  _c('!emily:x', _people.pinned, '@imessage_tel=3a+13125550101:x', 'iMessage', [
     'want to grab dinner thursday?',
     'yes! the ramen place?',
     'perfect, 7pm. I will book it',
   ], 3, _Category.personal, unread: 1, pinned: true),
-  _c('!theo:x', 'Theo Brennan', '@whatsapp_13125550102:x', 'WhatsApp', [
+  _c('!jake:x', _people.traveller, '@whatsapp_13125550102:x', 'WhatsApp', [
     'landing at 6:10',
     'I will be at arrivals',
   ], 70, _Category.personal, pinned: true),
   _c('!fam:x', 'Family', '@imessage_tel=3a+13125550103:x', 'iMessage', [
     'who is bringing the pie on sunday?',
-  ], 95, _Category.personal, pinned: true, group: true, speaker: 'Mom'),
-  _c('!otp:x', '72975', '@gmessages_tel=3a72975:x', 'Google Messages', [
-    'Your First Lakes Bank code is 482913. It expires in 10 minutes. '
+  ], 95, _Category.personal, pinned: true, group: true, speaker: _people.parent),
+  _c('!otp:x', '55501', '@gmessages_tel=3a55501:x', 'Google Messages', [
+    'Your ${_brands.bank} code is 482913. It expires in 10 minutes. '
         'Do not share it.',
-  ], 1, _Category.codes, unread: 1),
-  _c('!priya:x', 'Priya Raman', '@signal_7f3a:x', 'Signal', [
+  ], 1, _Category.codes, unread: 1, brand: _brands.bank),
+  _c('!megan:x', _people.hiker, '@signal_7f3a:x', 'Signal', [
     'sent you the photos from the hike',
   ], 12, _Category.personal, unread: 2),
-  _c('!rx:x', '22395', '@gmessages_tel=3a22395:x', 'Google Messages', [
-    'Lakeview Pharmacy: Your prescription is ready for pickup at '
+  _c('!rx:x', '55502', '@gmessages_tel=3a55502:x', 'Google Messages', [
+    '${_brands.pharmacy}: Your prescription is ready for pickup at '
         '4120 N Broadway. Reply STOP to opt out.',
   ], 25, _Category.updates, unread: 1),
-  _c('!ups:x', '69877', '@gmessages_tel=3a69877:x', 'Google Messages', [
-    'Your package from Hearth & Home arrives today by 8pm. '
+  _c('!ship:x', '55503', '@gmessages_tel=3a55503:x', 'Google Messages', [
+    'Your package from ${_brands.store} arrives today by 8pm. '
         'Track: trk.example/1Z99',
   ], 41, _Category.updates, unread: 1),
   _c('!climb:x', 'Climbing crew', '@whatsapp_13125550104:x', 'WhatsApp', [
     'gym at 6 tomorrow?',
     'in',
     'same, see you there',
-  ], 55, _Category.personal, group: true, speaker: 'Ava'),
-  _c('!promo:x', '88202', '@gmessages_tel=3a88202:x', 'Google Messages', [
-    'FreshCart: 30% off your next order this weekend with code SAVE30. '
-        'Reply STOP to end',
+  ], 55, _Category.personal, group: true, speaker: _people.climber),
+  _c('!promo:x', '55504', '@gmessages_tel=3a55504:x', 'Google Messages', [
+    '${_brands.grocer}: 30% off your next order this weekend with code '
+        'SAVE30. Reply STOP to end',
   ], 130, _Category.offers, unread: 1),
-  _c('!claim:x', '48921', '@gmessages_tel=3a48921:x', 'Google Messages', [
-    'Northshore Health: Your claim(s) have been processed. '
-        'Details at nshealth.example/c',
+  _c('!claim:x', '55505', '@gmessages_tel=3a55505:x', 'Google Messages', [
+    '${_brands.insurer}: Your claim(s) have been processed. '
+        'Details at wexmoor.example/c',
   ], 190, _Category.updates),
-  _c('!park:x', 'ParkSpot', '@gmessages_ParkSpot:x', 'Google Messages', [
-    'ParkSpot: Thanks for parking at Wacker Garage. Total \$14.00. '
-        'Receipt: pkspt.example/r/8KQ2',
+  _c('!park:x', _brands.parking, '@gmessages_Curbly:x', 'Google Messages', [
+    '${_brands.parking}: Thanks for parking at Wacker Garage. Total '
+        '\$14.00. Receipt: curbly.example/r/8KQ2',
   ], 300, _Category.updates),
   _c(
     '!dent:x',
@@ -204,30 +238,30 @@ final _chats = <_Chat>[
     '@gmessages_tel=3a+17735550142:x',
     'Google Messages',
     [
-      'Hi, this is Northside Dental confirming your cleaning Tue Dec 9 at '
-          '3:30pm. Reply C to confirm.',
+      'Hi, this is ${_brands.dentist} confirming your cleaning Tue Dec 9 '
+          'at 3:30pm. Reply C to confirm.',
     ],
     420,
     _Category.updates,
   ),
-  _c('!jonah:x', 'Jonah Weiss', '@signal_9b21:x', 'Signal', [
+  _c('!ryan:x', _people.reader, '@signal_9b21:x', 'Signal', [
     'did you finish the book?',
     'two chapters left, no spoilers',
   ], 1300, _Category.personal),
-  _c('!gcode:x', 'Google', '@gmessages_Google:x', 'Google Messages', [
-    'G-582014 is your Google verification code.',
-  ], 600, _Category.codes),
+  _c('!appcode:x', _brands.app, '@gmessages_Tandemly:x', 'Google Messages', [
+    'Your ${_brands.app} verification code is 582014.',
+  ], 600, _Category.codes, brand: _brands.app),
   _c('!toll:x', '+12095550133', '@gmessages_tel=3a+12095550133:x',
       'Google Messages', [
-    'E-ZPass: You have an unpaid toll of \$4.15. Pay now to avoid a \$50 '
-        'fee: ezpass-pay.example',
+    'State Toll Services: You have an unpaid toll of \$4.15. Pay now to '
+        'avoid a \$50 fee: toll-pay.example',
   ], 200, _Category.junk, unread: 1),
   _c('!linda:x', '+14085550111', '@gmessages_tel=3a+14085550111:x',
       'Google Messages', [
     'Hi Linda, are we still on for golf this Saturday?',
   ], 900, _Category.junk, unread: 1),
-  _c('!gym:x', '45678', '@gmessages_tel=3a45678:x', 'Google Messages', [
-    'Brightline Fitness: Your first month free when you join by Sunday! '
+  _c('!gym:x', '55506', '@gmessages_tel=3a55506:x', 'Google Messages', [
+    '${_brands.gym}: Your first month free when you join by Sunday! '
         'Msg&data rates may apply. Reply STOP to opt out',
   ], 1700, _Category.offers),
 ];
@@ -356,12 +390,18 @@ void main() {
     return image;
   }
 
-  /// Collapses Updates, Offers, Junk and the older Codes into one row each, as
+  /// Collapses Updates, Codes, Offers and Junk into one row each, as
   /// bundle rooms standing in for the rows a build would draw: named for
   /// the category, its icon as the avatar, the newest message with its
   /// sender as the preview, and the unread chats inside as the count. The
-  /// chats they hold leave the list. A code under 10 minutes old stays out
-  /// of its bundle, as its own row with its Copy button.
+  /// chats they hold leave the list.
+  ///
+  /// There is only ever one Codes row. While its newest code is under 10
+  /// minutes old the row shows the sender and the code, with the Copy
+  /// button; tapping the row opens the Codes list. With [codesLater] it is
+  /// 10 minutes on: the Copy button is gone (here the row is read, which is
+  /// what hides the button in the list as built) and the preview is the
+  /// message as sent.
   ///
   /// The categories in [off] are switched off in settings: their chats stay
   /// in the list as ordinary rows.
@@ -369,6 +409,7 @@ void main() {
     WidgetTester tester,
     Brightness brightness, {
     Set<_Category> off = const {},
+    bool codesLater = false,
   }) async {
     final now = DateTime(2026, 12, 4, 9, 41);
     final media = <String, Uint8List>{};
@@ -386,7 +427,6 @@ void main() {
       media[mediaId] = img.encodePng(icon);
       final inside = _chats
           .where((c) => c.category == category)
-          .where((c) => category != _Category.codes || c.minutesAgo >= 10)
           .toList();
       if (inside.isEmpty) continue;
       final newest = inside.reduce(
@@ -409,17 +449,29 @@ void main() {
       room.setState(
         StrippedStateEvent(
           type: EventTypes.RoomMember,
-          content: {'membership': 'join', 'displayname': newest.name},
+          content: {
+            'membership': 'join',
+            'displayname': newest.brand ?? newest.name,
+          },
           senderId: newest.ghost,
           stateKey: newest.ghost,
         ),
       );
+      final codes = category == _Category.codes;
+      final fresh = codes && !codesLater && newest.minutesAgo < 10;
       room.setMessages(
-        [newest.messages.last],
+        [
+          if (fresh)
+            'Code ${findOneTimeCode(newest.messages.last)}'
+          else
+            newest.messages.last,
+        ],
         partner: newest.ghost,
         end: now.subtract(Duration(minutes: newest.minutesAgo)),
       );
-      room.notificationCount = inside.where((c) => c.unread > 0).length;
+      room.notificationCount = codes && codesLater
+          ? 0
+          : inside.where((c) => c.unread > 0).length;
     }
     // The list keeps the client's order, newest first as a sync leaves it,
     // so each bundle takes the place of its newest message.
@@ -438,10 +490,13 @@ void main() {
     double width = _width,
     _Category? category,
     bool bundled = false,
+    bool codesLater = false,
     Set<_Category> off = const {},
     Future<void> Function(BuildContext context)? then,
   }) async {
-    if (bundled) await bundle(tester, brightness, off: off);
+    if (bundled) {
+      await bundle(tester, brightness, off: off, codesLater: codesLater);
+    }
     setSize(tester, height, width: width);
     debugDisableShadows = false;
     final prefs = await SharedPreferences.getInstance();
@@ -700,6 +755,25 @@ void main() {
           const _BundleSettings(off: {_Category.offers}),
         ),
       );
+    });
+
+    testWidgets('$theme codes 10 minutes later', (tester) async {
+      save(
+        'final/${theme}_bundles_codes_later',
+        await list(tester, brightness, bundled: true, codesLater: true),
+      );
+    });
+
+    testWidgets('$theme codes opened', (tester) async {
+      final header = await strip(
+        tester,
+        brightness,
+        _header,
+        const _BundleHeader(_Category.codes),
+      );
+      final codes = await list(tester, brightness, category: _Category.codes);
+      img.compositeImage(codes, header);
+      save('final/${theme}_bundle_codes', codes);
     });
 
     testWidgets('$theme bundles with offers off', (tester) async {
@@ -1353,13 +1427,13 @@ Future<void> _showMoveSheet(BuildContext context) => showModalBottomSheet<void>(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
-            child: Text('Move 48921 to', style: theme.textTheme.titleLarge),
+            child: Text('Move 55505 to', style: theme.textTheme.titleLarge),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
               'Sorted as Updates because it is a short code with a claim '
-              'notice. Future messages from 48921 follow your choice.',
+              'notice. Future messages from 55505 follow your choice.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
