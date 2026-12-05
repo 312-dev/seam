@@ -117,9 +117,9 @@ RelativeRect networkMenuPosition(
 /// the others are shown faded, with a line saying why. With
 /// [offerAddNetwork] a divider and "Add network", the dashed plus that joins
 /// another chat to this one, end the menu; picking it returns
-/// [addNetworkChoice]. A [selectedFooter] is a third line in the selected
-/// network's row, [selectedFooterHeight] high, such as the address an
-/// iMessage chat sends from (see `SendFromLine`).
+/// [addNetworkChoice]. A [sendFrom] entry, the address an iMessage direct
+/// chat sends from (see `SendFromMenuEntry`), is nested right under the
+/// selected network's row.
 Future<String?> showMergedNetworkMenu(
   BuildContext anchorContext, {
   required List<MergedNetwork> networks,
@@ -127,36 +127,32 @@ Future<String?> showMergedNetworkMenu(
   String? defaultRoomId,
   bool locked = false,
   bool offerAddNetwork = false,
-  Widget? selectedFooter,
-  double selectedFooterHeight = 0,
+  PopupMenuEntry<String>? sendFrom,
 }) {
   final l10n = L10n.of(anchorContext);
   final theme = Theme.of(anchorContext);
-  final menuHeight =
-      MenuRows.menuHeight(
-        (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0),
-        twoLineRows: networks.length,
-        dividers: offerAddNetwork ? 1 : 0,
-      ) +
-      (selectedFooter != null ? selectedFooterHeight : 0);
+  final menuHeight = MenuRows.menuHeight(
+    (locked ? 1 : 0) + (offerAddNetwork ? 1 : 0) + (sendFrom != null ? 1 : 0),
+    twoLineRows: networks.length,
+    dividers: offerAddNetwork ? 1 : 0,
+  );
   final secondLine = theme.textTheme.bodySmall?.copyWith(
     color: theme.colorScheme.onSurfaceVariant,
   );
   return showMenu<String>(
     context: anchorContext,
-    // Leaves focus where it is, so opening the menu from the composer does
-    // not close the keyboard.
-    requestFocus: false,
+    // With a keyboard, as on desktop, focus moves into the menu so its
+    // arrows work; on a phone it stays where it is, so opening the menu
+    // from the composer does not close the keyboard.
+    requestFocus: MenuRows.forPointer,
     position: networkMenuPosition(anchorContext, menuHeight),
     constraints: const BoxConstraints(minWidth: 112, maxWidth: 280),
     items: [
-      for (final network in networks)
+      for (final network in networks) ...[
         PopupMenuItem(
           key: ValueKey('network-${network.room.id}'),
           value: network.room.id,
-          height: network.room.id == selectedRoomId && selectedFooter != null
-              ? MenuRows.threeLineHeight(selectedFooterHeight)
-              : MenuRows.twoLineHeight,
+          height: MenuRows.twoLineHeight,
           padding: MenuRows.padding,
           enabled: !locked || network.room.id == selectedRoomId,
           child: MenuRowContent(
@@ -170,7 +166,6 @@ Future<String?> showMergedNetworkMenu(
               if (networks.length > 1 && network.room.id == defaultRoomId)
                 l10n.defaultNetwork,
             ].join(' · '),
-            footer: network.room.id == selectedRoomId ? selectedFooter : null,
             // Keeps every row the same width whether or not it is checked.
             trailing: SizedBox(
               width: 24,
@@ -184,6 +179,8 @@ Future<String?> showMergedNetworkMenu(
             ),
           ),
         ),
+        if (sendFrom != null && network.room.id == selectedRoomId) sendFrom,
+      ],
       if (locked)
         PopupMenuItem(
           enabled: false,

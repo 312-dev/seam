@@ -4,9 +4,9 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-// Renders the iMessage send-from address as built, the "From" line with
-// its Edit button in the network menu's selected iMessage row, the
-// dropdown Edit opens, and the address warning, on the real chat page and
+// Renders the iMessage send-from address as built, the From item nested
+// under the network menu's selected iMessage row, the submenu of addresses
+// it opens, and the address warning, on the real chat page and
 // theme, opened by tapping as a person would, to build/send_from/. The
 // bridge's state follows its contract v1 (net.graysons.imessage.handles),
 // served as a state event or as the endpoint's answer by a fake HTTP
@@ -17,12 +17,14 @@
 // <size>_<brightness>_sheet.png with every frame side by side:
 //
 //   addressed  Sam wrote to the phone number, which replies come from
-//   dropdown   Edit tapped: Automatic checked, then each address
+//   submenu    the From item tapped: on a phone a page in the menu's place
+//              with a back row, on desktop a cascade beside the menu;
+//              Automatic checked, then each address
 //   chosen     the email, last used on the user's iPhone or Mac
 //   warning    then send pressed: the address warning
-//   sms        an SMS chat: its address, no Edit
+//   sms        an SMS chat: its address, disabled, no chevron
 //   checking   no state event, the bridge not yet answered
-//   group      a group: no From line
+//   group      a group: no From item
 //
 //   flutter test test/mockups/send_from_test.dart
 
@@ -85,7 +87,7 @@ Map<String, Object?> _v1({
 /// The state event of each frame's chat; null: none yet.
 final Map<String, Map<String, Object?>?> _states = {
   'addressed': _v1(),
-  'dropdown': _v1(),
+  'submenu': _v1(),
   'chosen': _v1(
     sendFrom: _emailHandle,
     reason: 'chosen',
@@ -112,7 +114,7 @@ final Map<String, Map<String, Object?>?> _states = {
 
 const _frames = [
   'addressed',
-  'dropdown',
+  'submenu',
   'chosen',
   'warning',
   'sms',
@@ -365,9 +367,9 @@ void main() {
       await tester.tap(find.byKey(const Key('send_button')));
     } else {
       await tester.tap(find.byKey(const ValueKey('network-menu-button')));
-      if (frame == 'dropdown') {
+      if (frame == 'submenu') {
         await settle(tester);
-        await tester.tap(find.byKey(const ValueKey('send-from-edit')));
+        await tester.tap(find.byKey(const ValueKey('send-from-item')));
       }
     }
     await settle(tester);

@@ -314,25 +314,38 @@ composer keeps the message.
   address, or no answer shows a snackbar and sends nothing.
 - Send from (`lib/pages/chat/send_from_menu.dart`): in an iMessage direct
   chat (`isIMessageDirectChat`: one-to-one, its ghost an `@imessage_` one)
-  the network menu's checked iMessage row has a third line, "From (404)
-  555-0112" (`SendFromLine`), with a compact "Edit" text button at its end.
-  Why it sends from there is the line's tooltip and part of its semantics
-  label, not shown: "The number Sal wrote to" (or "The address" for an
-  email), "Chosen on your iPhone or Mac", "You chose this" or "Your
-  default address". With no state event yet (a direct chat gets one on the
-  first change or the first message sent from Matrix) it asks the bridge as
-  the menu opens, `GET` on the same path, reading "From: checking…" until
-  it answers and "From: not known yet" when it cannot tell (the reason in
-  the tooltip); the answer stands until a state event comes. Edit opens a
-  dropdown under it: "Automatic" (the address the person writes to), then
-  each of the user's addresses (`available`) with a phone or mail icon, the
-  current choice checked. A pick sends the `PUT` with that address, or
-  `null` for Automatic, with a small progress ring in Edit's place, and the
-  line follows; the network menu stays open. A failure shows "Couldn't
-  change the address: ...", and after a 409 the bridge is asked again, so
-  Edit goes. An SMS chat shows its address without Edit ("SMS chats can't
-  change this" in the tooltip); a group has no line and asks nothing,
-  since a group always sends from the account's address.
+  the network menu has a From item (`SendFromMenuEntry`) of its own right
+  under the checked iMessage row, nested under it: "From (404) 555-0112"
+  lined up with the network's name, a "↳" (`subdirectory_arrow_right`) in
+  the logo's place, and a chevron at its end. It is a normal menu row, 48
+  dp on a phone and 44 dp with a mouse, and does one thing, opening the
+  submenu of addresses, as Material 3 asks of a menu item; the iMessage row
+  itself only picks the network. Why it sends from there is the item's
+  tooltip and part of its semantics label, not shown: "The number Sal
+  wrote to" (or "The address" for an email), "Chosen on your iPhone or
+  Mac", "You chose this" or "Your default address". With no state event
+  yet (a direct chat gets one on the first change or the first message
+  sent from Matrix) it asks the bridge as the menu opens, `GET` on the
+  same path, reading "From: checking…" until it answers and "From: not
+  known yet" when it cannot tell (the reason in the tooltip), disabled in
+  both; the answer stands until a state event comes. The submenu lists
+  "Automatic" (the address the person writes to), then each of the user's
+  addresses (`available`) with a phone or mail icon, the current choice
+  checked. In a window 600 dp wide or more (Material 3's medium width)
+  with room beside the menu it cascades there, its first row level with
+  the item, to the menu's left when it fits and else its right; narrower,
+  as on a phone, it takes the menu's place, opening where the menu did
+  with a "‹ From" back row first. The right arrow opens it from the item
+  (the left in a right-to-left language); the left arrow or Escape closes
+  it. A pick sends the `PUT` with that address, or `null` for Automatic,
+  and returns to the network menu, still open, the item showing a
+  progress ring in the chevron's place until the bridge answers and then
+  the new address (`SendFromController`, kept by the network button so a
+  switch outlives the menu closing). A failure shows "Couldn't change the
+  address: ...", and after a 409 the bridge is asked again, so the item
+  turns disabled. An SMS chat shows its address disabled, with no chevron
+  ("SMS chats can't change this" in the tooltip); a group has no item and
+  asks nothing, since a group always sends from the account's address.
 - Asked from the chat's send (text, attachments, keyboard-inserted GIFs,
   effects), voice messages, stickers, and New chat's send. Never asked,
   so never held up: a reply from a notification (Android, which Android
@@ -1174,9 +1187,9 @@ The share sheet:
   reaches there (the phone number, email address or name Chat details
   shows, or a group's number of people), the current one checked and the
   contact's default marked "Default", the checked one, when it is an
-  iMessage direct chat, with a third line saying the user's address it
-  sends from and an Edit button (see "Send from" under "Send warnings");
-  then "Add network", which opens the sheet to join another chat. Picking a network switches to it, keeps it
+  iMessage direct chat, with a From item nested under it saying the
+  user's address it sends from, which opens a submenu to switch it (see
+  "Send from" under "Send warnings"); then "Add network", which opens the sheet to join another chat. Picking a network switches to it, keeps it
   as the contact's network, and counts as chosen on purpose for the
   network warning (see "Send warnings"). With exactly two networks a long
   press flips straight to the other one, with a selection tick
