@@ -437,8 +437,9 @@ merged. A group with two chats on the same network is skipped whatever it
 matched on, because that is a duplicate room from the bridge rather than one
 person on two networks.
 
-Two chats land in one group when they share the primary identifier or the
-name. The name is needed because bridges expose different things: one puts
+Two chats land in one group when they share the primary identifier, any
+other phone number or email address the chat is known by (a bridge can
+list several, such as every address on a contact card), or the name. The name is needed because bridges expose different things: one puts
 the number in the user ID, another shows only the contact's name. A group
 that shares a phone number or email is a strong suggestion; one that shares
 only a name is weak, since two people can share a name. Both are offered in
@@ -610,8 +611,9 @@ pass.
 - Which chats are suggested, and which selected chats may merge, is
   decided in one place
   (`lib/utils/merged_contacts/merge_rules.dart`): a one-to-one conversation
-  takes one-to-one chats with the same phone number, a group takes group
-  chats with the same name, never both kinds, and either way only on a
+  takes one-to-one chats sharing any phone number or email address (from
+  the user ID, the bridge's `com.beeper.bridge.identifiers` profile field or
+  the chat's name), a group takes group chats with the same name, never both kinds, and either way only on a
   network the conversation does not span yet. `mergeCandidateTest` tells
   which chats qualify for one conversation; `canMergeTogether` checks a set
   of selected chats, treating a selected contact as its rooms and merging

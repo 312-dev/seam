@@ -22,6 +22,11 @@ class SuggesterChat {
   /// none.
   final ContactIdentifier? identifier;
 
+  /// Every phone number and email address the chat is known by
+  /// ([MergeSuggestionService.identifiersOf]), [identifier] among them.
+  /// Matched as well, so two chats sharing a secondary address are grouped.
+  final Set<ContactIdentifier> identifiers;
+
   /// The chat's display name as a name identifier, or null. Matched in
   /// addition to [identifier], because bridges expose different things: one
   /// puts the phone number in the user ID while another shows only the
@@ -41,6 +46,7 @@ class SuggesterChat {
     required this.roomId,
     this.networkId,
     this.identifier,
+    this.identifiers = const {},
     this.name,
     this.contactId,
     this.named = true,
@@ -110,8 +116,8 @@ Set<String> dismissedPairKeysFromJson(Object? json) {
 ///
 /// Unnamed chats ([SuggesterChat.named] false) are left out before grouping.
 /// Two chats belong to the same group when they share
-/// [SuggesterChat.identifier] or [SuggesterChat.name], directly or through a
-/// third chat. [MergeSuggestion.matchedOn] is a phone or email shared by at
+/// [SuggesterChat.identifier], any of [SuggesterChat.identifiers] or
+/// [SuggesterChat.name], directly or through a third chat. [MergeSuggestion.matchedOn] is a phone or email shared by at
 /// least two of the group when there is one, otherwise the shared name.
 /// A group becomes a suggestion when:
 /// - it has at least two rooms, not all already in the same contact;
@@ -144,11 +150,15 @@ List<MergeSuggestion> suggestMerges(
   // Keyed by room ID so a room listed twice is counted once.
   final byRoom = <String, SuggesterChat>{
     for (final chat in chats)
-      if (chat.named && (chat.identifier != null || chat.name != null))
+      if (chat.named &&
+          (chat.identifier != null ||
+              chat.identifiers.isNotEmpty ||
+              chat.name != null))
         chat.roomId: chat,
   };
   Set<ContactIdentifier> keysOf(SuggesterChat chat) => {
     if (chat.identifier != null) chat.identifier!,
+    ...chat.identifiers,
     if (chat.name != null) chat.name!,
   };
 

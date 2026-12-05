@@ -219,6 +219,7 @@ class MergeSuggestionService {
             displayName: displayName,
             defaultRegion: region,
           ),
+          identifiers: identifiersOf(room),
           name: _nameIdentifier(displayName),
           contactId: store.contactForRoom(room.id)?.id,
           named: isContactName(displayName),

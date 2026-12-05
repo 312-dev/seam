@@ -11,11 +11,13 @@ import 'package:matrix/matrix.dart';
 /// Tells whether a chat may be merged into the conversation made of
 /// [current] (one room, or the rooms of a merged contact).
 ///
-/// A one-to-one conversation takes one-to-one chats whose other person has
-/// the same phone number; a shared name alone does not count. A group
-/// conversation takes group chats with the same name. Either way the chat
-/// must be joined and on a network the conversation does not span yet,
-/// since a merged conversation holds one room per network.
+/// A one-to-one conversation takes one-to-one chats whose other person
+/// shares a phone number or email address with it (any of those
+/// [MergeSuggestionService.identifiersOf] finds); a shared name alone does
+/// not count. A group conversation takes group chats with the same name.
+/// Either way the chat must be joined and on a network the conversation
+/// does not span yet, since a merged conversation holds one room per
+/// network.
 ///
 /// [spaces] is [spacesByChild] of [client], for callers that already have it.
 bool Function(Room room) mergeCandidateTest(
@@ -29,17 +31,20 @@ bool Function(Room room) mergeCandidateTest(
   final networks = {for (final room in current) spaceOf[room.id]?.id};
   final isGroup = current.first.isGroupChat;
 
-  String? Function(Room room) keyOf;
+  Set<String> Function(Room room) keysOf;
   if (isGroup) {
-    keyOf = (room) {
+    keysOf = (room) {
       final name = normalizeName(room.chatDisplayname());
-      return name.isEmpty ? null : name;
+      return name.isEmpty ? const {} : {name};
     };
   } else {
     final service = MergeSuggestionService.forClient(client);
-    keyOf = (room) => service.phoneOf(room)?.value;
+    keysOf = (room) => {
+      for (final identifier in service.identifiersOf(room))
+        '${identifier.type.name}:${identifier.value}',
+    };
   }
-  final keys = {for (final room in current) ?keyOf(room)};
+  final keys = {for (final room in current) ...keysOf(room)};
   if (keys.isEmpty) return (_) => false;
 
   return (room) =>
@@ -48,7 +53,7 @@ bool Function(Room room) mergeCandidateTest(
       !currentIds.contains(room.id) &&
       spaceOf[room.id] != null &&
       !networks.contains(spaceOf[room.id]!.id) &&
-      keys.contains(keyOf(room));
+      keysOf(room).any(keys.contains);
 }
 
 /// Whether the chats in [chats] can be merged into one conversation. Each
@@ -59,7 +64,8 @@ bool Function(Room room) mergeCandidateTest(
 /// conversation the others join, and each further room must pass
 /// [mergeCandidateTest] against everything taken in before it. So the rules
 /// are those of adding chats to a conversation one by one: one-to-one chats
-/// with the same phone number or groups with the same name, never both
+/// sharing a phone number or email address, or groups with the same name,
+/// never both
 /// kinds, and no two rooms on the same network.
 bool canMergeTogether(Client client, List<List<Room>> chats) {
   if (chats.length < 2) return false;

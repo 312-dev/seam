@@ -22,16 +22,36 @@ SuggesterChat _chat(
   String? contact,
   bool named = true,
   ContactIdentifier? name,
+  Set<ContactIdentifier> all = const {},
 }) => SuggesterChat(
   roomId: roomId,
   networkId: network,
   identifier: id,
+  identifiers: all,
   name: name,
   contactId: contact,
   named: named,
 );
 
 void main() {
+  test('a phone or email beyond the primary identifier still matches', () {
+    // The email chat's primary identifier is the phone number on the
+    // contact card; the iMessage chat is keyed on the same person's email.
+    final result = suggestMerges([
+      _chat(
+        '!email',
+        network: '!email-space',
+        id: _phone,
+        all: {_phone, _email},
+      ),
+      _chat('!im', network: _imessage, id: _email, all: {_email}),
+    ]);
+    expect(result, hasLength(1));
+    expect(result.single.roomIds, ['!email', '!im']);
+    expect(result.single.matchedOn, _email);
+    expect(result.single.strong, isTrue);
+  });
+
   test('strong phone match across iMessage and Google Messages', () {
     final result = suggestMerges([
       _chat('!b', network: _gmessages, id: _phone),
