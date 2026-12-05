@@ -31,8 +31,17 @@ import UniformTypeIdentifiers
 /// made from the copy once it is there, or null. `cancel` takes `id` and
 /// stops that copy, or deletes a finished one. Copies are also deleted at
 /// the next start of the app.
+///
+/// `capture`, for lib/utils/combined_camera.dart, opens Apple's camera with
+/// its own Photo and Video switcher (UIImagePickerController) and answers a
+/// map with the `path`, `mimeType` and `name` of what was taken, saved under
+/// `Library/Caches/picked/camera-<uuid>/` and deleted with the copies at the
+/// next start; null when the user cancels. It answers `no_camera` on a
+/// device without one, `no_activity` with no window to present from, and
+/// `capture_failed` when what was taken cannot be saved.
 final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
-  UIAdaptivePresentationControllerDelegate
+  UIAdaptivePresentationControllerDelegate, UIImagePickerControllerDelegate,
+  UINavigationControllerDelegate
 {
   static let shared = MediaPickerChannel()
 
@@ -40,6 +49,7 @@ final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
 
   private var channel: FlutterMethodChannel?
   private var pendingPick: FlutterResult?
+  private var pendingCapture: FlutterResult?
   private weak var picker: PHPickerViewController?
   /// Every picked item until Dart cancels or releases it. Main queue only.
   private var items: [String: Item] = [:]
@@ -66,6 +76,8 @@ final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
     switch call.method {
     case "pick":
       pick(result)
+    case "capture":
+      capture(result)
     case "takeLost":
       result([])
     case "thumbnail":
@@ -170,6 +182,93 @@ final class MediaPickerChannel: NSObject, PHPickerViewControllerDelegate,
     }
     return top
   }
+
+  // MARK: Camera
+
+  private func capture(_ result: @escaping FlutterResult) {
+    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+      result(FlutterError(code: "no_camera", message: "This device has no camera.", details: nil))
+      return
+    }
+    guard let presenter = Self.topViewController() else {
+      result(
+        FlutterError(code: "no_activity", message: "The camera cannot open now.", details: nil))
+      return
+    }
+    // An earlier capture nobody waits for any more ends as cancelled.
+    finishCapture(nil)
+    let camera = UIImagePickerController()
+    camera.sourceType = .camera
+    // Both, so the camera shows its own Photo and Video switcher.
+    camera.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+    // As the video camera on Android records through image_picker: a minute
+    // at most (openVideoCameraAction), at the high quality image_picker sets.
+    camera.videoMaximumDuration = 60
+    camera.videoQuality = .typeHigh
+    camera.delegate = self
+    pendingCapture = result
+    presenter.present(camera, animated: true)
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    picker.dismiss(animated: true)
+    finishCapture(nil)
+  }
+
+  func imagePickerController(
+    _ picker: UIImagePickerController,
+    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+  ) {
+    picker.dismiss(animated: true)
+    let movie = info[.mediaURL] as? URL
+    let image = info[.originalImage] as? UIImage
+    let folder = root.appendingPathComponent("camera-" + UUID().uuidString, isDirectory: true)
+    let stamp = Self.captureStamp.string(from: Date())
+    work.async { [weak self] in
+      let answer: Any?
+      do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let movie {
+          let ext = movie.pathExtension.isEmpty ? "mov" : movie.pathExtension.lowercased()
+          let target = folder.appendingPathComponent("VID_\(stamp).\(ext)")
+          // The camera's file is in tmp, which iOS may clear at any time.
+          try FileManager.default.moveItem(at: movie, to: target)
+          answer = [
+            "path": target.path,
+            "mimeType": UTType(filenameExtension: ext)?.preferredMIMEType ?? "video/quicktime",
+            "name": target.lastPathComponent,
+          ]
+        } else if let image, let data = image.jpegData(compressionQuality: 1) {
+          let target = folder.appendingPathComponent("IMG_\(stamp).jpg")
+          try data.write(to: target)
+          answer = [
+            "path": target.path, "mimeType": "image/jpeg", "name": target.lastPathComponent,
+          ]
+        } else {
+          answer = FlutterError(
+            code: "capture_failed", message: "The camera returned nothing.", details: nil)
+        }
+      } catch {
+        NSLog("[MediaPicker] saving a capture failed: %@", error.localizedDescription)
+        answer = FlutterError(
+          code: "capture_failed", message: error.localizedDescription, details: nil)
+      }
+      DispatchQueue.main.async { self?.finishCapture(answer) }
+    }
+  }
+
+  private func finishCapture(_ answer: Any?) {
+    let waiting = pendingCapture
+    pendingCapture = nil
+    waiting?(answer)
+  }
+
+  private static let captureStamp: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyyMMdd_HHmmss"
+    return formatter
+  }()
 
   // MARK: Copying
 

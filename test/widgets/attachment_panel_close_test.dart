@@ -9,6 +9,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat/start_poll_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_spell_check.dart';
+import 'package:fluffychat/utils/combined_camera.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
 import 'package:fluffychat/widgets/matrix.dart';
@@ -37,6 +38,9 @@ XFile _photo() =>
 class _ImagePicker extends ImagePickerPlatform with MockPlatformInterfaceMixin {
   bool cancel = false;
 
+  /// The camera calls made, as `photo` and `video`.
+  final cameraCalls = <String>[];
+
   @override
   Future<List<XFile>> getMedia({required MediaOptions options}) async =>
       cancel ? [] : [_photo()];
@@ -45,14 +49,35 @@ class _ImagePicker extends ImagePickerPlatform with MockPlatformInterfaceMixin {
   Future<XFile?> getImageFromSource({
     required ImageSource source,
     ImagePickerOptions options = const ImagePickerOptions(),
-  }) async => cancel ? null : _photo();
+  }) async {
+    if (source == ImageSource.camera) cameraCalls.add('photo');
+    return cancel ? null : _photo();
+  }
 
   @override
   Future<XFile?> getVideo({
     required ImageSource source,
     CameraDevice preferredCameraDevice = CameraDevice.rear,
     Duration? maxDuration,
-  }) async => cancel ? null : _photo();
+  }) async {
+    if (source == ImageSource.camera) cameraCalls.add('video');
+    return cancel ? null : _photo();
+  }
+}
+
+/// Apple's camera, returning a photo, nothing when [cancel] is set, or
+/// throwing [error] when one is set.
+class _CombinedCamera extends CombinedCamera {
+  bool cancel = false;
+  PlatformException? error;
+  int calls = 0;
+
+  @override
+  Future<XFile?> capture() async {
+    calls++;
+    if (error case final error?) throw error;
+    return cancel ? null : _photo();
+  }
 }
 
 final class _PickedFile extends PlatformFile {
@@ -105,6 +130,7 @@ void main() {
   late FakeChatListRoom room;
   late _ImagePicker imagePicker;
   late _FilePicker filePicker;
+  late _CombinedCamera camera;
 
   setUp(() async {
     client = await setUpFakeChatList('attachment panel close');
@@ -113,6 +139,8 @@ void main() {
     filePicker = _FilePicker();
     ImagePickerPlatform.instance = imagePicker;
     FilePickerPlatform.instance = filePicker;
+    camera = _CombinedCamera();
+    CombinedCamera.override = camera;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler(
           'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
@@ -128,6 +156,7 @@ void main() {
           null,
         );
     PlatformInfos.debugOperatingSystem = null;
+    CombinedCamera.override = null;
     tearDownFakeChatList(client);
   });
 
@@ -141,8 +170,12 @@ void main() {
   }
 
   /// Opens the chat on a phone, where the add button opens the panel.
-  Future<ChatController> open(WidgetTester tester, double width) async {
-    PlatformInfos.debugOperatingSystem = 'android';
+  Future<ChatController> open(
+    WidgetTester tester,
+    double width, {
+    String os = 'android',
+  }) async {
+    PlatformInfos.debugOperatingSystem = os;
     // Android's spell checker, which finds no typos here.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -228,6 +261,8 @@ void main() {
         ) async {
           final chat = await open(tester, width);
           await openPanel(tester, chat);
+          // Past the edge of a phone's row until scrolled to.
+          await tester.ensureVisible(find.bySemanticsLabel('Poll'));
           await tester.tap(find.bySemanticsLabel('Poll'));
           await settle(tester);
           final sheet = find.byType(StartPollBottomSheet);
@@ -261,4 +296,118 @@ void main() {
       }
     }
   }
+
+  group('Camera', () {
+    /// The composer's text field checks spelling on iOS.
+    void iosSpellCheck() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.nativeSpellCheckServiceDefinedTestValue = true;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.spellCheck,
+        (_) async => null,
+      );
+      addTearDown(() {
+        binding.platformDispatcher.clearNativeSpellCheckServiceDefined();
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.spellCheck,
+          null,
+        );
+      });
+    }
+
+    // A device without a camera, and a capture that could not be saved.
+    for (final code in ['no_camera', 'capture_failed']) {
+      testWidgets('on iOS $code says so in a snackbar and closes the panel', (
+        tester,
+      ) async {
+        camera.error = PlatformException(code: code, message: code);
+        iosSpellCheck();
+        final chat = await open(tester, 412, os: 'ios');
+        await openPanel(tester, chat);
+        await tester.tap(find.bySemanticsLabel('Camera'));
+        await settle(tester);
+        expect(camera.calls, 1);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expectClosed(chat, picked: false);
+      });
+
+      testWidgets('on iOS $code says so in a snackbar and gives the focus '
+          'back', (tester) async {
+        camera.error = PlatformException(code: code, message: code);
+        iosSpellCheck();
+        final chat = await open(tester, 412, os: 'ios');
+        chat.inputFocus.requestFocus();
+        await settle(tester);
+        expect(chat.inputFocus.hasFocus, isTrue);
+        await tester.runAsync(chat.openCombinedCameraAction);
+        await settle(tester);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(chat.inputFocus.hasFocus, isTrue);
+        expect(chat.pendingAttachments, isEmpty);
+      });
+    }
+
+    for (final cancel in [false, true]) {
+      final outcome = cancel ? 'cancelled' : 'taken';
+      for (final (choice, call) in [('Photo', 'photo'), ('Video', 'video')]) {
+        testWidgets('on Android a sheet offers Photo and Video; $choice opens '
+            'the $call camera, $outcome', (tester) async {
+          imagePicker.cancel = cancel;
+          final chat = await open(tester, 412);
+          await openPanel(tester, chat);
+          await tester.tap(find.bySemanticsLabel('Camera'));
+          await settle(tester);
+          final sheet = find.byType(BottomSheet);
+          expect(sheet, findsOneWidget);
+          expect(
+            find.descendant(of: sheet, matching: find.text('Photo')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: sheet, matching: find.text('Video')),
+            findsOneWidget,
+          );
+          expect(imagePicker.cameraCalls, isEmpty, reason: 'not before');
+          await tester.tap(
+            find.descendant(of: sheet, matching: find.text(choice)),
+          );
+          await settle(tester);
+          expect(find.byType(BottomSheet), findsNothing);
+          expect(imagePicker.cameraCalls, [call]);
+          expect(camera.calls, 0);
+          expectClosed(chat, picked: !cancel);
+        });
+      }
+      testWidgets('on iOS it opens Apple\'s camera, no sheet, $outcome', (
+        tester,
+      ) async {
+        camera.cancel = cancel;
+        iosSpellCheck();
+        final chat = await open(tester, 412, os: 'ios');
+        await openPanel(tester, chat);
+        await tester.tap(find.bySemanticsLabel('Camera'));
+        await settle(tester);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(camera.calls, 1);
+        expect(imagePicker.cameraCalls, isEmpty);
+        expectClosed(chat, picked: !cancel);
+      });
+    }
+
+    testWidgets('on Android the sheet dismissed opens no camera', (
+      tester,
+    ) async {
+      final chat = await open(tester, 412);
+      await openPanel(tester, chat);
+      await tester.tap(find.bySemanticsLabel('Camera'));
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await tester.tapAt(const Offset(200, 40));
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(imagePicker.cameraCalls, isEmpty);
+      expectClosed(chat, picked: false);
+    });
+  });
 }
