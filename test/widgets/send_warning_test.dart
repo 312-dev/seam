@@ -346,22 +346,38 @@ void main() {
     final requests = <http.Request>[];
     late http.Response answer;
 
+    /// Contract v1 content of Sal's iMessage chat: Sal wrote to the user's
+    /// phone number, and the reply would come from their email, last used
+    /// on their Mac.
+    Map<String, Object?> v1({
+      String? addressed = _phone,
+      String? send = _email,
+      String reason = 'chosen',
+      String? chosenBy = 'apple_device',
+      bool changeable = true,
+    }) => {
+      'version': 1,
+      'service': 'iMessage',
+      'send_from': send,
+      'reason': reason,
+      'chosen_by': chosenBy,
+      'addressed': addressed,
+      'their_address': 'mailto:sal@example.com',
+      'available': [_phone, _email],
+      'changeable': changeable,
+    };
+
     setUp(() {
       requests.clear();
       answer = http.Response(
-        jsonEncode({
-          'addressed_handle': _phone,
-          'send_handle': _phone,
-          'send_handle_source': 'chosen',
-          'chosen_by': 'client',
-        }),
+        jsonEncode(v1(send: _phone, reason: 'addressed', chosenBy: null)),
         200,
       );
       sal.client
         ..homeserver = Uri.parse('https://x.example')
         ..accessToken = 'token'
         ..httpClient = MockClient((request) async {
-          if (request.url.path.endsWith('/send_handle')) {
+          if (request.url.path.contains('/v3/send_handle/')) {
             requests.add(request);
             return answer;
           }
@@ -369,26 +385,23 @@ void main() {
         });
     });
 
-    /// What the iMessage bridge says of Sal's chat: Sal wrote to the
-    /// user's phone number, and the reply would come from their email.
     void setHandles({
       String? addressed = _phone,
       String? send = _email,
-      String source = 'default',
-      String? chosenBy,
+      String reason = 'chosen',
+      String? chosenBy = 'apple_device',
+      bool changeable = true,
       String sender = '@imessagebot:x',
     }) => imessage.setState(
       StrippedStateEvent(
         type: handlesStateType,
-        content: {
-          'addressed_handle': addressed,
-          'their_handle': 'mailto:sal@example.com',
-          'send_handle': send,
-          'send_handle_source': source,
-          'chosen_by': chosenBy,
-          'available_handles': [_phone, _email],
-          'sms': false,
-        },
+        content: v1(
+          addressed: addressed,
+          send: send,
+          reason: reason,
+          chosenBy: chosenBy,
+          changeable: changeable,
+        ),
         senderId: sender,
         stateKey: handlesStateKey,
       ),
@@ -426,30 +439,61 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('Use (404) 555-0112 switches through the bridge, then '
-        'sends', (tester) async {
+    testWidgets('against a contract v1 event, Use (404) 555-0112 clears the '
+        'choice through v3 send_handle, then sends', (tester) async {
       setHandles();
       await openSal(tester);
       await send(tester, 'No worries');
+      expect(addressWarning, findsOneWidget);
       await tap(tester, sendThere);
-      expect(requests, hasLength(1));
-      expect(requests.single.method, 'PUT');
-      expect(requests.single.url.queryParameters['room_id'], '!imsg:x');
-      expect(jsonDecode(requests.single.body), {'handle': _phone});
+      final put = requests.single;
+      expect(put.method, 'PUT');
+      expect(put.url.pathSegments, [
+        '_matrix',
+        'client',
+        'unstable',
+        'net.graysons.bridge',
+        'imessage',
+        'v3',
+        'send_handle',
+        '!imsg:x',
+      ]);
+      expect(put.headers['Authorization'], 'Bearer token');
+      expect(jsonDecode(put.body), {'send_from': null});
       expect(sentOn(imessage), ['No worries']);
       // The bridge's answer stands until its changed state syncs.
       await send(tester, 'See you soon');
       expect(dialog, findsNothing);
-      setHandles(send: _phone, source: 'chosen', chosenBy: 'client');
+      setHandles(send: _phone, reason: 'addressed', chosenBy: null);
       await send(tester, 'Thanks');
       expect(dialog, findsNothing);
       expect(sentOn(imessage), ['No worries', 'See you soon', 'Thanks']);
       expect(requests, hasLength(1));
     });
 
+    testWidgets('an answer that still sends from the email sends nothing', (
+      tester,
+    ) async {
+      answer = http.Response(jsonEncode(v1()), 200);
+      setHandles();
+      await openSal(tester);
+      await send(tester, 'No worries');
+      await tap(tester, sendThere);
+      expect(
+        find.text(
+          "Couldn't send from $_shown: the chat still sends from another "
+          'address. Nothing was sent.',
+        ),
+        findsOneWidget,
+      );
+      expect(sentOn(imessage), isEmpty);
+    });
+
     for (final (status, reason) in [
       (400, "the bridge can't send from that address here"),
       (404, "the bridge doesn't know this chat"),
+      (409, "this chat can't change its address"),
+      (503, "the bridge isn't connected to iMessage"),
     ]) {
       testWidgets('a $status says why, sends nothing and keeps the draft', (
         tester,
@@ -459,7 +503,10 @@ void main() {
         await openSal(tester);
         await send(tester, 'No worries');
         await tap(tester, sendThere);
-        expect(requests, hasLength(1));
+        // A 409 is followed by a GET, so the chat reads as not changeable.
+        expect([
+          for (final r in requests) r.method,
+        ], status == 409 ? ['PUT', 'GET'] : ['PUT']);
         expect(
           find.text("Couldn't send from $_shown: $reason. Nothing was sent."),
           findsOneWidget,
@@ -469,7 +516,8 @@ void main() {
       });
     }
 
-    testWidgets('an unknown address never asks', (tester) async {
+    testWidgets('an unknown address, or a chat that cannot change it, never '
+        'asks', (tester) async {
       await openSal(tester);
       await send(tester, 'one');
       expect(dialog, findsNothing);
@@ -483,16 +531,21 @@ void main() {
       setHandles(sender: _salOnImessage);
       await send(tester, 'four');
       expect(dialog, findsNothing);
-      expect(sentOn(imessage), ['one', 'two', 'three', 'four']);
+      setHandles(changeable: false);
+      await send(tester, 'five');
+      expect(dialog, findsNothing);
+      expect(sentOn(imessage), ['one', 'two', 'three', 'four', 'five']);
+      // Sending never asks the bridge.
+      expect(requests, isEmpty);
     });
 
     testWidgets('an address a client chose never asks; one chosen on an '
         'Apple device does', (tester) async {
-      setHandles(source: 'chosen', chosenBy: 'client');
+      setHandles(chosenBy: 'client');
       await openSal(tester);
       await send(tester, 'one');
       expect(dialog, findsNothing);
-      setHandles(source: 'chosen', chosenBy: 'apple_device');
+      setHandles();
       await send(tester, 'two');
       expect(addressWarning, findsOneWidget);
     });
