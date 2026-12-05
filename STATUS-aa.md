@@ -81,6 +81,26 @@ cells file `{"cells": {"pixel": [left, top, width]}}` in device px.
 (0.042), so the residual is 4x MSAA on the flattened outline; the earlier 0.107 was shape plus a
 sub-pixel offset of the hand-picked cells. **A variant must beat about 0.04 and 3 levels.**
 
+## Phase 2 edge results (emulator-5580, AVD seam36, API 36, 1080x2400 @ 420 dpi, debug build)
+
+The emulator runs Impeller on OpenGLES with no MSAA: clip and path variants come out fully
+aliased (0 partial pixels), so it does not reproduce the Pixel's 4-level pattern. Analytic
+variants are comparable across devices. 48 dp, mean / max |error| vs the shape drawn:
+
+| variant | letter | photo |
+|---|---|---|
+| V0 (rse_fit) | 0.114, aliased | 0.114, aliased |
+| V0c | 0.121, aliased | 0.121, aliased |
+| V1 | 0.011 / 0.067, 36 levels | 0.121, aliased |
+| V2 | 0.011 / 0.067 | 0.121, aliased |
+| V2b | 0.011 / 0.067 | 0.011 / 0.064 |
+| V3 | 0.003 / 0.017 | 0.001 / 0.006 |
+
+Logcat cuts the AA_CELLS line at about 1000 characters; scratchpad `aa/mkcells.py` recomputes
+the layout (checked against the 12 cells that survive). The emulator process exited during the
+second cold start (SDF pass, about 19:34); V4, the profile build and the bench are not done, and
+aalab is still installed in AVD seam36.
+
 ## State
 
 - [x] Phase 1 source findings

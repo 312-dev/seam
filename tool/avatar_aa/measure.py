@@ -159,7 +159,7 @@ def main():
         print(f"{cid:22} {r['layout']['n']:4d} "
               + " ".join(f"{r[c]['mean']:8.3f}/{r[c]['max']:.3f}" for c in cols)
               + f" {r['distinct_levels_1_64']:6d} "
-              f"{nq if nq is None else round(nq, 2):>6}")
+              f"{str(nq if nq is None else round(nq, 2)):>6}")
 
 
 if __name__ == "__main__":
