@@ -25,7 +25,7 @@ const List<String> provisionedBridgeNames = [
   'telegram',
   'linkedin',
   'xbox',
-  'email',
+  'fastmail',
 ];
 
 /// An error answer from a bridge, or a request that never got one.
