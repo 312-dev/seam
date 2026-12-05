@@ -3366,6 +3366,23 @@
   "@messageNotSent": {
     "description": "Heading of the sheet of options for a message that failed to send."
   },
+  "notDeliveredTapForOptions": "Not delivered. Tap for options",
+  "@notDeliveredTapForOptions": {
+    "description": "Status line under an own message that reached the server but that the chat's bridge could not deliver to the other network."
+  },
+  "messageNotDelivered": "Message not delivered",
+  "@messageNotDelivered": {
+    "description": "Heading of the sheet of options for a message the chat's bridge could not deliver to the other network."
+  },
+  "bridgeDidNotDeliver": "The bridge could not deliver it to the other network.",
+  "@bridgeDidNotDeliver": {
+    "description": "Reason shown for an undelivered message when the bridge gives none."
+  },
+  "sendAgain": "Send again",
+  "@sendAgain": {
+    "description": "Sends the content of an undelivered message as a new message."
+  },
+  "sendsAsNewMessage": "Sends it as a new message",
   "tryAgainVia": "Try again via {network}",
   "@tryAgainVia": {
     "type": "String",

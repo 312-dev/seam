@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/bridge_send_status.dart';
 import 'package:matrix/matrix.dart';
 
 // These sets are checked for every timeline event on every rebuild of the
@@ -12,7 +13,11 @@ const _hiddenRelationshipTypes = {
   RelationshipTypes.edit,
   RelationshipTypes.reaction,
 };
-const _hiddenEventTypes = {EventTypes.Reaction, EventTypes.Redaction};
+const _hiddenEventTypes = {
+  EventTypes.Reaction,
+  EventTypes.Redaction,
+  BridgeSendFailures.statusEventType,
+};
 const _messageEventTypes = {EventTypes.Message, EventTypes.Sticker};
 const _uncollapsedEventTypes = {
   EventTypes.Message,
@@ -64,7 +69,7 @@ extension IsStateExtension on Event {
       !_hiddenRelationshipTypes.contains(relationshipType) &&
       // always filter out m.key.* and other known but unimportant events
       !isKnownHiddenStates &&
-      // event types to hide: redaction and reaction events
+      // event types to hide: redaction, reaction and bridge status events
       // if a reaction has been redacted we also want it to be hidden in the timeline
       !_hiddenEventTypes.contains(type) &&
       // if we enabled to hide all redacted events, don't show those

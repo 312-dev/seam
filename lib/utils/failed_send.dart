@@ -48,6 +48,23 @@ abstract final class FailedSend {
     }());
   }
 
+  /// Sends the content of [event], a message the server has but that its
+  /// bridge did not deliver, as a new message in the same room, in its turn
+  /// in the room's send queue ([sendMessageInOrder]). [event] itself stays:
+  /// the server already has it, so it cannot go again as [retry] sends one
+  /// the server never took. A reply stays one where the message it answers
+  /// is still known ([contentFor]). Pass the event as it shows, edits
+  /// applied (`Event.getDisplayEvent`).
+  static Future<void> sendAgain(Event event) async {
+    final room = event.room;
+    final content = await contentFor(event, room);
+    if (event.type == EventTypes.Message) {
+      await sendMessageInOrder(room, content);
+    } else {
+      await room.sendEvent(content, type: event.type);
+    }
+  }
+
   /// Removes [event] and its failed edits without sending them.
   static Future<void> cancel(Event event, Timeline timeline) async {
     for (final edit in failedEdits(event, timeline)) {

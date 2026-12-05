@@ -15,6 +15,7 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/effects/message_effect_bubble.dart';
 import 'package:fluffychat/pages/chat/effects/message_effect_replay_link.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
+import 'package:fluffychat/utils/bridge_send_status.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/edit_history.dart';
 import 'package:fluffychat/utils/edited_mark.dart';
@@ -131,14 +132,19 @@ class Message extends StatelessWidget {
   /// hide its time.
   final void Function(Event)? onToggleTime;
 
-  /// Called when the user taps a message that failed to send, or its mark
-  /// or status line, to ask for the options (retry, send another way,
-  /// cancel).
+  /// Called when the user taps a message that failed to send or that its
+  /// bridge did not deliver, or its mark or status line, to ask for the
+  /// options (retry, send another way, cancel, or send again).
   final void Function(Event)? onFailedOptions;
 
   /// The network a failed message was sent through, named in its status
   /// line, or null in a chat with one network.
   final String? failedNetworkName;
+
+  /// Set when the room's bridge reported this own message as not delivered
+  /// to the other network (see [BridgeSendFailures]). The message then shows
+  /// as failed, as one that never reached the server does.
+  final BridgeSendFailure? bridgeFailure;
 
   /// Marks the user's newest message as sent once the server has it, and
   /// as read once its readers' receipts reach it, see [ReadStatusMark].
@@ -194,6 +200,7 @@ class Message extends StatelessWidget {
     this.onToggleTime,
     this.onFailedOptions,
     this.failedNetworkName,
+    this.bridgeFailure,
     this.showDeliveryStatus = false,
     this.editHistoryOpen = false,
     this.onEditHistory,
@@ -206,7 +213,8 @@ class Message extends StatelessWidget {
   /// mark, delivery state or earlier-version label, or the Replay link of an
   /// effect message. [timeRevealed], [selected], [showDeliveryStatus],
   /// [hasNetworkBadge], [editHistoryOpen] and [versionLabel] are the
-  /// message's own, as [Message] takes them. The timeline asks this of a
+  /// message's own, as [Message] takes them, and [bridgeFailed] says
+  /// whether it has a [bridgeFailure]. The timeline asks this of a
   /// message's older neighbour to set [upperShowsStatusLine].
   static bool showsStatusLine({
     required Event event,
@@ -218,6 +226,7 @@ class Message extends StatelessWidget {
     bool showDeliveryStatus = false,
     bool hasNetworkBadge = false,
     bool editHistoryOpen = false,
+    bool bridgeFailed = false,
     String? versionLabel,
   }) {
     if (versionLabel != null) return true;
@@ -236,6 +245,7 @@ class Message extends StatelessWidget {
         hasNetworkBadge ||
         event.showsEditedMarkIn(timeline) ||
         event.status == EventStatus.error ||
+        (ownMessage && bridgeFailed) ||
         (sending && !mediaShowsSending) ||
         MessageEffectReplayLink.showsLink(event, reduceMotion: reduceMotion);
   }
@@ -261,6 +271,7 @@ class Message extends StatelessWidget {
       showDeliveryStatus: showDeliveryStatus,
       hasNetworkBadge: networkBadge != null,
       editHistoryOpen: editHistoryOpen,
+      bridgeFailed: bridgeFailure != null,
       versionLabel: versionLabel,
     );
     // The gap, the corners and the line open and close together.
@@ -473,6 +484,7 @@ class Message extends StatelessWidget {
         !editHistoryOpen &&
         event.status.isSent &&
         (selected || timeRevealed);
+    final bridgeFailure = this.bridgeFailure;
     // Sending, failed, or (on the newest) sent and then read where the
     // network says so: one mark that animates between them, see
     // [ReadStatusMark].
@@ -480,7 +492,8 @@ class Message extends StatelessWidget {
         versionLabel == null &&
         ownMessage &&
         showDeliveryStatus &&
-        event.status.isSent;
+        event.status.isSent &&
+        bridgeFailure == null;
     // A photo or video says it is sending with the ring over its media
     // (MediaSendingIndicator), and nothing else does, so the sending mark
     // is not a second loader beside it.
@@ -496,9 +509,11 @@ class Message extends StatelessWidget {
         (showSentMark ||
             (event.status == EventStatus.sending && !mediaShowsSending));
     // A failed message keeps its bubble colour. An outlined error circle
-    // beside the bubble and a line under it say it was not sent, and both
-    // open its options.
-    final failed = ownMessage && event.status == EventStatus.error;
+    // beside the bubble and a line under it say it was not sent, or that
+    // its bridge did not deliver it, and both open its options.
+    final failed =
+        ownMessage &&
+        (event.status == EventStatus.error || bridgeFailure != null);
     final openFailedOptions = onFailedOptions == null
         ? null
         : () => onFailedOptions!(event);
@@ -514,6 +529,7 @@ class Message extends StatelessWidget {
       showDeliveryStatus: showDeliveryStatus,
       hasNetworkBadge: networkBadge != null,
       editHistoryOpen: editHistoryOpen,
+      bridgeFailed: bridgeFailure != null,
       versionLabel: versionLabel,
     );
 
@@ -548,7 +564,9 @@ class Message extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: openFailedOptions,
           child: Text(
-            failedNetworkName == null
+            bridgeFailure != null
+                ? L10n.of(context).notDeliveredTapForOptions
+                : failedNetworkName == null
                 ? L10n.of(context).notSentTapForOptions
                 : L10n.of(context).notSentViaNetwork(failedNetworkName),
             style: TextStyle(

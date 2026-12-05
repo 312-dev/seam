@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/pending_media_tile.dart';
 import 'package:fluffychat/pages/chat/events/state_event_group.dart';
 import 'package:fluffychat/pages/chat/events/timeline_slot.dart';
+import 'package:fluffychat/utils/bridge_send_status.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
@@ -37,25 +38,39 @@ class TimelineEntries {
   /// says so in place of loading more, and asks for no older history.
   final bool earlierDeleted;
 
-  TimelineEntries._(this.timeline, this.events, {this.earlierDeleted = false})
-    : indexByKey = {
-        for (var i = 0; i < events.length; i++) keyOf(events[i]): i,
-      },
-      newestOwnEvent = events.firstWhereOrNull(
-        (event) =>
-            event.senderId == event.room.client.userID &&
-            {EventTypes.Message, EventTypes.Sticker}.contains(event.type),
-      );
+  /// The user's messages here that the room's bridge reported as not
+  /// delivered (see [BridgeSendFailures]).
+  final BridgeSendFailures bridgeFailures;
+
+  TimelineEntries._(
+    this.timeline,
+    this.events, {
+    this.earlierDeleted = false,
+    this.bridgeFailures = BridgeSendFailures.none,
+  }) : indexByKey = {
+         for (var i = 0; i < events.length; i++) keyOf(events[i]): i,
+       },
+       newestOwnEvent = events.firstWhereOrNull(
+         (event) =>
+             event.senderId == event.room.client.userID &&
+             {EventTypes.Message, EventTypes.Sticker}.contains(event.type),
+       );
 
   /// The events of [timeline] visible in the app, in the thread [threadId]
   /// when given, and after the point the user deleted the chat for
-  /// themselves, if they did (see [clearedCut]).
+  /// themselves, if they did (see [clearedCut]). A bridge's notice about a
+  /// message that shows as failed is left out (see [bridgeFailures]).
   factory TimelineEntries.of(Timeline timeline, {String? threadId}) {
     final cleared = clearedCut(timeline.events);
+    final failures = BridgeSendFailures.of(cleared.events);
     return TimelineEntries._(
       timeline,
-      cleared.events.filterByVisibleInGui(threadId: threadId),
+      cleared.events
+          .filterByVisibleInGui(threadId: threadId)
+          .where((event) => !failures.hides(event))
+          .toList(),
       earlierDeleted: cleared.cut,
+      bridgeFailures: failures,
     );
   }
 
@@ -189,6 +204,7 @@ class TimelineEntry extends StatelessWidget {
           editHistoryOpen:
               interaction != null &&
               interaction.editHistoryEventId == nextEvent.eventId,
+          bridgeFailed: entries.bridgeFailures.of(nextEvent) != null,
         );
     final stateRun = slot.stateRun;
     final Widget body;
@@ -220,6 +236,7 @@ class TimelineEntry extends StatelessWidget {
         failedNetworkName: event.status == EventStatus.error
             ? interaction?.failedNetworkName(event)
             : null,
+        bridgeFailure: entries.bridgeFailures.of(event),
         showDeliveryStatus:
             interaction != null && identical(event, entries.newestOwnEvent),
         timeRevealed: interaction?.timeRevealed(event) ?? false,

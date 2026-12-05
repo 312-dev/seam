@@ -88,6 +88,34 @@ messages, so the message is stored again as a new one, at the front, with the ti
 it fails again it stays failed there, also when the chat is opened again. Several retries line up
 there in the order they were tapped.
 
+## Not delivered by the bridge
+
+A message the server took can still fail on the bridge (the iMessage bridge logged out, say).
+mautrix bridgev2 bridges say so in two ways, each a bridge config switch
+(`bridgev2/matrix/connector.go`, `internalSendMessageStatus`):
+
+- `message_status_events`: a `com.beeper.message_send_status` event from the bridge bot that
+  references the message (`m.relates_to` with `rel_type` `m.reference`). Its `status` is
+  `SUCCESS`, `PENDING`, `FAIL_RETRIABLE` or `FAIL_PERMANENT`; `message` is the text for people
+  (`event/beeper.go`, `BeeperMessageStatusEventContent`). `internal_error` is never shown.
+- `message_error_notices`: an `m.notice` from the bridge bot, as a reply to the message, reading
+  "⚠️ Your message was not bridged: <message>" ("may not have been bridged" when the bridge is
+  unsure; `bridgev2/messagestatus.go`, `ToNoticeEvent`).
+
+`BridgeSendFailures` (`lib/utils/bridge_send_status.dart`) reads both from the loaded timeline.
+The newest status event from a service member of the room (`RoomKind.serviceMembers`) decides:
+either failure marks the message failed with its `message`; `SUCCESS` and `PENDING` mark nothing.
+Without a status event, a notice from a service member that replies to the user's own message
+and starts with one of the two texts above marks it failed with the text after the colon.
+Anything else (another sender, another text, a reply to someone else's message) marks nothing.
+
+The failed message shows the failed marker and "Not delivered. Tap for options", and the bridge's
+notices about it are hidden, since the marker says the same. Status events are never drawn. The
+marker's sheet gives the reason and **Send again**, which sends the content as a new message
+through the queue (`FailedSend.sendAgain`). Try again cannot apply: the server already has the
+event, so there is no unsent copy to send again. The sheet offers no Cancel or other network for
+such a message. The chat list shows the bridge's notice as the chat's newest message, as before.
+
 ## What does not go through the queue
 
 Edits, slash commands, voice messages, stickers, forwards, replies from a notification or the car,
@@ -98,5 +126,8 @@ and a new group's first message send as before, straight to the SDK.
 `test/utils/send_order_test.dart` (the report's case and each rule above),
 `test/utils/retry_moves_down_test.dart` (where a retried message shows),
 `test/utils/send_queue_test.dart` (the queue's rules alone) and
-`test/utils/seam_client_upload_test.dart` (the client holding an early upload for its turn). Renders:
-`test/mockups/send_order_test.dart`.
+`test/utils/seam_client_upload_test.dart` (the client holding an early upload for its turn).
+Not delivered by the bridge: `test/utils/bridge_send_status_test.dart` (status events, notices,
+look-alikes, Send again) and `test/widgets/bridge_send_failure_test.dart` (the bubble, the hidden
+notice, the sheet). Renders: `test/mockups/send_order_test.dart` and
+`test/mockups/bridge_send_failure_built_test.dart`.

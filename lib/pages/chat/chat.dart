@@ -32,6 +32,7 @@ import 'package:fluffychat/pages/chat/utils/web_file_to_x_file.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
+import 'package:fluffychat/utils/bridge_send_status.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/clipboard_gif.dart';
@@ -2911,10 +2912,15 @@ class ChatController extends State<ChatPageWithRoom>
     MatrixLocals(L10n.of(context)),
   )?.firstWhereOrNull((network) => network.room.id == event.roomId)?.name;
 
-  /// Opens the options for a failed [event] (see [FailedSendSheet]).
+  /// Opens the options for a failed [event], or for one its bridge did not
+  /// deliver (see [FailedSendSheet]).
   Future<void> showFailedSendOptions(Event event) async {
     final timeline = this.timeline;
-    if (timeline == null || !event.status.isError) return;
+    if (timeline == null) return;
+    final bridgeFailure = event.status.isError
+        ? null
+        : BridgeSendFailures.of(timeline.events).of(event);
+    if (!event.status.isError && bridgeFailure == null) return;
     final network = networkNameOf(event);
     final choice = await showAdaptiveBottomSheet<FailedSendChoice>(
       context: context,
@@ -2922,6 +2928,7 @@ class ChatController extends State<ChatPageWithRoom>
         preview: failedSendPreview(context, event),
         network: network,
         networkColor: NetworkColors.bubbleColorOf(event.room),
+        bridgeFailure: bridgeFailure,
         others: [
           for (final other in failedSendTargets(event))
             FailedSendTarget(
@@ -2940,6 +2947,8 @@ class ChatController extends State<ChatPageWithRoom>
         await resendVia(event, room);
       case CancelFailedSend():
         await FailedSend.cancel(event, timeline);
+      case SendFailedAgain():
+        await FailedSend.sendAgain(event.getDisplayEvent(timeline));
       case null:
         break;
     }

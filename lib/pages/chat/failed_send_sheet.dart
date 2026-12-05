@@ -5,6 +5,8 @@
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/media_caption.dart';
+import 'package:fluffychat/utils/bridge_send_status.dart';
+import 'package:fluffychat/utils/failed_send.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +26,12 @@ class RetryFailedSend extends FailedSendChoice {
 class ResendFailedVia extends FailedSendChoice {
   final Room room;
   const ResendFailedVia(this.room);
+}
+
+/// Send the content of a message its bridge did not deliver as a new
+/// message (see [FailedSend.sendAgain]).
+class SendFailedAgain extends FailedSendChoice {
+  const SendFailedAgain();
 }
 
 /// Drop the failed copy without sending.
@@ -72,11 +80,18 @@ String failedSendPreview(BuildContext context, Event event) {
 ///
 /// [network] names the network the message failed on, or is null in a chat
 /// with one network, which then offers a plain "Try again".
+///
+/// With [bridgeFailure], for a message the server has but its bridge did
+/// not deliver, the sheet says why and offers Send again alone: there is no
+/// unsent copy to try again or cancel.
 class FailedSendSheet extends StatelessWidget {
   final String preview;
   final String? network;
   final Color? networkColor;
   final List<FailedSendTarget> others;
+
+  /// Set for a message the server has but its bridge did not deliver.
+  final BridgeSendFailure? bridgeFailure;
 
   const FailedSendSheet({
     super.key,
@@ -84,6 +99,7 @@ class FailedSendSheet extends StatelessWidget {
     required this.network,
     required this.networkColor,
     this.others = const [],
+    this.bridgeFailure,
   });
 
   @override
@@ -91,6 +107,7 @@ class FailedSendSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final network = this.network;
+    final bridgeFailure = this.bridgeFailure;
     Widget badge(Color? color, IconData icon) {
       final fill = color ?? theme.colorScheme.primary;
       return CircleAvatar(
@@ -125,7 +142,12 @@ class FailedSendSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l10n.messageNotSent, style: theme.textTheme.titleMedium),
+                  Text(
+                    bridgeFailure == null
+                        ? l10n.messageNotSent
+                        : l10n.messageNotDelivered,
+                    style: theme.textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     preview,
@@ -135,48 +157,74 @@ class FailedSendSheet extends StatelessWidget {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  if (bridgeFailure != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      bridgeFailure.reason ?? l10n.bridgeDidNotDeliver,
+                      key: const ValueKey('failed-send-reason'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            ListTile(
-              key: const ValueKey('failed-send-retry'),
-              tileColor: theme.colorScheme.surfaceContainerHighest,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: badge(networkColor, Icons.refresh),
-              title: Text(
-                network == null ? l10n.tryAgain : l10n.tryAgainVia(network),
-              ),
-              subtitle: network == null ? null : Text(l10n.sameNetworkAsBefore),
-              onTap: () => Navigator.of(context).pop(const RetryFailedSend()),
-            ),
-            for (final target in others)
+            if (bridgeFailure != null) ...[
               ListTile(
-                key: ValueKey('failed-send-via-${target.room.id}'),
+                key: const ValueKey('failed-send-again'),
+                tileColor: theme.colorScheme.surfaceContainerHighest,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                leading: badge(target.color, Icons.send),
-                title: Text(l10n.sendVia(target.name)),
-                subtitle: Text(l10n.failedCopyIsRemoved),
+                leading: badge(networkColor, Icons.refresh),
+                title: Text(l10n.sendAgain),
+                subtitle: Text(l10n.sendsAsNewMessage),
+                onTap: () => Navigator.of(context).pop(const SendFailedAgain()),
+              ),
+              const SizedBox(height: 8),
+            ] else ...[
+              ListTile(
+                key: const ValueKey('failed-send-retry'),
+                tileColor: theme.colorScheme.surfaceContainerHighest,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: badge(networkColor, Icons.refresh),
+                title: Text(
+                  network == null ? l10n.tryAgain : l10n.tryAgainVia(network),
+                ),
+                subtitle: network == null
+                    ? null
+                    : Text(l10n.sameNetworkAsBefore),
+                onTap: () => Navigator.of(context).pop(const RetryFailedSend()),
+              ),
+              for (final target in others)
+                ListTile(
+                  key: ValueKey('failed-send-via-${target.room.id}'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: badge(target.color, Icons.send),
+                  title: Text(l10n.sendVia(target.name)),
+                  subtitle: Text(l10n.failedCopyIsRemoved),
+                  onTap: () =>
+                      Navigator.of(context).pop(ResendFailedVia(target.room)),
+                ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+                child: Divider(height: 1),
+              ),
+              ListTile(
+                key: const ValueKey('failed-send-cancel'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: SizedBox(
+                  width: 32,
+                  child: Icon(Icons.close, color: theme.colorScheme.error),
+                ),
+                title: Text(
+                  l10n.cancelMessage,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
                 onTap: () =>
-                    Navigator.of(context).pop(ResendFailedVia(target.room)),
+                    Navigator.of(context).pop(const CancelFailedSend()),
               ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-              child: Divider(height: 1),
-            ),
-            ListTile(
-              key: const ValueKey('failed-send-cancel'),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: SizedBox(
-                width: 32,
-                child: Icon(Icons.close, color: theme.colorScheme.error),
-              ),
-              title: Text(
-                l10n.cancelMessage,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-              onTap: () => Navigator.of(context).pop(const CancelFailedSend()),
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
+            ],
           ],
         ),
       ),
