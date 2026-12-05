@@ -14,12 +14,15 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/android_conversation_notifications.dart';
 import 'package:fluffychat/utils/backfill_alert.dart';
+import 'package:fluffychat/utils/chat_categories/category_list.dart';
+import 'package:fluffychat/utils/chat_categories/category_rules.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/conversation_shortcut_icon.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
+import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/notification_avatar_extension.dart';
@@ -333,6 +336,13 @@ Future<void> _tryPushHelper(
   // Waits for the merged contacts too, which decide below whether this room
   // is on screen and which conversation it belongs to.
   await MergedContactsStore.forClient(client).loaded;
+
+  // A chat listed in Junk never notifies; its unread count still shows on
+  // the Junk row of the chat list.
+  if (await _listedInJunk(client, event)) {
+    Logs().i('Push helper: the chat is in Junk, no alert.');
+    return;
+  }
 
   if (notification.roomId != null &&
       isChatActive(activeRoomId, client, notification.roomId!) &&
@@ -961,6 +971,19 @@ const darwinMessageCategory = 'seam.message';
 /// one-time code (see [oneTimeCodeOf]), set the same way as
 /// [darwinMessageCategory].
 const darwinCodeCategory = 'seam.code';
+
+/// Whether the chat of [event], its newest message, is listed in Junk (see
+/// [ChatCategorizer]), once the messages sent in it are counted.
+Future<bool> _listedInJunk(Client client, Event event) async {
+  final categorizer = ChatCategorizer.forClient(client);
+  await categorizer.sentCounts.ready(event.room);
+  final category = categorizer.categoryOf(
+    event.room,
+    savedContact: MergedContact.ofRoom(client, event.room.id) != null,
+    latest: event,
+  );
+  return category == ChatCategory.junk;
+}
 
 /// The category of an iOS or macOS notification for the message [event].
 String darwinMessageCategoryOf(Event event) =>

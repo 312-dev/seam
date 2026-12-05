@@ -13,6 +13,8 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_conversation_notifications.dart';
+import 'package:fluffychat/utils/chat_categories/category_rules.dart';
+import 'package:fluffychat/utils/chat_categories/category_settings.dart';
 import 'package:fluffychat/utils/fallback_avatar_image.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
@@ -1147,6 +1149,81 @@ void main() {
       expect(line.person!.name, 'Drew');
     },
   );
+
+  group('a text sorted into Junk', () {
+    const ghost = '@gmessages_12095550133:example.org';
+    late Room room;
+
+    setUp(() {
+      room = _knownRoom(client);
+      // A chat with an unknown number over Google Messages, named after it.
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomName,
+          content: {'name': '+1 209 555 0133'},
+          senderId: ghost,
+          stateKey: '',
+        ),
+      );
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': '+1 209 555 0133'},
+          senderId: ghost,
+          stateKey: ghost,
+        ),
+      );
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          ghost: [_roomId],
+        },
+      );
+    });
+
+    Event text(String body) => Event(
+      content: {'msgtype': MessageTypes.Text, 'body': body},
+      type: EventTypes.Message,
+      eventId: r'$event',
+      senderId: ghost,
+      originServerTs: DateTime(2026, 12, 1, 11, 19),
+      room: room,
+    );
+
+    const withEvent = PushNotification(
+      devices: _devices,
+      roomId: _roomId,
+      eventId: r'$event',
+    );
+
+    test('shows no notification', () async {
+      client.loadEvent = () async =>
+          text('You have an unpaid toll of \$4.15. Pay now: toll-pay.example');
+      await push(withEvent);
+      expect(plugin.notifications, isEmpty);
+    });
+
+    test('from the same number, a text outside Junk notifies', () async {
+      client.loadEvent = () async =>
+          text('Hey! We met at the party, it is Nina');
+      await push(withEvent);
+      expect(plugin.notifications, hasLength(1));
+    });
+
+    test('with Junk switched off, the scam notifies', () async {
+      client.accountData[ChatCategorySettings.accountDataType] = BasicEvent(
+        type: ChatCategorySettings.accountDataType,
+        content: {
+          'version': 1,
+          'categories': {ChatCategory.junk.name: false},
+        },
+      );
+      client.loadEvent = () async =>
+          text('You have an unpaid toll of \$4.15. Pay now: toll-pay.example');
+      await push(withEvent);
+      expect(plugin.notifications, hasLength(1));
+    });
+  });
 
   group('a one-to-one chat\'s notification', () {
     late Directory photos;
