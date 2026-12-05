@@ -5034,6 +5034,26 @@
   "@useRecoveryKeyInstead": {
     "description": "Text button while waiting for another device."
   },
+  "openSeamOnOneOfTheseDevices": "Open Seam on one of these devices and accept the request.",
+  "@openSeamOnOneOfTheseDevices": {
+    "description": "Body of the page waiting for another of the account's devices to confirm this one; the devices are listed below it."
+  },
+  "verificationSentTo": "Sent to",
+  "@verificationSentTo": {
+    "description": "Label over the list of devices this device's confirmation request went to."
+  },
+  "notOneOfTheseDevices": "Not one of these? Your other devices haven't been confirmed yet, so they can't get this request.",
+  "@notOneOfTheseDevices": {
+    "description": "Below the list of devices a confirmation request went to, for a device the user expected but is missing."
+  },
+  "useYourRecoveryKeyInstead": "Use your recovery key instead",
+  "@useYourRecoveryKeyInstead": {
+    "description": "Button on the page waiting for another device to confirm this one; opens recovery key entry."
+  },
+  "noDeviceCanConfirmYet": "No other device can confirm this one yet.",
+  "@noDeviceCanConfirmYet": {
+    "description": "Shown instead of the device list when none of the account's other devices can confirm this one."
+  },
   "deviceConfirmedTitle": "This device is confirmed",
   "@deviceConfirmedTitle": {
     "description": "Headline after this device was confirmed."

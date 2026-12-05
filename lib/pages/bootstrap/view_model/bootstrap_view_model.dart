@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/pages/bootstrap/widgets/recovery_key_grid.dart';
+import 'package:fluffychat/pages/key_verification/key_verification_dialog.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -47,17 +48,12 @@ class BootstrapCrypto {
 
   Future<CryptoIdentityState> state() => client.getCryptoIdentityState();
 
-  /// This account's other devices that are confirmed through its master
-  /// key, so they can vouch for this one.
+  /// This account's other devices that can vouch for this one: exactly the
+  /// ones a request to all of them reaches, so the steps never name a device
+  /// the request skips.
   Future<List<DeviceKeys>> confirmedDevices() async {
     await client.updateUserDeviceKeys();
-    return client.userDeviceKeys[client.userID!]?.deviceKeys.values
-            .where(
-              (device) =>
-                  device.hasValidSignatureChain(verifiedByTheirMasterKey: true),
-            )
-            .toList() ??
-        [];
+    return selfVerificationRecipients(client);
   }
 
   /// Asks the account's other devices to confirm this one.

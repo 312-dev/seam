@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/key_verification/key_verification_scanner.dart';
+import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/device_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/widgets/avatar.dart';
@@ -31,7 +32,16 @@ class KeyVerificationDialog extends StatefulWidget {
 
   final KeyVerification request;
 
-  const KeyVerificationDialog({super.key, required this.request});
+  /// Leaves for recovery key entry. Given by the setup steps, where this
+  /// device asks its other devices to confirm it; elsewhere there is no
+  /// such way out and the waiting page offers none.
+  final VoidCallback? onUseRecoveryKey;
+
+  const KeyVerificationDialog({
+    super.key,
+    required this.request,
+    this.onUseRecoveryKey,
+  });
 
   @override
   KeyVerificationPageState createState() => KeyVerificationPageState();
@@ -51,13 +61,21 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
   /// verifying another person.
   bool get ownDevice => request.userId == request.client.userID;
 
+  /// This device asking all of the account's other devices to confirm it,
+  /// rather than one device in particular.
+  bool get askingAllOwnDevices => ownDevice && request.deviceId == '*';
+
+  /// When each of the account's sessions was last seen, by device ID, from
+  /// the server's device list. Loaded only for [askingAllOwnDevices].
+  Map<String, int>? lastSeen;
+
   @override
   void initState() {
     super.initState();
     originalOnUpdate = request.onUpdate;
     request.onUpdate = () {
       originalOnUpdate?.call();
-      if (!mounted) return;
+      if (!mounted || _leavingForRecoveryKey) return;
       if (request.state == KeyVerificationState.error &&
           request.canceledCode == 'm.accepted') {
         _dismiss();
@@ -65,6 +83,23 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
       }
       setState(() {});
     };
+    if (askingAllOwnDevices) {
+      request.client
+          .getDevices()
+          .then((devices) {
+            if (!mounted || devices == null) return;
+            setState(
+              () => lastSeen = {
+                for (final device in devices)
+                  if (device.lastSeenTs != null)
+                    device.deviceId: device.lastSeenTs!,
+              },
+            );
+          })
+          .catchError((Object e) {
+            Logs().d('Could not load the device list', e);
+          });
+    }
     if (!ownDevice) {
       request.client.getProfileFromUserId(request.userId).then((p) {
         if (mounted) setState(() => profile = p);
@@ -166,6 +201,122 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
     );
   }
 
+  /// Set on the way out to recovery key entry, which withdraws the request;
+  /// the page keeps its last look as it leaves instead of an error.
+  bool _leavingForRecoveryKey = false;
+
+  void _useRecoveryKey() {
+    _leavingForRecoveryKey = true;
+    _close(false);
+    widget.onUseRecoveryKey?.call();
+  }
+
+  /// This device's request to all of the account's other devices: the
+  /// devices it went to, or the recovery key when it went to none.
+  Widget _waitingForOwnDevices(Widget close) {
+    final l10n = L10n.of(context);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final recipients = selfVerificationRecipients(request.client);
+    final useRecoveryKey = widget.onUseRecoveryKey == null
+        ? null
+        : _useRecoveryKey;
+    if (recipients.isEmpty) {
+      return OnboardingStep(
+        leading: close,
+        hero: _avatar(),
+        headline: l10n.openSeamOnOtherDevice,
+        body: l10n.noDeviceCanConfirmYet,
+        primary: useRecoveryKey == null
+            ? null
+            : FilledButton(
+                onPressed: useRecoveryKey,
+                child: Text(l10n.useYourRecoveryKeyInstead),
+              ),
+        secondary: [TextButton(onPressed: _close, child: Text(l10n.cancel))],
+      );
+    }
+    final lastSeen = this.lastSeen;
+    if (lastSeen != null) {
+      // The most recently used first: the likeliest to be at hand.
+      recipients.sort(
+        (a, b) =>
+            (lastSeen[b.deviceId] ?? 0).compareTo(lastSeen[a.deviceId] ?? 0),
+      );
+    }
+    return OnboardingStep(
+      leading: close,
+      hero: _avatar(),
+      headline: l10n.openSeamOnOtherDevice,
+      body: l10n.openSeamOnOneOfTheseDevices,
+      content: [
+        _waiting(l10n.waitingForReply),
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.verificationSentTo.toUpperCase(),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  letterSpacing: 0.6,
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (final device in recipients)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(device.icon, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          (device.deviceDisplayName?.isNotEmpty ?? false)
+                              ? device.deviceDisplayName!
+                              : device.deviceId!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (lastSeen?[device.deviceId] case final seen?)
+                        Text(
+                          DateTime.fromMillisecondsSinceEpoch(
+                            seen,
+                          ).localizedTimeShort(context),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          l10n.notOneOfTheseDevices,
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+        ),
+      ],
+      secondary: [
+        if (useRecoveryKey != null)
+          TextButton(
+            onPressed: useRecoveryKey,
+            child: Text(l10n.useYourRecoveryKeyInstead),
+          ),
+        TextButton(onPressed: _close, child: Text(l10n.cancel)),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
@@ -204,6 +355,7 @@ class KeyVerificationPageState extends State<KeyVerificationDialog> {
         );
 
       case KeyVerificationState.waitingAccept:
+        if (askingAllOwnDevices) return _waitingForOwnDevices(close);
         return OnboardingStep(
           leading: close,
           hero: _avatar(),
@@ -565,3 +717,20 @@ class SasNumbers extends StatelessWidget {
     );
   }
 }
+
+/// The devices a request from this device to all of the account's other
+/// devices goes to. The SDK picks them inside `KeyVerification.send` and
+/// does not expose the list, so this repeats its filter: the account's
+/// devices whose keys chain to its master key. Like
+/// `Client.sendToDeviceEncrypted`, which does the sending, it leaves out
+/// this device and blocked ones.
+List<DeviceKeys> selfVerificationRecipients(Client client) =>
+    client.userDeviceKeys[client.userID]?.deviceKeys.values
+        .where(
+          (device) =>
+              device.deviceId != client.deviceID &&
+              !device.blocked &&
+              device.hasValidSignatureChain(verifiedByTheirMasterKey: true),
+        )
+        .toList() ??
+    [];

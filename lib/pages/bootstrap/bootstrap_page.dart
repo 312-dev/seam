@@ -79,7 +79,10 @@ class BootstrapStepView extends StatelessWidget {
         keyVerification != null &&
         viewModel.takeVerificationPrompt()) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => KeyVerificationDialog(request: keyVerification).show(context),
+        (_) => KeyVerificationDialog(
+          request: keyVerification,
+          onUseRecoveryKey: () => viewModel.enterRecoveryKey(true),
+        ).show(context),
       );
     }
 
