@@ -158,15 +158,27 @@ void main() {
         ),
       );
 
-  /// Lets requests answer and pictures decode for [seconds] of app time.
-  Future<void> run(WidgetTester tester, {int seconds = 1}) async {
-    for (var i = 0; i < seconds * 4; i++) {
+  /// [run] until [done] holds, for at most [seconds] of app time. Each
+  /// round gives the requests and decodes only 20 ms of real time, and a
+  /// picture's decode takes real time that a cold start or a busy machine
+  /// stretches, so a check that every picture is shown waits for that
+  /// rather than for a fixed number of rounds.
+  Future<void> runUntil(
+    WidgetTester tester,
+    bool Function() done, {
+    int seconds = 10,
+  }) async {
+    for (var i = 0; i < seconds * 4 && !done(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 250));
     }
   }
+
+  /// Lets requests answer and pictures decode for [seconds] of app time.
+  Future<void> run(WidgetTester tester, {int seconds = 1}) =>
+      runUntil(tester, () => false, seconds: seconds);
 
   bool shown(WidgetTester tester) => tester
       .widgetList<RawImage>(find.byType(RawImage))
@@ -239,15 +251,13 @@ void main() {
           ],
         ),
       );
-      await run(tester);
+      Iterable<RawImage> decoded() => tester
+          .widgetList<RawImage>(find.byType(RawImage))
+          .where((raw) => raw.image != null);
+      await runUntil(tester, () => decoded().length == 6);
       expect(_Client.refreshes, 1);
       expect(server.tokens, List.filled(6, 'new'));
-      expect(
-        tester
-            .widgetList<RawImage>(find.byType(RawImage))
-            .where((raw) => raw.image != null),
-        hasLength(6),
-      );
+      expect(decoded(), hasLength(6));
     });
 
     testWidgets('refreshes and asks again when the server refuses a token '
