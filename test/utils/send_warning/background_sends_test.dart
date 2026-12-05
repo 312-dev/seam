@@ -305,7 +305,14 @@ void main() {
           chunk: TimelineChunk(events: [failed]),
         ),
       );
-      await Future<void>.delayed(Duration.zero);
+      // FailedSend.retry does not hand back its send, and before sending it
+      // reads the message from the database, which in tests is SQLite on a
+      // background isolate: its answer can come after any number of event
+      // loop turns. So this waits for the send itself, for a bounded time.
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (sentOn(gmessages).isEmpty && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       expect(sentOn(gmessages), ['Running late too']);
       expect(confirmSendTargetRuns, runs);
     },
