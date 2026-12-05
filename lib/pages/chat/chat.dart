@@ -38,6 +38,7 @@ import 'package:fluffychat/utils/clipboard_gif.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/composer_mentions.dart';
 import 'package:fluffychat/utils/early_media_picker.dart';
+import 'package:fluffychat/utils/embedded_photo_picker.dart';
 import 'package:fluffychat/utils/emoticons.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/failed_send.dart';
@@ -597,6 +598,26 @@ class ChatController extends State<ChatPageWithRoom>
     });
   }
 
+  /// Runs [action] once the app is resumed: at once if it is (or has no
+  /// state yet), else at the next resume within a second (a later one is
+  /// the user coming back to the app, not the picker letting go of input).
+  void _whenResumed(VoidCallback action) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+      action();
+      return;
+    }
+    late final AppLifecycleListener listener;
+    final timeout = Timer(const Duration(seconds: 1), () => listener.dispose());
+    listener = AppLifecycleListener(
+      onResume: () {
+        timeout.cancel();
+        listener.dispose();
+        if (mounted) action();
+      },
+    );
+  }
+
   /// Gives the text field its focus back after a pick that came back with
   /// nothing, when it had it before the picker opened.
   void _restoreFocus(bool hadFocus) {
@@ -607,6 +628,78 @@ class ChatController extends State<ChatPageWithRoom>
     // A picked file still copying stops, and its partial copy goes.
     cancelStaged(file);
     setState(() => pendingAttachments.remove(file));
+    // Unpicked in the panel's picker too, while it is open.
+    if (file is PendingPickFile) {
+      final key = file.pickerKey;
+      if (key != null) unawaited(embeddedPicker.deselect([key]));
+    }
+  }
+
+  /// Whether the attachment panel shows the embedded system photo picker
+  /// ([EmbeddedPhotoPicker]), asked once when the chat opens; false again
+  /// once the picker failed in this chat, so the panel falls back to its
+  /// buttons.
+  bool embeddedPickerSupported = false;
+
+  /// Whether the attachment panel fills most of the screen, the embedded
+  /// picker expanded in it.
+  bool attachmentPanelExpanded = false;
+
+  /// The panel's embedded picker: what it picks is staged at once, and what
+  /// the user unpicks in it leaves the composer.
+  late final embeddedPicker = EmbeddedPhotoPickerController(
+    onGranted: (picks) {
+      final picker = EarlyMediaPicker.instance;
+      if (picker == null || !mounted) return;
+      final known = embeddedPickKeys.toSet();
+      final fresh = [
+        for (final pick in picks)
+          if (known.add(pick.key)) pick,
+      ];
+      stagePicked(
+        [for (final pick in fresh) pick.media],
+        picker,
+        keys: [for (final pick in fresh) pick.key],
+      );
+    },
+    onRevoked: (keys) {
+      if (!mounted) return;
+      final gone = pendingAttachments
+          .where((f) => f is PendingPickFile && keys.contains(f.pickerKey))
+          .toList();
+      if (gone.isEmpty) return;
+      gone.forEach(cancelStaged);
+      setState(() => pendingAttachments.removeWhere(gone.contains));
+    },
+    onSelectionComplete: () {
+      if (!mounted || !showAttachmentPanel) return;
+      // While the user works in the picker its own window has input, so the
+      // app reads as inactive until the picker is gone: the panel closes
+      // now, and the keyboard comes back once the app is resumed.
+      setState(() {
+        showAttachmentPanel = false;
+        attachmentPanelExpanded = false;
+      });
+      _whenResumed(_returnToKeyboard);
+    },
+    onError: (message) {
+      Logs().w('The embedded photo picker failed: $message');
+      if (mounted) setState(() => embeddedPickerSupported = false);
+    },
+  );
+
+  /// The picker keys of the files staged from the panel's embedded picker,
+  /// which it shows as picked when it opens again.
+  List<String> get embeddedPickKeys => [
+    for (final file in pendingAttachments)
+      if (file is PendingPickFile && file.pickerKey != null) file.pickerKey!,
+  ];
+
+  /// Expands the attachment panel to fill most of the screen, or brings it
+  /// back to the keyboard's height.
+  void toggleAttachmentPanelExpanded() {
+    setState(() => attachmentPanelExpanded = !attachmentPanelExpanded);
+    unawaited(embeddedPicker.setExpanded(attachmentPanelExpanded));
   }
 
   /// The account and chat a gallery pick opened here belongs to.
@@ -619,10 +712,25 @@ class ChatController extends State<ChatPageWithRoom>
   /// Stages what the gallery picker returned, each as a tile that shows its
   /// thumbnail while the file is copied. A file that cannot be read leaves
   /// its tile with a notice.
-  void stagePicked(List<PickedMedia> picked, EarlyMediaPicker picker) {
+  ///
+  /// With [keys], the picker's names for the [picked] items, they come from
+  /// the panel's embedded picker, which stays open for more: the composer
+  /// does not go back to the keyboard.
+  void stagePicked(
+    List<PickedMedia> picked,
+    EarlyMediaPicker picker, {
+    List<String>? keys,
+  }) {
     if (picked.isEmpty) return;
-    final files = [for (final media in picked) PendingPickFile(media, picker)];
-    addPendingAttachments(files);
+    final files = [
+      for (var i = 0; i < picked.length; i++)
+        PendingPickFile(picked[i], picker, pickerKey: keys?[i]),
+    ];
+    if (keys == null) {
+      addPendingAttachments(files);
+    } else {
+      setState(() => pendingAttachments.addAll(files));
+    }
     for (final file in files) {
       file.start();
       file.ready.then<void>(
@@ -646,6 +754,7 @@ class ChatController extends State<ChatPageWithRoom>
     }
     setState(() {
       showAttachmentPanel = !showAttachmentPanel;
+      attachmentPanelExpanded = false;
       showEmojiPicker = false;
     });
   }
@@ -1168,6 +1277,11 @@ class ChatController extends State<ChatPageWithRoom>
     _loadDraft();
     widget.room.client.canScheduleMessages.then((can) {
       if (mounted && can != canSchedule) setState(() => canSchedule = can);
+    });
+    EmbeddedPhotoPicker.isSupported().then((supported) {
+      if (mounted && supported && EarlyMediaPicker.instance != null) {
+        setState(() => embeddedPickerSupported = true);
+      }
     });
     FeedbackCues.instance.warmUp();
     WidgetsBinding.instance.addPostFrameCallback((_) {

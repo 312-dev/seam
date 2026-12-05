@@ -15,6 +15,7 @@
 		5EA4A905000000000000000D /* SendingTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A905000000000000000E /* SendingTask.swift */; };
 		5EA4A905000000000000000F /* VoiceTranscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000010 /* VoiceTranscription.swift */; };
 		5EA4A9050000000000000013 /* MediaPickerChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000014 /* MediaPickerChannel.swift */; };
+		5EA4A9050000000000000015 /* EmbeddedPhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000016 /* EmbeddedPhotoPicker.swift */; };
 		5EA4A9050000000000000003 /* EffectHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000004 /* EffectHaptics.swift */; };
 		5EA4A9050000000000000005 /* DataDetectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4A9050000000000000006 /* DataDetectors.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -91,6 +92,7 @@
 		5EA4A905000000000000000E /* SendingTask.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SendingTask.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000010 /* VoiceTranscription.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VoiceTranscription.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000014 /* MediaPickerChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaPickerChannel.swift; sourceTree = "<group>"; };
+		5EA4A9050000000000000016 /* EmbeddedPhotoPicker.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EmbeddedPhotoPicker.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000004 /* EffectHaptics.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EffectHaptics.swift; sourceTree = "<group>"; };
 		5EA4A9050000000000000006 /* DataDetectors.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DataDetectors.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -222,6 +224,7 @@
 				5EA4A905000000000000000E /* SendingTask.swift */,
 				5EA4A9050000000000000010 /* VoiceTranscription.swift */,
 				5EA4A9050000000000000014 /* MediaPickerChannel.swift */,
+				5EA4A9050000000000000016 /* EmbeddedPhotoPicker.swift */,
 				5EA4A9050000000000000004 /* EffectHaptics.swift */,
 				5EA4A9050000000000000006 /* DataDetectors.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -519,6 +522,7 @@
 				5EA4A905000000000000000D /* SendingTask.swift in Sources */,
 				5EA4A905000000000000000F /* VoiceTranscription.swift in Sources */,
 				5EA4A9050000000000000013 /* MediaPickerChannel.swift in Sources */,
+				5EA4A9050000000000000015 /* EmbeddedPhotoPicker.swift in Sources */,
 				5EA4A9050000000000000003 /* EffectHaptics.swift in Sources */,
 				5EA4A9050000000000000005 /* DataDetectors.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,

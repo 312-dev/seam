@@ -21,6 +21,10 @@ class PendingPickFile extends XFile implements StagedFrame {
   final PickedMedia media;
   final EarlyMediaPicker _picker;
 
+  /// The embedded photo picker's name for the item, when it was picked
+  /// there (`EmbeddedPick.key`); null for a gallery pick.
+  final String? pickerKey;
+
   /// How much of the copy is done, 0 to 1; null while the size is unknown.
   final ValueNotifier<double?> progress = ValueNotifier(null);
 
@@ -31,7 +35,7 @@ class PendingPickFile extends XFile implements StagedFrame {
   XFile? _copy;
   bool _cancelled = false;
 
-  PendingPickFile(this.media, this._picker)
+  PendingPickFile(this.media, this._picker, {this.pickerKey})
     : super(
         media.uri,
         mimeType: media.mimeType ?? lookupMimeType(media.name ?? ''),

@@ -167,6 +167,11 @@ class MainActivity : FlutterFragmentActivity() {
             MethodChannel(eng.dartExecutor.binaryMessenger, MediaPickerBridge.CHANNEL_NAME)
                 .also { mediaPicker.channel = it }
                 .setMethodCallHandler(mediaPicker)
+            EmbeddedPhotoPicker.register(
+                eng.dartExecutor.binaryMessenger,
+                eng.platformViewsController.registry,
+                mediaPicker,
+            )
             MethodChannel(eng.dartExecutor.binaryMessenger, SpellCheckBridge.CHANNEL_NAME)
                 .setMethodCallHandler(SpellCheckBridge(context.applicationContext))
             MethodChannel(eng.dartExecutor.binaryMessenger, SendingService.CHANNEL_NAME)
