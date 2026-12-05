@@ -18,6 +18,27 @@ Developer history is the git log. FluffyChat's own changelog, up to the 2.11.6 S
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-04
+
+Pick photos right in the chat, choose which address you send from, and see sharper profile pictures.
+
+### Added
+
+- **Photos right in the chat.** Pick photos from a grid under your message, without giving Seam access
+  to your whole library.
+- **Choose who it's from.** Pick which of your numbers or addresses a chat's replies come from.
+
+### Improved
+
+- **One Camera button.** Take a photo or record a video from the same button.
+- **Quick actions that keep up.** Pin, mute, archive and mark as read take effect the moment you tap.
+- **Sharper profile pictures.** Round pictures have smooth edges at every size.
+
+### Fixed
+
+- Tapping Retry on a message that failed to send moves it to the bottom of the chat. The unread line
+  stays in place when you swipe to reply.
+
 ## [2.12.0] - 2026-12-04
 
 All your chats in one place, with one conversation for each person.
