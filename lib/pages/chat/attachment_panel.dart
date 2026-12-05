@@ -314,10 +314,17 @@ class AttachmentMenu extends StatelessWidget {
   }
 }
 
-/// The panel with the embedded system photo picker: a drag handle that
-/// expands it, the [AttachmentActionRow], and the picker,
-/// the keyboard's height or most of the screen when expanded.
-class _PickerPanel extends StatelessWidget {
+/// The panel with the embedded system photo picker: a drag handle, the
+/// [AttachmentActionRow], and the picker, the keyboard's height or most of
+/// the screen when expanded.
+///
+/// A tap on the handle expands the panel or brings it back. A swipe up on
+/// the handle or the row expands it; a swipe down brings an expanded panel
+/// back to its height and closes one at its height. On Android a swipe on
+/// the picker does the same once the picker hands it over: collapsed, it
+/// hands over every vertical drag, as its grid scrolls only when expanded;
+/// expanded, a drag down from the top of its grid.
+class _PickerPanel extends StatefulWidget {
   final ChatController controller;
 
   const _PickerPanel(this.controller);
@@ -332,6 +339,58 @@ class _PickerPanel extends StatelessWidget {
   /// with a row of staged tiles over it, 200 as laid out with their margins.
   static const double composerRoom = 200;
 
+  /// How far a slow swipe travels to count, in logical pixels.
+  static const double swipeDistance = 48;
+
+  /// How fast a short swipe moves to count, in logical pixels a second.
+  static const double swipeVelocity = 300;
+
+  @override
+  State<_PickerPanel> createState() => _PickerPanelState();
+}
+
+class _PickerPanelState extends State<_PickerPanel> {
+  double _swipeStart = 0;
+
+  ChatController get controller => widget.controller;
+
+  void _onSwipeStart(DragStartDetails details) =>
+      _swipeStart = details.globalPosition.dy;
+
+  void _onSwipeEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final distance = details.globalPosition.dy - _swipeStart;
+    final double direction;
+    if (velocity.abs() >= _PickerPanel.swipeVelocity) {
+      direction = velocity.sign;
+    } else if (distance.abs() >= _PickerPanel.swipeDistance) {
+      direction = distance.sign;
+    } else {
+      return;
+    }
+    final expanded = controller.attachmentPanelExpanded;
+    if (direction < 0) {
+      if (!expanded) controller.toggleAttachmentPanelExpanded();
+    } else if (expanded) {
+      controller.toggleAttachmentPanelExpanded();
+    } else {
+      controller.closeAttachmentPanel();
+    }
+  }
+
+  Widget _swipeable(Widget child) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onVerticalDragStart: _onSwipeStart,
+    onVerticalDragEnd: _onSwipeEnd,
+    child: child,
+  );
+
+  /// The swipes the picker hands over, on Android. iOS's inline picker
+  /// scrolls with the drags the app passes it, so there the panel takes
+  /// none from it.
+  Widget _pickerSwipes(Widget picker) =>
+      PlatformInfos.isAndroid ? _swipeable(picker) : picker;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -341,11 +400,11 @@ class _PickerPanel extends StatelessWidget {
     // taken the top and side ones out of the MediaQuery this far down.
     final media = MediaQueryData.fromView(View.of(context));
     final expandedHeight = min(
-      media.size.height * expandedShare,
+      media.size.height * _PickerPanel.expandedShare,
       media.size.height -
           media.viewPadding.vertical -
           kToolbarHeight -
-          composerRoom,
+          _PickerPanel.composerRoom,
     );
     return Container(
       key: const ValueKey('attachment-picker-panel'),
@@ -359,7 +418,9 @@ class _PickerPanel extends StatelessWidget {
       // with it, as under a keyboard: the system draws its handle or buttons
       // over them and keeps the swipe up for itself.
       height:
-          (expanded ? max(expandedHeight, height) : height) +
+          (expanded
+              ? max(expandedHeight, _PickerPanel.height)
+              : _PickerPanel.height) +
           MediaQuery.paddingOf(context).bottom,
       child: Material(
         color: theme.colorScheme.surfaceContainer,
@@ -368,35 +429,43 @@ class _PickerPanel extends StatelessWidget {
           bottom: false,
           child: Column(
             children: [
-              // md.comp.sheet.bottom.docked.drag-handle: 32 by 4.
-              Semantics(
-                button: true,
-                label: expanded ? l10n.showLess : l10n.showMore,
-                excludeSemantics: true,
-                onTap: controller.toggleAttachmentPanelExpanded,
-                child: InkWell(
-                  key: const ValueKey('attachment-panel-handle'),
-                  onTap: controller.toggleAttachmentPanelExpanded,
-                  child: SizedBox(
-                    height: 24,
-                    width: double.infinity,
-                    child: Center(
-                      child: Container(
-                        width: 32,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.onSurfaceVariant.withAlpha(
-                            102,
+              _swipeable(
+                Column(
+                  children: [
+                    // md.comp.sheet.bottom.docked.drag-handle: 32 by 4. It
+                    // takes a tap with no ink, which would light up the
+                    // whole strip across the panel while pressed.
+                    Semantics(
+                      button: true,
+                      label: expanded ? l10n.showLess : l10n.showMore,
+                      excludeSemantics: true,
+                      onTap: controller.toggleAttachmentPanelExpanded,
+                      child: GestureDetector(
+                        key: const ValueKey('attachment-panel-handle'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: controller.toggleAttachmentPanelExpanded,
+                        child: SizedBox(
+                          height: 24,
+                          width: double.infinity,
+                          child: Center(
+                            child: Container(
+                              width: 32,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withAlpha(102),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
                           ),
-                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                  ),
+                    AttachmentActionRow(
+                      actions: attachmentActions(context, controller),
+                    ),
+                  ],
                 ),
-              ),
-              AttachmentActionRow(
-                actions: attachmentActions(context, controller),
               ),
               Expanded(
                 // The picker draws, and takes touches, above the whole app
@@ -404,11 +473,13 @@ class _PickerPanel extends StatelessWidget {
                 // cover them. It is taken down meanwhile, and opens again
                 // with its picks once the chat is on top.
                 child: ModalRoute.of(context)?.isCurrent ?? true
-                    ? EmbeddedPhotoPickerView(
-                        controller: controller.embeddedPicker,
-                        preselected: controller.embeddedPickKeys,
-                        dark: theme.brightness == Brightness.dark,
-                        accent: theme.colorScheme.primary,
+                    ? _pickerSwipes(
+                        EmbeddedPhotoPickerView(
+                          controller: controller.embeddedPicker,
+                          preselected: controller.embeddedPickKeys,
+                          dark: theme.brightness == Brightness.dark,
+                          accent: theme.colorScheme.primary,
+                        ),
                       )
                     : const SizedBox.expand(),
               ),

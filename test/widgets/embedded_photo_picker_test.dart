@@ -133,12 +133,19 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final prefs = await SharedPreferences.getInstance();
+    // The chat over the chat list, as it opens on a phone.
     final router = GoRouter(
       initialLocation: '/chat',
       routes: [
         GoRoute(
-          path: '/chat',
-          builder: (_, _) => ChatPage(roomId: room.id),
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('chat list')),
+          routes: [
+            GoRoute(
+              path: 'chat',
+              builder: (_, _) => ChatPage(roomId: room.id),
+            ),
+          ],
         ),
       ],
     );
@@ -469,5 +476,131 @@ void main() {
     expect(chat.pendingAttachments, isEmpty);
     expect(room.sentFiles.map((f) => f.name), ['a.png']);
     expect(permissionCalls, isEmpty);
+  });
+
+  group('getting out', () {
+    for (final picker in [true, false]) {
+      testWidgets('back closes the ${picker ? 'picker' : 'button'} panel '
+          'and leaves the chat open', (tester) async {
+        supported = picker;
+        final chat = await open(tester);
+        await openPanel(tester);
+        expect(chat.showAttachmentPanel, isTrue);
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        expect(chat.mounted, isTrue);
+        expect(find.byType(ChatPageWithRoom), findsOneWidget);
+        expect(chat.showAttachmentPanel, isFalse);
+      });
+    }
+
+    testWidgets('the composer\'s close button closes the panel', (
+      tester,
+    ) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      expect(chat.showAttachmentPanel, isTrue);
+      await tester.tap(find.byKey(const ValueKey('composer-attach')));
+      await settle(tester);
+      expect(chat.showAttachmentPanel, isFalse);
+    });
+
+    testWidgets('a swipe down on the handle closes the panel', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      await tester.drag(
+        find.byKey(const ValueKey('attachment-panel-handle')),
+        const Offset(0, 200),
+      );
+      await settle(tester);
+      expect(chat.showAttachmentPanel, isFalse);
+      // Swiped away, as a keyboard is: the keyboard does not come up.
+      expect(chat.inputFocus.hasFocus, isFalse);
+    });
+
+    testWidgets('a swipe up on the handle expands the panel, and a swipe '
+        'down brings it back to its height', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      final handle = find.byKey(const ValueKey('attachment-panel-handle'));
+      await tester.drag(handle, const Offset(0, -200));
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isTrue);
+      await tester.drag(handle, const Offset(0, 200));
+      await settle(tester);
+      expect(chat.showAttachmentPanel, isTrue);
+      expect(chat.attachmentPanelExpanded, isFalse);
+      expect(
+        viewCalls
+            .where((c) => c.method == 'setExpanded')
+            .map((c) => c.arguments),
+        [true, false],
+      );
+    });
+
+    testWidgets('held down, the handle draws no ink across the panel', (
+      tester,
+    ) async {
+      await open(tester);
+      await openPanel(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('attachment-panel-handle'))),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      // The ink a press draws (a highlight, a splash or sparkle), not the
+      // buttons' Ink fills.
+      final ink = [
+        for (final box in tester.allRenderObjects)
+          if (box.runtimeType.toString() == '_RenderInkFeatures')
+            for (final feature
+                in (box as dynamic).debugInkFeatures as List<Object?>? ??
+                    const [])
+              if (feature is InteractiveInkFeature) feature,
+      ];
+      expect(ink, isEmpty);
+      await gesture.up();
+      await settle(tester);
+    });
+  });
+
+  group('the platform view', () {
+    late List<MethodCall> touches;
+
+    setUp(() {
+      // The real platform view this time, its Android side faked.
+      EmbeddedPhotoPicker.viewOverride = null;
+      touches = [];
+      messenger().setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method == 'touch') touches.add(call);
+        return null;
+      });
+    });
+
+    tearDown(() {
+      messenger().setMockMethodCallHandler(SystemChannels.platform_views, null);
+    });
+
+    // The collapsed system picker does not scroll its grid: once a drag
+    // passes the touch slop it hands the rest of it to the app, which then
+    // sees it start on the picker. The panel takes it to expand or shrink.
+    testWidgets('a drag up the picker hands back expands the panel, and a '
+        'drag down shrinks it, neither sent back into the picker', (
+      tester,
+    ) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      final view = find.byType(PlatformViewLink);
+      expect(view, findsOneWidget);
+      await tester.drag(view, const Offset(0, -200));
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isTrue);
+      await tester.drag(view, const Offset(0, 200));
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isFalse);
+      expect(chat.showAttachmentPanel, isTrue);
+      expect(touches, isEmpty);
+    });
   });
 }

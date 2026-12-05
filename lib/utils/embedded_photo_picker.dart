@@ -185,13 +185,18 @@ class _EmbeddedPhotoPickerViewState extends State<EmbeddedPhotoPickerView> {
     }
     // Hybrid composition: the picker draws in a SurfaceView, which the
     // texture-backed platform views cannot show.
+    //
+    // The picker's own window takes touches on it directly, so the app sees
+    // only what the picker hands back: a vertical drag past the touch slop
+    // while it is collapsed, or a drag down from the top of its grid while
+    // expanded, which the panel around it takes to expand or shrink. The
+    // view claims no gesture of its own: one it claimed would go to the
+    // SurfaceView, which drops it.
     return PlatformViewLink(
       viewType: EmbeddedPhotoPicker.viewType,
       surfaceFactory: (context, controller) => AndroidViewSurface(
         controller: controller as AndroidViewController,
-        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
-          Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new),
-        },
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
         hitTestBehavior: PlatformViewHitTestBehavior.opaque,
       ),
       onCreatePlatformView: (params) {

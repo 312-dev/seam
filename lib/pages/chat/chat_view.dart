@@ -84,6 +84,7 @@ class ChatView extends StatelessWidget {
       canPop:
           controller.selectedEvents.isEmpty &&
           !controller.showEmojiPicker &&
+          !panelOpen &&
           controller.activeThreadId == null,
       onPopInvokedWithResult: (pop, _) async {
         if (pop) return;
@@ -91,6 +92,8 @@ class ChatView extends StatelessWidget {
           controller.clearSelectedEvents();
         } else if (controller.showEmojiPicker) {
           controller.emojiPickerAction();
+        } else if (panelOpen) {
+          controller.closeAttachmentPanel();
         } else if (controller.activeThreadId != null) {
           controller.closeThread();
         }
