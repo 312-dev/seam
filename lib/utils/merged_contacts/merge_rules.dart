@@ -65,8 +65,7 @@ bool Function(Room room) mergeCandidateTest(
 /// [mergeCandidateTest] against everything taken in before it. So the rules
 /// are those of adding chats to a conversation one by one: one-to-one chats
 /// sharing a phone number or email address, or groups with the same name,
-/// never both
-/// kinds, and no two rooms on the same network.
+/// never both kinds, and no two rooms on the same network.
 bool canMergeTogether(Client client, List<List<Room>> chats) {
   if (chats.length < 2) return false;
   final anchor = mergeAnchor(chats);
