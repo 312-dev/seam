@@ -703,6 +703,15 @@ class ChatController extends State<ChatPageWithRoom>
     unawaited(embeddedPicker.setExpanded(attachmentPanelExpanded));
   }
 
+  /// Closes the attachment panel, as back or a swipe down does, without
+  /// raising the keyboard in its place.
+  void closeAttachmentPanel() {
+    setState(() {
+      showAttachmentPanel = false;
+      attachmentPanelExpanded = false;
+    });
+  }
+
   /// The account and chat a gallery pick opened here belongs to.
   String get _pickOwner => pickOwnerKey(
     userId: widget.room.client.userID,

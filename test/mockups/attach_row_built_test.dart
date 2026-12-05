@@ -9,8 +9,8 @@
 // nothing typed so Schedule message is dimmed: the panel with its buttons
 // alone, the panel with the embedded photo picker (placeholder tiles stand
 // in for the system's view, which cannot render in a test), and the sheet
-// the Camera entry opens. Dark and light, to
-// build/attach_row_built/<theme>_<form>.png:
+// the Camera entry opens, and the picker panel with a finger held on its
+// handle. Dark and light, to build/attach_row_built/<theme>_<form>.png:
 //
 //   flutter test test/mockups/attach_row_built_test.dart
 
@@ -158,7 +158,7 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    for (final form in ['buttons', 'picker', 'sheet']) {
+    for (final form in ['buttons', 'picker', 'sheet', 'handle-held']) {
       testWidgets('attach row built, ${brightness.name}, $form', (
         tester,
       ) async {
@@ -169,8 +169,9 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(
               const MethodChannel(_pickerChannel),
-              (call) async =>
-                  call.method == 'isSupported' ? form == 'picker' : null,
+              (call) async => call.method == 'isSupported'
+                  ? form != 'buttons' && form != 'sheet'
+                  : null,
             );
         EmbeddedPhotoPicker.viewOverride = (_, _) => pickerTiles(brightness);
         addTearDown(() {
@@ -225,7 +226,10 @@ void main() {
           find.byType(ChatPageWithRoom),
         );
         expect(chat.canSchedule, isTrue);
-        expect(chat.embeddedPickerSupported, form == 'picker');
+        expect(
+          chat.embeddedPickerSupported,
+          form != 'buttons' && form != 'sheet',
+        );
         await tester.tap(find.byKey(const ValueKey('composer-attach')));
         await settle(tester);
         expect(chat.showAttachmentPanel, isTrue);
@@ -233,6 +237,17 @@ void main() {
           await tester.tap(find.bySemanticsLabel('Camera'));
           await settle(tester);
           expect(find.byType(BottomSheet), findsOneWidget);
+        }
+        TestGesture? held;
+        if (form == 'handle-held') {
+          held = await tester.startGesture(
+            tester.getCenter(
+              find.byKey(const ValueKey('attachment-panel-handle')),
+            ),
+          );
+          // The press lands, then any ink it draws fades in.
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 300));
         }
 
         final boundary = tester.renderObject<RenderRepaintBoundary>(
@@ -246,6 +261,8 @@ void main() {
             '${out.path}/${brightness.name}_$form.png',
           ).writeAsBytesSync(bytes!.buffer.asUint8List());
         });
+        await held?.cancel();
+        await settle(tester);
       });
     }
   }
