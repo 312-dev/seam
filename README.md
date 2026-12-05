@@ -21,8 +21,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   <img src="docs/assets/seam-laptop-and-phone.png" width="820" alt="Seam on a laptop and a phone: the same chat list, with a conversation open on the laptop">
 </p>
 
-Seam is an open source [Matrix](https://matrix.org) client for Android, iOS, macOS and Windows,
-with Linux on the way. It is built for accounts that use bridges. If your homeserver bridges
+Seam is an open source [Matrix](https://matrix.org) client for Android, iOS, macOS, Windows
+and Linux. It is built for accounts that use bridges. If your homeserver bridges
 iMessage, Google Messages, WhatsApp, Signal, Discord or another network into Matrix, those chats
 sit in Seam next to your Matrix rooms, and the chats you have with one person on several networks
 can be merged into a single thread. It is a unified messaging app in the plain sense: one list,
@@ -36,9 +36,9 @@ published by 312.dev LLC.
 | Platform | Where | Status |
 |---|---|---|
 | Android | <a href="https://play.google.com/store/apps/details?id=dev.threeonetwo.seam"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="60" alt="Get it on Google Play"></a> | Open testing |
-| iPhone, iPad and Mac | [Join the beta on TestFlight](https://testflight.apple.com/join/wcnKmm5D) | Public beta. iOS and iPadOS 17.0 or later, macOS 12.2 or later (Apple silicon and Intel) |
-| Windows | Microsoft Store | In certification; the link goes here when the listing is live. Windows 10 version 2004 or later, x64 |
-| Linux | AppImage, Flatpak and Snap | In progress |
+| iPhone, iPad and Mac | [Join the beta on TestFlight](https://testflight.apple.com/join/wcnKmm5D), or download the Mac disk image from the [latest release](https://github.com/312-dev/seam/releases/latest) | Public beta. iOS and iPadOS 17.0 or later, macOS 12.2 or later (Apple silicon and Intel) |
+| Windows | <a href="https://apps.microsoft.com/detail/9NQ35GKZK2BJ"><img src="https://get.microsoft.com/images/en-us%20dark.svg" height="48" alt="Get it from Microsoft"></a><br>or download the installer from the [latest release](https://github.com/312-dev/seam/releases/latest) | Windows 10 version 2004 or later, x64 |
+| Linux | <a href="https://snapcraft.io/seam"><img src="https://snapcraft.io/en/dark/install.svg" height="48" alt="Get it from the Snap Store"></a><br>or download the AppImage or tarball from the [latest release](https://github.com/312-dev/seam/releases/latest) | x86_64. Run `sudo snap install seam`, or install it from your software centre |
 
 There is nothing to sign up for. Seam has no accounts of its own: you sign in with a Matrix
 account on a homeserver you choose.
@@ -159,5 +159,7 @@ on the [Matrix Dart SDK](https://github.com/famedly/matrix-dart-sdk), on
 and the mautrix contributors.
 
 Seam is an independent project. It is not affiliated with or endorsed by FluffyChat, The Matrix.org
-Foundation, Apple, Google, Microsoft or any messaging network named here. Google Play and the
-Google Play logo are trademarks of Google LLC.
+Foundation, Apple, Google, Microsoft, Canonical or any messaging network named here. Google Play
+and the Google Play logo are trademarks of Google LLC. Microsoft and the Microsoft Store badge are
+trademarks of the Microsoft group of companies. Snapcraft and the Snap Store badge are trademarks of
+Canonical Ltd.

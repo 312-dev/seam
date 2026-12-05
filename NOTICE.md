@@ -98,6 +98,8 @@ used under license.
 
 Microsoft, Windows, Microsoft Store and Xbox are trademarks of the Microsoft group of companies.
 
+Snap, Snapcraft, the Snap Store badge and Ubuntu are trademarks of Canonical Ltd.
+
 Linux is the registered trademark of Linus Torvalds in the U.S. and other countries.
 
 WhatsApp, Messenger, Instagram, Signal, Telegram, Discord, LinkedIn and the other product names in
