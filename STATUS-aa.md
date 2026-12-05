@@ -52,6 +52,28 @@ Launch: `am start -S -n chat.fluffy.fluffychat.aalab/chat.fluffy.fluffychat.Main
 Measurement: scratchpad `aa/measure.py` (self-tested: ideal circle 0.001, 4x MSAA 0.042 with 3
 levels).
 
+## Shape vs AA (measure.py `rse` columns, scratchpad/aa/rse.py, copied to tool/avatar_aa/)
+
+The shipped `RoundedSuperellipseBorder(borderRadius: size/2)` on a square is mathematically a
+circle: ratio 2 gives n = 2 and the arc closes on the same circle (rse.py "intended" weights:
+0.000 px off). As coded, the conic weights skip the normalisation the comment describes
+(`round_superellipse_param.cc` SuperellipseBezierFactors: at n = 2 weight1 = 0.7078, weight2 =
+8.3194 instead of 1.001 and 0.975), but the curve moves only -0.008..+0.011 px at 48 dp.
+
+What does change the shape is flattening: the path tessellator cuts each curve into
+ceil(Wang's formula, precision 4) chords (`wangs_formula.cc:14`, `path_tessellator.cc:251-269`,
+scale = transform max basis, `fill_path_geometry.cc:46-48`). At 48 dp on a 2.625 dpr screen
+(r = 63 px) that is 2 + 5 + 4 segments per octant, an 88-gon whose edge sits up to 0.221 px
+(mean 0.125 px) inside the circle; 72 dp: 0.213 / 0.121; 32 dp: 0.147 / 0.084.
+
+Synthetic check (r = 63 px, scored against the circle / against the flattened RSE):
+ideal circle 0.001 / 0.063; 4x MSAA circle 0.042 / 0.073; ideal RSE polygon 0.062 / 0.001;
+4x MSAA RSE polygon 0.072 / 0.042. So on V0, roughly 0.03 of the circle-scored error is shape
+and 0.04 is 4x MSAA; the Pixel's 0.107 leaves about 0.035 unexplained by both (candidates:
+sub-pixel offset, which the `fit` columns absorb, or a sample pattern other than the
+rotated grid used here). To split the Pixel number, run measure.py on that screenshot with a
+cells file `{"cells": {"pixel": [left, top, width]}}` in device px.
+
 ## State
 
 - [x] Phase 1 source findings
