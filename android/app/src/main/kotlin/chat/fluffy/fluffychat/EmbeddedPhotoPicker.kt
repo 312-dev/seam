@@ -105,6 +105,7 @@ object EmbeddedPhotoPicker {
             addEmbeddedPhotoPickerStateChangeListener(
                 object : EmbeddedPhotoPickerView.EmbeddedPhotoPickerStateChangeListener {
                     override fun onSessionOpened(newSession: EmbeddedPhotoPickerSession) {
+                        Log.i(TAG, "DIAG sessionOpened view=${width}x${height}")
                         session = newSession
                     }
 
@@ -138,6 +139,14 @@ object EmbeddedPhotoPicker {
         }
 
         init {
+            Log.i(TAG, "DIAG created")
+            view.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or_, ob ->
+                Log.i(TAG, "DIAG layout ${r - l}x${b - t} was ${or_ - ol}x${ob - ot} attached=${v.isAttachedToWindow}")
+            }
+            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { Log.i(TAG, "DIAG attached ${v.width}x${v.height}") }
+                override fun onViewDetachedFromWindow(v: View) { Log.i(TAG, "DIAG detached") }
+            })
             channel.setMethodCallHandler(this)
         }
 
