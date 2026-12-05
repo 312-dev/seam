@@ -18,6 +18,22 @@ Developer history is the git log. FluffyChat's own changelog, up to the 2.11.6 S
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-05
+
+Smoother photo picking, and a clearer way to confirm another device.
+
+### Improved
+
+- **See where a confirmation went.** When you confirm this device from another one, Seam lists the
+  devices it asked, and offers your recovery key if none of them is yours.
+
+### Fixed
+
+- The photo grid in a chat scrolls once you drag it up, and swiping down or pressing back closes it.
+- Closing a photo with a quick swipe down no longer leaves a black screen.
+- The chat list no longer leaves an empty band under the update banner.
+- Confirming a device from another one closes the waiting screen on this one.
+
 ## [2.13.0] - 2026-12-04
 
 Pick photos right in the chat, choose which address you send from, and see sharper profile pictures.
