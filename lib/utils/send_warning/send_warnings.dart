@@ -39,6 +39,19 @@ class NetworkSubject {
   Iterable<Room> get rooms => networks.map((network) => network.room).nonNulls;
 }
 
+/// Why a request about the address a chat sends from failed, as a reason
+/// the snackbars put after a colon and the "From" line gives as its
+/// tooltip.
+String sendFromFailureReason(L10n l10n, SendFromException e) =>
+    switch (e.failure) {
+      SendFromFailure.refused => l10n.sendFromAddressRefused,
+      SendFromFailure.unknownChat => l10n.sendFromAddressUnknownChat,
+      SendFromFailure.notChangeable => l10n.sendFromAddressNotChangeable,
+      SendFromFailure.notConnected => l10n.sendFromAddressNotConnected,
+      SendFromFailure.notApplied => l10n.sendFromAddressNotApplied,
+      SendFromFailure.other => e.reason ?? l10n.sendFromAddressNoAnswer,
+    };
+
 /// How many times [confirmSendTarget] has run in this isolate. Tests read
 /// it to show that a send without a screen (a notification or car reply)
 /// never asks.
@@ -62,8 +75,10 @@ int confirmSendTargetRuns = 0;
 ///    to ([roomOf], null for a network with no chat yet): the bridge would
 ///    send from another address of the user's than the one the other
 ///    person wrote to (see [addressWarningFor]). "Use" with the address they
-///    wrote to asks the bridge to switch; "Use" with the other notes it as
-///    chosen.
+///    wrote to asks the bridge to clear the chosen address ("Automatic"),
+///    so the chat sends from the address they write to from then on, and
+///    sends once the bridge answers with that address; "Use" with the
+///    other notes it as chosen.
 ///
 /// Cancel sends nothing. Either warning's "Don't ask again" turns the
 /// setting off, and the
@@ -151,19 +166,24 @@ Future<String?> confirmSendTarget(
       return sendOn;
     case SendWarningChoice.switchTarget:
       if (!context.mounted) return null;
-      final switched = await showFutureLoadingDialog<HandleSwitchException?>(
+      final switched = await showFutureLoadingDialog<SendFromException?>(
         context: context,
         future: () async {
           try {
-            await source.setSendHandle(room, warning.addressed);
+            // Automatic: the address they write to, now and from then on.
+            final now = await source.setSendFrom(room, null);
+            final send = now.sendFrom;
+            if (send == null || !sameHandle(send, warning.addressed)) {
+              return SendFromException(SendFromFailure.notApplied, send);
+            }
             return null;
-          } on HandleSwitchException catch (e) {
+          } on SendFromException catch (e) {
             return e;
           }
         },
       );
       final failure = switched.asValue == null
-          ? const HandleSwitchException(HandleSwitchFailure.other)
+          ? const SendFromException(SendFromFailure.other)
           : switched.asValue!.value;
       if (failure != null) {
         Logs().w(
@@ -176,15 +196,7 @@ Future<String?> confirmSendTarget(
               content: Text(
                 l10n.sendFromAddressFailed(
                   displayHandle(warning.addressed),
-                  switch (failure.failure) {
-                    HandleSwitchFailure.refused => l10n.sendFromAddressRefused,
-                    HandleSwitchFailure.unknownChat =>
-                      l10n.sendFromAddressUnknownChat,
-                    HandleSwitchFailure.notApplied =>
-                      l10n.sendFromAddressNotApplied,
-                    HandleSwitchFailure.other =>
-                      failure.reason ?? l10n.sendFromAddressNoAnswer,
-                  },
+                  sendFromFailureReason(l10n, failure),
                 ),
               ),
             ),

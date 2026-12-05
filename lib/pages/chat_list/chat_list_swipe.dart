@@ -11,8 +11,8 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/room_kind.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
@@ -213,7 +213,7 @@ Future<void> _swipeLowPriority(
   final name =
       chat.contact?.displayName(MatrixLocals(l10n)) ??
       chat.room.chatDisplayname(MatrixLocals(l10n));
-  final changed = await setSelectedLowPriority(controller, [chat], set);
+  final changed = setSelectedLowPriority(controller, [chat], set);
   if (changed.isEmpty) return;
   messenger.showSnackBar(
     SnackBar(
@@ -226,14 +226,11 @@ Future<void> _swipeLowPriority(
       persist: false,
       action: SnackBarAction(
         label: l10n.undo,
-        onPressed: () {
-          if (!controller.mounted) return;
-          showFutureLoadingDialog(
-            context: controller.context,
-            future: () =>
-                Future.wait(changed.map((room) => room.setLowPriority(!set))),
-          );
-        },
+        onPressed: () => reportQuickActions(
+          messenger,
+          l10n.couldntChangeLowPriority,
+          [for (final room in changed) room.setLowPriorityQuickly(!set)],
+        ),
       ),
     ),
   );

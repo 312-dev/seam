@@ -8,27 +8,31 @@ import 'package:matrix/matrix.dart';
 import 'inbound.dart';
 import 'send_choices.dart';
 
-/// Where the address the next message is sent from came from.
-enum SendHandleSource {
+/// Why a chat sends from the address it does.
+enum SendFromReason {
   /// The address the other person last wrote to.
   addressed,
 
   /// An address someone chose (see [HandleChooser]).
   chosen,
 
-  /// The account's default address.
+  /// The account's default address, as nothing else says which.
   byDefault,
+
+  /// An SMS chat, which sends from the address the account prefers and
+  /// cannot change it.
+  sms,
 
   /// Not said, or a value this build does not know.
   unknown,
 }
 
-/// Who chose the address the next message is sent from.
+/// Who chose the address a chat sends from.
 enum HandleChooser {
   /// A client such as Seam, or a bridge command.
   client,
 
-  /// The user's own phone or computer, seen from a message sent there.
+  /// The user's own iPhone or Mac, seen from a message sent there.
   appleDevice,
 
   /// Nobody, or a value this build does not know.
@@ -39,47 +43,63 @@ enum HandleChooser {
 /// `tel:` phone number or a `mailto:` email address), as its bridge
 /// publishes it. An address it has not seen is null.
 class HandleState {
-  /// The user's address the other person last wrote to.
-  final String? addressedHandle;
-
-  /// The other person's address they last wrote from.
-  final String? theirHandle;
-
   /// The user's address the next message goes out from.
-  final String? sendHandle;
-  final SendHandleSource source;
+  final String? sendFrom;
+  final SendFromReason reason;
+
+  /// Who chose [sendFrom], when [reason] is [SendFromReason.chosen].
   final HandleChooser chosenBy;
 
-  /// The user's addresses the chat can send from.
-  final List<String> availableHandles;
+  /// The user's address the other person last wrote to.
+  final String? addressed;
 
-  /// Whether the chat is an SMS chat, which sends from phone numbers only.
+  /// The other person's address they last wrote from.
+  final String? theirAddress;
+
+  /// The user's addresses the chat can send from.
+  final List<String> available;
+
+  /// Whether the address can be switched: false for SMS chats and groups.
+  final bool changeable;
+
+  /// Whether the chat is an SMS chat.
   final bool sms;
 
   const HandleState({
-    this.addressedHandle,
-    this.theirHandle,
-    this.sendHandle,
-    this.source = SendHandleSource.unknown,
+    this.sendFrom,
+    this.reason = SendFromReason.unknown,
     this.chosenBy = HandleChooser.unknown,
-    this.availableHandles = const [],
+    this.addressed,
+    this.theirAddress,
+    this.available = const [],
+    this.changeable = false,
     this.sms = false,
   });
 
+  /// Whether the address follows the one the other person writes to, rather
+  /// than one someone chose: the "Automatic" choice.
+  bool get automatic => reason != SendFromReason.chosen;
+
   @override
   String toString() =>
-      'HandleState(addressed: $addressedHandle, send: $sendHandle, '
-      'source: ${source.name}, chosenBy: ${chosenBy.name})';
+      'HandleState(send: $sendFrom, reason: ${reason.name}, '
+      'chosenBy: ${chosenBy.name}, addressed: $addressed, '
+      'changeable: $changeable)';
 }
 
-/// Why the bridge did not switch the address a chat sends from.
-enum HandleSwitchFailure {
-  /// The address is not one the account can send from, or an email in an
-  /// SMS chat.
+/// Why the bridge did not read or switch the address a chat sends from.
+enum SendFromFailure {
+  /// The address is not one the account can send from (400).
   refused,
 
-  /// The bridge does not know the chat.
+  /// The bridge does not know the chat (404).
   unknownChat,
+
+  /// The chat cannot change its address: an SMS chat or a group (409).
+  notChangeable,
+
+  /// The bridge is not connected to iMessage (503).
+  notConnected,
 
   /// The bridge answered, but the chat still sends from another address.
   notApplied,
@@ -88,30 +108,35 @@ enum HandleSwitchFailure {
   other,
 }
 
-class HandleSwitchException implements Exception {
-  final HandleSwitchFailure failure;
+class SendFromException implements Exception {
+  final SendFromFailure failure;
 
   /// The bridge's own message, when it gave one.
   final String? reason;
 
-  const HandleSwitchException(this.failure, [this.reason]);
+  const SendFromException(this.failure, [this.reason]);
 
   @override
-  String toString() => 'HandleSwitchException(${failure.name}, $reason)';
+  String toString() => 'SendFromException(${failure.name}, $reason)';
 }
 
-/// Where the address warning learns a chat's addresses and switches the one
-/// it sends from. The bridge's state and endpoint are read in
+/// Where Seam learns a chat's addresses and switches the one it sends
+/// from. The bridge's state and endpoint are read in
 /// `imessage_handles_contract.dart`; tests use a fake.
 abstract class HandleSource {
-  /// What [room]'s bridge says about its addresses; null when it says
-  /// nothing, which never warns.
+  /// What [room]'s bridge last said about its addresses, from its state
+  /// event or an answer since; null when it has said nothing yet.
   HandleState? stateOf(Room room);
 
-  /// Makes [room] send from [handle] (null: the account's default) and
-  /// returns the chat's state after the change. Throws a
-  /// [HandleSwitchException] when the bridge does not switch.
-  Future<HandleState> setSendHandle(Room room, String? handle);
+  /// Asks the bridge for [room]'s addresses, for a chat whose state event
+  /// has not come yet. Throws a [SendFromException] when it cannot tell.
+  Future<HandleState> fetch(Room room);
+
+  /// Makes [room] send from [address], or with null from the address the
+  /// other person writes to ("Automatic"), and returns the chat's state
+  /// after the change. Throws a [SendFromException] when the bridge does
+  /// not switch.
+  Future<HandleState> setSendFrom(Room room, String? address);
 }
 
 /// The kind of address a handle is.
@@ -136,10 +161,10 @@ String _comparable(String handle) => switch (handleKindOf(handle)) {
 /// Whether [a] and [b] are the same address.
 bool sameHandle(String a, String b) => _comparable(a) == _comparable(b);
 
-/// [handle] as the address warning shows it: an email address as written,
-/// a phone number as the app shows numbers elsewhere ([formatPhoneForDisplay]
-/// for [region], "(404) 555-0112" at home), its spaces no-break ones so a
-/// line never breaks inside it.
+/// [handle] as Seam shows it: an email address as written, a phone number
+/// as the app shows numbers elsewhere ([formatPhoneForDisplay] for
+/// [region], "(404) 555-0112" at home), its spaces no-break ones so a line
+/// never breaks inside it.
 String displayHandle(String handle, {String? region}) {
   switch (handleKindOf(handle)) {
     case HandleKind.email:
@@ -149,10 +174,7 @@ String displayHandle(String handle, {String? region}) {
       final e164 = normalizePhone(number);
       return e164 == null
           ? number
-          : formatPhoneForDisplay(
-              e164,
-              region: region,
-            ).replaceAll(' ', '\u00A0');
+          : formatPhoneForDisplay(e164, region: region).replaceAll(' ', ' ');
     case null:
       return handle;
   }
@@ -169,19 +191,20 @@ class AddressWarning {
 
 /// Whether a message about to go out with [state] should first ask: the
 /// chat would send from another address than the one the other person last
-/// wrote to, and that address was not chosen on purpose. The bridge says
-/// so when a client chose it ([HandleChooser.client]); [choice] is Seam's
-/// own note of the address it chose here, in case the bridge does not, and
+/// wrote to, that address was not chosen on purpose, and it can be
+/// switched. The bridge says a client chose it ([HandleChooser.client]);
+/// [choice] is Seam's own note of the address the user kept here, and
 /// stands until the other person writes ([inbound], their newest message in
-/// the chat). Unknown addresses never warn.
+/// the chat). Unknown addresses, SMS chats and groups never warn.
 AddressWarning? addressWarningFor(
   HandleState? state, {
   OnPurposeChoice? choice,
   InboundMessage? inbound,
 }) {
-  final addressed = state?.addressedHandle;
-  final send = state?.sendHandle;
+  final addressed = state?.addressed;
+  final send = state?.sendFrom;
   if (state == null || addressed == null || send == null) return null;
+  if (!state.changeable) return null;
   if (sameHandle(addressed, send)) return null;
   if (state.chosenBy == HandleChooser.client) return null;
   if (choice != null &&

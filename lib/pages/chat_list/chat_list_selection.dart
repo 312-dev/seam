@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:fluffychat/config/setting_keys.dart';
+import 'dart:async';
+
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
@@ -16,6 +17,7 @@ import 'package:fluffychat/utils/merged_contacts/merge_rules.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
 import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
@@ -50,19 +52,6 @@ class SelectedChat {
   bool get isUnread => contact == null
       ? room.countsAsUnread
       : contact!.markedUnread || contact!.isUnread;
-}
-
-/// Moves the read marker of [room] to its newest event and clears a manual
-/// unread mark.
-Future<void> markRoomRead(Room room) async {
-  if (room.markedUnread) await room.markUnread(false);
-  final eventId = room.lastEvent?.eventId;
-  if (eventId == null || !room.isUnread) return;
-  await room.setReadMarker(
-    eventId,
-    mRead: eventId,
-    public: AppSettings.sendPublicReadReceipts.value,
-  );
 }
 
 enum _MoreAction {
@@ -403,13 +392,17 @@ Future<void> showChatContextMenu(
   await choice?.call();
 }
 
-/// The spaces the user may add a chat to that do not hold all of [rooms].
-List<Room> _spacesToAddTo(Client client, List<Room> rooms) => [
+/// The spaces the user may add a chat to that do not hold all of [rooms],
+/// A space among [rooms] is not offered for itself.
+@visibleForTesting
+List<Room> spacesToAddTo(Client client, List<Room> rooms) => [
   for (final space in client.rooms)
     if (space.isSpace &&
         space.canChangeStateEvent(EventTypes.SpaceChild) &&
         rooms.any(
-          (room) => !space.spaceChildren.any((c) => c.roomId == room.id),
+          (room) =>
+              room.id != space.id &&
+              !space.spaceChildren.any((c) => c.roomId == room.id),
         ))
       space,
 ];
@@ -424,7 +417,7 @@ List<(_MoreAction, String)> _moreActions(
   final client = chats.first.room.client;
   final joined = chats.every((chat) => chat.isJoined);
   final rooms = [for (final chat in chats) ...chat.rooms];
-  final addToSpace = joined && _spacesToAddTo(client, rooms).isNotEmpty;
+  final addToSpace = joined && spacesToAddTo(client, rooms).isNotEmpty;
   final lowPriority = joined && !chats.any((chat) => chat.isPinned);
   final lowPriorityLabel = chats.every((chat) => chat.isLowPriority)
       ? l10n.unsetLowPriority
@@ -461,89 +454,107 @@ List<(_MoreAction, String)> _moreActions(
   ];
 }
 
-/// Pins every selected chat when [pin], else unpins them, then ends the
-/// selection.
+/// Pins every selected chat when [pin], else unpins them, and ends the
+/// selection. The chats move at once; the change is sent behind (see
+/// [QuickActions]), and put back with a snack bar if it fails.
 Future<void> setSelectedPinned(
   ChatListController controller,
   List<SelectedChat> chats,
   bool pin,
 ) async {
-  final rooms = [
+  final l10n = L10n.of(controller.context);
+  final messenger = ScaffoldMessenger.of(controller.context);
+  final changes = [
     for (final chat in chats)
       for (final room in chat.rooms)
-        if (room.isFavourite != pin) room,
+        if (room.isFavourite != pin) room.setFavouriteQuickly(pin),
   ];
-  await showFutureLoadingDialog(
-    context: controller.context,
-    future: () => Future.wait(rooms.map((room) => room.setFavourite(pin))),
-  );
   controller.clearSelection();
+  await reportQuickActions(
+    messenger,
+    pin ? l10n.couldntPin : l10n.couldntUnpin,
+    changes,
+  );
 }
 
 /// Mutes every selected chat when [mute] (mentions still notify), else
-/// turns their notifications back on, then ends the selection.
+/// turns their notifications back on, and ends the selection; at once, as
+/// [setSelectedPinned] does.
 Future<void> setSelectedMuted(
   ChatListController controller,
   List<SelectedChat> chats,
   bool mute,
 ) async {
-  final rooms = [
+  final l10n = L10n.of(controller.context);
+  final messenger = ScaffoldMessenger.of(controller.context);
+  final changes = [
     for (final chat in chats)
       for (final room in chat.rooms)
-        if ((room.cachedPushRuleState == PushRuleState.notify) == mute) room,
+        if ((room.cachedPushRuleState == PushRuleState.notify) == mute)
+          room.setPushRuleStateQuickly(
+            mute ? PushRuleState.mentionsOnly : PushRuleState.notify,
+          ),
   ];
-  await showFutureLoadingDialog(
-    context: controller.context,
-    future: () => Future.wait(
-      rooms.map(
-        (room) => room.setPushRuleState(
-          mute ? PushRuleState.mentionsOnly : PushRuleState.notify,
-        ),
-      ),
-    ),
-  );
   controller.clearSelection();
+  await reportQuickActions(
+    messenger,
+    mute ? l10n.couldntMute : l10n.couldntUnmute,
+    changes,
+  );
 }
 
-/// Marks every selected chat read when [read], else unread, then ends the
-/// selection. A merged contact is marked unread through its `send_via`
-/// room, as one marked room is enough to light up the contact.
+/// Marks every selected chat read when [read], else unread, and ends the
+/// selection; at once, as [setSelectedPinned] does. A merged contact is
+/// marked unread through its `send_via` room, as one marked room is enough
+/// to light up the contact.
 Future<void> setSelectedRead(
   ChatListController controller,
   List<SelectedChat> chats,
   bool read,
 ) async {
-  await showFutureLoadingDialog(
-    context: controller.context,
-    future: () => Future.wait([
-      for (final chat in chats)
-        if (read)
-          ...chat.rooms.map(markRoomRead)
-        else if (!chat.isUnread)
-          (chat.contact?.sendViaRoom ?? chat.room).markUnread(true),
-    ]),
-  );
+  final l10n = L10n.of(controller.context);
+  final messenger = ScaffoldMessenger.of(controller.context);
+  final changes = read
+      ? [
+          for (final chat in chats)
+            for (final room in chat.rooms)
+              if (room.isUnread) room.markReadQuickly(),
+        ]
+      : [
+          for (final chat in chats)
+            if (!chat.isUnread)
+              (chat.contact?.sendViaRoom ?? chat.room).markUnreadQuickly(),
+        ];
   controller.clearSelection();
+  await reportQuickActions(
+    messenger,
+    read ? l10n.couldntMarkRead : l10n.couldntMarkUnread,
+    changes,
+  );
 }
 
 /// Makes every selected chat low priority when [lowPriority], else takes
-/// them out of it, then ends the selection. Returns the rooms it changed.
-Future<List<Room>> setSelectedLowPriority(
+/// them out of it, and ends the selection; at once, as [setSelectedPinned]
+/// does. Returns the rooms it changes, without waiting for the server.
+List<Room> setSelectedLowPriority(
   ChatListController controller,
   List<SelectedChat> chats,
   bool lowPriority,
-) async {
+) {
+  final l10n = L10n.of(controller.context);
+  final messenger = ScaffoldMessenger.of(controller.context);
   final rooms = [
     for (final chat in chats)
       for (final room in chat.rooms)
         if (room.isLowPriority != lowPriority) room,
   ];
-  await showFutureLoadingDialog(
-    context: controller.context,
-    future: () =>
-        Future.wait(rooms.map((room) => room.setLowPriority(lowPriority))),
-  );
+  final changes = [
+    for (final room in rooms) room.setLowPriorityQuickly(lowPriority),
+  ];
   controller.clearSelection();
+  unawaited(
+    reportQuickActions(messenger, l10n.couldntChangeLowPriority, changes),
+  );
   return rooms;
 }
 
@@ -572,7 +583,7 @@ Future<void> archiveSelected(
   List<SelectedChat> chats,
 ) async {
   final rooms = [for (final chat in chats) ...chat.rooms];
-  await archiveChatsWithUndo(
+  archiveChatsWithUndo(
     controller.context,
     rooms,
     name: chats.length == 1 ? _nameOf(controller, chats.single) : null,
@@ -650,10 +661,11 @@ Future<void> _onMore(
       controller.clearSelection();
       if (space != null) await controller.setActiveSpace(space.id);
     case _MoreAction.addToSpace:
-      final spaces = _spacesToAddTo(client, rooms);
+      final spaces = spacesToAddTo(client, rooms);
       final space = await showModalActionPopup(
         context: context,
         title: l10n.space,
+        cancelLabel: l10n.cancel,
         actions: [
           for (final space in spaces)
             AdaptiveModalAction(
@@ -667,14 +679,17 @@ Future<void> _onMore(
         context: context,
         future: () async {
           for (final room in rooms) {
-            if (space.spaceChildren.any((c) => c.roomId == room.id)) continue;
+            if (room.id == space.id ||
+                space.spaceChildren.any((c) => c.roomId == room.id)) {
+              continue;
+            }
             await space.setSpaceChild(room.id);
           }
         },
       );
       controller.clearSelection();
     case _MoreAction.lowPriority:
-      await setSelectedLowPriority(
+      setSelectedLowPriority(
         controller,
         chats,
         !chats.every((chat) => chat.isLowPriority),

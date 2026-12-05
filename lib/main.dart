@@ -199,7 +199,11 @@ Future<void> startGui(
   }
 
   if (PlatformInfos.isLinux || PlatformInfos.isWindows) {
-    JustAudioMediaKit.ensureInitialized();
+    try {
+      JustAudioMediaKit.ensureInitialized();
+    } catch (e, s) {
+      Logs().w('Unable to initialize media_kit, audio playback disabled', e, s);
+    }
   }
   // video_player has no Windows implementation of its own.
   if (PlatformInfos.isWindows) {

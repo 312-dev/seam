@@ -14,7 +14,8 @@
 //   <size>_<brightness>_address.png   Sal's iMessage chat, the bridge's
 //                                     handles saying Sal wrote to the
 //                                     phone number and the reply would
-//                                     come from the email
+//                                     come from the email, last used on
+//                                     the user's Mac
 //   <size>_<brightness>_settings.png  Settings > Chat, scrolled to Sending
 //
 // <size> is phone (412x900) or desktop (1100x800, the two-column layout on
@@ -296,16 +297,15 @@ void main() {
           StrippedStateEvent(
             type: handlesStateType,
             content: {
-              'addressed_handle': 'tel:+14045550112',
-              'their_handle': 'tel:+14045550142',
-              'send_handle': 'mailto:gray@example.com',
-              'send_handle_source': 'default',
-              'chosen_by': null,
-              'available_handles': [
-                'tel:+14045550112',
-                'mailto:gray@example.com',
-              ],
-              'sms': false,
+              'version': 1,
+              'service': 'iMessage',
+              'send_from': 'mailto:gray@example.com',
+              'reason': 'chosen',
+              'chosen_by': 'apple_device',
+              'addressed': 'tel:+14045550112',
+              'their_address': 'tel:+14045550142',
+              'available': ['tel:+14045550112', 'mailto:gray@example.com'],
+              'changeable': true,
             },
             senderId: '@imessagebot:x',
             stateKey: handlesStateKey,

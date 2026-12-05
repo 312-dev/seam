@@ -11,6 +11,7 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/image_viewer/image_viewer_view.dart';
 import 'package:fluffychat/pages/image_viewer/viewer_picture.dart';
 import 'package:fluffychat/utils/app_zoom/app_zoom_controller.dart';
+import 'package:fluffychat/utils/forward_content.dart';
 import 'package:fluffychat/utils/mac_full_screen.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_features.dart';
@@ -528,7 +529,7 @@ class ImageViewerController extends State<ImageViewer>
   /// screen asks who to, with the image staged in its composer.
   void forwardAction() {
     final router = GoRouter.of(context);
-    final content = currentEvent.content.copy();
+    final content = forwardableContent(currentEvent.content);
     Navigator.of(context).pop();
     router.push(
       '/rooms/newprivatechat',

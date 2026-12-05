@@ -2,22 +2,31 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// DRAFT CONTRACT. How the iMessage bridge tells Seam which of the user's
-/// addresses a chat uses, and how Seam switches it. This follows a draft
-/// of the bridge's contract (seam-bridges, 2026-12-03) that is not yet
-/// approved, so every name the contract defines is in this file and nowhere
-/// else: a rename on the bridge's side is a change of one line here.
+/// How the iMessage bridge tells Seam which of the user's addresses a chat
+/// sends from, and how Seam switches it: the bridge's contract v1
+/// (seam-bridges). Every name the contract defines is in this file and
+/// nowhere else.
 ///
 /// - Room state `net.graysons.imessage.handles`, state key "", sent by the
-///   bridge bot when it changes, read by [BridgeHandleSource.stateOf].
-/// - `PUT {homeserver}/_matrix/client/unstable/net.graysons.bridge/imessage/
-///   net.graysons.imessage/v1/send_handle?room_id=...` with
-///   `{"handle": "tel:+1..."}` (or null for the default), on the same proxy
-///   and token as the provisioning API, by [BridgeHandleSource.setSendHandle].
+///   bridge bot in an iMessage direct chat when what it says changes, read
+///   by [BridgeHandleSource.stateOf]. A direct chat has none until the
+///   first change (a message from the other person or from the user's
+///   other devices) or the first message sent from Matrix; groups never
+///   have one.
+/// - `GET {homeserver}/_matrix/client/unstable/net.graysons.bridge/
+///   imessage/v3/send_handle/{roomId}`, the bridge's provisioning
+///   `/_matrix/provision/v3/send_handle/{roomId}` through the same proxy
+///   and user access token as the rest of [BridgeProvisioning], answers
+///   with the same content ([BridgeHandleSource.fetch]).
+/// - `PUT` on that path with `{"send_from": "tel:+1..."}`, or
+///   `{"send_from": null}` to clear a choice, switches it and answers with
+///   the new content ([BridgeHandleSource.setSendFrom]).
 library;
 
 import 'package:fluffychat/utils/bridge_provisioning.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:matrix/matrix.dart';
 
 import 'handles.dart';
@@ -26,33 +35,44 @@ import 'handles.dart';
 const handlesStateType = 'net.graysons.imessage.handles';
 const handlesStateKey = '';
 
-// The state event's fields.
-const _addressedHandle = 'addressed_handle';
-const _theirHandle = 'their_handle';
-const _sendHandle = 'send_handle';
-const _sendHandleSource = 'send_handle_source';
+// The content's fields, in the state event and in the endpoint's answers.
+const _sendFrom = 'send_from';
+const _reason = 'reason';
 const _chosenBy = 'chosen_by';
-const _availableHandles = 'available_handles';
-const _sms = 'sms';
+const _addressed = 'addressed';
+const _theirAddress = 'their_address';
+const _available = 'available';
+const _changeable = 'changeable';
+const _service = 'service';
 
-// The values of `send_handle_source` and `chosen_by`.
-const _sources = {
-  'addressed': SendHandleSource.addressed,
-  'chosen': SendHandleSource.chosen,
-  'default': SendHandleSource.byDefault,
+// The values of `reason`, `chosen_by` and `service`.
+const _reasons = {
+  'addressed': SendFromReason.addressed,
+  'chosen': SendFromReason.chosen,
+  'default': SendFromReason.byDefault,
+  'sms': SendFromReason.sms,
 };
 const _choosers = {
   'client': HandleChooser.client,
   'apple_device': HandleChooser.appleDevice,
 };
+const _smsService = 'SMS';
 
-/// The bridge's name on the proxy, its API and the endpoint's path, query
-/// parameter and body field.
+/// The bridge's name on the proxy and the endpoint's path under its
+/// provisioning API.
 const _bridgeName = 'imessage';
-const _api = ['net.graysons.imessage', 'v1'];
-const _sendHandlePath = ['send_handle'];
-const _roomIdParameter = 'room_id';
-const _handleField = 'handle';
+const _api = ['v3'];
+const _sendHandle = 'send_handle';
+
+/// The bridge's ID for its ghosts, `@imessage_...`, which names the
+/// network of a direct chat (see [NetworkColors.bridgeIdOf]).
+const _bridgeId = 'imessage';
+
+/// Whether [room] is an iMessage direct chat, the only kind that has an
+/// address to send from that can be shown and switched. A group always
+/// sends from the account's own address, so Seam shows none.
+bool isIMessageDirectChat(Room room) =>
+    room.isOneToOne && NetworkColors.bridgeIdOf(room) == _bridgeId;
 
 /// Reads the content of a handles state event, or of the endpoint's answer.
 HandleState handleStateFromContent(Map<String, Object?> content) {
@@ -61,32 +81,34 @@ HandleState handleStateFromContent(Map<String, Object?> content) {
     return value is String && value.isNotEmpty ? value : null;
   }
 
-  final available = content[_availableHandles];
+  final available = content[_available];
+  final reason = _reasons[content[_reason]] ?? SendFromReason.unknown;
   return HandleState(
-    addressedHandle: string(_addressedHandle),
-    theirHandle: string(_theirHandle),
-    sendHandle: string(_sendHandle),
-    source: _sources[content[_sendHandleSource]] ?? SendHandleSource.unknown,
+    sendFrom: string(_sendFrom),
+    reason: reason,
     chosenBy: _choosers[content[_chosenBy]] ?? HandleChooser.unknown,
-    availableHandles: available is List
+    addressed: string(_addressed),
+    theirAddress: string(_theirAddress),
+    available: available is List
         ? available.whereType<String>().toList()
         : const [],
-    sms: content[_sms] == true,
+    changeable: content[_changeable] == true,
+    sms: content[_service] == _smsService || reason == SendFromReason.sms,
   );
 }
 
 /// The handles of iMessage chats, read from their bridge's state and
-/// switched through its endpoint.
+/// endpoint and switched through it.
 class BridgeHandleSource implements HandleSource {
   /// Null while the client is not logged in, which reads state but cannot
-  /// switch.
+  /// ask the bridge.
   final BridgeProvisioning? api;
 
   BridgeHandleSource(this.api);
 
   /// The state the endpoint answered with, by room, with the state event the
-  /// room had when it was asked. Until the changed event syncs, that answer
-  /// is the newer one.
+  /// room had when it was asked. Until the event changes, that answer is
+  /// the newer one.
   final _answers = <String, (StrippedStateEvent?, HandleState)>{};
 
   static final Expando<BridgeHandleSource> _sources = Expando();
@@ -116,7 +138,8 @@ class BridgeHandleSource implements HandleSource {
 
   /// [room]'s handles state, when its bridge bot sent it. An event from
   /// anyone else, or a room whose bridge bot is not known, is ignored.
-  /// After a switch, the endpoint's answer stands until the event changes.
+  /// After the endpoint answered, its answer stands until the event
+  /// changes.
   @override
   HandleState? stateOf(Room room) {
     final event = room.getState(handlesStateType, handlesStateKey);
@@ -130,42 +153,61 @@ class BridgeHandleSource implements HandleSource {
     return handleStateFromContent(event.content);
   }
 
-  /// Asks the bridge to send from [handle] in [room] and returns the
-  /// state it answers with. The bridge stores the choice before it
-  /// answers, and reads it for each message as it arrives, so a message
-  /// sent after the answer goes out from [handle] whether or not the
-  /// changed state event has synced yet; [stateOf] gives the answer until
-  /// it has.
-  @override
-  Future<HandleState> setSendHandle(Room room, String? handle) async {
+  Future<HandleState> _ask(Room room, String method, {Object? body}) async {
     final api = this.api;
-    if (api == null) {
-      throw const HandleSwitchException(HandleSwitchFailure.other);
-    }
+    if (api == null) throw const SendFromException(SendFromFailure.other);
     final before = room.getState(handlesStateType, handlesStateKey);
     final Map<String, Object?> json;
     try {
       json = await api.request(
         _bridgeName,
-        'PUT',
+        method,
         api: _api,
-        path: _sendHandlePath,
-        query: {_roomIdParameter: room.id},
-        body: {_handleField: handle},
+        path: [_sendHandle, room.id],
+        body: body,
       );
     } on BridgeProvisioningException catch (e) {
-      throw HandleSwitchException(switch (e.statusCode) {
-        400 => HandleSwitchFailure.refused,
-        404 => HandleSwitchFailure.unknownChat,
-        _ => HandleSwitchFailure.other,
+      throw SendFromException(switch (e.statusCode) {
+        400 => SendFromFailure.refused,
+        404 => SendFromFailure.unknownChat,
+        409 => SendFromFailure.notChangeable,
+        503 => SendFromFailure.notConnected,
+        _ => SendFromFailure.other,
       }, e.error ?? e.errcode);
     }
     final state = handleStateFromContent(json);
-    final now = state.sendHandle;
-    if (handle != null && (now == null || !sameHandle(now, handle))) {
-      throw HandleSwitchException(HandleSwitchFailure.notApplied, now);
-    }
     _answers[room.id] = (before, state);
+    return state;
+  }
+
+  @override
+  Future<HandleState> fetch(Room room) => _ask(room, 'GET');
+
+  /// Asks the bridge to send from [address] in [room] (null: from the one
+  /// the other person writes to) and returns the state it answers with.
+  /// The bridge stores the choice before it answers and reads it for each
+  /// message as it arrives, so a message sent after the answer goes out
+  /// from the new address whether or not the changed state event has
+  /// synced yet; [stateOf] gives the answer until it has. A chat that
+  /// cannot change its address (409) is asked again, so that [stateOf]
+  /// says so.
+  @override
+  Future<HandleState> setSendFrom(Room room, String? address) async {
+    final HandleState state;
+    try {
+      state = await _ask(room, 'PUT', body: {_sendFrom: address});
+    } on SendFromException catch (e) {
+      if (e.failure == SendFromFailure.notChangeable) {
+        try {
+          await fetch(room);
+        } on SendFromException catch (_) {}
+      }
+      rethrow;
+    }
+    final now = state.sendFrom;
+    if (address != null && (now == null || !sameHandle(now, address))) {
+      throw SendFromException(SendFromFailure.notApplied, now);
+    }
     return state;
   }
 }
