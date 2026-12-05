@@ -58,16 +58,19 @@ struct EventDecryptor {
             throw EventDecryptorError.malformedEvent
         }
         let content = raw["content"] as? [String: Any] ?? [:]
+        let originServerTs = (raw["origin_server_ts"] as? NSNumber)?.int64Value
 
         guard type == "m.room.encrypted" else {
-            return NotificationEvent(eventId: eventId, senderId: sender, type: type, content: content, wasEncrypted: false)
+            return NotificationEvent(
+                eventId: eventId, senderId: sender, type: type, content: content, wasEncrypted: false,
+                originServerTs: originServerTs)
         }
 
         let decrypted = try decrypt(
             content: content,
             roomId: roomId,
             eventId: eventId,
-            originServerTs: (raw["origin_server_ts"] as? NSNumber)?.int64Value,
+            originServerTs: originServerTs,
             userId: account.userId
         )
         guard let innerType = decrypted["type"] as? String else {
@@ -85,7 +88,9 @@ struct EventDecryptor {
         if let relatesTo = content["m.relates_to"] {
             innerContent["m.relates_to"] = relatesTo
         }
-        return NotificationEvent(eventId: eventId, senderId: sender, type: innerType, content: innerContent, wasEncrypted: true)
+        return NotificationEvent(
+            eventId: eventId, senderId: sender, type: innerType, content: innerContent, wasEncrypted: true,
+            originServerTs: originServerTs)
     }
 
     // MARK: - Database
@@ -469,6 +474,8 @@ struct NotificationEvent {
     let senderId: String
     let type: String
     let wasEncrypted: Bool
+    /// When the server received the event, in milliseconds since the epoch.
+    let originServerTs: Int64?
     let msgtype: String?
     let body: String?
     /// `format` of `formatted_body`, normally `org.matrix.custom.html`.
@@ -489,11 +496,15 @@ struct NotificationEvent {
     var isEdit: Bool { relation?.relType == "m.replace" }
     var isReaction: Bool { type == "m.reaction" || relation?.relType == "m.annotation" }
 
-    init(eventId: String, senderId: String, type: String, content: [String: Any], wasEncrypted: Bool) {
+    init(
+        eventId: String, senderId: String, type: String, content: [String: Any], wasEncrypted: Bool,
+        originServerTs: Int64? = nil
+    ) {
         self.eventId = eventId
         self.senderId = senderId
         self.type = type
         self.wasEncrypted = wasEncrypted
+        self.originServerTs = originServerTs
         msgtype = content["msgtype"] as? String
         body = content["body"] as? String
         format = content["format"] as? String

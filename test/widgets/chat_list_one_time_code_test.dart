@@ -4,6 +4,7 @@
 
 // ignore_for_file: deprecated_member_use
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
@@ -113,7 +114,9 @@ void main() {
       name: 'Bank',
       notificationCount: unread,
       lastMessage: message,
-      lastMessageTime: time,
+      // Sent just now unless [time] says otherwise: a code is offered for
+      // oneTimeCodeLifetime only.
+      lastMessageTime: time ?? clock.now(),
     );
   }
 
@@ -159,6 +162,41 @@ void main() {
       );
       expect(chatListOneTimeCode(room), isNull);
     });
+  });
+
+  group('a code is offered', () {
+    test('for 10 minutes after it was sent', () {
+      final room = chat(
+        message: _otp,
+        time: clock.now().subtract(const Duration(minutes: 9)),
+      );
+      expect(chatListOneTimeCode(room)?.code, '282295');
+    });
+
+    test('not once it is older than that', () {
+      final room = chat(
+        message: _otp,
+        time: clock.now().subtract(const Duration(minutes: 10, seconds: 1)),
+      );
+      expect(chatListOneTimeCode(room), isNull);
+    });
+  });
+
+  testWidgets('the pill goes when the code turns 10 minutes old', (
+    tester,
+  ) async {
+    final room = chat(
+      message: _otp,
+      time: clock.now().subtract(const Duration(minutes: 9)),
+    );
+    await tester.pumpWidget(_app(client, ChatListItem(room, onTap: () {})));
+    await tester.pumpAndSettle();
+    expect(find.text('Copy "282295"'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 59));
+    expect(find.text('Copy "282295"'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Copy "282295"'), findsNothing);
   });
 
   testWidgets('the pill copies the code without opening the chat', (
@@ -255,9 +293,13 @@ void main() {
     final email = chat(
       message: 'Your statement is ready',
       id: '!email:x',
-      time: DateTime(2026, 1, 1),
+      time: clock.now().subtract(const Duration(minutes: 2)),
     );
-    chat(message: _otp, id: '!sms:x', time: DateTime(2026, 1, 2));
+    chat(
+      message: _otp,
+      id: '!sms:x',
+      time: clock.now().subtract(const Duration(minutes: 1)),
+    );
     setMergedContacts(client, {
       'c_bank': {
         'rooms': ['!email:x', '!sms:x'],

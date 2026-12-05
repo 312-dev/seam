@@ -4,6 +4,7 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
@@ -63,12 +64,13 @@ void main() {
     String body, {
     String sender = '@bank:x',
     Map<String, Object?> extra = const {},
+    DateTime? sentAt,
   }) => Event(
     content: {'msgtype': MessageTypes.Text, 'body': body, ...extra},
     type: EventTypes.Message,
     eventId: r'$code',
     senderId: sender,
-    originServerTs: DateTime(2026),
+    originServerTs: sentAt ?? clock.now(),
     room: room,
   );
 
@@ -86,6 +88,19 @@ void main() {
       // The plugin copies it natively; the background isolate cannot.
       expect(actions.first.clipboardText, '837669');
       expect(actions.first.cancelNotification, isTrue);
+    });
+
+    test('a code older than 10 minutes keeps reply, mark as read and mute, '
+        'as a push that arrives late has a code too old to type', () {
+      final late = message(
+        otp,
+        sentAt: clock.now().subtract(const Duration(minutes: 11)),
+      );
+      expect(androidNotificationActions(late, l10n)!.map((a) => a.id), [
+        FluffyChatNotificationActions.reply.name,
+        FluffyChatNotificationActions.markAsRead.name,
+        FluffyChatNotificationActions.mute.name,
+      ]);
     });
 
     test('a message without a code keeps reply, mark as read and mute', () {
@@ -225,6 +240,16 @@ void main() {
           message(
             otp,
             extra: {messageEffectKey: MessageEffect.invisibleInk.id},
+          ),
+        ),
+        darwinMessageCategory,
+      );
+      // Nor is a code older than 10 minutes.
+      expect(
+        darwinMessageCategoryOf(
+          message(
+            otp,
+            sentAt: clock.now().subtract(const Duration(minutes: 11)),
           ),
         ),
         darwinMessageCategory,

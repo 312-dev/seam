@@ -2,12 +2,18 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:clock/clock.dart';
 import 'package:fluffychat/utils/message_effects.dart';
 import 'package:matrix/matrix.dart';
 
+/// How long after it was sent a code is offered for copying. Codes expire
+/// within minutes, and one older than this is not worth a button.
+const oneTimeCodeLifetime = Duration(minutes: 10);
+
 /// The one-time passcode in [event], see [findOneTimeCode], when it is a
-/// text message or notice from someone else. A message sent with invisible
-/// ink keeps its text hidden outside its bubble, so it offers no code.
+/// text message or notice from someone else sent at most
+/// [oneTimeCodeLifetime] ago. A message sent with invisible ink keeps its
+/// text hidden outside its bubble, so it offers no code.
 ///
 /// The iOS notification service extension applies the same conditions to a
 /// push (`NotificationService.oneTimeCode(of:ownUserId:)` in
@@ -18,7 +24,8 @@ String? oneTimeCodeOf(Event event) {
       event.type != EventTypes.Message ||
       event.senderId == event.room.client.userID ||
       !{MessageTypes.Text, MessageTypes.Notice}.contains(event.messageType) ||
-      effectOf(event) == MessageEffect.invisibleInk) {
+      effectOf(event) == MessageEffect.invisibleInk ||
+      clock.now().difference(event.originServerTs) > oneTimeCodeLifetime) {
     return null;
   }
   return findOneTimeCode(event.body);

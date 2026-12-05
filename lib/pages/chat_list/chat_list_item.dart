@@ -5,6 +5,8 @@
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
@@ -42,8 +44,8 @@ import '../../widgets/group_avatar.dart';
 
 /// The one-time passcode a chat list row offers to copy, and the message it
 /// is in: the latest message of an unread chat, when someone else sent it
-/// (see [oneTimeCodeOf]). Once the chat is read the button goes, so old
-/// codes do not linger.
+/// (see [oneTimeCodeOf]). Once the chat is read, or the code is
+/// [oneTimeCodeLifetime] old, the button goes, so old codes do not linger.
 ({String code, Event event})? chatListOneTimeCode(
   Room room, [
   MergedContact? contact,
@@ -127,6 +129,26 @@ class _ChatListItemState extends State<ChatListItem> {
   // rebuilds again when each one completes, and the SDK call behind it is
   // repeated on every sync.
   Object? _heroUsersKey;
+
+  /// Rebuilds the row when its copy code button's code turns
+  /// [oneTimeCodeLifetime] old, so the button goes then.
+  Timer? _codeExpiry;
+  String? _codeExpiryEventId;
+
+  void _expireCode(Event? event) {
+    if (event?.eventId == _codeExpiryEventId) return;
+    _codeExpiry?.cancel();
+    _codeExpiry = null;
+    _codeExpiryEventId = event?.eventId;
+    if (event == null) return;
+    final left = event.originServerTs
+        .add(oneTimeCodeLifetime)
+        .difference(clock.now());
+    _codeExpiry = Timer(left + const Duration(milliseconds: 1), () {
+      if (mounted) setState(() {});
+    });
+  }
+
   Future<List<User>>? _heroUsersFuture;
   Object? _senderKey;
   Future<User?>? _senderFuture;
@@ -264,6 +286,7 @@ class _ChatListItemState extends State<ChatListItem> {
 
   @override
   void dispose() {
+    _codeExpiry?.cancel();
     _memberUpdates?.cancel();
     _gate.dispose();
     super.dispose();
@@ -327,6 +350,7 @@ class _ChatListItemState extends State<ChatListItem> {
         : MatrixLocals(L10n.of(context));
     final space = widget.space;
     final oneTimeCode = chatListOneTimeCode(room, contact);
+    _expireCode(oneTimeCode?.event);
 
     // Rows have 12dp above and below their content: 3dp outside the
     // highlight, so two highlighted rows in a row stay apart by a 6dp gap,
@@ -761,7 +785,7 @@ class _ChatListItemState extends State<ChatListItem> {
                       ),
                       // The buttons in the tile keep the theme's ink.
                       if (oneTimeCode != null)
-                        Theme(data: theme, child: _CopyCodeButton(oneTimeCode)),
+                        Theme(data: theme, child: CopyCodeButton(oneTimeCode)),
                     ],
                   ),
                   onTap: firmTouch ? null : () => _tap(context),
@@ -838,10 +862,10 @@ class _ChatListItemState extends State<ChatListItem> {
 /// button of its own it takes the tap, so the chat does not open. Copying
 /// the code reads it, so the chat is marked read up to its message (in a
 /// merged contact, in the room the message came in).
-class _CopyCodeButton extends StatelessWidget {
+class CopyCodeButton extends StatelessWidget {
   final ({String code, Event event}) oneTimeCode;
 
-  const _CopyCodeButton(this.oneTimeCode);
+  const CopyCodeButton(this.oneTimeCode, {super.key});
 
   void _copy(BuildContext context) {
     FluffyShare.share(oneTimeCode.code, context, copyOnly: true);

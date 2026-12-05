@@ -252,13 +252,18 @@ class NotificationService: UNNotificationServiceExtension {
         }
     }
 
+    /// How long after it was sent a code is offered for copying, in seconds:
+    /// `oneTimeCodeLifetime` in lib/utils/one_time_code.dart.
+    static let oneTimeCodeLifetime: Double = 10 * 60
+
     /// The one-time code in `event` (`OneTimeCode.find`) when it is a text
     /// message or notice from someone other than `ownUserId` that was not
-    /// sent with invisible ink, which keeps its text hidden. These are the
-    /// conditions of `oneTimeCodeOf` in lib/utils/one_time_code.dart, which
-    /// the app applies to the notifications it shows itself: change the two
+    /// sent with invisible ink, which keeps its text hidden, and was sent
+    /// at most `oneTimeCodeLifetime` before `now`. These are the conditions
+    /// of `oneTimeCodeOf` in lib/utils/one_time_code.dart, which the app
+    /// applies to the notifications it shows itself: change the two
     /// together. A redacted message has no body, so it has no code.
-    static func oneTimeCode(of event: NotificationEvent, ownUserId: String) -> String? {
+    static func oneTimeCode(of event: NotificationEvent, ownUserId: String, now: Date = Date()) -> String? {
         // The Matrix SDK reads a message without `msgtype` as text.
         let msgtype = event.msgtype ?? "m.text"
         guard event.type == "m.room.message", event.senderId != ownUserId,
@@ -266,6 +271,11 @@ class NotificationService: UNNotificationServiceExtension {
             event.effect != "com.apple.MobileSMS.expressivesend.invisibleink",
             let body = event.body
         else { return nil }
+        if let sent = event.originServerTs,
+            now.timeIntervalSince1970 * 1000 - Double(sent) > oneTimeCodeLifetime * 1000
+        {
+            return nil
+        }
         return OneTimeCode.find(in: body)
     }
 
