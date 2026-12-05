@@ -82,26 +82,30 @@ class ChatListView extends StatelessWidget {
               onTap: FocusManager.instance.primaryFocus?.unfocus,
               excludeFromSemantics: true,
               behavior: HitTestBehavior.translucent,
-              child: Scaffold(
+              child: _BelowBanner(
                 body: Material(child: ChatListViewBody(controller)),
-                // Under the app-drawn title bar a selection's controls float
-                // at the bottom middle of the list, in New chat's place.
-                floatingActionButtonLocation: selectionToolbar
-                    ? FloatingActionButtonLocation.centerFloat
-                    : null,
-                // Floats at the bottom right of the chat list in every layout.
-                floatingActionButton: selectionToolbar
-                    ? RoomUpdatesBuilder(
-                        client: Matrix.of(context).client,
-                        builder: (context) =>
-                            ChatListSelectionToolbar(controller: controller),
-                      )
-                    : !controller.isSearchMode &&
-                          controller.activeSpaceId == null
-                    // Always the compact button, so it stays clear of the
-                    // unread chip in the middle of the bottom edge.
-                    ? const StartChatFab()
-                    : const SizedBox.shrink(),
+                builder: (body) => Scaffold(
+                  body: body,
+                  // Under the app-drawn title bar a selection's controls float
+                  // at the bottom middle of the list, in New chat's place.
+                  floatingActionButtonLocation: selectionToolbar
+                      ? FloatingActionButtonLocation.centerFloat
+                      : null,
+                  // Floats at the bottom right of the chat list in every
+                  // layout.
+                  floatingActionButton: selectionToolbar
+                      ? RoomUpdatesBuilder(
+                          client: Matrix.of(context).client,
+                          builder: (context) =>
+                              ChatListSelectionToolbar(controller: controller),
+                        )
+                      : !controller.isSearchMode &&
+                            controller.activeSpaceId == null
+                      // Always the compact button, so it stays clear of the
+                      // unread chip in the middle of the bottom edge.
+                      ? const StartChatFab()
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -109,4 +113,60 @@ class ChatListView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The chat list's [Scaffold], built by [builder] around [body], with the
+/// body's top padding cut by however far the body starts below the top of
+/// the scaffold.
+///
+/// A [MaterialBanner] shown through the [ScaffoldMessenger] (What's new
+/// after an update, or an update to install) runs from the top of a
+/// scaffold with no app bar and keeps its content clear of the status bar
+/// itself, and the scaffold lays the body out below it, but leaves the
+/// body's top padding at the status bar's height. The list's header would
+/// then leave the status bar's height again, empty, below the banner.
+/// While the banner slides in, only the part of the status bar it does not
+/// cover yet stays padded, so the header follows its bottom edge.
+class _BelowBanner extends StatelessWidget {
+  final Widget body;
+  final Widget Function(Widget body) builder;
+
+  const _BelowBanner({required this.body, required this.builder});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, scaffold) {
+      // A scaffold with no app bar or bottom widgets ends its body at its
+      // own bottom less the keyboard, so what the body's height falls
+      // short of that is what sits above it: the banner.
+      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+      return builder(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final above = scaffold.maxHeight.isFinite
+                ? (scaffold.maxHeight - keyboard - constraints.maxHeight).clamp(
+                    0.0,
+                    double.infinity,
+                  )
+                : 0.0;
+            // Always wrapped, so the list keeps its state and scroll offset
+            // as a banner comes and goes.
+            final metrics = MediaQuery.of(context);
+            double cut(double top) => (top - above).clamp(0.0, top);
+            return MediaQuery(
+              data: metrics.copyWith(
+                padding: metrics.padding.copyWith(
+                  top: cut(metrics.padding.top),
+                ),
+                viewPadding: metrics.viewPadding.copyWith(
+                  top: cut(metrics.viewPadding.top),
+                ),
+              ),
+              child: body,
+            );
+          },
+        ),
+      );
+    },
+  );
 }
