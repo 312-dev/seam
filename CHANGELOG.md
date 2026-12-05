@@ -18,6 +18,21 @@ Developer history is the git log. FluffyChat's own changelog, up to the 2.11.6 S
 
 ## [Unreleased]
 
+## [2.13.2] - 2026-12-05
+
+A photo grid that follows your finger, and smarter chat merging.
+
+### Improved
+
+- **A photo grid that follows your finger.** Drag the photo grid up or down and it moves with you,
+  then settles where you let go.
+- **Smarter merge suggestions.** Seam suggests merging two chats with the same person when they
+  share any phone number or email address.
+
+### Fixed
+
+- Notifications for chats you read on another device clear again.
+
 ## [2.13.1] - 2026-12-05
 
 Smoother photo picking, and a clearer way to confirm another device.
