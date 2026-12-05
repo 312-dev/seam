@@ -2,19 +2,32 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// Starting a group on one of the user's networks from New Chat or the
-/// share page, and adding people to a bridged group: the people picked so
-/// far, the network the first of them fixed (or the group's own), and the
-/// bridge calls behind it.
+/// Starting a group on one of the user's networks from New Chat, and
+/// adding people to a bridged group: the people picked so far, the network
+/// they are on (the one picked for the new group, or the group's own), and
+/// the bridge calls behind it.
 library;
 
+import 'dart:typed_data';
+
+import 'package:cross_file/cross_file.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/new_private_chat/start_chat_sheet.dart';
+import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
+import 'package:fluffychat/utils/forward_content.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
+import 'package:fluffychat/utils/merged_contacts/merged_timeline.dart';
+import 'package:fluffychat/utils/message_effects.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart' as add_people;
 import 'package:fluffychat/utils/new_chat/bridge_directory.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
+import 'package:fluffychat/utils/other_party_can_receive.dart';
+import 'package:fluffychat/utils/send_attachments.dart';
+import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/video_poster.dart';
+import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -61,10 +74,10 @@ enum GroupBlock {
   member,
 }
 
-/// The people picked for a group. For a new group the first person fixes
-/// the [network], and removing everyone clears it; [GroupDraft.forRoom]
-/// picks people for a group that exists, on its own bridge. Either way only
-/// people the [bridge] reaches can be added.
+/// The people picked for a group. A new group's [network] is set with its
+/// first person in [start], and removing everyone clears it;
+/// [GroupDraft.forRoom] picks people for a group that exists, on its own
+/// bridge. Either way only people the [bridge] reaches can be added.
 class GroupDraft extends ChangeNotifier {
   GroupNetwork? _network;
   final List<GroupMember> _members = [];
@@ -77,6 +90,10 @@ class GroupDraft extends ChangeNotifier {
 
   /// People the network answered it cannot reach, by [groupMemberKey].
   final Set<String> _unreachable = {};
+
+  /// What the [bridge] can look people up by; null until known, when a
+  /// number or email is tried on any bridge.
+  BridgeLookups? lookups;
 
   GroupDraft() : _roomBridge = null, _memberIds = {};
 
@@ -128,7 +145,7 @@ class GroupDraft extends ChangeNotifier {
       return GroupBlock.notOnNetwork;
     }
     if (person.bridgeUsers.containsKey(bridge.name)) return null;
-    if (identifierForBridge(person, bridge) == null) {
+    if (identifierForBridge(person, bridge, lookups: lookups) == null) {
       return GroupBlock.notOnNetwork;
     }
     return null;
@@ -185,64 +202,44 @@ class GroupDraft extends ChangeNotifier {
 BridgeGroupType? preferredGroupType(List<BridgeGroupType> types) =>
     types.where((type) => type.id == 'group').firstOrNull ?? types.firstOrNull;
 
-/// How New Chat, the share page and Add people reach the bridges: reading
-/// the people sources, picking a network for a person, starting groups,
-/// and finding and inviting people for a bridged group. Widget tests
-/// replace it with a fake.
+/// How New Chat and Add people reach the bridges and the chats: reading
+/// the people sources, asking the networks whether they reach a person and
+/// which groups they create, starting chats and groups, sending the first
+/// message or a share, reading a staged video's first frame and an
+/// existing chat's timeline, and finding and inviting people for a bridged
+/// group. Widget tests replace it with a fake.
 class NewChatDelivery {
   const NewChatDelivery();
 
   /// Starts reading the bridges' contact lists and the phone's contacts
-  /// into [sources], for the search.
+  /// into [sources], and gives it the bridges' search, for the search.
   Future<void> loadSources(Client client, NewChatSources sources) =>
       sources.load(client);
 
-  /// The network to start a chat with [person] on, from New Chat's network
-  /// picker; null when the user closed it.
-  Future<StartChatChoice?> pickNetwork(
-    BuildContext context,
-    Client client,
-    NewChatPerson person,
-  ) => pickStartChatNetwork(context, client, person);
-
-  /// The network for a group whose first member is [person]: the picker
-  /// lists only the bridges that create groups, iMessage first, and picks
-  /// by itself when one network reaches the person. Null when the user
-  /// closed it or no network creates groups.
-  Future<(GroupNetwork, BridgeUser)?> pickGroupNetwork(
-    BuildContext context,
-    Client client,
-    NewChatPerson person,
-  ) async {
+  /// Whether the user is logged in to any bridge.
+  Future<bool> hasBridges(Client client) async {
     final directory = BridgeDirectory.forClient(client);
-    if (directory == null) return null;
-    final bridges = await directory.bridges();
-    final types = <String, BridgeGroupType>{};
-    await Future.wait(
-      bridges.map((bridge) async {
-        final type = preferredGroupType(await directory.groupTypes(bridge));
-        if (type != null) types[bridge.name] = type;
-      }),
-    );
-    if (!context.mounted) return null;
-    final choice = await pickStartChatNetwork(
-      context,
-      client,
-      person,
-      bridges: [
-        for (final bridge in bridges)
-          if (types.containsKey(bridge.name)) bridge,
-      ],
-      group: true,
-    );
-    if (choice == null) return null;
-    return (
-      GroupNetwork(choice.bridge, types[choice.bridge.name]!),
-      choice.resolved,
-    );
+    if (directory == null) return false;
+    return (await directory.bridges()).isNotEmpty;
   }
 
-  /// Whether [bridge] reaches [identifier]; null when it does not.
+  /// What [bridge] can look a person up by: what its capabilities declare,
+  /// else what its network is known to take.
+  Future<BridgeLookups> lookupsOn(Client client, BridgeInfo bridge) async {
+    final directory = BridgeDirectory.forClient(client);
+    if (directory == null) return BridgeLookups.knownFor(bridge);
+    return directory.lookups(bridge);
+  }
+
+  /// The kind of group [bridge] creates, or null when it creates none.
+  Future<BridgeGroupType?> groupTypeOn(Client client, BridgeInfo bridge) async {
+    final directory = BridgeDirectory.forClient(client);
+    if (directory == null) return null;
+    return preferredGroupType(await directory.groupTypes(bridge));
+  }
+
+  /// Whether [bridge] reaches [identifier]; null when it does not. An
+  /// answer is reused for [BridgeDirectory.lifetime].
   Future<BridgeUser?> resolveOnNetwork(
     Client client,
     BridgeInfo bridge,
@@ -250,7 +247,7 @@ class NewChatDelivery {
   ) {
     final directory = BridgeDirectory.forClient(client);
     if (directory == null) throw StateError('Not logged in');
-    return directory.api.resolveIdentifier(bridge, identifier);
+    return directory.resolve(bridge, identifier);
   }
 
   /// The user's bridge that [room] is a portal of; null when it is not one
@@ -261,8 +258,89 @@ class NewChatDelivery {
     return add_people.bridgeOfRoom(await directory.bridges(), room);
   }
 
+  /// The first frame of a staged video, for its tile in the composer.
+  Future<Uint8List?> videoPoster(XFile file) => VideoPoster.forFile(file.path);
+
   /// Invites [userId], a bridge ghost, to [room].
   Future<void> invite(Room room, String userId) => room.invite(userId);
+
+  /// The room of a direct chat on the network the user picked in [choice],
+  /// started through its bridge when there is none yet.
+  Future<String> startChat(Client client, StartChatChoice choice) {
+    final directory = BridgeDirectory.forClient(client);
+    if (directory == null) throw StateError('Not logged in');
+    return startBridgeChat(client, directory.api, choice);
+  }
+
+  /// The room of a Matrix direct chat with [userId], created when there is
+  /// none yet.
+  Future<String> startMatrixChat(Client client, String userId) =>
+      client.startDirectChat(userId);
+
+  /// Sends [text] to [room] as the chat's composer does, with [effect] when
+  /// one was picked.
+  Future<void> sendText(Room room, String text, {MessageEffect? effect}) =>
+      effect == null
+      ? room.sendTextWithMentions(text)
+      : room.sendTextEventWithEffect(text, effect);
+
+  /// Sends what the compose screen staged to [room] as the chat's composer
+  /// does: the files through [sendAttachments], with the text as their
+  /// caption when there are files, then the forwarded messages, then the
+  /// text when there are no files. The message goes with [effect] when one
+  /// was picked. [onSending] is called once the user agreed to send and the
+  /// sending begins, which can take long for big files. Throws
+  /// when anything was not sent, or when the user turned down sending to
+  /// the room's unverified devices.
+  Future<void> sendShare(
+    BuildContext context,
+    Room room,
+    SharePayload payload, {
+    MessageEffect? effect,
+    void Function()? onSending,
+  }) async {
+    final proceed = await showTrustUserInRoomDialog(context, room);
+    if (!proceed || !context.mounted) {
+      throw StateError('Sending to ${room.id} was cancelled');
+    }
+    onSending?.call();
+    Object? failure;
+    final captioned = payload.files.isNotEmpty;
+    await sendAttachments(
+      room: room,
+      files: payload.files,
+      caption: captioned ? payload.text : null,
+      effect: effect,
+      scaffoldMessenger: ScaffoldMessenger.of(context),
+      l10n: L10n.of(context),
+      onError: (error, _) => failure ??= error,
+    );
+    if (payload.contents.isNotEmpty || payload.text.trim().isNotEmpty) {
+      if (!room.otherPartyCanReceiveMessages) {
+        throw OtherPartyCanNotReceiveMessages();
+      }
+    }
+    for (final content in payload.contents) {
+      await sendForwardedContent(room, content);
+    }
+    if (!captioned && payload.text.trim().isNotEmpty) {
+      await sendText(room, payload.text, effect: effect);
+    }
+    if (failure case final error?) throw error;
+  }
+
+  /// The timeline of [chat], read-only on the compose screen: every room of
+  /// a merged contact as one, else the chat's room. [onUpdate] fires when
+  /// it changes.
+  Future<Timeline> openTimeline(
+    ExistingChat chat, {
+    void Function()? onUpdate,
+  }) {
+    final contact = chat.contact;
+    return contact == null
+        ? chat.room.getTimeline(onUpdate: onUpdate)
+        : MergedTimeline.open(contact.rooms, onUpdate: onUpdate);
+  }
 
   /// Creates the group on [network] with [members], named [name], and
   /// waits until its room is on [client].
@@ -294,12 +372,18 @@ String groupBlockReason(L10n l10n, GroupBlock block, BridgeInfo? bridge) =>
       GroupBlock.member => l10n.alreadyInThisGroup,
     };
 
-/// Adds [person] to [draft], or removes them when they are in it. For a
-/// new group, the first person goes through the network picker, which
-/// fixes the group's network. Everyone else is checked against the draft's
-/// bridge: one it cannot reach is marked so and named in a snackbar, and
-/// one it names as a member of the existing group is marked a member. True
-/// when [person] was added.
+/// The people the user chose to add although they left their bridged chat
+/// with them (see [LeftPortals]), so that adding them later asks the bridge
+/// without asking the user again.
+final leftChatConfirmed = Expando<bool>('leftChatConfirmed');
+
+/// Adds [person] to [draft], or removes them when they are in it. They are
+/// checked against the draft's bridge, which must be set: one it cannot
+/// reach is marked so and named in a snackbar, one it fails to answer about
+/// is named with the reason and can be asked about again, and one it names
+/// as a member of the existing group is marked a member. Someone whose
+/// chat on that bridge the user left is asked about only once the user
+/// says so. True when [person] was added.
 Future<bool> toggleGroupMember(
   BuildContext context,
   Client client,
@@ -321,22 +405,83 @@ Future<bool> toggleGroupMember(
     return false;
   }
   final bridge = draft.bridge;
-  if (bridge == null) {
-    final picked = await delivery.pickGroupNetwork(context, client, person);
-    if (picked == null || draft.bridge != null) return false;
-    final (network, user) = picked;
-    draft.start(network, GroupMember(person, user));
-    return true;
-  }
+  if (bridge == null) return false;
   var user = person.bridgeUsers[bridge.name];
   if (user == null) {
-    final identifier = identifierForBridge(person, bridge)!;
-    final result = await showFutureLoadingDialog<BridgeUser?>(
-      context: context,
-      future: () => delivery.resolveOnNetwork(client, bridge, identifier),
+    final identifier = identifierForBridge(
+      person,
+      bridge,
+      lookups: draft.lookups,
+    )!;
+    // Asking the bridge about someone whose chat on it the user left can
+    // make it drop that chat and start a new one: only on the user's word.
+    final left = LeftPortals.matching(
+      client,
+      bot: bridge.bridgeBot,
+      identifier: identifier,
+      userIds: person.userIds,
+      phones: person.phones,
+      emails: person.emails,
     );
-    if (result.isError) return false;
-    user = result.asValue!.value;
+    if (left != null) {
+      final anyway = await showOkCancelAlertDialog(
+        context: context,
+        title: l10n.leftChatAddTitle(person.name),
+        message: l10n.leftChatAddMessage(bridge.displayName),
+        okLabel: l10n.leftChatAddAnyway,
+        cancelLabel: l10n.cancel,
+      );
+      if (anyway != OkCancelResult.ok || !context.mounted) return false;
+      leftChatConfirmed[person] = true;
+    }
+    while (true) {
+      // The error is caught here rather than by the loading dialog, which
+      // would show it without saying who or where.
+      final result =
+          await showFutureLoadingDialog<({BridgeUser? user, Object? error})>(
+            context: context,
+            future: () async {
+              try {
+                final user = await delivery.resolveOnNetwork(
+                  client,
+                  bridge,
+                  identifier,
+                );
+                return (user: user, error: null);
+              } catch (e, s) {
+                Logs().w(
+                  '${bridge.name} could not resolve ${person.name}',
+                  e,
+                  s,
+                );
+                return (user: null, error: e);
+              }
+            },
+          );
+      if (!context.mounted || result.isError) return false;
+      final answer = result.asValue!.value;
+      final error = answer.error;
+      // A bridge that cannot take this kind of identifier does not reach
+      // the person, like one that answered "not found".
+      if (error == null || bridgeRejectsIdentifier(error)) {
+        user = answer.user;
+        break;
+      }
+      // A network that failed to answer has not said the person is not on
+      // it: name who, where and why, and let the user ask again.
+      final retry = await showOkCancelAlertDialog(
+        context: context,
+        title: l10n.networkCheckFailedTitle,
+        message: l10n.personNetworkCheckFailed(
+          person.name,
+          bridge.displayName,
+          bridgeErrorReason(error),
+        ),
+        okLabel: l10n.tryAgain,
+        cancelLabel: l10n.cancel,
+      );
+      if (retry != OkCancelResult.ok || !context.mounted) return false;
+    }
   }
   if (draft.bridge != bridge) return false;
   if (user == null) {

@@ -534,7 +534,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username}(e)k FluffyChatera gonbidatu zaitu.\n1. Bisitatu https://fluffychat.im eta instalatu aplikazioa\n2. Eman izena edo hasi saioa\n3. Ireki gonbidapen-esteka:\n{link}",
+    "inviteText": "{username}(e)k Seamera gonbidatu zaitu.\n1. Bisitatu https://seam.312.dev eta instalatu aplikazioa\n2. Eman izena edo hasi saioa\n3. Ireki gonbidapen-esteka:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -666,7 +666,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Mezu berria FluffyChaten",
+    "newMessageInFluffyChat": "💬 Mezu berria Seamen",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1873,7 +1873,6 @@
             }
         }
     },
-    "readUpToHere": "Honaino irakurrita",
     "fileHasBeenSavedAt": "Fitxategia {path}(e)n gorde da",
     "@fileHasBeenSavedAt": {
         "type": "String",
@@ -2189,16 +2188,6 @@
     "changeGeneralChatSettings": "Aldatu txataren ezarpen orokorrak",
     "changeTheVisibilityOfChatHistory": "Aldatu txataren historiaren ikusgaitasuna",
     "changeTheCanonicalRoomAlias": "Aldatu txataren helbide publiko nagusia",
-    "updateInstalled": "🎉 {version} bertsioa instalatu da!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Aldaketak",
     "chatPermissionsDescription": "Definitu zer botere-maila behar den txat honetako ekintza jakinetarako. 0, 50 eta 100 botere-mailek erabiltzaileak, moderatzaileak eta administratzaileak ordezkatzen dituzte, baina edozein graduazio posible da.",
     "sendCanceled": "Bidalketa bertan behera utzi da",
     "noChatsFoundHere": "Ez da txatik aurkitu. Hasi norbaitekin txateatzen beheko botoia erabiliz. ⤵️",
@@ -2471,7 +2460,7 @@
     "identityServer": "Identitate-zerbitzaria:",
     "signIn": "Hasi saioa",
     "createNewAccount": "Sortu kontu berria",
-    "signUpGreeting": "FluffyChat deszentralizatua da! Hautatu zure kontua zein zerbitzaritan sortu nahi duzun, eta hasi erabiltzen!",
+    "signUpGreeting": "Seam deszentralizatua da! Hautatu zure kontua zein zerbitzaritan sortu nahi duzun, eta hasi erabiltzen!",
     "signInGreeting": "Baduzu dagoeneko Matrix kontu bat? Ongi etorri berriro ere! Hautatu zure zerbitzaria eta hasi saioa.",
     "theProcessWasCanceled": "Eragiketa bertan behera utzi da.",
     "join": "Batu",

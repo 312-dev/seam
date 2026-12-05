@@ -697,7 +697,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username}があなたをFluffyChatに招待しました。\n1. FluffyChatをインストール:　fluffychat.im \n2. アカウントの作成、またはサインインを行う\n3. 招待リンクを開く\n {link}",
+    "inviteText": "{username}があなたをSeamに招待しました。\n1. Seamをインストール:　seam.312.dev \n2. アカウントの作成、またはサインインを行う\n3. 招待リンクを開く\n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -844,7 +844,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChatに新しいメッセージがあります",
+    "newMessageInFluffyChat": "💬 Seamに新しいメッセージがあります",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1988,7 +1988,6 @@
         }
     },
     "jumpToLastReadMessage": "最後に閲覧したメッセージまで移動する",
-    "readUpToHere": "ここまで既読です",
     "jump": "移動",
     "openLinkInBrowser": "リンクをブラウザで開く",
     "reportErrorDescription": "😭 おっと。問題が発生しました。必要があれば、このバグを開発者に報告することができます。",
@@ -2059,16 +2058,6 @@
     "inviteOtherUsers": "他のユーザーをこのチャットに招待する",
     "changeTheChatPermissions": "チャット権限を変更する",
     "changeTheDescriptionOfTheGroup": "チャットの説明を変更する",
-    "updateInstalled": "🎉 アップデート {version} をインストールしました！",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "変更履歴",
     "sendCanceled": "送信を取り消しました",
     "loginWithMatrixId": "Matrix-IDでログイン",
     "calculatingFileSize": "ファイルサイズを計算しています…",
@@ -2208,18 +2197,6 @@
     "disableBiometrics": "生体認証を無効にする",
     "unlockWithBiometrics": "生体認証でロック解除",
     "loadingMessages": "メッセージを読み込み中...",
-    "noDevicesFound": "デバイスが見つかりません",
-    "incomingCall": "着信",
-    "videoCall": "ビデオ通話",
-    "voiceCall": "音声通話",
-    "missedCall": "不在着信",
-    "callBack": "かけ直す",
-    "startCall": "通話開始",
-    "selectCamera": "カメラを選択",
-    "selectMicrophone": "マイクを選択",
-    "selectSpeaker": "スピーカーを選択",
-    "raiseHand": "挙手する",
-    "videoCallsBetaWarning": "ビデオ通話はベータ版の機能です。不具合や予期しない動作を生じる可能性があります。フィードバックをお待ちしております。",
     "eraser": "消しゴム",
     "@eraser": {
         "type": "String",
@@ -2235,6 +2212,6 @@
     "report": "レポート",
     "signIn": "ログイン",
     "createNewAccount": "アカウントを作成",
-    "signUpGreeting": "FluffyChatは分散型です！アカウントを作成したいサーバーを選択して、さあ始めましょう！",
+    "signUpGreeting": "Seamは分散型です！アカウントを作成したいサーバーを選択して、さあ始めましょう！",
     "sendReadReceipts": "既読通知を送信"
 }

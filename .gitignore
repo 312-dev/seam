@@ -121,6 +121,12 @@ local.properties
 **/ios/Flutter/flutter_export_environment.sh
 **/ios/ServiceDefinitions.json
 **/ios/Runner/GeneratedPluginRegistrant.*
+# The extension's Megolm library: cargo output and the xcframework that
+# ios/seam_nse_crypto/build_xcframework.sh builds from it.
+/ios/seam_nse_crypto/target/
+/ios/seam_nse_crypto/SeamNseCrypto.xcframework/
+# The build script runs cargo with --locked, so the lockfile is tracked.
+!/ios/seam_nse_crypto/Cargo.lock
 
 # macOS
 **/Flutter/ephemeral/
@@ -198,11 +204,6 @@ android/app/google-services.json
 ios/Runner.ipa
 ios/Runner/GoogleServices-Info.plist
 
-# livekit
-web/e2ee.worker.dart.js
-web/e2ee.worker.dart.js.deps
-web/e2ee.worker.dart.js.map
-
 test/rust
 
 # FVM Version Cache
@@ -254,13 +255,6 @@ macos/FluffyChat.app/Contents/Frameworks/FlutterMacOS.framework/Versions/A/Resou
 macos/FluffyChat.app/Contents/Frameworks/FlutterMacOS.framework/Versions/A/Resources/Info.plist
 macos/FluffyChat.app/Contents/Frameworks/FlutterMacOS.framework/Versions/A/Resources/PrivacyInfo.xcprivacy
 macos/FluffyChat.app/Contents/Frameworks/FlutterMacOS.framework/Versions/A/_CodeSignature/CodeResources
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/Resources
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/WebRTC
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/Versions/Current
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/Versions/A/WebRTC
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/Versions/A/Resources/Info.plist
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/Versions/A/Versions/A/Resources/PrivacyInfo.xcprivacy
-macos/FluffyChat.app/Contents/Frameworks/WebRTC.framework/Versions/A/_CodeSignature/CodeResources
 macos/FluffyChat.app/Contents/Frameworks/objective_c.framework/objective_c
 macos/FluffyChat.app/Contents/Frameworks/objective_c.framework/Resources
 macos/FluffyChat.app/Contents/Frameworks/objective_c.framework/Versions/Current

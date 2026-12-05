@@ -1,0 +1,451 @@
+# Builds, signs and publishes Seam's direct downloads as a DRAFT GitHub
+# release. It only runs when started by hand (docs/releasing.md):
+#
+#   gh workflow run release.yml --repo 312-dev/seam -f version=2.12.0
+#
+# `version` must be the version in pubspec.yaml, and CHANGELOG.md must have
+# an entry for it: scripts/release-notes (docs/release-notes-style.md,
+# "Tooling") checks the file and writes the release body and the Sparkle
+# notes, so nothing here writes notes itself.
+# The draft gets its tag, v<version>, only when a person publishes it.
+#
+# Assets (the names are what seam.312.dev's download page and the apps'
+# updaters, lib/utils/self_update/, look for in the latest release):
+#   Seam-<v>-x86_64.AppImage and .zsync   Linux, AppImageUpdate
+#   seam-<v>-linux-x86_64.tar.gz          Linux, tarball
+#   Seam-<v>-windows-x64-setup.exe        Windows installer (unsigned)
+#   Seam-<v>-windows-x64.zip              Windows portable
+#   Seam-<v>.dmg                          macOS, Developer ID, notarized
+#   appcast.xml                           Signed Sparkle feed, published by
+#                                         seam.312.dev, byte for byte
+#   SHA256SUMS                            sha256sum lines for every other asset
+# Each asset gets a build provenance attestation.
+#
+# The macOS job's secrets live in the `release` environment, which only
+# main may use.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, as in pubspec.yaml (x.y.z)
+        required: true
+        type: string
+      linux:
+        description: Build the Linux AppImage and tarball
+        type: boolean
+        default: true
+      macos:
+        description: Build the macOS disk image and appcast
+        type: boolean
+        default: true
+      windows:
+        description: Build the Windows installer
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      build_number: ${{ steps.version.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::version must be x.y.z, got '$VERSION'"; exit 1; }
+          line=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml)
+          [[ "${line%%+*}" == "$VERSION" ]] || {
+            echo "::error::pubspec.yaml has version $line; bump it to $VERSION+<build> first"; exit 1; }
+          build=${line#*+}
+          [[ "$build" =~ ^[0-9]+$ ]] || { echo "::error::pubspec.yaml has no build number"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::tag v$VERSION exists already"; exit 1
+          fi
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::a release v$VERSION exists already (maybe a draft); delete it first"; exit 1
+          fi
+          echo "build_number=$build" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION, build $build, from $GITHUB_SHA"
+      - name: Check the packaging scripts are here
+        env:
+          LINUX: ${{ inputs.linux }}
+          MACOS: ${{ inputs.macos }}
+        run: |
+          need() { [[ -f "$1" ]] || { echo "::error::$1 is missing: $2"; exit 1; }; }
+          need scripts/release-notes "merge feat/in-app-changelog"
+          if [[ "$LINUX" == true ]]; then
+            need linux/packaging/make-appimage.sh "merge feat/linux-desktop"
+            need linux/packaging/make-tarball.sh "merge feat/linux-desktop"
+          fi
+          if [[ "$MACOS" == true ]]; then
+            need scripts/package-macos-dmg.sh "merge feat/macos-sparkle"
+            need scripts/sign-macos-update.sh "merge feat/macos-sparkle"
+            need macos/packaging/ExportOptions-developer-id.plist "merge feat/macos-sparkle"
+          fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - name: Check CHANGELOG.md
+        run: scripts/release-notes check
+      - name: Write the release notes
+        run: |
+          scripts/release-notes build --version "$VERSION" --out build/release-notes
+          for f in github-release.md sparkle-notes.html; do
+            [[ -s "build/release-notes/$f" ]] || { echo "::error::scripts/release-notes wrote no $f"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: |
+            build/release-notes/github-release.md
+            build/release-notes/sparkle-notes.html
+          if-no-files-found: error
+
+  linux:
+    needs: prepare
+    if: inputs.linux
+    runs-on: ubuntu-24.04
+    env:
+      LINUXDEPLOY_URL: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+      LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      # The GitHub runners have no FUSE for the tool AppImages.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build packages (docs/linux.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libstdc++-12-dev libsecret-1-dev libjsoncpp-dev libmpv-dev libjack-jackd2-dev \
+            libhandy-1-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev zsync patchelf \
+            desktop-file-utils
+      - name: Download linuxdeploy and appimagetool
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          cd "$RUNNER_TEMP/tools"
+          curl -fsSL -o linuxdeploy-x86_64.AppImage "$LINUXDEPLOY_URL"
+          curl -fsSL -o appimagetool-x86_64.AppImage "$APPIMAGETOOL_URL"
+          printf '%s  %s\n' "$LINUXDEPLOY_SHA256" linuxdeploy-x86_64.AppImage \
+            "$APPIMAGETOOL_SHA256" appimagetool-x86_64.AppImage | sha256sum -c -
+          chmod +x ./*.AppImage
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - name: Build the AppImage
+        run: |
+          linux/packaging/make-appimage.sh
+          mkdir -p out
+          mv "build/dist/Seam-$VERSION-x86_64.AppImage" "build/dist/Seam-$VERSION-x86_64.AppImage.zsync" out/
+      - name: Build the tarball
+        run: |
+          linux/packaging/make-tarball.sh
+          mv "build/dist/seam-$VERSION-linux-x86_64.tar.gz" out/
+      - name: Check the packages
+        run: |
+          app="out/Seam-$VERSION-x86_64.AppImage"
+          chmod +x "$app"
+          # The update information is the runtime's .upd_info ELF section.
+          # It is read from the file, as with APPIMAGE_EXTRACT_AND_RUN set
+          # the runtime starts the app instead of answering
+          # --appimage-updateinformation.
+          info=$(objcopy -O binary --only-section=.upd_info "$app" /dev/stdout | tr -d '\0')
+          echo "update information: $info"
+          [[ "$info" == "gh-releases-zsync|312-dev|seam|latest|Seam-*x86_64.AppImage.zsync" ]]
+          cd "$RUNNER_TEMP" && env -u APPIMAGE_EXTRACT_AND_RUN "$GITHUB_WORKSPACE/$app" --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/seam
+          grep -q "\"version\":\"$VERSION\"" squashfs-root/usr/bin/data/flutter_assets/version.json
+          rm -rf squashfs-root
+          cd "$GITHUB_WORKSPACE"
+          tar -tzf "out/seam-$VERSION-linux-x86_64.tar.gz" > "$RUNNER_TEMP/tarball.txt"
+          for f in seam lib/libapp.so data/flutter_assets/version.json \
+                   share/applications/dev._312.seam.Seam.desktop \
+                   share/metainfo/dev._312.seam.Seam.metainfo.xml; do
+            grep -qx "seam-$VERSION/$f" "$RUNNER_TEMP/tarball.txt" || { echo "::error::tarball has no $f"; exit 1; }
+          done
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: out/*
+          if-no-files-found: error
+
+  windows:
+    needs: prepare
+    if: inputs.windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue
+          if (-not $iscc) { choco install innosetup -y --no-progress }
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: flutter build windows --release
+      - name: Package (unsigned)
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -BuildMode Release
+      - name: Install silently and start Seam
+        shell: pwsh
+        run: |
+          $setup = "build\windows\installer\Seam-$env:VERSION-windows-x64-setup.exe"
+          $log = "$env:RUNNER_TEMP\setup.log"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content $log; throw "setup exited with $($p.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\Seam\fluffychat.exe"
+          if (-not (Test-Path $exe)) { Get-Content $log; throw "no $exe after setup" }
+          $version = (Get-Item $exe).VersionInfo.ProductVersion
+          Write-Output "installed $exe, version $version"
+          $app = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "Seam exited with $($app.ExitCode) within 20 s" }
+          Write-Output "Seam is running after 20 s (pid $($app.Id))"
+          Stop-Process -Id $app.Id -Force
+          $uninstall = "$env:LOCALAPPDATA\Programs\Seam\unins000.exe"
+          Start-Process $uninstall -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            build/windows/installer/Seam-${{ inputs.version }}-windows-x64-setup.exe
+            build/windows/installer/Seam-${{ inputs.version }}-windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    needs: prepare
+    if: inputs.macos
+    runs-on: macos-26
+    environment: release
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+      - name: Select Xcode
+        run: |
+          # The newest Xcode release on the runner, never a beta.
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Tools
+        run: |
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          # scripts/package-macos-dmg.sh calls Flutter through fvm.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\n[ "$1" = flutter ] && shift\nexec flutter "$@"\n' > "$RUNNER_TEMP/bin/fvm"
+          chmod +x "$RUNNER_TEMP/bin/fvm"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Signing keychain and App Store Connect key
+        env:
+          P12_B64: ${{ secrets.MACOS_DEVELOPER_ID_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          kc_password=$(openssl rand -hex 24)
+          security create-keychain -p "$kc_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$kc_password" "$keychain"
+          (umask 077; printf '%s' "$P12_B64" | base64 --decode > "$RUNNER_TEMP/devid.p12")
+          security import "$RUNNER_TEMP/devid.p12" -k "$keychain" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productbuild
+          rm -P "$RUNNER_TEMP/devid.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identities=$(security find-identity -v -p codesigning "$keychain")
+          echo "$identities"
+          grep -qF '"Developer ID Application: 312.dev LLC (8MRX27GBLK)"' <<<"$identities" || {
+            echo "::error::the keychain holds no Developer ID Application identity for 8MRX27GBLK"; exit 1; }
+          (umask 077; printf '%s' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8")
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - name: Install the Developer ID provisioning profiles
+        env:
+          # The profiles ExportOptions-developer-id.plist names, by name and
+          # UUID; neither is secret.
+          PROFILES: |
+            Seam Developer ID=9f5cea90-6ef6-4756-bd24-04f75602b0a3
+            Seam Share Developer ID=a7b63221-5094-4fd1-b558-0ecfe62681b6
+        run: |
+          # An App Store Connect API token (ES256 JWT, 10 minutes) for
+          # GET /v1/profiles. openssl signs in DER; a JWT wants r and s as
+          # two 32-byte numbers.
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          header=$(printf '{"alg":"ES256","kid":"%s","typ":"JWT"}' "$ASC_KEY_ID" | b64url)
+          claims=$(printf '{"iss":"%s","iat":%d,"exp":%d,"aud":"appstoreconnect-v1"}' \
+            "$ASC_ISSUER_ID" "$now" $((now + 600)) | b64url)
+          signature=$(printf '%s.%s' "$header" "$claims" \
+            | openssl dgst -sha256 -sign "$ASC_KEY_PATH" \
+            | python3 -c '
+          import sys
+          der = sys.stdin.buffer.read()
+          i = 2
+          out = b""
+          for _ in range(2):
+              n = der[i + 1]
+              out += der[i + 2:i + 2 + n].lstrip(b"\0").rjust(32, b"\0")
+              i += 2 + n
+          sys.stdout.buffer.write(out)' | b64url)
+          token="$header.$claims.$signature"
+          echo "::add-mask::$token"
+          dirs=("$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+            "$HOME/Library/MobileDevice/Provisioning Profiles")
+          mkdir -p "${dirs[@]}"
+          while IFS='=' read -r name uuid; do
+            [[ -n "$name" ]] || continue
+            curl -fsS -G -H "Authorization: Bearer $token" \
+              --data-urlencode "filter[name]=$name" \
+              --data-urlencode "fields[profiles]=name,uuid,profileState,profileContent" \
+              https://api.appstoreconnect.apple.com/v1/profiles > "$RUNNER_TEMP/profiles.json"
+            python3 - "$RUNNER_TEMP/profiles.json" "$name" "$uuid" "$RUNNER_TEMP/profile" <<'PY'
+          import base64, json, sys
+          data, name, uuid, out = sys.argv[1:]
+          found = [p["attributes"] for p in json.load(open(data))["data"]
+                   if p["attributes"]["name"] == name and p["attributes"]["uuid"] == uuid]
+          if len(found) != 1 or found[0]["profileState"] != "ACTIVE":
+              sys.exit(f"no active profile {name!r} with UUID {uuid}")
+          open(out, "wb").write(base64.b64decode(found[0]["profileContent"]))
+          PY
+            for d in "${dirs[@]}"; do cp "$RUNNER_TEMP/profile" "$d/$uuid.provisionprofile"; done
+            echo "installed $name ($uuid)"
+          done <<<"$PROFILES"
+          rm -f "$RUNNER_TEMP/profiles.json" "$RUNNER_TEMP/profile"
+      - name: Build, sign and notarize the disk image
+        # Archive and export, then two notarizations of at most 45 minutes
+        # each (--notary-timeout).
+        timeout-minutes: 120
+        run: |
+          # scripts/package-macos-dmg.sh finds the Developer ID identity in
+          # the keychain this job put on the search list, and downloads and
+          # checks Sparkle. /usr/bin first: Flutter's SwiftPM copy fails with
+          # Homebrew's rsync.
+          export PATH="/usr/bin:$PATH"
+          scripts/package-macos-dmg.sh --build-number "$BUILD_NUMBER" --notary-timeout 45m
+          app=build/macos-dmg/export/Seam.app
+          archs=$(lipo -archs "$app/Contents/MacOS/Seam")
+          [[ " $archs " == *" x86_64 "* && " $archs " == *" arm64 "* ]] || {
+            echo "::error::Seam is built for '$archs', not x86_64 and arm64"; exit 1; }
+          plist="$app/Contents/Info.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :SURequireSignedFeed' "$plist")" == true ]] || {
+            echo "::error::SURequireSignedFeed is not true"; exit 1; }
+          feed=$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$plist")
+          [[ "$feed" == https://seam.312.dev/updates/macos/appcast.xml ]] || {
+            echo "::error::SUFeedURL is '$feed'"; exit 1; }
+          mkdir -p out && cp "build/macos-dmg/Seam-$VERSION.dmg" out/
+      - name: Sign the appcast
+        env:
+          SPARKLE_SEED: ${{ secrets.SPARKLE_ED25519_SEED_B64 }}
+        run: |
+          printf '%s\n' "$SPARKLE_SEED" | scripts/sign-macos-update.sh \
+            --dmg "out/Seam-$VERSION.dmg" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Seam-$VERSION.dmg" \
+            --notes-html "$RUNNER_TEMP/notes/sparkle-notes.html" \
+            --out out/appcast.xml
+          grep -q "<sparkle:version>$BUILD_NUMBER</sparkle:version>" out/appcast.xml
+      - name: Remove the keychain and key
+        if: always()
+        run: |
+          [[ -n "${KEYCHAIN:-}" ]] && security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/devid.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, linux, windows, macos]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/artifacts
+      - name: Collect the assets
+        run: |
+          mkdir dist
+          for d in linux windows macos; do
+            [[ -d "$RUNNER_TEMP/artifacts/$d" ]] && cp "$RUNNER_TEMP/artifacts/$d"/* dist/
+          done
+          ls dist/* >/dev/null
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/* --draft \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Seam $VERSION" \
+            --notes-file "$RUNNER_TEMP/artifacts/release-notes/github-release.md"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,url,assets \
+            --jq '"draft=\(.isDraft) \(.url)", (.assets[] | "  \(.name) \(.size)")'

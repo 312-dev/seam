@@ -6,8 +6,10 @@
 import 'dart:convert';
 
 import 'package:fluffychat/config/app_config.dart';
+import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/settings_notifications/push_rule_extensions.dart';
+import 'package:fluffychat/utils/background_push.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_modal_action_popup.dart';
@@ -82,6 +84,41 @@ class SettingsNotificationsController extends State<SettingsNotifications> {
   /// instead of on every rebuild of the push rules section.
   late final Future<List<String>> unifiedPushDistributors =
       UnifiedPush.getDistributors();
+
+  /// The route the user chose for pushes while Seam is closed.
+  AndroidPushPreference get pushPreference =>
+      AndroidPushPreference.parse(AppSettings.androidPushPreference.value);
+
+  /// The installed distributor the "Delivered by" choice names: the one the
+  /// user saved, else the first.
+  Future<String?> chosenDistributor() async {
+    final distributors = await unifiedPushDistributors;
+    final saved = await UnifiedPush.getDistributor();
+    if (saved != null && distributors.contains(saved)) return saved;
+    return distributors.firstOrNull;
+  }
+
+  late final Future<String?> chosenDistributorFuture = chosenDistributor();
+
+  /// Stores the user's route and moves this device's pusher to it.
+  Future<void> setPushPreference(AndroidPushPreference preference) async {
+    if (preference == pushPreference) return;
+    setState(() => isLoading = true);
+    try {
+      await AppSettings.androidPushPreference.setItem(preference.name);
+      if (!mounted) return;
+      await Matrix.of(context).backgroundPush?.setupPush(context);
+      pusherFuture = null;
+    } catch (e, s) {
+      Logs().w('Unable to switch the push route', e, s);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toLocalizedString(context))));
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
 
   Future<void> togglePushRule(PushRuleKind kind, PushRule pushRule) async {
     setState(() {

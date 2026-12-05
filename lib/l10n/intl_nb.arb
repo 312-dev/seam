@@ -663,7 +663,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} har invitert deg til FluffyChat. \n1. Installer FluffyChat: https://fluffychat.im \n2. Registrer deg eller logg inn \n3. Åpne invitasjonslenken: \n {link}",
+    "inviteText": "{username} har invitert deg til Seam. \n1. Installer Seam: https://seam.312.dev \n2. Registrer deg eller logg inn \n3. Åpne invitasjonslenken: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -810,7 +810,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "Ny melding i FluffyChat",
+    "newMessageInFluffyChat": "Ny melding i Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1540,15 +1540,6 @@
             }
         }
     },
-    "updateInstalled": "🎉 Oppdatering {version} installert!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "calculatingFileSize": "Beregner filstørrelse...",
     "continueText": "Fortsett",
     "serverInformation": "Serverinformasjon:",
@@ -1564,7 +1555,6 @@
     "manageAccount": "Administrer konto",
     "nothingFound": "Ingenting funnet...",
     "incomingMessages": "Innkommende meldinger",
-    "changelog": "Endringslogg",
     "contactServerAdmin": "Kontakt serveradministrator",
     "setWallpaper": "Sett bakgrunnsbilde",
     "unsupportedAndroidVersion": "Usupportert Android-versjon",
@@ -1854,7 +1844,6 @@
         }
     },
     "disableEncryptionWarning": "Av sikkerhetshensyn kan du ikke deaktivere kryptering i en chat der det har vært aktivert tidligere.",
-    "readUpToHere": "Lest frem til her",
     "jump": "Hopp",
     "reportErrorDescription": "😭 Å nei. Noe gikk galt. Hvis du ønsker det, kan du rapportere denne feilen til utviklerne.",
     "invalidInput": "Ugyldig inndata!",
@@ -2477,7 +2466,7 @@
     "report": "rapportere",
     "signIn": "Logg på",
     "createNewAccount": "Opprett ny konto",
-    "signUpGreeting": "FluffyChat er desentralisert! Velg en server der du vil opprette kontoen din, så kjører vi på!",
+    "signUpGreeting": "Seam er desentralisert! Velg en server der du vil opprette kontoen din, så kjører vi på!",
     "signInGreeting": "Har du allerede en Matrix-konto? Velkommen tilbake! Velg hjemmeserveren din og logg inn.",
     "theProcessWasCanceled": "Prosessen ble avbrutt.",
     "join": "Bli med",
@@ -2578,7 +2567,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat bruker ende-til-ende-kryptering. For å ikke miste meldingene dine, vennligst velg et sterkt passord for å sikre din kryptografiske identitet og din krypterte sikkerhetskopi av meldinger.",
+    "newPassphraseDescription": "Seam bruker ende-til-ende-kryptering. For å ikke miste meldingene dine, vennligst velg et sterkt passord for å sikre din kryptografiske identitet og din krypterte sikkerhetskopi av meldinger.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2762,16 +2751,6 @@
     "doubleTapToReact": "Dubbelttrykk for å reagere",
     "doubleTapToReactDescription": "Dobbelt-trykk på en melding for å reagere i stedet for å merke tekst",
     "doubleTapReaction": "Reaksjon ved dobbelttrykk",
-    "videoCallsBetaWarning": "Videosamtaler er en betafunksjon. Det kan forekomme feil eller uventet oppførsel. Vi vil gjerne høre tilbakemeldingene dine.",
-    "sendingFilesDoNotExit": "Sender {count} filer... Ikke avslutt!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Komprimerer video...",
     "shareCrashReports": "Del krasjrapporter",
     "shareCrashReportsDescription": "Dele automatisk krasjrapporter med utviklerne?",
@@ -2785,40 +2764,12 @@
     },
     "allow": "Tillat",
     "deny": "Avvis",
-    "enterCall": "Bli med i samtale",
-    "noDevicesFound": "Ingen enheter funnet",
-    "incomingCall": "Innkommende samtale",
-    "waitingForParticipant": "Venter på deltakere...",
     "decline": "Avslå",
-    "videoCall": "Videosamtale",
-    "voiceCall": "Talesamtale",
-    "missedCall": "Tapte anrop",
-    "callBack": "Ring tilbake",
-    "hangUp": "Legg på",
-    "startCall": "Start samtale",
-    "selectCamera": "Velg kamera",
-    "selectMicrophone": "Velg mikrofon",
-    "selectSpeaker": "Velg høytaler",
-    "toggleMicrophone": "Slå på/av mikrofon",
-    "toggleCamera": "Slå på/av kamera",
-    "startScreensharing": "Start skjermdeling",
-    "stopScreensharing": "Avslutt skjermdeling",
-    "raiseHand": "Hev hånden",
-    "stopRaiseHand": "Senk hånden",
     "accountsAndSettings": "Kontoer og innstillinger",
     "@accountsAndSettings": {
         "type": "String",
         "placeholders": {}
     },
-    "countActiveCallMembers": "{count} aktive samtaledeltakere",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "preferSpeaker": "Prioriter taler",
     "unexpectedErrorOccurded": "Det oppstod dessverre en uventet feil: {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2876,6 +2827,17 @@
                 "type": "String"
             },
             "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
                 "type": "String"
             }
         }

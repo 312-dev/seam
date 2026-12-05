@@ -90,7 +90,7 @@ void main() {
   }
 
   Future<void> select(WidgetTester tester, List<String> names) async {
-    await tester.longPress(find.text(names.first));
+    await tester.longPress(chatRowAvatar(names.first));
     await tester.pumpAndSettle();
     for (final name in names.skip(1)) {
       await tester.tap(find.text(name));
@@ -104,7 +104,7 @@ void main() {
     await pumpChatList(tester);
     expect(find.byType(ChatListSelectionBar), findsNothing);
 
-    await tester.longPress(find.text('Harrison Young'));
+    await tester.longPress(chatRowAvatar('Harrison Young'));
     await tester.pumpAndSettle();
     expect(find.byType(ChatListSelectionBar), findsOneWidget);
     expect(find.byTooltip('Clear selection'), findsOneWidget);
@@ -125,7 +125,7 @@ void main() {
     tester,
   ) async {
     await pumpChatList(tester);
-    await tester.longPress(find.text('Harrison Young'));
+    await tester.longPress(chatRowAvatar('Harrison Young'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Squad Goals'));
@@ -207,20 +207,13 @@ void main() {
     final other = rooms['!sms:x']!;
 
     await select(tester, ['Harrison Young', 'Squad Goals']);
-    await tester.tap(find.byTooltip('Pin'));
+    await tester.tap(find.byTooltip('Hide alerts'));
     await tester.pumpAndSettle();
     for (final room in picked) {
-      expect(room.calls, ['favourite:true']);
+      expect(room.calls, ['push:mentionsOnly']);
     }
     // The action ends the selection.
     expect(find.byType(ChatListSelectionBar), findsNothing);
-
-    await select(tester, ['Harrison Young', 'Squad Goals']);
-    await tester.tap(find.byTooltip('Mute chat'));
-    await tester.pumpAndSettle();
-    for (final room in picked) {
-      expect(room.calls.last, 'push:mentionsOnly');
-    }
 
     // One of the two is unread, so the bar offers to read both: only the
     // unread one has a read marker to move.
@@ -237,6 +230,14 @@ void main() {
     for (final room in picked) {
       expect(room.calls.last, 'unread:true');
     }
+
+    // Last, as pinned chats leave the list for the pinned row.
+    await select(tester, ['Harrison Young', 'Squad Goals']);
+    await tester.tap(find.byTooltip('Pin'));
+    await tester.pumpAndSettle();
+    for (final room in picked) {
+      expect(room.calls.last, 'favourite:true');
+    }
     expect(other.calls, isEmpty);
     await finish(tester);
   });
@@ -244,7 +245,8 @@ void main() {
   testWidgets('leave asks once for all selected chats', (tester) async {
     await pumpChatList(tester);
     await select(tester, ['Harrison Young', 'Squad Goals']);
-    await tester.tap(find.byTooltip('Leave'));
+    await openMore(tester);
+    await tester.tap(find.text('Leave conversation'));
     await tester.pumpAndSettle();
     expect(find.text('Leave 2 chats?'), findsOneWidget);
     await tester.tap(find.text('Leave').last);
@@ -297,7 +299,7 @@ void main() {
           stateKey: '',
         ),
       );
-      await tester.longPress(find.text('Squad Goals').first);
+      await tester.longPress(chatRowAvatar('Squad Goals'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Squad Goals').last);
       await tester.pumpAndSettle();
@@ -331,7 +333,7 @@ void main() {
     await openMore(tester);
     expect(find.text('Merge with…'), findsOneWidget);
     expect(find.text('Go to space: iMessage'), findsOneWidget);
-    expect(find.text('Set low priority'), findsOneWidget);
+    expect(find.text('Move to low priority'), findsOneWidget);
     expect(find.text('Add tag'), findsOneWidget);
     // Blocking applies to invites only, and merging several to several.
     expect(find.text('Block'), findsNothing);
@@ -364,6 +366,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(rooms['!imsg:x']!.calls, ['favourite:true']);
     expect(rooms['!sms:x']!.calls, ['favourite:true']);
+    await finish(tester);
+  });
+
+  testWidgets('unmerging a contact asks by its name and its chats\' names', (
+    tester,
+  ) async {
+    setMergedContacts(client, {
+      'c_1': {
+        'rooms': ['!imsg:x', '!sms:x'],
+        'send_via': '!imsg:x',
+        'updated': 1,
+      },
+    });
+    const question = 'Unmerge Harrison Young?';
+    const what =
+        'Harrison Young and (404) 555-1234 will show as separate chats '
+        'again. No messages are lost.';
+    await pumpChatList(tester);
+    await select(tester, ['Harrison Young']);
+    await openMore(tester);
+    await tester.tap(find.text('Unmerge'));
+    await tester.pumpAndSettle();
+    expect(find.text(question), findsOneWidget);
+    expect(find.text(what), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // The contact's own sheet asks the same.
+    if (find.byTooltip('More').evaluate().isEmpty) {
+      await select(tester, ['Harrison Young']);
+    }
+    await openMore(tester);
+    await tester.tap(find.text('Manage linked chats'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Unmerge'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Unmerge').last);
+    await tester.pumpAndSettle();
+    expect(find.text(question), findsOneWidget);
+    expect(find.text(what), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     await finish(tester);
   });
 }

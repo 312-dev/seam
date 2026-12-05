@@ -843,7 +843,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} sizni FluffyChat’ga taklif qildi.\n1. fluffychat.im saytiga tashrif buyuring va ilovani oʻrnating.\n2. Roʻyxatdan oʻting yoki tizimga kiring.\n3. Taklif havolasini oching:\n{link}",
+    "inviteText": "{username} sizni Seam’ga taklif qildi.\n1. seam.312.dev saytiga tashrif buyuring va ilovani oʻrnating.\n2. Roʻyxatdan oʻting yoki tizimga kiring.\n3. Taklif havolasini oching:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -1083,7 +1083,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat yangi xabarlar",
+    "newMessageInFluffyChat": "💬 Seam yangi xabarlar",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1978,7 +1978,6 @@
         }
     },
     "jumpToLastReadMessage": "Oxirgi o‘qilgan xabarga o‘tish",
-    "readUpToHere": "Bu yerga qadar o‘qish",
     "jump": "Sakrash",
     "openLinkInBrowser": "Havolani brauzerda ochish",
     "reportErrorDescription": "😭 Voy yo‘q. Nimadir xato ketdi. Agar xohlasangiz, bu xato haqida dasturchilarga xabar berishingiz mumkin.",
@@ -2186,16 +2185,6 @@
         }
     },
     "sendRoomNotifications": "@room bildirishnomalarini yuborish",
-    "updateInstalled": "🎉 {version} versiyasiga yangilandi!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "O‘zgarishlar jurnali",
     "sendCanceled": "Yuborish bekor qilindi",
     "loginWithMatrixId": "Matriks-ID bilan kirish",
     "doesNotSeemToBeAValidHomeserver": "Uy serveri mos emasga o‘xshaydi. URL xato kiritilganmi?",

@@ -9,18 +9,20 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/l10n/l10n.dart';
-import 'package:fluffychat/pages/chat_list/active_call_indicator.dart';
+import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/unread_bubble.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
-import 'package:fluffychat/utils/matrix_live_kit_calls/matrix_live_kit_call.dart';
+import 'package:fluffychat/utils/quick_actions.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/string_color.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -238,87 +240,41 @@ class _SpaceViewState extends State<SpaceView> {
       position: position,
       items: [
         if (room != null && room.membership == Membership.join) ...[
-          PopupMenuItem(
-            value: room.pushRuleState == PushRuleState.notify
+          menuRow(
+            value: room.cachedPushRuleState == PushRuleState.notify
                 ? SpaceChildAction.mute
                 : SpaceChildAction.unmute,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  room.pushRuleState == PushRuleState.notify
-                      ? Icons.notifications_off_outlined
-                      : Icons.notifications_on_outlined,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  room.pushRuleState == PushRuleState.notify
-                      ? L10n.of(context).muteChat
-                      : L10n.of(context).unmuteChat,
-                ),
-              ],
-            ),
+            icon: room.cachedPushRuleState == PushRuleState.notify
+                ? Icons.notifications_off_outlined
+                : Icons.notifications_on_outlined,
+            label: room.cachedPushRuleState == PushRuleState.notify
+                ? L10n.of(context).muteChat
+                : L10n.of(context).unmuteChat,
           ),
-          PopupMenuItem(
+          menuRow(
             value: room.markedUnread
                 ? SpaceChildAction.markAsRead
                 : SpaceChildAction.markAsUnread,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  room.markedUnread
-                      ? Icons.mark_as_unread
-                      : Icons.mark_as_unread_outlined,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  room.isUnread
-                      ? L10n.of(context).markAsRead
-                      : L10n.of(context).markAsUnread,
-                ),
-              ],
-            ),
+            icon: room.markedUnread
+                ? Icons.mark_as_unread
+                : Icons.mark_as_unread_outlined,
+            label: room.isUnread
+                ? L10n.of(context).markAsRead
+                : L10n.of(context).markAsUnread,
           ),
-          PopupMenuItem(
+          menuRow(
             value: SpaceChildAction.leave,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  Icons.delete_outlined,
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  L10n.of(context).leave,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-              ],
-            ),
+            icon: Icons.logout,
+            label: L10n.of(context).leave,
+            destructive: true,
           ),
         ],
         if (space.canChangeStateEvent(EventTypes.SpaceChild) == true)
-          PopupMenuItem(
+          menuRow(
             value: SpaceChildAction.removeFromSpace,
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  Icons.remove,
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  L10n.of(context).removeFromSpace,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-              ],
-            ),
+            icon: Icons.remove,
+            label: L10n.of(context).removeFromSpace,
+            destructive: true,
           ),
       ],
     );
@@ -341,31 +297,33 @@ class _SpaceViewState extends State<SpaceView> {
         if (!mounted) return;
         _nextBatch = null;
         return;
+      // These show at once and are sent behind (see QuickActions).
       case SpaceChildAction.mute:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.setPushRuleState(PushRuleState.mentionsOnly),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntMute,
+          [room!.setPushRuleStateQuickly(PushRuleState.mentionsOnly)],
         );
       case SpaceChildAction.unmute:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.setPushRuleState(PushRuleState.notify),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntUnmute,
+          [room!.setPushRuleStateQuickly(PushRuleState.notify)],
         );
       case SpaceChildAction.markAsUnread:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.markUnread(true),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntMarkUnread,
+          [room!.markUnreadQuickly()],
         );
       case SpaceChildAction.markAsRead:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.markUnread(false),
+        await reportQuickActions(
+          ScaffoldMessenger.of(context),
+          L10n.of(context).couldntMarkRead,
+          [room!.markReadQuickly()],
         );
       case SpaceChildAction.leave:
-        await showFutureLoadingDialog(
-          context: context,
-          future: () => room!.leave(),
-        );
+        await confirmLeaveChats(context, [room!]);
     }
   }
 
@@ -375,7 +333,7 @@ class _SpaceViewState extends State<SpaceView> {
 
     final room = Matrix.of(context).client.getRoomById(widget.spaceId);
     final displayname =
-        room?.getLocalizedDisplayname() ?? L10n.of(context).nothingFound;
+        room?.chatDisplayname() ?? L10n.of(context).nothingFound;
     const avatarSize = Avatar.defaultSize / 1.5;
     final isAdmin = room?.canChangeStateEvent(EventTypes.SpaceChild) == true;
     return Scaffold(
@@ -432,7 +390,7 @@ class _SpaceViewState extends State<SpaceView> {
                           suffixIcon: PopupMenuButton<SpaceActions>(
                             icon: Avatar(
                               size: avatarSize,
-                              mxContent: room.avatar,
+                              mxContent: room.chatAvatar,
                               name: displayname,
                               shapeBorder: RoundedSuperellipseBorder(
                                 side: BorderSide(
@@ -451,28 +409,21 @@ class _SpaceViewState extends State<SpaceView> {
                             onSelected: _onSpaceAction,
                             itemBuilder: (context) => [
                               if (isAdmin)
-                                PopupMenuItem(
+                                menuRow(
                                   value: SpaceActions.addChild,
-                                  child: ListTile(
-                                    leading: Icon(Icons.edit_square),
-                                    title: Text(
-                                      L10n.of(context).addChatOrSubSpace,
-                                    ),
-                                  ),
+                                  icon: Icons.edit_square,
+                                  label: L10n.of(context).addChatOrSubSpace,
                                 ),
-                              PopupMenuItem(
+                              menuRow(
                                 value: SpaceActions.settings,
-                                child: ListTile(
-                                  leading: Icon(Icons.settings_outlined),
-                                  title: Text(L10n.of(context).settings),
-                                ),
+                                icon: Icons.settings_outlined,
+                                label: L10n.of(context).settings,
                               ),
-                              PopupMenuItem(
+                              menuRow(
                                 value: SpaceActions.leave,
-                                child: ListTile(
-                                  leading: Icon(Icons.delete_outlined),
-                                  title: Text(L10n.of(context).leave),
-                                ),
+                                icon: Icons.delete_outlined,
+                                label: L10n.of(context).leave,
+                                destructive: true,
                               ),
                             ],
                           ),
@@ -504,9 +455,10 @@ class _SpaceViewState extends State<SpaceView> {
                         final displayname =
                             item.name ??
                             item.canonicalAlias ??
-                            joinedRoom?.getLocalizedDisplayname() ??
+                            joinedRoom?.chatDisplayname() ??
                             L10n.of(context).emptyChat;
-                        final avatarUrl = item.avatarUrl ?? joinedRoom?.avatar;
+                        final avatarUrl =
+                            item.avatarUrl ?? joinedRoom?.chatAvatar;
                         if (!displayname.toLowerCase().contains(filter)) {
                           return const SizedBox.shrink();
                         }
@@ -576,9 +528,18 @@ class _SpaceViewState extends State<SpaceView> {
                                         name: '#',
                                         backgroundColor:
                                             theme.colorScheme.surfaceContainer,
-                                        textColor:
-                                            item.name?.colorScheme.primary ??
-                                            theme.colorScheme.onSurface,
+                                        // The name's initials colour: its
+                                        // light fill reads on a dark page,
+                                        // its letter colour on a light one.
+                                        textColor: switch (item
+                                            .name
+                                            ?.avatarColors) {
+                                          final colors? =>
+                                            theme.brightness == Brightness.dark
+                                                ? colors.fill
+                                                : colors.onFill,
+                                          null => theme.colorScheme.onSurface,
+                                        },
                                         shapeBorder: item.roomType == 'm.space'
                                             ? RoundedSuperellipseBorder(
                                                 side: BorderSide(
@@ -601,17 +562,6 @@ class _SpaceViewState extends State<SpaceView> {
                                       ),
                                 title: Row(
                                   children: [
-                                    if (joinedRoom != null &&
-                                        joinedRoom.hasActiveMatrixRtcCall ==
-                                            true)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 4.0,
-                                        ),
-                                        child: ActiveCallIndicator(
-                                          room: joinedRoom,
-                                        ),
-                                      ),
                                     Expanded(
                                       child: Opacity(
                                         opacity: joinedRoom == null ? 0.5 : 1,

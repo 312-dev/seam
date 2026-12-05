@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -15,11 +16,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// decrypted them.
 ///
 /// [databasePath] puts the SDK database in a file. The default keeps it in
-/// memory.
-Future<Client> createSearchTestClient({String? databasePath}) async {
+/// memory. [httpClient] stands in for the fake homeserver, for a test that
+/// watches or fails the requests the SDK makes.
+Future<Client> createSearchTestClient({
+  String? databasePath,
+  http.Client? httpClient,
+}) async {
   final client = Client(
     'Message Search Test',
-    httpClient: FakeMatrixApi(),
+    httpClient: httpClient ?? FakeMatrixApi(),
     database: await MatrixSdkDatabase.init(
       'Message Search Test',
       database: await databaseFactoryFfi.openDatabase(

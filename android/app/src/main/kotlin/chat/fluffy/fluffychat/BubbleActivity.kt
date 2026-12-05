@@ -6,7 +6,9 @@ package chat.fluffy.fluffychat
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,7 +20,8 @@ import io.flutter.plugin.common.MethodChannel
  * It runs on the app's single shared Flutter engine, so the bubble and the
  * main window share one Matrix client and database. An engine can only be
  * attached to one activity at a time, so whichever activity comes back to the
- * front recreates itself to take the engine over (see [EngineHandoff]).
+ * front recreates itself to take the engine over (see [EngineOwnership]).
+ * Dart keeps the bubble to its one conversation (`AndroidBubble`).
  */
 class BubbleActivity : FlutterFragmentActivity() {
 
@@ -37,12 +40,31 @@ class BubbleActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingRoomId = intent.getStringExtra("shortcutId")
         super.onCreate(savedInstanceState)
-        EngineHandoff.holder = this
+        EngineHandoff.ownership.attached(this)
     }
 
-    override fun onRestart() {
-        super.onRestart()
-        if (EngineHandoff.holder !== this) recreate()
+    // Lets the firm press bridge see each touch (see FirmPressBridge); the
+    // touch is dispatched as it would be without it.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        FirmPressBridge.observe(ev, resources.displayMetrics.density)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (EngineHandoff.ownership.needsEngine(this)) recreate()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        // Back in front without an onStart, as when a chat bubble expanded
+        // over this window collapses (see EngineOwnership).
+        if (isTopResumedActivity && EngineHandoff.ownership.needsEngine(this)) recreate()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        EngineHandoff.ownership.destroyed(this)
     }
 
     override fun onResume() {
@@ -56,6 +78,15 @@ class BubbleActivity : FlutterFragmentActivity() {
         }
     }
 
+    /** Starts the full app and closes this bubble. */
+    fun openInApp() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        )
+        finish()
+    }
+
     companion object {
         const val CHANNEL_NAME = "chat.fluffy.fluffychat/bubble"
 
@@ -66,5 +97,7 @@ class BubbleActivity : FlutterFragmentActivity() {
 
 /** Which activity the shared Flutter engine is attached to. */
 object EngineHandoff {
-    var holder: Activity? = null
+    val ownership = EngineOwnership<Activity>()
+
+    val holder: Activity? get() = ownership.owner
 }

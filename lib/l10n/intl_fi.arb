@@ -1,6 +1,6 @@
 {
     "repeatPassword": "Salasana uudelleen",
-    "about": "Tietoa FluffyChatista",
+    "about": "Tietoa Seamista",
     "@about": {
         "type": "String",
         "placeholders": {}
@@ -638,7 +638,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} kutsui sinut FluffyChattiin.\n1. Viereaile sivulla: https://fluffychat.im ja asenna sovellus\n2. Rekisteröidy tai kirjaudu sisään\n3. Avaa kutsulinkki:\n{link}",
+    "inviteText": "{username} kutsui sinut Seamiin.\n1. Viereaile sivulla: https://seam.312.dev ja asenna sovellus\n2. Rekisteröidy tai kirjaudu sisään\n3. Avaa kutsulinkki:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -776,7 +776,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Uusi viesti FluffyChätissä",
+    "newMessageInFluffyChat": "💬 Uusi viesti Seamissa",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1866,7 +1866,6 @@
     "reopenChat": "Avaa keskustelu uudelleen",
     "noOtherDevicesFound": "Muita laitteita ei löytynyt",
     "jumpToLastReadMessage": "Hyppää viimeiseen luettuun viestiin",
-    "readUpToHere": "Luettu tähän asti",
     "jump": "Hyppää",
     "openLinkInBrowser": "Avaa linkki selaimessa",
     "report": "ilmoita",
@@ -1967,7 +1966,6 @@
     "thisDevice": "Tämä laite:",
     "gallery": "Galleria",
     "files": "Tiedostot",
-    "changelog": "Muutosloki",
     "continueText": "Jatka",
     "serverInformation": "Palvelimen tiedot:",
     "name": "Nimi",
@@ -2239,15 +2237,6 @@
     "sendRoomNotifications": "Lähetä @room-ilmoituksia",
     "changeTheDescriptionOfTheGroup": "Muuta keskustelun kuvausta",
     "chatPermissionsDescription": "Määritä tarvittava tehotaso tietyille toiminnoille tässä pikakeskustelussa. Tehotasot 0, 50 ja 100 edustavat yleensä käyttäjiä, valvoja ja ylläpitäjiä, mutta mikä tahansa porrastus on mahdollinen.",
-    "updateInstalled": "🎉 Päivitys {version} asennettu!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "Lähetys peruttu",
     "loginWithMatrixId": "Kirjaudu sisään Matrix-tunnuksella",
     "doesNotSeemToBeAValidHomeserver": "Ei näytä olevan yhteensopiva kotipalvelin. Väärä URL-osoite?",

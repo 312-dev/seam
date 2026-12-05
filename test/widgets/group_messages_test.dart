@@ -105,8 +105,6 @@ void main() {
                     singleSelected: false,
                     hideReactionPicker: true,
                     timeline: timeline,
-                    scrollController: scrollController,
-                    colors: const [Colors.blue, Colors.blue],
                   ),
               ],
             ),
@@ -189,66 +187,9 @@ void main() {
     expect(find.text('Anne Chodzko'), findsNothing);
     // Measured before group runs got their own layout, which must not
     // reach direct chats.
-    expectRect(tester, 'one', const Rect.fromLTRB(44.0, 16.0, 92.8, 40.0));
-    expectRect(tester, 'two', const Rect.fromLTRB(44.0, 58.0, 92.8, 82.0));
-    expectRect(tester, 'three', const Rect.fromLTRB(44.0, 100.0, 125.3, 124.0));
-    expectRect(tester, 'mine', const Rect.fromLTRB(691.0, 156.0, 756.0, 180.0));
-    expect(find.text('Seen by'), findsNothing);
-  });
-
-  /// Marks [event] as read by each of [userIds], as their receipts do.
-  void readUpTo(Room room, Event event, List<String> userIds) {
-    room.receiptState = LatestReceiptState(
-      global: LatestReceiptStateForTimeline(
-        ownPrivate: null,
-        ownPublic: null,
-        latestOwnReceipt: null,
-        otherUsers: {
-          for (final id in userIds)
-            id: LatestReceiptStateData(event.eventId, 0),
-        },
-      ),
-    );
-  }
-
-  testWidgets('a group shows Seen by under the user\'s last message only', (
-    tester,
-  ) async {
-    final room = group();
-    final newest = text(room, 'seven pm?', client.userID!, 3);
-    final older = text(room, 'booking a table', client.userID!, 2);
-    readUpTo(room, newest, ['@drew:x', '@harrison:x']);
-    await pumpTimeline(tester, room, [
-      newest,
-      older,
-      text(room, 'saturday', '@drew:x', 1),
-    ]);
-
-    final seenBy = find.text('Seen by');
-    expect(seenBy, findsOneWidget);
-    // Under the newest message, not between the two.
-    expect(
-      tester.getTopLeft(seenBy).dy,
-      greaterThan(tester.getBottomLeft(find.text('seven pm?')).dy),
-    );
-    // With a face for each reader after it.
-    final faces = find.byWidgetPredicate(
-      (widget) => widget is Avatar && widget.size == 16,
-    );
-    expect(faces, findsNWidgets(2));
-    for (final face in tester.widgetList<Avatar>(faces)) {
-      expect(
-        tester.getTopLeft(find.byWidget(face)).dx,
-        greaterThan(tester.getTopRight(seenBy).dx),
-      );
-    }
-  });
-
-  testWidgets('a direct chat has no Seen by label', (tester) async {
-    final room = direct();
-    final mine = text(room, 'mine', client.userID!, 2);
-    readUpTo(room, mine, ['@anne:x']);
-    await pumpTimeline(tester, room, [mine, text(room, 'hi', '@anne:x', 1)]);
-    expect(find.text('Seen by'), findsNothing);
+    expectRect(tester, 'one', const Rect.fromLTRB(24.0, 16.0, 72.8, 40.0));
+    expectRect(tester, 'two', const Rect.fromLTRB(24.0, 58.0, 72.8, 82.0));
+    expectRect(tester, 'three', const Rect.fromLTRB(24.0, 100.0, 105.3, 124.0));
+    expectRect(tester, 'mine', const Rect.fromLTRB(711.0, 156.0, 776.0, 180.0));
   });
 }

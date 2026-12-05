@@ -7,6 +7,9 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:fluffychat/utils/android_spell_check.dart';
+import 'package:fluffychat/utils/composer_native_menu.dart';
+import 'package:fluffychat/utils/mac_spell_check.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,9 +17,21 @@ import 'package:matrix/matrix.dart';
 
 /// Spell checking for the message input. Android and iOS use the platform's
 /// own service; Flutter has none on Windows, so there it asks the Windows
-/// Spell Checking API, which follows the languages set up in Windows.
+/// Spell Checking API, which follows the languages set up in Windows. Its
+/// suggestions appear in the native right-click menu (composer_native_menu.dart).
+/// Flutter has none on macOS either, so there it asks `NSSpellChecker`
+/// ([MacSpellCheckService]), and the suggestions lead the right-click menu
+/// (`spellingButtonItems` in markdown_context_builder.dart). On Android,
+/// Windows and macOS only misspelled words are underlined, not grammar
+/// suggestions or repeated words.
+///
+/// Android has no native correction popup for a Flutter text field (the
+/// embedding only reads the spell checker's results), so the keyboard's
+/// suggestion strip offers the corrections there: tapping a misspelled word
+/// places the caret in it without Flutter's own suggestions toolbar.
 SpellCheckConfiguration? messageSpellCheckConfiguration() {
-  if (PlatformInfos.isAndroid || PlatformInfos.isIOS) {
+  if (PlatformInfos.isAndroid) return androidSpellCheckConfiguration();
+  if (PlatformInfos.isIOS) {
     return const SpellCheckConfiguration();
   }
   if (PlatformInfos.isWindows) {
@@ -25,10 +40,37 @@ SpellCheckConfiguration? messageSpellCheckConfiguration() {
       misspelledTextStyle: TextField.materialMisspelledTextStyle,
     );
   }
+  if (PlatformInfos.isMacOS) {
+    // TextField gives Apple platforms the red dotted underline.
+    return SpellCheckConfiguration(
+      spellCheckService: MacSpellCheckService.instance,
+    );
+  }
   return null;
 }
 
-class WindowsSpellCheckService implements SpellCheckService {
+/// Android's configuration: the system spell checker through
+/// [AndroidSpellCheckService], which underlines typos only. [service] stands
+/// in for it in tests.
+@visibleForTesting
+SpellCheckConfiguration androidSpellCheckConfiguration({
+  SpellCheckService? service,
+}) => SpellCheckConfiguration(
+  spellCheckService: service ?? AndroidSpellCheckService.instance,
+  // Flutter's toolbar opens with nothing in it; the next tap or long press
+  // closes it as usual.
+  spellCheckSuggestionsToolbarBuilder: (_, _) => const SizedBox.shrink(),
+);
+
+/// Where the message input's "Add to dictionary" and "Ignore" go.
+SpellCheckDictionary? messageSpellCheckDictionary() {
+  if (PlatformInfos.isWindows) return WindowsSpellCheckService.instance;
+  if (PlatformInfos.isMacOS) return MacSpellCheckService.instance;
+  return null;
+}
+
+class WindowsSpellCheckService
+    implements SpellCheckService, SpellCheckDictionary {
   WindowsSpellCheckService._();
 
   static final instance = WindowsSpellCheckService._();
@@ -67,6 +109,8 @@ class WindowsSpellCheckService implements SpellCheckService {
   static const _factoryCreateSpellChecker = 5;
   static const _checkerCheck = 4;
   static const _checkerSuggest = 5;
+  static const _checkerAdd = 6;
+  static const _checkerIgnore = 7;
   static const _enumNext = 3;
   static const _errorStartIndex = 3;
   static const _errorLength = 4;
@@ -82,6 +126,30 @@ class WindowsSpellCheckService implements SpellCheckService {
   Pointer<Pointer<IntPtr>>? _factory;
   final _checkers = <String, Pointer<Pointer<IntPtr>>?>{};
 
+  /// The checker of the latest check, whose language the input is in.
+  Pointer<Pointer<IntPtr>>? _lastChecker;
+
+  /// Adds [word] to the Windows user dictionary of the input's language, so
+  /// every app stops flagging it.
+  @override
+  void add(String word) => _callWithWord(_checkerAdd, word);
+
+  /// Stops flagging [word] until the app quits.
+  @override
+  void ignore(String word) => _callWithWord(_checkerIgnore, word);
+
+  void _callWithWord(int slot, String word) {
+    final checker = _lastChecker;
+    if (checker == null) return;
+    final nativeWord = word.toNativeUtf16();
+    try {
+      final hr = _call1(checker, slot, nativeWord);
+      if (hr < 0) Logs().w('Windows spell checker refused a word: $hr');
+    } finally {
+      calloc.free(nativeWord);
+    }
+  }
+
   @override
   Future<List<SuggestionSpan>?> fetchSpellCheckSuggestions(
     Locale locale,
@@ -90,6 +158,7 @@ class WindowsSpellCheckService implements SpellCheckService {
     if (text.trim().isEmpty) return const [];
     final checker = _checkerFor(locale);
     if (checker == null) return null;
+    _lastChecker = checker;
 
     final spans = <SuggestionSpan>[];
     final nativeText = text.toNativeUtf16();
@@ -108,6 +177,8 @@ class WindowsSpellCheckService implements SpellCheckService {
             _call1(spellingError, _errorLength, number);
             final end = start + number.value;
             _call1(spellingError, _errorCorrectiveAction, number);
+            // Only misspellings: a repeated word ("the the") comes back
+            // as CORRECTIVE_ACTION_DELETE and is left alone.
             final suggestions = switch (number.value) {
               _getSuggestions => _suggest(checker, text.substring(start, end)),
               _replace => [?_replacement(spellingError)],

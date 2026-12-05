@@ -9,6 +9,10 @@ import 'dart:typed_data';
 abstract final class VoiceTranscriber {
   static bool get isSupported => false;
 
+  static bool get usesAppleSpeech => false;
+
+  static bool get needsModelDownload => false;
+
   static const modelSizeBytes = 0;
 
   static final cache = TranscriptCache();

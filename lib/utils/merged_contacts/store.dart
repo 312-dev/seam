@@ -3,13 +3,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:async/async.dart';
+import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import 'model.dart';
+import 'same_groups.dart';
 
 /// Where a [MergedContactsStore] reads and writes its account data, and how
 /// it learns which rooms can be merged. The app uses [ClientMergedContactsBackend];
@@ -35,6 +40,10 @@ abstract class MergedContactsBackend {
   /// Completes once the account data and the rooms are loaded.
   Future<void> get ready;
 
+  /// The group chats on one bridge with the same people, each the room IDs
+  /// most recently active first.
+  List<List<String>> sameGroups() => const [];
+
   int now() => DateTime.now().millisecondsSinceEpoch;
 
   void dispose() {}
@@ -44,7 +53,15 @@ abstract class MergedContactsBackend {
 class ClientMergedContactsBackend extends MergedContactsBackend {
   final Client client;
 
-  ClientMergedContactsBackend(this.client);
+  ClientMergedContactsBackend(
+    this.client, {
+    @visibleForTesting
+    Future<void> Function(Room room) loadMembers = GroupAvatar.loadMembers,
+  }) : _loadRoomMembers = loadMembers;
+
+  /// Loads a room's members once a session, shared with the chat list's
+  /// group avatars so the server is asked once.
+  final Future<void> Function(Room room) _loadRoomMembers;
 
   @override
   Map<String, Object?>? read() =>
@@ -66,34 +83,160 @@ class ClientMergedContactsBackend extends MergedContactsBackend {
         false,
   );
 
-  @override
-  Stream<void> get onRoomsChanged => client.onSync.stream.where(
-    (sync) =>
-        (sync.rooms?.leave?.isNotEmpty ?? false) ||
-        (sync.rooms?.invite?.isNotEmpty ?? false) ||
+  /// Fires on what can change which rooms merge: joins and leaves, the
+  /// direct chat list, members, and new messages, which decide the most
+  /// recently active of same-people groups.
+  ///
+  /// A sync that brings nothing but messages keeps the groups found last
+  /// (see [sameGroups]); anything else has them looked for again.
+  Stream<void> get _onRoomsChanged => client.onSync.stream.where((sync) {
+    final rooms = sync.rooms;
+    final joined = rooms?.join?.values ?? const <JoinedRoomUpdate>[];
+    final structural =
+        (rooms?.leave?.isNotEmpty ?? false) ||
+        (rooms?.invite?.isNotEmpty ?? false) ||
         (sync.accountData?.any((event) => event.type == 'm.direct') ?? false) ||
-        (sync.rooms?.join?.values.any(
-              (update) =>
-                  update.state?.any(
-                    (event) => event.type == EventTypes.RoomMember,
+        joined.any(
+          (update) =>
+              (update.state?.isNotEmpty ?? false) ||
+              update.summary != null ||
+              (update.timeline?.events?.any(
+                    (event) => event.stateKey != null,
                   ) ??
-                  false,
-            ) ??
-            false),
-  );
+                  false),
+        );
+    if (structural) _forgetGroups();
+    return structural ||
+        joined.any((update) => update.timeline?.events?.isNotEmpty ?? false);
+  });
+
+  /// The rooms of each same-people group the last full look found, or null
+  /// when something that decides the groups may have changed since: a
+  /// sync with more than messages (see [_onRoomsChanged]), room state set
+  /// outside a sync, as when a chat loads its members, newly loaded member
+  /// lists, or what [MatrixFeatures] knows about bridges, its settings and
+  /// its scan of stored state both.
+  ///
+  /// Looking costs a pass over every room's members. New messages only
+  /// change which room of a group is the most recent, so a sync bringing
+  /// only those sorts the groups found last again.
+  List<List<Room>>? _groups;
+
+  StreamSubscription<void>? _roomStateSub;
+  MatrixFeatures? _features;
+
+  /// [MatrixFeatures.scannedBridgeCount] when [_groups] were found.
+  int _scannedBridges = 0;
+
+  void _forgetGroups() => _groups = null;
+
+  /// How often [sameGroups] looked through all rooms rather than sorting
+  /// the groups found last.
+  @visibleForTesting
+  int fullLooks = 0;
 
   @override
   bool isUsableRoom(String roomId) {
     final room = client.getRoomById(roomId);
-    return room != null &&
-        room.membership == Membership.join &&
-        !room.isSpace;
+    return room != null && room.membership == Membership.join && !room.isSpace;
   }
 
   @override
   Future<void> get ready async {
     await client.roomsLoading;
     await client.accountDataLoading;
+  }
+
+  @override
+  Stream<void> get onRoomsChanged =>
+      StreamGroup.merge([_onRoomsChanged, _membersLoaded.stream]);
+
+  /// Fires when the member lists of the groups missing from memory when the
+  /// same-people groups were looked for have been loaded: once for all the
+  /// groups waiting, not once per group.
+  final StreamController<void> _membersLoaded = StreamController.broadcast();
+
+  @override
+  List<List<String>> sameGroups() {
+    _roomStateSub ??= client.onRoomState.stream.listen((_) => _forgetGroups());
+    final features = MatrixFeatures.forClient(client);
+    if (!identical(features, _features)) {
+      _features?.removeListener(_forgetGroups);
+      _features = features..addListener(_forgetGroups);
+      _groups = null;
+    }
+    if (features.scannedBridgeCount != _scannedBridges) _groups = null;
+    final groups = _groups == null ? null : _resorted(_groups!);
+    if (groups != null) return groups;
+    fullLooks++;
+    final found = findSameGroups(client, onIncomplete: requestMembers);
+    _groups = [for (final group in found) group.rooms];
+    _scannedBridges = features.scannedBridgeCount;
+    return [for (final group in found) group.roomIds];
+  }
+
+  /// [groups] in the order [findSameGroups] would give them now: each
+  /// group's rooms taken in the order of [Client.rooms] and then sorted by
+  /// recency, and the groups in the order of their first room there. Null
+  /// when a room is no longer listed.
+  List<List<String>>? _resorted(List<List<Room>> groups) {
+    final position = <String, int>{
+      for (var i = 0; i < client.rooms.length; i++) client.rooms[i].id: i,
+    };
+    final ordered = <(int, List<Room>)>[];
+    for (final group in groups) {
+      if (group.any((room) => !position.containsKey(room.id))) return null;
+      final rooms = [...group]
+        ..sort((a, b) => position[a.id]!.compareTo(position[b.id]!));
+      ordered.add((position[rooms.first.id]!, rooms));
+    }
+    ordered.sort((a, b) => a.$1.compareTo(b.$1));
+    return [
+      for (final (_, rooms) in ordered)
+        [for (final room in sortByRecency(rooms)) room.id],
+    ];
+  }
+
+  /// The groups whose members were asked for, so each is asked once.
+  final Set<String> _asked = {};
+
+  /// Groups asked for whose members are not loaded yet, oldest first.
+  final Queue<Room> _waiting = Queue();
+  bool _loading = false;
+
+  /// Loads [room]'s members once a session, then looks for same-people
+  /// groups again.
+  ///
+  /// The first look after a start finds every bridged group without its
+  /// members in memory, a couple of hundred on a large account. Their lists
+  /// are loaded one room at a time, so the database stays free for the
+  /// screens in between, and the groups are looked for again once the
+  /// queue is empty. Looking costs about 100 ms over that many rooms, so
+  /// doing it after each room kept the app busy for over 20 seconds.
+  @visibleForTesting
+  void requestMembers(Room room) {
+    if (!_asked.add(room.id)) return;
+    _waiting.add(room);
+    if (!_loading) _loadWaiting();
+  }
+
+  Future<void> _loadWaiting() async {
+    _loading = true;
+    while (_waiting.isNotEmpty && !_membersLoaded.isClosed) {
+      await _loadRoomMembers(_waiting.removeFirst());
+    }
+    _loading = false;
+    if (!_membersLoaded.isClosed) {
+      _forgetGroups();
+      _membersLoaded.add(null);
+    }
+  }
+
+  @override
+  void dispose() {
+    _membersLoaded.close();
+    _roomStateSub?.cancel();
+    _features?.removeListener(_forgetGroups);
   }
 }
 
@@ -200,7 +343,8 @@ class MergedContactsStore {
 
   void _reindex({bool force = false}) {
     if (_disposed) return;
-    final contacts = _stored.normalized(backend.isUsableRoom);
+    final contacts = [..._stored.normalized(backend.isUsableRoom)];
+    contacts.addAll(_automaticContacts(contacts));
     if (!force && _sameContacts(contacts, _contacts)) return;
     _contacts = contacts;
     _byId = {for (final contact in contacts) contact.id: contact};
@@ -209,6 +353,51 @@ class MergedContactsStore {
         for (final room in contact.rooms) room: contact,
     };
     revision.value++;
+  }
+
+  /// A contact for each set of same-people groups on one bridge that the
+  /// user has not split up and none of whose rooms is in [stored], a
+  /// contact the user made. Its rooms are most recently active first, and
+  /// new messages go to the first.
+  List<MergedContactEntry> _automaticContacts(List<MergedContactEntry> stored) {
+    final claimed = {for (final contact in stored) ...contact.rooms};
+    final dismissed = {
+      for (final pair in _stored.dismissedSuggestions)
+        _pairKey(pair[0], pair[1]),
+    };
+    final result = <MergedContactEntry>[];
+    for (final group in backend.sameGroups()) {
+      final rooms = [
+        for (final room in group)
+          if (!claimed.contains(room) && backend.isUsableRoom(room)) room,
+      ];
+      if (rooms.length < 2) continue;
+      var split = false;
+      for (var i = 0; i < rooms.length && !split; i++) {
+        for (var j = i + 1; j < rooms.length && !split; j++) {
+          split = dismissed.contains(_pairKey(rooms[i], rooms[j]));
+        }
+      }
+      if (split) continue;
+      claimed.addAll(rooms);
+      result.add(
+        MergedContactEntry(
+          id: _automaticId(rooms),
+          rooms: rooms,
+          sendVia: rooms.first,
+          updated: 0,
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// The same ID for the same rooms whichever is most recent, so the
+  /// conversation keeps its route as messages arrive.
+  static String _automaticId(List<String> rooms) {
+    final sorted = [...rooms]..sort();
+    final hash = sorted.join('|').hashCode.toUnsigned(32).toRadixString(16);
+    return '${MergedContactEntry.automaticIdPrefix}$hash';
   }
 
   static bool _sameContacts(
@@ -278,13 +467,28 @@ class MergedContactsStore {
 
   /// Merges [roomIds] into one contact and returns its ID. Rooms already in
   /// other contacts move to this one. With [intoContactId] the rooms are
-  /// added to that contact, after its own.
+  /// added to that contact, after its own. A contact the app made for
+  /// same-people groups is not stored, so adding to it stores a new
+  /// contact with its rooms and [roomIds], whose ID is returned.
+  ///
+  /// With [undismiss], pairs among the contact's rooms that were remembered
+  /// as not the same person are forgotten, in the same write.
   Future<String> merge(
     List<String> roomIds, {
     String? intoContactId,
     String? name,
     Map<String, Object?>? identifier,
+    bool undismiss = false,
   }) async {
+    final automatic = intoContactId == null ? null : _byId[intoContactId];
+    if (automatic != null && automatic.automatic) {
+      return merge(
+        [...automatic.rooms, ...roomIds],
+        name: name,
+        identifier: identifier,
+        undismiss: undismiss,
+      );
+    }
     final id = intoContactId ?? _newId();
     await _update((data, now) {
       final existing = data.contacts[id];
@@ -307,6 +511,7 @@ class MergedContactsStore {
               : other.copyWith(
                   rooms: left,
                   sendVia: () => other.sendViaIn(left),
+                  onlineStatus: () => other.onlineStatusIn(left),
                   updated: now,
                 ),
         );
@@ -326,13 +531,29 @@ class MergedContactsStore {
               name: name,
               identifier: identifier,
             );
-      return _withContact(result, contact);
+      result = _withContact(result, contact);
+      return undismiss ? result.withoutMergedDismissals() : result;
     });
     return id;
   }
 
-  /// Dissolves the contact; its rooms show as separate chats again.
-  Future<void> unmerge(String contactId) => _update((data, now) {
+  /// Dissolves the contact; its rooms show as separate chats again. A
+  /// contact the app made for same-people groups is split by remembering
+  /// each pair of its rooms as kept apart, so it is not made again.
+  Future<void> unmerge(String contactId) {
+    final automatic = _byId[contactId];
+    if (automatic != null && automatic.automatic) {
+      return dismissSuggestions(_pairsOf(automatic.rooms));
+    }
+    return _unmergeStored(contactId);
+  }
+
+  static List<(String, String)> _pairsOf(List<String> rooms) => [
+    for (var i = 0; i < rooms.length; i++)
+      for (var j = i + 1; j < rooms.length; j++) (rooms[i], rooms[j]),
+  ];
+
+  Future<void> _unmergeStored(String contactId) => _update((data, now) {
     final contact = data.contacts[contactId];
     if (contact == null) return data;
     return _withContact(
@@ -342,8 +563,21 @@ class MergedContactsStore {
   });
 
   /// Takes [roomId] out of its contact, dissolving the contact when fewer
-  /// than two rooms would be left.
-  Future<void> removeRoom(String roomId) => _update((data, now) {
+  /// than two rooms would be left. From a contact the app made for
+  /// same-people groups, the room is remembered as kept apart from the
+  /// others.
+  Future<void> removeRoom(String roomId) {
+    final automatic = _byRoom[roomId];
+    if (automatic != null && automatic.automatic) {
+      return dismissSuggestions([
+        for (final other in automatic.rooms)
+          if (other != roomId) (roomId, other),
+      ]);
+    }
+    return _removeStoredRoom(roomId);
+  }
+
+  Future<void> _removeStoredRoom(String roomId) => _update((data, now) {
     var result = data;
     for (final contact in data.contacts.values) {
       if (contact.removed || !contact.rooms.contains(roomId)) continue;
@@ -355,6 +589,7 @@ class MergedContactsStore {
             : contact.copyWith(
                 rooms: left,
                 sendVia: () => contact.sendViaIn(left),
+                onlineStatus: () => contact.onlineStatusIn(left),
                 updated: now,
               ),
       );
@@ -382,11 +617,22 @@ class MergedContactsStore {
     (contact, now) => contact.copyWith(sendMode: mode, updated: now),
   );
 
-  /// Sets the contact's name; null or blank goes back to the room's name.
+  /// Sets where the person's online status comes from, as
+  /// [MergedContactEntry.onlineStatus] stores it.
+  Future<void> setOnlineStatus(String contactId, String? onlineStatus) => _edit(
+    contactId,
+    (contact, now) =>
+        contact.copyWith(onlineStatus: () => onlineStatus, updated: now),
+  );
+
+  /// Sets the contact's name, marked as set by the user (see
+  /// [MergedContactEntry.nameSet]); null or blank goes back to the name
+  /// the rooms give it.
   Future<void> rename(String contactId, String? name) => _edit(
     contactId,
     (contact, now) => contact.copyWith(
       name: () => name == null || name.trim().isEmpty ? null : name.trim(),
+      nameSet: name != null && name.trim().isNotEmpty,
       updated: now,
     ),
   );

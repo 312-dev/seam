@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 312.dev LLC -->
+<component type="desktop-application">
+  <id>dev._312.seam.Seam</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+
+  <name>Seam</name>
+  <summary>All your chats in one place</summary>
+  <developer id="dev._312">
+    <name>312.dev LLC</name>
+  </developer>
+
+  <description>
+    <p>
+      Seam is a messaging app for the Matrix network, built around one idea: your
+      conversations belong in one place.
+    </p>
+    <p>
+      Seam signs in to a Matrix account on a homeserver you choose. If you or your
+      server's operator run bridges to other networks, those chats arrive in Seam next
+      to your Matrix rooms. Seam includes no bridges, runs no servers and is not
+      affiliated with any other network: it works with the bridges you set up yourself.
+    </p>
+    <p>
+      When someone reaches you on more than one network, merge their chats into a
+      single contact. Their messages read as one timeline, and you pick which network
+      a reply goes out on.
+    </p>
+    <ul>
+      <li>Reactions, replies, threads, polls, stickers and GIFs</li>
+      <li>Voice messages</li>
+      <li>Pin chats and drag them into your own order</li>
+      <li>Schedule messages to send later</li>
+      <li>Snooze notifications or mark everything as read</li>
+      <li>End-to-end encryption, encrypted message backup and device verification</li>
+      <li>No analytics, no advertising and no tracking</li>
+    </ul>
+    <p>
+      Seam is a modified version of FluffyChat by Christian Kußowski and contributors,
+      released under the GNU Affero General Public License version 3 or later.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">dev._312.seam.Seam.desktop</launchable>
+  <provides>
+    <binary>seam</binary>
+  </provides>
+
+  <url type="homepage">https://seam.312.dev</url>
+  <url type="bugtracker">https://github.com/312-dev/seam/issues</url>
+  <url type="vcs-browser">https://github.com/312-dev/seam</url>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#9ABAF0</color>
+    <color type="primary" scheme_preference="dark">#1F1F1F</color>
+  </branding>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/312-dev/seam/v2.12.0/linux/packaging/screenshots/chat.png</image>
+      <caption>Your chats and an open conversation side by side</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/312-dev/seam/v2.12.0/linux/packaging/screenshots/welcome.png</image>
+      <caption>Sign in with the Matrix account on your own server</caption>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+    <content_attribute id="social-location">intense</content_attribute>
+  </content_rating>
+
+  <releases>
+    <release version="2.12.0" date="2026-12-04">
+      <url type="details">https://github.com/312-dev/seam/releases/tag/v2.12.0</url>
+    </release>
+    <release version="2.11.6" date="2026-12-03">
+      <description>
+        <p>Seam's first release for Linux.</p>
+      </description>
+    </release>
+  </releases>
+</component>

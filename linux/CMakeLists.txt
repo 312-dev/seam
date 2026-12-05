@@ -6,10 +6,13 @@ project(runner LANGUAGES CXX)
 set(OPENSSL_USE_STATIC_LIBS OFF)
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "fluffychat")
+set(BINARY_NAME "seam")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "chat.fluffy.fluffychat")
+# It is also the Flathub ID, so the desktop file, metainfo and icons in
+# linux/packaging/ carry it as their file names. 312.dev becomes dev._312
+# because an ID component may not start with a digit.
+set(APPLICATION_ID "dev._312.seam.Seam")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -65,6 +68,7 @@ add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "title_bar.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -88,11 +92,24 @@ set_target_properties(${BINARY_NAME}
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/intermediates_do_not_run"
 )
 
+# The jni plugin (pulled in by path_provider_android) builds libdartjni.so
+# whenever CMake finds a JDK, linked against that JDK's libjvm.so with its
+# path as the runpath. Nothing on Linux loads it, and the bundle must not
+# depend on the build machine's JDK, so the build does not look for one.
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# tray_manager calls app_indicator_new, which libayatana-appindicator 0.5.94
+# and later mark deprecated. The GNOME SDKs the snap and the Flatpak build
+# against ship such a version, and the plugin builds with -Werror, so the
+# warning stays a warning there.
+if(TARGET tray_manager_plugin)
+  target_compile_options(tray_manager_plugin PRIVATE
+    -Wno-error=deprecated-declarations)
+endif()
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build

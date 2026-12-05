@@ -11,13 +11,19 @@ import 'package:fluffychat/config/routes.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
+import 'package:fluffychat/utils/chat_windows/mac_main_window.dart';
+import 'package:fluffychat/utils/mac_window_chrome.dart';
+import 'package:fluffychat/utils/matrix_link_route.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/app_lock.dart';
+import 'package:fluffychat/widgets/app_zoom_scope.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
-import 'package:fluffychat/widgets/layouts/call_overlay.dart';
+import 'package:fluffychat/widgets/mac_menu_bar.dart';
 import 'package:fluffychat/widgets/theme_builder.dart';
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
@@ -57,16 +63,41 @@ class FluffyChatApp extends StatelessWidget {
   // the current path.
   static final GoRouter router = GoRouter(
     routes: AppRoutes.routes,
+    // Entering or leaving a chat bubble changes what the routes show.
+    refreshListenable: Listenable.merge([
+      AndroidBubble.isActive,
+      ShareSheet.active,
+    ]),
     debugLogDiagnostics: kDebugMode,
     redirect: (context, state) {
+      // A chat bubble shows its one conversation and nothing else.
+      // The share sheet's window shows the share page and nothing else, and
+      // the page is there only while that window is open.
+      if (ShareSheet.active.value || state.uri.path == ShareSheet.route) {
+        return ShareSheet.redirect(state);
+      }
+
+      final inBubble = AndroidBubble.redirect(state.uri);
+      if (inBubble != null) return inBubble;
+
       // Workaround for content sharings passed to go router:
       if ({
         'content',
         'sharemedia-im.fluffychat.app',
+        'sharemedia-${AppConfig.seamApplicationId}',
       }.contains(state.uri.scheme)) {
         Logs().d('Ignore content sharing handling in go router', state.uri);
         return '/';
       }
+
+      // A matrix.to link the platform pushes is opened by the chat list.
+      final held = matrixToPushedLocation(
+        state.uri,
+        current: router.routerDelegate.currentConfiguration.isEmpty
+            ? null
+            : router.routerDelegate.currentConfiguration.uri,
+      );
+      if (held != null) return held;
 
       if (state.uri.scheme == 'matrix') {
         // A matrix: URI names its target as <type>/<id>; anything shorter
@@ -121,9 +152,7 @@ class FluffyChatApp extends StatelessWidget {
         supportedLocales: L10n.supportedLocales,
         routerConfig: router,
         builder: (context, child) {
-          Widget content = CallOverlay(
-            child: testWidget ?? child ?? const SizedBox.shrink(),
-          );
+          var content = testWidget ?? child ?? const SizedBox.shrink();
           if (ChatWindows.instance.isSupported) {
             content = ChatWindowsHost(
               windowBuilder: (context, target) => _ChatWindowApp(
@@ -136,7 +165,7 @@ class FluffyChatApp extends StatelessWidget {
               child: content,
             );
           }
-          if (PlatformInfos.isWindows) {
+          if (WindowsChrome.drawsTitleBar) {
             // Inside Matrix, as the title bar shows the account.
             content = WindowsChrome(
               showChatList: () => router.go('/rooms'),
@@ -151,8 +180,15 @@ class FluffyChatApp extends StatelessWidget {
             // displaying dialogs
             child: Matrix(clients: clients, store: store, child: content),
           );
-          if (!PlatformInfos.isWindows) return app;
-          return WindowsTitleBarSync(child: app);
+          if (PlatformInfos.isMacOS) {
+            return MacTitleBarInset(
+              child: AppZoomScope(
+                child: MacMenuBar(router: router, child: app),
+              ),
+            );
+          }
+          if (!PlatformInfos.isWindows) return AppZoomScope(child: app);
+          return AppZoomScope(child: WindowsTitleBarSync(child: app));
         },
       ),
     );
@@ -160,9 +196,10 @@ class FluffyChatApp extends StatelessWidget {
 }
 
 /// The app as a chat window shows it: [target] on its own, in the main
-/// window's theme and language. The window has its own router over the
-/// app's routes, so the chat's details, search and other pages open inside
-/// it; any other page opens in the main window, which comes to the front.
+/// window's language and the theme of its chat pane ([ChatWindowPane]). The
+/// window has its own router over the app's routes, so the chat's details,
+/// search and other pages open inside it; any other page opens in the main
+/// window, which comes to the front.
 class _ChatWindowApp extends StatefulWidget {
   final ChatWindowTarget target;
   final ThemeMode themeMode;
@@ -214,7 +251,13 @@ class _ChatWindowAppState extends State<_ChatWindowApp> {
         return;
       }
       FluffyChatApp.router.go(location, extra: extra);
-      WindowsDesktop.showWindow();
+      // window_manager is set up on Windows only; a call to it on macOS
+      // ends the app.
+      if (PlatformInfos.isMacOS) {
+        MacMainWindow.show();
+      } else {
+        WindowsDesktop.showWindow();
+      }
     });
     return _location ?? target.location;
   }
@@ -249,7 +292,8 @@ class _ChatWindowAppState extends State<_ChatWindowApp> {
     ],
     supportedLocales: L10n.supportedLocales,
     routerConfig: _router,
-    builder: (context, child) =>
-        ChatWindowTitleBarSync(child: child ?? const SizedBox.shrink()),
+    builder: (context, child) => AppZoomScope(
+      child: ChatWindowPane(child: child ?? const SizedBox.shrink()),
+    ),
   );
 }

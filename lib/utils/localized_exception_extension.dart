@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:io';
-import 'dart:math';
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/network_error_log.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
+import 'package:fluffychat/utils/size_string.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,19 +19,6 @@ import 'package:matrix/matrix.dart';
 import 'uia_request_manager.dart';
 
 extension LocalizedExceptionExtension on Object {
-  static String _formatFileSize(int size) {
-    if (size < 1000) return '$size B';
-    final i = (log(size) / log(1000)).floor();
-    final num = (size / pow(1000, i));
-    final round = num.round();
-    final numString = round < 10
-        ? num.toStringAsFixed(2)
-        : round < 100
-        ? num.toStringAsFixed(1)
-        : round.toString();
-    return '$numString ${'kMGTPEZY'[i - 1]}B';
-  }
-
   String toLocalizedString(
     BuildContext context, [
     ExceptionContext? exceptionContext,
@@ -39,13 +27,19 @@ extension LocalizedExceptionExtension on Object {
       final exception = this as FileTooBigMatrixException;
       return L10n.of(
         context,
-      ).fileIsTooBigForServer(_formatFileSize(exception.maxFileSize));
+      ).fileIsTooBigForServer(formatSize(exception.maxFileSize));
     }
     if (this is FileTooBigForChatException) {
       final exception = this as FileTooBigForChatException;
       return L10n.of(
         context,
-      ).fileIsTooBigForChat(_formatFileSize(exception.maxSize));
+      ).fileIsTooBigForChat(formatSize(exception.maxSize));
+    }
+    if (this is UploadRefusedAsTooLargeException) {
+      final exception = this as UploadRefusedAsTooLargeException;
+      return L10n.of(
+        context,
+      ).uploadRefusedAsTooLarge(exception.server, formatSize(exception.size));
     }
     if (this is MediaTypeNotAcceptedException) {
       final exception = this as MediaTypeNotAcceptedException;
@@ -109,6 +103,7 @@ extension LocalizedExceptionExtension on Object {
         this is SocketException ||
         this is SyncConnectionException ||
         this is ClientException) {
+      logNetworkErrorShown(this);
       return L10n.of(context).noConnectionToTheServer;
     }
     if (this is FormatException &&

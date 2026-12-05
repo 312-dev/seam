@@ -813,7 +813,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} convidou você para o FluffyChat.\n1. Visite fluffychat.im e instale o aplicativo\n2. Entre ou crie uma conta\n3. Abra o link do convite:\n{link}",
+    "inviteText": "{username} convidou você para o Seam.\n1. Visite seam.312.dev e instale o aplicativo\n2. Entre ou crie uma conta\n3. Abra o link do convite:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -970,7 +970,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nova mensagem no FluffyChat",
+    "newMessageInFluffyChat": "💬 Nova mensagem no Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1888,7 +1888,6 @@
         }
     },
     "fileIsTooBigForServer": "Não foi possível enviar! O servidor suporta anexos somente até {max}.",
-    "readUpToHere": "Lido até aqui",
     "optionalRedactReason": "(Opcional) Motivo para apagar esta mensagem.",
     "archiveRoomDescription": "A conversa será movida para o arquivo. Outros usuários verão que você deixou a conversa.",
     "redactedByBecause": "Apagado por {username}, pois: \"{reason}\"",
@@ -2202,16 +2201,6 @@
         }
     },
     "markAsUnread": "Marcar como não lido",
-    "updateInstalled": "🎉 Atualização da versão {version} instalada!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Registro de mudanças",
     "sendCanceled": "Envio cancelado",
     "unableToJoinChat": "Não foi possível entrar na conversa. Talvez a outra pessoa já fechou a conversa.",
     "noticeChatBackupDeviceVerification": "Observação: Quando você conecta todos os seus dispositivos ao backup de conversas, eles são verificados automaticamente.",

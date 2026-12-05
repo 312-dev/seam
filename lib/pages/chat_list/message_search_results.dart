@@ -4,22 +4,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_list/merged_contact_actions.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/date_time_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/message_search/message_search_controller.dart';
 import 'package:fluffychat/utils/message_search/message_search_hit.dart';
 import 'package:fluffychat/utils/message_search/message_search_indexer.dart';
 import 'package:fluffychat/utils/message_search/message_search_source.dart';
 import 'package:fluffychat/utils/message_search/server_message_search.dart';
 import 'package:fluffychat/utils/message_search/snippet.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 /// The "Messages" section of the chat list search: messages from all chats
-/// that contain the text in [searchField].
+/// that contain the text in [searchField], or those of them [where] keeps.
 ///
 /// A sliver, meant to sit in the chat list's scroll view below the chats.
 /// It searches by itself whenever the field changes, so the page showing it
@@ -33,10 +37,19 @@ class MessageSearchResults extends StatefulWidget {
   /// Stand-in for the homeserver search and the local index, for tests.
   final List<MessageSearchSource>? sources;
 
+  /// Which of the messages found are listed, such as only media; all of
+  /// them when null.
+  final bool Function(MessageSearchHit hit)? where;
+
+  /// The section's heading; "Messages" when null.
+  final String? title;
+
   const MessageSearchResults({
     required this.client,
     required this.searchField,
     this.sources,
+    this.where,
+    this.title,
     super.key,
   });
 
@@ -108,10 +121,13 @@ class _MessageSearchResultsState extends State<MessageSearchResults> {
         final theme = Theme.of(context);
         // A hit can name a room the account has left since the message was
         // indexed. There is no chat to open for it.
+        final where = widget.where;
+        // Nor are messages the user deleted for themselves.
         final hits = [
           for (final hit in _search.hits)
-            if (widget.client.getRoomById(hit.roomId) case final room?)
-              (hit, room),
+            if (where == null || where(hit))
+              if (widget.client.getRoomById(hit.roomId) case final room?)
+                if (!room.clearedHides(hit.eventId, hit.timestamp)) (hit, room),
         ];
         final String? status;
         if (hits.isNotEmpty || _search.isLoading) {
@@ -125,11 +141,10 @@ class _MessageSearchResultsState extends State<MessageSearchResults> {
           slivers: [
             SliverToBoxAdapter(
               child: SearchTitle(
-                title: l10n.messages,
-                icon: const Icon(Icons.manage_search_outlined),
+                title: widget.title ?? l10n.messages,
                 trailing: _search.isLoading
                     ? const SizedBox.square(
-                        dimension: 12,
+                        dimension: 16,
                         child: CircularProgressIndicator.adaptive(
                           strokeWidth: 2,
                         ),
@@ -149,11 +164,15 @@ class _MessageSearchResultsState extends State<MessageSearchResults> {
             if (status != null)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Text(
                     status,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -229,7 +248,12 @@ class _MessageSearchTile extends StatelessWidget {
     final client = room.client;
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
-    final roomName = room.getLocalizedDisplayname(MatrixLocals(l10n));
+    // A message in one of a merged contact's rooms belongs to the merged
+    // chat, which is what the row names and opens, at the message.
+    final contact = MergedContact.ofRoom(client, room.id);
+    final roomName =
+        contact?.displayName(MatrixLocals(l10n)) ??
+        room.chatDisplayname(MatrixLocals(l10n));
     final String sender;
     if (hit.senderId == client.userID) {
       sender = l10n.you;
@@ -246,8 +270,16 @@ class _MessageSearchTile extends StatelessWidget {
     }
     final snippet = buildSnippet(hit.body, highlights);
 
+    // A Material three line list item: the chat in body large, the
+    // message in body medium, and its time as trailing supporting text in
+    // label small, all on the list's 16 insets.
     return ListTile(
-      leading: Avatar(mxContent: room.avatar, name: roomName, client: client),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      leading: Avatar(
+        mxContent: contact?.avatar ?? room.chatAvatar,
+        name: roomName,
+        client: client,
+      ),
       title: Row(
         children: [
           Expanded(
@@ -256,12 +288,14 @@ class _MessageSearchTile extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             hit.timestamp.localizedTimeShort(context),
-            style: TextStyle(
-              fontSize: 12,
+            style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
+      ),
+      titleTextStyle: theme.textTheme.bodyLarge?.copyWith(
+        color: theme.colorScheme.onSurface,
       ),
       subtitle: Text.rich(
         TextSpan(
@@ -278,10 +312,17 @@ class _MessageSearchTile extends StatelessWidget {
         ),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+      ),
+      subtitleTextStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
       ),
       onTap: () => context.go(
-        '/${Uri(pathSegments: ['rooms', hit.roomId], queryParameters: {'event': hit.eventId})}',
+        contact == null
+            ? '/${Uri(pathSegments: ['rooms', hit.roomId], queryParameters: {'event': hit.eventId})}'
+            : Uri(
+                path: mergedContactRoute(contact.id),
+                queryParameters: {'event': hit.eventId, 'room': hit.roomId},
+              ).toString(),
       ),
     );
   }

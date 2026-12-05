@@ -8,7 +8,10 @@ import 'dart:io';
 
 import 'package:fluffychat/config/isrg_x1.dart';
 import 'package:fluffychat/config/isrg_x2.dart';
+import 'package:fluffychat/utils/app_user_agent.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:http/retry.dart' as retry;
@@ -35,7 +38,21 @@ class CustomHttpClient {
     return HttpClient(context: context);
   }
 
-  static http.Client createHTTPClient() => retry.RetryClient(
-    PlatformInfos.isAndroid ? IOClient(customHttpClient()) : http.Client(),
+  /// The client every request of the app goes through. It marks a media
+  /// load's request as a step of that load (see [MediaLoadWatch]) and sends
+  /// each attempt with the app's User-Agent (see [AppUserAgent]), which
+  /// names the session of a sign-in through the browser. Tests put
+  /// [network] in place of the platform's client.
+  static http.Client createHTTPClient({
+    @visibleForTesting http.Client? network,
+  }) => MediaLoadHttpClient(
+    retry.RetryClient(
+      UserAgentHttpClient(
+        network ??
+            (PlatformInfos.isAndroid
+                ? IOClient(customHttpClient())
+                : http.Client()),
+      ),
+    ),
   );
 }

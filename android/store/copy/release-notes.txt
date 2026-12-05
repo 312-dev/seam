@@ -1,0 +1,1 @@
+Seam's first release. Every chat on your Matrix account and your own bridges, in one place, with one thread per person.

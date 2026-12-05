@@ -6,12 +6,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'contact_identifiers.dart';
 import 'networks.dart';
+import 'phone_number.dart';
 import 'store.dart';
 import 'suggester.dart';
 
@@ -52,6 +54,19 @@ class MergeSuggestionService {
        phoneRegion = phoneRegion ?? defaultPhoneRegion;
 
   static final Expando<MergeSuggestionService> _services = Expando();
+
+  static final Expando<MergeSuggestionService> _readers = Expando();
+
+  /// The running service of [client] when there is one, else one that only
+  /// reads the profiles a running one cached on the device, without
+  /// fetching or listening: for a notification shown from a background
+  /// isolate, which must not start asking the server for profiles.
+  static MergeSuggestionService reader(Client client) =>
+      _services[client] ??
+      (_readers[client] ??= MergeSuggestionService(
+        client,
+        cache: AppSettings.store,
+      ));
 
   /// The service of [client], created and started on first use.
   static MergeSuggestionService forClient(Client client) =>
@@ -171,11 +186,13 @@ class MergeSuggestionService {
     }
   }
 
+  /// The chats that may be suggested: joined, certainly one-to-one (see
+  /// [RoomKind.isMergeableOneToOne]) and with the other person known.
   List<Room> get _directChats => [
     for (final room in client.rooms)
       if (room.membership == Membership.join &&
-          !room.isSpace &&
-          room.isDirectChat)
+          room.isMergeableOneToOne &&
+          room.oneToOnePartnerId != null)
         room,
   ];
 
@@ -190,8 +207,8 @@ class MergeSuggestionService {
     final region = phoneRegion();
     final chats = <SuggesterChat>[];
     for (final room in _directChats) {
-      final partner = room.directChatMatrixID!;
-      final displayName = room.getLocalizedDisplayname();
+      final partner = room.oneToOnePartnerId!;
+      final displayName = room.chatDisplayname();
       chats.add(
         SuggesterChat(
           roomId: room.id,
@@ -230,15 +247,47 @@ class MergeSuggestionService {
   /// by, from their user ID, their fetched profile or the chat's name. Null
   /// for a group chat and when no number is known.
   ContactIdentifier? phoneOf(Room room) {
-    final partner = room.directChatMatrixID;
+    final partner = room.oneToOnePartnerId;
     if (partner == null) return null;
     final identifier = primaryIdentifier(
       userId: partner,
       profileIdentifiers: _cachedProfile(partner),
-      displayName: room.getLocalizedDisplayname(),
+      displayName: room.chatDisplayname(),
       defaultRegion: phoneRegion(),
     );
     return identifier?.type == IdentifierType.phone ? identifier : null;
+  }
+
+  /// Every phone number and email address the other person of the direct
+  /// chat [room] is known by, from the same sources as [phoneOf]. Empty for
+  /// a group chat.
+  Set<ContactIdentifier> identifiersOf(Room room) {
+    final partner = room.oneToOnePartnerId;
+    if (partner == null) return const {};
+    final region = phoneRegion();
+    final named = normalizePhone(room.chatDisplayname(), defaultRegion: region);
+    return {
+      ...identifiersFromUserId(partner, defaultRegion: region),
+      ...identifiersFromProfileList(
+        _cachedProfile(partner),
+        defaultRegion: region,
+      ),
+      if (named != null) ContactIdentifier(IdentifierType.phone, named),
+    };
+  }
+
+  /// Every phone number and e-mail address [userId] is known by: from
+  /// their ID, as an iMessage ghost's carries its handle, and from their
+  /// profile when it has been fetched.
+  Set<ContactIdentifier> identifiersOfUser(String userId) {
+    final region = phoneRegion();
+    return {
+      ...identifiersFromUserId(userId, defaultRegion: region),
+      ...identifiersFromProfileList(
+        _cachedProfile(userId),
+        defaultRegion: region,
+      ),
+    };
   }
 
   Object? _cachedProfile(String userId) {
@@ -274,9 +323,9 @@ class MergeSuggestionService {
   Future<bool> _fetchMissingProfiles() async {
     final missing = {
       for (final room in _directChats)
-        if (_mayHaveProfileIdentifiers(room.directChatMatrixID!) &&
-            !_isCached(room.directChatMatrixID!))
-          room.directChatMatrixID!,
+        if (room.oneToOnePartnerId! case final partner
+            when _mayHaveProfileIdentifiers(partner) && !_isCached(partner))
+          partner,
     }.take(maxFetchesPerPass);
     var found = false;
     for (final userId in missing) {

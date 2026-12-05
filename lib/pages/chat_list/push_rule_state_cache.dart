@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:collection/collection.dart';
+import 'package:fluffychat/utils/optimistic.dart';
 import 'package:matrix/matrix.dart';
 
 /// [Room.pushRuleState] without parsing the whole push rule set per call.
@@ -49,10 +50,48 @@ extension CachedPushRuleState on Room {
     return actions.isEmpty;
   }
 
-  /// Equal to [Room.pushRuleState] for the current account data. Override
-  /// rules are checked before room rules, and only the first rule whose id is
-  /// this room's id counts in each list.
+  /// Equal to [Room.pushRuleState] for the current account data, except
+  /// while a state set from the chat list is on its way: then that state,
+  /// until the push rules agree or change after the server answered.
   PushRuleState get cachedPushRuleState {
+    final shown = _shown[client]?[id];
+    if (shown == null) return _fromRules;
+    if (!Optimistic.isPending(shown.optimisticKey)) {
+      final rules = client.accountData[EventTypes.PushRules];
+      if (!shown.answered) {
+        shown.answered = true;
+        shown.rulesWhenAnswered = rules;
+      }
+      if (_fromRules == shown.state ||
+          !identical(rules, shown.rulesWhenAnswered)) {
+        _shown[client]!.remove(id);
+        return _fromRules;
+      }
+    }
+    return shown.state;
+  }
+
+  /// Push rule states set from the chat list (see
+  /// `QuickActions.setPushRuleStateQuickly`), by account and room.
+  static final _shown = Expando<Map<String, _ShownPushRuleState>>();
+
+  /// Shows [state] as [room]'s push rule state from now on, while the change
+  /// [optimisticKey] is sent, and after until the push rules agree or change.
+  static void showPending(
+    Room room,
+    String optimisticKey,
+    PushRuleState state,
+  ) {
+    (_shown[room.client] ??= {})[room.id] = _ShownPushRuleState(
+      state,
+      optimisticKey,
+    );
+  }
+
+  /// [Room.pushRuleState] for the current account data. Override rules are
+  /// checked before room rules, and only the first rule whose id is this
+  /// room's id counts in each list.
+  PushRuleState get _fromRules {
     final globalPushRules = _globalPushRules(client);
     if (globalPushRules == null) return PushRuleState.notify;
 
@@ -72,4 +111,15 @@ extension CachedPushRuleState on Room {
 
     return PushRuleState.notify;
   }
+}
+
+class _ShownPushRuleState {
+  final PushRuleState state;
+  final String optimisticKey;
+
+  /// Whether the server has answered, and the push rules then.
+  bool answered = false;
+  BasicEvent? rulesWhenAnswered;
+
+  _ShownPushRuleState(this.state, this.optimisticKey);
 }

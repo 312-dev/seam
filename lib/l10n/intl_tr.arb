@@ -815,7 +815,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} sizi FluffyChat'e davet etti.\n1. fluffychat.im adresini ziyaret edin ve uygulamayı kurun \n2. Kaydolun veya oturum açın \n3. Davet bağlantısını açın: \n {link}",
+    "inviteText": "{username} sizi Seam'e davet etti.\n1. seam.312.dev adresini ziyaret edin ve uygulamayı kurun \n2. Kaydolun veya oturum açın \n3. Davet bağlantısını açın: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -972,7 +972,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat'te yeni mesaj",
+    "newMessageInFluffyChat": "💬 Seam'te yeni mesaj",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1881,7 +1881,6 @@
         }
     },
     "jumpToLastReadMessage": "Son okunan mesaja atla",
-    "readUpToHere": "Buraya kadar oku",
     "jump": "Atla",
     "openLinkInBrowser": "Bağlantıyı tarayıcıda aç",
     "reportErrorDescription": "😭 Olamaz. Bir şeyler yanlış gitti. İsterseniz bu hatayı geliştiricilere bildirebilirsiniz.",
@@ -2190,16 +2189,6 @@
     "changeGeneralChatSettings": "Genel sohbet ayarlarını değiştir",
     "changeTheVisibilityOfChatHistory": "Sohbet geçmişinin görünürlüğünü değiştir",
     "chatPermissionsDescription": "Bu sohbette belirli eylemler için hangi güç düzeyinin gerekli olduğunu tanımlayın. 0, 50 ve 100 güç düzeyleri genellikle kullanıcıları, moderatörleri ve yöneticileri temsil eder, ancak herhangi bir derecelendirme mümkündür.",
-    "changelog": "Değişiklik günlüğü",
-    "updateInstalled": "🎉 Güncelleme {version} kuruldu!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "Gönderme iptal edildi",
     "noChatsFoundHere": "Burada henüz sohbet bulunamadı. Aşağıdaki düğmeyi kullanarak biriyle yeni bir sohbet başlatın. ⤵️",
     "loginWithMatrixId": "Matrix kimliği ile oturum aç",

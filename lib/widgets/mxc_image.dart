@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -10,9 +11,13 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:fluffychat/config/themes.dart';
+import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/client_download_content_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
+import 'package:fluffychat/utils/media_load_watch.dart';
+import 'package:fluffychat/widgets/circle_baked_image.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/mxc_image_byte_cache.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lottie/lottie.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,8 +50,73 @@ class MxcImage extends StatefulWidget {
   /// huge texture. The aspect ratio is kept and nothing is upscaled.
   final int? maxDecodeDimension;
 
-  static void clearCache(String cacheName) =>
-      _MxcImageState._imageDataCaches.remove(cacheName);
+  /// Keeps the image in the middle of a box larger than it, for an image
+  /// drawn without a [width] and [height]: the box a [Hero] flies it in, and
+  /// its own while that shrinks from the placeholder's size. Otherwise the
+  /// image starts in the box's top left corner.
+  final bool centered;
+
+  /// Called once when this image cannot be shown: the server refuses the
+  /// download (a thumbnail it has none of, a file that is gone) or the
+  /// bytes do not decode. A network error is retried instead. The
+  /// placeholder stays up, for the caller to try another source or take the
+  /// image away. Without it, a thumbnail the server keeps none of is asked
+  /// for as the file itself, a file that is gone says so (see
+  /// [_MxcImageState._gone]), another refused download offers to try again
+  /// over the placeholder, and bytes that do not decode show a broken image
+  /// icon.
+  final VoidCallback? onError;
+
+  /// Draws a still picture cut into the circle that fills its [width],
+  /// over this color, with a smooth edge (see [CircleBakedPicture]), so it
+  /// needs no clip. An animation (a GIF, WebP or Lottie file) is clipped
+  /// round instead. Needs a [width] equal to its [height].
+  final Color? circleBackdrop;
+
+  /// The downloaded bytes of every [MxcImage] with a [cacheKey]: about
+  /// 100 MB or 3000 images at most, the least recently used let go first.
+  @visibleForTesting
+  static final byteCache = MxcImageByteCache(
+    maxBytes: 100 * 1024 * 1024,
+    maxEntries: 3000,
+  );
+
+  static void clearCache(String cacheName) => byteCache.removeName(cacheName);
+
+  /// Puts [bytes] in the cache under [cacheName] and [cacheKey], so an
+  /// [MxcImage] with that key draws them from its first frame instead of
+  /// its placeholder. A file being sent is primed this way under its
+  /// transaction ID, which the event keeps once the server has it.
+  ///
+  /// With [pin] the bytes stay until [unpin], even when a chat page empties
+  /// its room's cache or other images push them out: the picture of media
+  /// still being sent exists nowhere else.
+  static void prime({
+    required String cacheName,
+    required String cacheKey,
+    required Uint8List bytes,
+    bool pin = false,
+  }) {
+    byteCache.put(cacheName, cacheKey, bytes);
+    if (pin) byteCache.pin(cacheName, cacheKey);
+  }
+
+  /// Lets go of a [prime] pin; the bytes stay as an ordinary entry.
+  static void unpin(String cacheName, String cacheKey) =>
+      byteCache.unpin(cacheName, cacheKey);
+
+  static bool isPinned(String cacheName, String cacheKey) =>
+      byteCache.isPinned(cacheName, cacheKey);
+
+  /// The bytes [prime] or an earlier load left under [cacheName] and
+  /// [cacheKey], which counts as a use of them.
+  static Uint8List? cachedBytes(String cacheName, String cacheKey) =>
+      byteCache.get(cacheName, cacheKey);
+
+  /// Whether [prime] or an earlier load left bytes under [cacheName] and
+  /// [cacheKey].
+  static bool isCached(String cacheName, String cacheKey) =>
+      byteCache.contains(cacheName, cacheKey);
 
   const MxcImage({
     this.uri,
@@ -67,6 +137,9 @@ class MxcImage extends StatefulWidget {
     this.cacheName,
     this.opacity,
     this.maxDecodeDimension,
+    this.centered = false,
+    this.onError,
+    this.circleBackdrop,
     super.key,
   });
 
@@ -75,22 +148,50 @@ class MxcImage extends StatefulWidget {
 }
 
 class _MxcImageState extends State<MxcImage> {
-  static final Map<String?, Map<String, Uint8List>> _imageDataCaches = {};
-  Map<String, Uint8List> get _imageDataCache =>
-      _imageDataCaches[widget.cacheName ?? ''] ??= {};
-
   Uint8List? _imageDataNoCache;
 
-  Uint8List? get _imageData => widget.cacheKey == null
+  /// The bytes this image last drew, and the cache key they were drawn
+  /// under. A chat page empties its room's cache when it is disposed
+  /// ([MxcImage.clearCache]), which can happen while a new page for the
+  /// same chat already shows this image, for one when the layout changes on
+  /// rotation, and [MxcImage.byteCache] lets the least recently used bytes
+  /// go once it is full. [_tryLoad] runs only once per source, so without
+  /// this the image would fall back to its placeholder on its next build
+  /// and stay there.
+  Uint8List? _shownData;
+  String? _shownKey;
+
+  /// What the previous source drew, shown while a new one loads (see
+  /// [didUpdateWidget]): a bridge's edit that swaps a message's file keeps
+  /// its picture on screen until the new file is here.
+  Uint8List? _previousData;
+
+  /// The bytes loaded for the current source, if any.
+  Uint8List? get _storedData => widget.cacheKey == null
       ? _imageDataNoCache
-      : _imageDataCache[widget.cacheKey];
+      : MxcImage.byteCache.get(widget.cacheName ?? '', widget.cacheKey!);
+
+  Uint8List? get _imageData {
+    final cacheKey = widget.cacheKey;
+    final stored = _storedData;
+    if (stored != null) {
+      _shownData = stored;
+      _shownKey = cacheKey;
+      return stored;
+    }
+    if (cacheKey != null && _shownKey == cacheKey) return _shownData;
+    return _previousData;
+  }
 
   set _imageData(Uint8List? data) {
     if (data == null) return;
+    _previousData = null;
     final cacheKey = widget.cacheKey;
-    cacheKey == null
-        ? _imageDataNoCache = data
-        : _imageDataCache[cacheKey] = data;
+    if (cacheKey == null) {
+      _imageDataNoCache = data;
+    } else {
+      MxcImage.byteCache.put(widget.cacheName ?? '', cacheKey, data);
+    }
   }
 
   Future<void> _load() async {
@@ -109,15 +210,33 @@ class _MxcImageState extends State<MxcImage> {
       final height = widget.height;
       final realHeight = height == null ? null : height * devicePixelRatio;
 
-      final remoteData = await client.downloadMxcCached(
-        uri,
-        width: realWidth,
-        height: realHeight,
-        thumbnailMethod: widget.thumbnailMethod,
-        isThumbnail: widget.isThumbnail,
-        animated: widget.animated,
-      );
+      Uint8List remoteData;
+      try {
+        remoteData = await _watched(
+          'download',
+          () => client.downloadMxcCached(
+            uri,
+            width: realWidth,
+            height: realHeight,
+            thumbnailMethod: widget.thumbnailMethod,
+            isThumbnail: widget.isThumbnail,
+            animated: widget.animated,
+          ),
+        );
+      } on MatrixException catch (e) {
+        // No thumbnail: one the server cannot make (of a BMP, an ICO), or
+        // of a file that is gone. The file itself tells the two apart,
+        // unless the caller has a way of its own (see [MxcImage.onError]).
+        if (!widget.isThumbnail || !_isLasting(e) || widget.onError != null) {
+          rethrow;
+        }
+        remoteData = await _watched(
+          'download file',
+          () => client.downloadMxcCached(uri, animated: widget.animated),
+        );
+      }
       if (!mounted) return;
+      _watch?.step = 'decode';
       setState(() {
         _imageData = remoteData;
       });
@@ -132,11 +251,44 @@ class _MxcImageState extends State<MxcImage> {
           }.contains(event.messageType)) {
         Logs().e('Event of type ${event.messageType} has no thumbnail!');
       }
-      final data = await event.downloadAndDecryptAttachment(
-        getThumbnail: useThumbnail,
-      );
+      // A message still being sent reads its file from the SDK's local
+      // cache; where the file is not cached yet (the chat shows the message
+      // the moment it is sent, see showSendingBubble) the SDK would cancel
+      // the send and throw. Nothing to load then: the primed picture or
+      // the placeholder shows until the real event arrives.
+      if (!event.status.isSent &&
+          !await _watched(
+            'local file check',
+            () => _hasLocalFile(event, thumbnail: useThumbnail),
+          )) {
+        return;
+      }
+      MatrixFile data;
+      try {
+        data = await _watched(
+          'download',
+          () => event.downloadAndDecryptAttachment(getThumbnail: useThumbnail),
+        );
+      } on MatrixException catch (e) {
+        // A thumbnail the server no longer has: a picture's own file.
+        final picture = {
+          MessageTypes.Image,
+          MessageTypes.Sticker,
+        }.contains(event.messageType);
+        if (!useThumbnail ||
+            !picture ||
+            !_isLasting(e) ||
+            widget.onError != null) {
+          rethrow;
+        }
+        data = await _watched(
+          'download file',
+          event.downloadAndDecryptAttachment,
+        );
+      }
       if (data.detectFileType is MatrixImageFile) {
         if (!mounted) return;
+        _watch?.step = 'decode';
         setState(() {
           _imageData = data.bytes;
         });
@@ -145,19 +297,246 @@ class _MxcImageState extends State<MxcImage> {
     }
   }
 
+  /// Whether the SDK's local cache holds the file (or thumbnail) of [event],
+  /// a message not sent yet; true for one without a transaction ID, which the
+  /// SDK loads from the server as any other.
+  static Future<bool> _hasLocalFile(
+    Event event, {
+    required bool thumbnail,
+  }) async {
+    final txid = event.transactionId;
+    if (txid == null) return true;
+    final bytes = await event.room.client.database.getFile(
+      Uri(scheme: 'cache', host: thumbnail ? 'thumbnail' : 'file', path: txid),
+    );
+    return bytes != null;
+  }
+
   Future<void> _tryLoad() async {
-    if (_imageData != null) {
+    // Loaded already, or shown before its cache was emptied.
+    final cacheKey = widget.cacheKey;
+    if (_storedData != null ||
+        (cacheKey != null && _shownKey == cacheKey && _shownData != null)) {
       return;
     }
+    _watch ??= MediaLoadWatch.start(_describeLoad());
     try {
       await _load();
+      _failures = 0;
+      // Nothing to draw (no session, not a picture): nothing left to watch.
+      if (_imageData == null) _finishWatch();
     } on IOException catch (_) {
-      if (!mounted) return;
-      await Future.delayed(widget.retryDuration);
-      _tryLoad();
-    } on MatrixException catch (e) {
-      Logs().d('Unable to load image', e);
+      // Offline: tried again until the network is back.
+      _retryAfter(widget.retryDuration);
+    } catch (e) {
+      final passing = e is Exception && !_isLasting(e);
+      if (passing && _failures < _retries) {
+        final retryAfterMs = e is MatrixException ? e.retryAfterMs : null;
+        _retryAfter(
+          retryAfterMs != null
+              ? Duration(milliseconds: retryAfterMs)
+              : _firstRetry * (1 << _failures),
+        );
+        _failures++;
+        return;
+      }
+      _finishWatch();
+      Logs().w(
+        'Unable to load ${_describeLoad()} after ${_failures + 1} tries',
+        e,
+      );
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _gone = _isGone(e);
+        });
+      }
+      // Only once the retries are spent, so a card does not drop its
+      // picture over a token that is being refreshed.
+      _reportError();
     }
+  }
+
+  /// Whether [MxcImage.onError] was called for the current source.
+  bool _errorReported = false;
+
+  void _reportError() {
+    if (_errorReported || !mounted) return;
+    _errorReported = true;
+    widget.onError?.call();
+  }
+
+  /// How many times a load that failed for a reason that can pass (a token
+  /// that expired, a server that is busy or down for a moment) is tried
+  /// again, the wait doubling from [_firstRetry] (or as long as the server
+  /// asks), before the image offers to try again (see [_failed]).
+  static const _retries = 4;
+  static const _firstRetry = Duration(seconds: 2);
+
+  /// The server's answers that trying again does not change.
+  static const _lasting = {
+    MatrixError.M_NOT_FOUND,
+    MatrixError.M_FORBIDDEN,
+    MatrixError.M_TOO_LARGE,
+  };
+
+  /// Whether [e] is an answer trying again does not change: one of
+  /// [_lasting], or any other 4xx but an expired token (401), a timeout
+  /// (408) or a rate limit (429). Synapse answers 400 M_UNKNOWN ("Cannot
+  /// find any thumbnails") for a file it cannot thumbnail, such as an ICO.
+  static bool _isLasting(Exception e) {
+    if (e is! MatrixException) return false;
+    if (_lasting.contains(e.error)) return true;
+    final status = e.response?.statusCode;
+    return status != null &&
+        status >= 400 &&
+        status < 500 &&
+        status != 401 &&
+        status != 408 &&
+        status != 429;
+  }
+
+  /// Whether [e] says the file is gone from the server.
+  static bool _isGone(Object e) =>
+      e is MatrixException &&
+      (e.error == MatrixError.M_NOT_FOUND || e.response?.statusCode == 404);
+
+  /// The loads that failed in a row.
+  int _failures = 0;
+
+  /// Whether the server said the file is gone: the image then says so, as
+  /// trying again would not bring it back (see [_gonePicture]).
+  bool _gone = false;
+
+  /// Whether the load gave up: the image then shows a button that tries
+  /// again in place of its placeholder.
+  bool _failed = false;
+
+  Timer? _retry;
+
+  void _retryAfter(Duration wait) {
+    if (!mounted) return;
+    _watch?.step = 'waiting to retry';
+    _retry?.cancel();
+    _retry = Timer(wait, _tryLoad);
+  }
+
+  /// Loads an image that gave up again, from a tap.
+  void _tryAgain() {
+    _failures = 0;
+    _errorReported = false;
+    setState(() {
+      _failed = false;
+      _gone = false;
+    });
+    _tryLoad();
+  }
+
+  /// What a load that gave up shows: its placeholder, without the default
+  /// spinner, under a refresh icon, as a button that tries again.
+  Widget _failedPicture(BuildContext context) {
+    final height = widget.height;
+    final placeholder = widget.placeholder;
+    return Semantics(
+      button: true,
+      label: Localizations.of<L10n>(context, L10n)?.tryAgain ?? 'Try again',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tryAgain,
+        child: SizedBox(
+          width: widget.width,
+          height: height,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (placeholder != null) placeholder(context),
+              Icon(
+                Icons.refresh_rounded,
+                size: height == null || !height.isFinite
+                    ? 24
+                    : min(24, height / 2),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The smallest box, in either direction, that says in words that a file
+  /// is gone; a smaller one, such as an avatar, keeps its placeholder.
+  static const _goneLabelExtent = 72.0;
+
+  /// What a file the server no longer has shows: an icon over "No longer
+  /// available" in the box's own colours, or in a box too small for words
+  /// the placeholder alone. Nothing to try again.
+  Widget _gonePicture(BuildContext context) {
+    final width = widget.width;
+    final height = widget.height;
+    final placeholder = widget.placeholder;
+    if ((width != null && width < _goneLabelExtent) ||
+        (height != null && height < _goneLabelExtent)) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: placeholder?.call(context),
+      );
+    }
+    final theme = Theme.of(context);
+    final onColor = theme.colorScheme.onSurfaceVariant;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: ColoredBox(
+        color: theme.colorScheme.surfaceContainerHighest,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 4,
+            children: [
+              Icon(Icons.hide_image_outlined, size: 24, color: onColor),
+              Text(
+                Localizations.of<L10n>(context, L10n)?.noLongerAvailable ??
+                    'No longer available',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(color: onColor),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Watches this image's load from the request to its first frame, so one
+  /// that hangs is reported with the step it waits in (see
+  /// [MediaLoadWatch]).
+  MediaLoadWatch? _watch;
+
+  Future<T> _watched<T>(String step, Future<T> Function() action) =>
+      _watch?.run(step, action) ?? action();
+
+  void _finishWatch() {
+    _watch?.finish();
+    _watch = null;
+  }
+
+  String _describeLoad() {
+    final event = widget.event;
+    final thumbnail = widget.isThumbnail && (event?.hasThumbnail ?? true);
+    final source = event == null ? '${widget.uri}' : 'event ${event.eventId}';
+    return thumbnail ? '$source, thumbnail' : source;
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    _finishWatch();
+    super.dispose();
   }
 
   /// Whether the image is drawn without the cross fade from the
@@ -200,6 +579,45 @@ class _MxcImageState extends State<MxcImage> {
     super.initState();
     final data = _imageData;
     _skipFade = data != null && data.isNotEmpty;
+    _releaseSentPreview();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryLoad());
+  }
+
+  /// The server has the message this image shows: a local preview primed
+  /// under its transaction ID (see [MxcImage.prime]) no longer needs to be
+  /// kept out of eviction.
+  void _releaseSentPreview() {
+    final key = widget.cacheKey;
+    if (key != null && (widget.event?.status.isSynced ?? false)) {
+      MxcImage.unpin(widget.cacheName ?? '', key);
+    }
+  }
+
+  /// What this image shows, to tell when it is given another picture: an
+  /// edited message's event (see Event.getDisplayEvent) has another ID and,
+  /// when the edit swaps the file, another URL.
+  static Object _sourceOf(MxcImage image) => (
+    image.cacheKey,
+    image.uri,
+    image.isThumbnail,
+    image.event?.eventId,
+    image.event?.attachmentMxcUrl,
+    image.event?.thumbnailMxcUrl,
+  );
+
+  @override
+  void didUpdateWidget(MxcImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _releaseSentPreview();
+    if (_sourceOf(oldWidget) == _sourceOf(widget)) return;
+    _finishWatch();
+    _errorReported = false;
+    _retry?.cancel();
+    _failures = 0;
+    _failed = false;
+    // Keep the old picture until the new one is loaded.
+    _previousData = _shownData ?? _previousData;
+    _imageDataNoCache = null;
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryLoad());
   }
 
@@ -208,6 +626,9 @@ class _MxcImageState extends State<MxcImage> {
     final data = _imageData;
     final hasData = data != null && data.isNotEmpty;
     if (!hasData) _skipFade = false;
+    if (_failed && !hasData) {
+      return _gone ? _gonePicture(context) : _failedPicture(context);
+    }
     final ungzippedLottieData = data == null ? null : _ungzippedLottie(data);
 
     Widget errorFallback(
@@ -216,6 +637,16 @@ class _MxcImageState extends State<MxcImage> {
       StackTrace? stackTrace,
     ) {
       Logs().d('Unable to render mxc image', error, stackTrace);
+      if (widget.onError != null) {
+        // Told after this frame: the caller rebuilds without this image,
+        // which it cannot do during this build.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _reportError());
+        return _MxcImagePlaceholder(
+          width: widget.width,
+          height: widget.height,
+          placeholder: widget.placeholder,
+        );
+      }
       return SizedBox(
         width: widget.width,
         height: widget.height,
@@ -237,16 +668,19 @@ class _MxcImageState extends State<MxcImage> {
             placeholder: widget.placeholder,
           )
         : (ungzippedLottieData != null
-              ? _withOpacity(
-                  Lottie.memory(
-                    ungzippedLottieData,
-                    width: widget.width,
-                    height: widget.height,
-                    fit: widget.fit,
-                    errorBuilder: errorFallback,
+              ? _clipRound(
+                  _withOpacity(
+                    Lottie.memory(
+                      ungzippedLottieData,
+                      width: widget.width,
+                      height: widget.height,
+                      fit: widget.fit,
+                      errorBuilder: errorFallback,
+                    ),
                   ),
                 )
-              : Image(
+              : _circlePicture(context, data, errorFallback) ??
+                    Image(
                   image: _imageProvider(context, data),
                   width: widget.width,
                   height: widget.height,
@@ -255,9 +689,22 @@ class _MxcImageState extends State<MxcImage> {
                   filterQuality: widget.isThumbnail
                       ? FilterQuality.low
                       : FilterQuality.medium,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _withOpacity(errorFallback(context, error, stackTrace)),
+                  // The first frame ends a watched load.
+                  frameBuilder: _watch == null
+                      ? null
+                      : (context, child, frame, synchronous) {
+                          if (frame != null || synchronous) _finishWatch();
+                          return child;
+                        },
+                  errorBuilder: (context, error, stackTrace) {
+                    _finishWatch();
+                    return _withOpacity(
+                      errorFallback(context, error, stackTrace),
+                    );
+                  },
                 ));
+    // An animation is not decoded ahead: it shows once it has its bytes.
+    if (ungzippedLottieData != null) _finishWatch();
 
     if (_skipFade) {
       // The same layout the cross fade gives a shown first child: a Stack
@@ -265,6 +712,9 @@ class _MxcImageState extends State<MxcImage> {
       // animation controller.
       return Stack(
         clipBehavior: Clip.none,
+        alignment: widget.centered
+            ? Alignment.center
+            : AlignmentDirectional.topStart,
         children: [
           ClipRRect(borderRadius: widget.borderRadius, child: imageChild),
         ],
@@ -273,6 +723,10 @@ class _MxcImageState extends State<MxcImage> {
 
     return AnimatedCrossFade(
       duration: FluffyThemes.animationDuration,
+      alignment: widget.centered ? Alignment.center : Alignment.topCenter,
+      layoutBuilder: widget.centered
+          ? _centeredLayout
+          : AnimatedCrossFade.defaultLayoutBuilder,
       firstChild: ClipRRect(
         borderRadius: widget.borderRadius,
         child: imageChild,
@@ -285,6 +739,83 @@ class _MxcImageState extends State<MxcImage> {
       crossFadeState: hasData
           ? CrossFadeState.showFirst
           : CrossFadeState.showSecond,
+    );
+  }
+
+  /// [AnimatedCrossFade.defaultLayoutBuilder], with both children in the
+  /// middle.
+  static Widget _centeredLayout(
+    Widget topChild,
+    Key topChildKey,
+    Widget bottomChild,
+    Key bottomChildKey,
+  ) => Stack(
+    clipBehavior: Clip.none,
+    alignment: Alignment.center,
+    children: [
+      Positioned.fill(key: bottomChildKey, child: bottomChild),
+      Positioned(key: topChildKey, child: topChild),
+    ],
+  );
+
+  /// [child] clipped to the circle of [MxcImage.circleBackdrop], for what
+  /// cannot be cut round ahead of drawing; as it is without one.
+  Widget _clipRound(Widget child) =>
+      widget.circleBackdrop == null ? child : ClipOval(child: child);
+
+  /// [data] cut round when [MxcImage.circleBackdrop] asks for it; null
+  /// otherwise. A picture that turns out to be animated is drawn clipped
+  /// round instead.
+  Widget? _circlePicture(
+    BuildContext context,
+    Uint8List data,
+    ImageErrorWidgetBuilder errorFallback,
+  ) {
+    final backdrop = widget.circleBackdrop;
+    final size = widget.width;
+    if (backdrop == null || size == null || !size.isFinite || size <= 0) {
+      return null;
+    }
+    final frameBuilder = _watch == null
+        ? null
+        : (BuildContext context, Widget child, int? frame, bool synchronous) {
+            if (frame != null || synchronous) _finishWatch();
+            return child;
+          };
+    return CircleBakedPicture(
+      bytes: data,
+      size: size,
+      backdrop: backdrop,
+      opacity: _opacity,
+      frameBuilder: frameBuilder,
+      errorBuilder: (context, error, stackTrace) {
+        if (error is CircleBakeAnimatedSource) {
+          return ClipOval(
+            child: ColoredBox(
+              color: backdrop,
+              child: Image(
+                image: _imageProvider(context, data),
+                width: size,
+                height: size,
+                fit: widget.fit,
+                opacity: _opacity,
+                filterQuality: FilterQuality.low,
+                frameBuilder: frameBuilder,
+                errorBuilder: (context, error, stackTrace) {
+                  _finishWatch();
+                  return _clipRound(
+                    _withOpacity(errorFallback(context, error, stackTrace)),
+                  );
+                },
+              ),
+            ),
+          );
+        }
+        _finishWatch();
+        return _clipRound(
+          _withOpacity(errorFallback(context, error, stackTrace)),
+        );
+      },
     );
   }
 

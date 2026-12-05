@@ -3,10 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/utils/room_unread.dart';
 import 'package:matrix/matrix.dart';
 
 import 'model.dart';
+import 'same_groups.dart';
 import 'store.dart';
 
 /// A merged contact with its rooms resolved: everything the chat list and
@@ -56,12 +59,41 @@ class MergedContact {
     return null;
   }
 
-  /// The name the user gave the contact, else the `send_via` room's name.
+  /// The name the user gave the contact ([userName]), else for group chats
+  /// the name their rooms give it now ([liveGroupName]), else the
+  /// `send_via` room's name.
   String displayName([
     MatrixLocalizations i18n = const MatrixDefaultLocalizations(),
-  ]) => entry.name ?? sendViaRoom.getLocalizedDisplayname(i18n);
+  ]) =>
+      userName ??
+      (isGroup
+          ? liveGroupName(rooms, i18n)
+          : sendViaRoom.chatDisplayname(i18n));
 
-  Uri? get avatar => sendViaRoom.avatar;
+  /// Whether every room is a group chat.
+  bool get isGroup => rooms.every((room) => room.isGroupChat);
+
+  /// The name the user gave the contact, or null. A group contact's stored
+  /// name that was not set by a rename and is one of its rooms' own names
+  /// (as an earlier version stored the name a conversation showed when a
+  /// chat was added to it) is not one, so the name follows the rooms.
+  String? get userName {
+    final name = entry.name;
+    if (name == null || entry.nameSet || !isGroup) return name;
+    final shown =
+        name == liveGroupName(rooms) ||
+        rooms.any(
+          (room) =>
+              room.chatDisplayname() == name || isBuiltGroupName(name, room),
+        );
+    return shown ? null : name;
+  }
+
+  /// The picture of the network the user last talked on with the contact
+  /// that has one ([networkPictureOf]). The contact's photo in the phone's
+  /// address book comes before it where a person's picture shows (see
+  /// `person_photo.dart`).
+  Uri? get avatar => networkPictureOf(rooms);
 
   /// The newest last event across the rooms.
   Event? get lastEvent {
@@ -126,6 +158,11 @@ class MergedContact {
   List<Room?> networks(Map<String, Room> spaceOf) => [
     for (final room in rooms) spaceOf[room.id],
   ];
+
+  /// Whether the rooms are on more than one network. A contact the app made
+  /// for same-people groups is on one bridge, so the chat list badges it
+  /// as that network rather than as a merged contact.
+  bool get spansNetworks => !entry.automatic;
 
   /// The ID of every member room, for checks like "is this chat open".
   Iterable<String> get roomIds => rooms.map((room) => room.id);

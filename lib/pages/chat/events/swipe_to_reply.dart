@@ -5,14 +5,22 @@
 
 import 'dart:math';
 
+import 'package:fluffychat/utils/haptics.dart';
+import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SwipeToReply extends StatefulWidget {
   final Widget child;
-  final void Function() onReply;
+
+  /// What a swipe past the threshold does, or null where replying is not
+  /// offered: [child] then does not move, and no reply mark shows.
+  final void Function()? onReply;
   final bool rightToLeft;
+
+  /// The colour of the network the reply goes out on, for the reply mark;
+  /// the theme's primary container where null.
+  final Color? color;
 
   static const double threshold = 64;
 
@@ -20,6 +28,7 @@ class SwipeToReply extends StatefulWidget {
     required this.child,
     required this.onReply,
     this.rightToLeft = false,
+    this.color,
     super.key,
   });
 
@@ -51,12 +60,12 @@ class _SwipeToReplyState extends State<SwipeToReply>
   void _onDragUpdate(DragUpdateDetails details) {
     _controller.value += details.primaryDelta! * _direction;
     final reached = _controller.value >= SwipeToReply.threshold;
-    if (reached && !_thresholdReached) HapticFeedback.lightImpact();
+    if (reached && !_thresholdReached) Haptics.instance.thresholdCrossed();
     _thresholdReached = reached;
   }
 
   void _onDragEnd([_]) {
-    if (_thresholdReached) widget.onReply();
+    if (_thresholdReached) widget.onReply?.call();
     _thresholdReached = false;
     _controller.animateTo(0, curve: Curves.easeOut);
   }
@@ -64,12 +73,17 @@ class _SwipeToReplyState extends State<SwipeToReply>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final markColor = widget.color ?? theme.colorScheme.primaryContainer;
+    final onMarkColor = widget.color == null
+        ? theme.colorScheme.onPrimaryContainer
+        : NetworkColors.foregroundOn(widget.color!);
+    final swipes = widget.onReply != null;
     return GestureDetector(
       // Mouse drags are left to text selection.
       supportedDevices: const {PointerDeviceKind.touch},
-      onHorizontalDragUpdate: _onDragUpdate,
-      onHorizontalDragEnd: _onDragEnd,
-      onHorizontalDragCancel: _onDragEnd,
+      onHorizontalDragUpdate: swipes ? _onDragUpdate : null,
+      onHorizontalDragEnd: swipes ? _onDragEnd : null,
+      onHorizontalDragCancel: swipes ? _onDragEnd : null,
       child: AnimatedBuilder(
         animation: _controller,
         child: widget.child,
@@ -86,14 +100,11 @@ class _SwipeToReplyState extends State<SwipeToReply>
                     child: Transform.scale(
                       scale: 0.5 + progress / 2,
                       child: Material(
-                        color: theme.colorScheme.primaryContainer,
+                        color: markColor,
                         borderRadius: BorderRadius.circular(64),
                         child: Padding(
                           padding: const EdgeInsets.all(8.0),
-                          child: Icon(
-                            Icons.reply_outlined,
-                            color: theme.colorScheme.onPrimaryContainer,
-                          ),
+                          child: Icon(Icons.reply_outlined, color: onMarkColor),
                         ),
                       ),
                     ),

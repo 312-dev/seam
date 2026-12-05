@@ -685,7 +685,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} 邀請您使用 FluffyChat\n1. 安裝 FluffyChat：https://fluffychat.im\n2. 登入或註冊\n3. 打開該邀請網址：\n{link}",
+    "inviteText": "{username} 邀請您使用 Seam\n1. 安裝 Seam：https://seam.312.dev\n2. 登入或註冊\n3. 打開該邀請網址：\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -832,7 +832,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 來自 FluffyChat 的新訊息",
+    "newMessageInFluffyChat": "💬 來自 Seam 的新訊息",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -2026,7 +2026,6 @@
     "jumpToLastReadMessage": "跳至最後讀取的訊息",
     "openLinkInBrowser": "在瀏覽器中開啟連結",
     "reportErrorDescription": "😭 哦不。出了些問題。如果您願意，可以將此錯誤報告給開發者。",
-    "readUpToHere": "讀到這裡",
     "report": "報告",
     "pleaseEnterANumber": "請輸入大於 0 的數字",
     "roomUpgradeDescription": "將使用新版本聊天室來重新建立聊天室。所有本聊天室的參與者都會收到通知，他們都需要換到新的聊天室裡。若您想知道有關新版本的更多資訊，請前往 https://spec.matrix.org/latest/rooms/",
@@ -2184,7 +2183,6 @@
     "doesNotSeemToBeAValidHomeserver": "似乎不是能匹配的歸屬伺服器。伺服器域名打錯了嗎？",
     "noticeChatBackupDeviceVerification": "注意：當您將所有裝置連線到聊天備份時，它們會自動驗證。",
     "sendCanceled": "傳送取消",
-    "changelog": "變更日誌",
     "changeTheCanonicalRoomAlias": "變更公開聊天室的主要地址",
     "sendImages": "傳送{count}張圖片",
     "@sendImages": {
@@ -2198,15 +2196,6 @@
     "loginWithMatrixId": "以Matrix-ID登入",
     "inviteOtherUsers": "邀請其他用戶進入本聊天",
     "sendRoomNotifications": "傳送一條 @room 群提醒",
-    "updateInstalled": "🎉已成功安裝{version}版本!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "oneOfYourDevicesIsNotVerified": "你的其中一個裝置尚未驗證",
     "chatPermissionsDescription": "定義此聊天中某些操作需要哪個權限等級。 權限等級0、50和100通常代表使用者、版主和管理員，但任何分級都是可能的。",
     "changeGeneralChatSettings": "變更一般聊天設定",

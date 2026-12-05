@@ -814,7 +814,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} пригласил(а) вас в FluffyChat. \n1. Посетите https://fluffychat.im и установите приложение \n2. Зарегистрируйтесь или войдите \n3. Откройте ссылку приглашения: \n {link}",
+    "inviteText": "{username} пригласил(а) вас в Seam. \n1. Посетите https://seam.312.dev и установите приложение \n2. Зарегистрируйтесь или войдите \n3. Откройте ссылку приглашения: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -962,7 +962,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Новое сообщение во FluffyChat",
+    "newMessageInFluffyChat": "💬 Новое сообщение в Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -997,7 +997,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "noGoogleServicesWarning": "Похоже, у вас нет служб Google на вашем телефоне. Это хорошее решение для вашей конфиденциальности! Для получения push-уведомлений во FluffyChat мы рекомендуем использовать ntfy. С ntfy или другим провайдером единых уведомлений вы можете получать push-уведомления безопасным способом передачи данных. Скачать ntfy можно из F-Droid или из Play Маркета.",
+    "noGoogleServicesWarning": "Похоже, у вас нет служб Google на вашем телефоне. Это хорошее решение для вашей конфиденциальности! Для получения push-уведомлений в Seam мы рекомендуем использовать ntfy. С ntfy или другим провайдером единых уведомлений вы можете получать push-уведомления безопасным способом передачи данных. Скачать ntfy можно из F-Droid или из Play Маркета.",
     "@noGoogleServicesWarning": {
         "type": "String",
         "placeholders": {}
@@ -1819,7 +1819,6 @@
         }
     },
     "commandHint_cuddle": "Отправить объятия",
-    "readUpToHere": "Непрочитанное",
     "commandHint_hug": "Отправить обнимашки",
     "cuddleContent": "{senderName} нежно обнимает вас",
     "@cuddleContent": {
@@ -2154,16 +2153,6 @@
     },
     "sendCanceled": "Отправка отменена",
     "noChatsFoundHere": "Не было найдено ни одного чата. Начать с кем-нибудь новый чат можно, нажав кнопку ниже. ⤵️",
-    "updateInstalled": "🎉 Обновление {version} успешно установлено!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Список изменений",
     "doesNotSeemToBeAValidHomeserver": "Этот домашний сервер выглядит несовместимым. Нет ли в ссылке опечаток?",
     "noMoreChatsFound": "Больше чатов не обнаружено...",
     "oneOfYourDevicesIsNotVerified": "Одно из ваших устройств не подтверждено",
@@ -2415,7 +2404,7 @@
     "logs": "Архивные записи",
     "advancedConfigs": "Расширенные Настройки",
     "advancedConfigurations": "Расширенные конфигурации",
-    "signUpGreeting": "FluffyChat децентрализорован! Выберите сервер, где вы хотите сделать свой аккаунт и заходите!",
+    "signUpGreeting": "Seam децентрализорован! Выберите сервер, где вы хотите сделать свой аккаунт и заходите!",
     "signInGreeting": "У вас есть уже аккаунт в Matrix? Добро пожаловать! Выберите свой сервер и войдите.",
     "join": "Присоединиться",
     "countFiles": "{count} файлов",
@@ -2655,7 +2644,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat защищает ваши сообщения сквозным шифрованием. Чтобы не потерять ваши сообщения, пожалуйста, придумайте сильную кодовую фразу, чтобы защитить вашу крипто-идентичность и легко восстанавливать зашифрованные сообщения.",
+    "newPassphraseDescription": "Seam защищает ваши сообщения сквозным шифрованием. Чтобы не потерять ваши сообщения, пожалуйста, придумайте сильную кодовую фразу, чтобы защитить вашу крипто-идентичность и легко восстанавливать зашифрованные сообщения.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2736,15 +2725,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Посылает {count}файлы... Пожалуйста не выходите!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Сжимаю видео...",
     "resetRecoveryKey": "Сбросить ключ восстановления",
     "pleaseEnter6Digits": "Пожалуйста введите 6 цифра для включения функции блокировки приложения.",
@@ -2772,36 +2752,7 @@
     "doubleTapReaction": "Двойное касание реакции",
     "shareCrashReports": "Делиться отчетами о сбоях",
     "shareCrashReportsDescription": "Автоматически отправлять отчеты о сбоях разработчикам?",
-    "countActiveCallMembers": "{count} активные участники звонка",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "Войти в звонок",
-    "videoCallsBetaWarning": "Видеозвонки — это бета-версия функции. Возможны ошибки или неожиданное поведение. Мы будем рады услышать ваши отзывы.",
-    "noDevicesFound": "Устройства не найдены",
-    "incomingCall": "Входящий звонок",
-    "videoCall": "Видео звонок",
-    "voiceCall": "Голосовой вызов",
-    "missedCall": "Пропущенный вызов",
-    "callBack": "Обратный звонок",
-    "hangUp": "Отключиться",
-    "waitingForParticipant": "Ждем участников...",
     "decline": "Отбой",
-    "startCall": "Начать звонок",
-    "selectCamera": "Выбрать камеру",
-    "selectMicrophone": "Выбрать микрофон",
-    "selectSpeaker": "Выбрать устройство воспроизведения",
-    "toggleMicrophone": "Включить микрофон",
-    "toggleCamera": "Включить камеру",
-    "startScreensharing": "Включить показ экрана",
-    "stopScreensharing": "Остановить показ экрана",
-    "raiseHand": "Поднять руку",
-    "stopRaiseHand": "Положить руку",
-    "preferSpeaker": "Предпочитаемый спикер",
     "unexpectedErrorOccurded": "К сожалению, произошла непредвиденная ошибка: {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2837,5 +2788,42 @@
     },
     "download": "Загрузить",
     "unifiedPushDistributors": "Дистрибьюторы Unified Push:",
-    "sharedLocation": "Общие геометки"
+    "sharedLocation": "Общие геометки",
+    "pasteImage": "Вставить изображение",
+    "noImageInClipboard": "В буфере обмена отсутствуют изображения",
+    "doYouAlsoWantToBlock": "Вы тоже хотите заблокировать этого пользователя?",
+    "declineAndBlock": "Отклонить и заблокировать",
+    "senderHasInvitedYouToTheChat": "{sender} приглашает Вас в чат '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheChat": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderHasInvitedYouToTheSpace": "{sender} приглашает Вас в пространство '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheSpace": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
+    }
 }

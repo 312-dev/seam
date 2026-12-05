@@ -1,4 +1,4 @@
-﻿; Inno Setup script for the FluffyChat Windows installer.
+﻿; Inno Setup script for the Seam Windows installer.
 ; Build with: scripts/package-windows.ps1
 
 #ifndef AppVersion
@@ -11,20 +11,21 @@
 
 [Setup]
 ; Never change the AppId! Inno Setup uses it to detect an existing
-; installation, so that a new installer updates it in place.
-AppId={{4914EA58-B990-4CA5-BFAA-8EAC9A24F6A5}
-AppName=FluffyChat
+; installation, so that a new installer updates it in place. It is Seam's
+; own: an installed FluffyChat has another and is left alone.
+AppId={{B6D2F0A4-3C7E-4F5B-8A19-D4E1C7A09B52}
+AppName=Seam
 AppVersion={#AppVersion}
-AppVerName=FluffyChat {#AppVersion}
-AppPublisher=Christian Kußowski
-AppPublisherURL=https://fluffychat.im
-AppSupportURL=https://github.com/krille-chan/fluffychat/issues
-AppUpdatesURL=https://github.com/krille-chan/fluffychat/releases
+AppVerName=Seam {#AppVersion}
+AppPublisher=Grayson Adams
+AppPublisherURL=https://seam.312.dev
+AppSupportURL=https://github.com/312-dev/seam/issues
+AppUpdatesURL=https://github.com/312-dev/seam/releases
 VersionInfoVersion={#AppVersion}
 ; Per-user installation into %LOCALAPPDATA%\Programs, so that neither the
 ; installation nor updates require admin rights.
 PrivilegesRequired=lowest
-DefaultDirName={autopf}\FluffyChat
+DefaultDirName={autopf}\Seam
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -34,7 +35,7 @@ SetupIconFile=runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\fluffychat.exe
 LicenseFile=..\LICENSE
 OutputDir=..\build\windows\installer
-OutputBaseFilename=fluffychat-windows-x64-setup
+OutputBaseFilename=Seam-{#AppVersion}-windows-x64-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -66,8 +67,8 @@ Type: filesandordirs; Name: "{app}\data"
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\FluffyChat"; Filename: "{app}\fluffychat.exe"
-Name: "{autodesktop}\FluffyChat"; Filename: "{app}\fluffychat.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Seam"; Filename: "{app}\fluffychat.exe"
+Name: "{autodesktop}\Seam"; Filename: "{app}\fluffychat.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\fluffychat.exe"; Description: "{cm:LaunchProgram,FluffyChat}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\fluffychat.exe"; Description: "{cm:LaunchProgram,Seam}"; Flags: nowait postinstall skipifsilent

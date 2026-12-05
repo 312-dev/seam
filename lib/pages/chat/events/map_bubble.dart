@@ -51,7 +51,9 @@ class MapBubble extends StatelessWidget {
                   minZoom: 0,
                   urlTemplate:
                       'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: AppConfig.appId,
+                  userAgentPackageName: AppConfig.usesSeamIdentity
+                      ? AppConfig.seamApplicationId
+                      : AppConfig.appId,
                   subdomains: const ['a', 'b', 'c'],
                 ),
                 MarkerLayer(

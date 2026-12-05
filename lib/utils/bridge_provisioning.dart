@@ -5,7 +5,8 @@
 /// A client for the provisioning API of the user's own mautrix bridges
 /// (bridgev2, `/_matrix/provision/v3`), which the homeserver's front end
 /// proxies at `{homeserver}/_matrix/client/unstable/net.graysons.bridge/
-/// {name}/v3/...`.
+/// {name}/v3/...`, and for a bridge's own APIs proxied beside it
+/// (`{name}/{api}/...`, see [BridgeProvisioning.request]).
 ///
 /// Requests carry the user's Matrix access token and `user_id`; the bridge
 /// checks the token against the homeserver itself. Plain Dart over
@@ -47,6 +48,18 @@ class BridgeProvisioningException implements Exception {
   @override
   String toString() =>
       'BridgeProvisioningException($bridge, $statusCode, $errcode: $error)';
+}
+
+/// What a bridge said when it failed to answer: its error message, else its
+/// error code, else the HTTP status; for anything else, the error itself.
+String bridgeErrorReason(Object error) {
+  if (error is BridgeProvisioningException) {
+    final status = error.statusCode;
+    return error.error ??
+        error.errcode ??
+        (status == null ? error.toString() : 'HTTP $status');
+  }
+  return error.toString();
 }
 
 /// One bridge the user is logged in to, from its `whoami`.
@@ -108,6 +121,14 @@ class BridgeInfo {
   }
 }
 
+final _bareLabel = RegExp(r'^\s*(\([^()]*\))?\s*$');
+
+/// [name] when it names someone; null when it is missing, blank, or only a
+/// label in brackets, such as the " (LinkedIn)" the LinkedIn bridge makes
+/// of a profile with no first or last name.
+String? personName(String? name) =>
+    name == null || _bareLabel.hasMatch(name) ? null : name;
+
 /// A person on a bridge's network: an entry of `contacts`, or the answer of
 /// `resolve_identifier` and `create_dm` (`RespResolveIdentifier` in
 /// mautrix-go).
@@ -157,6 +178,115 @@ class BridgeUser {
       dmRoomId: string('dm_room_mxid'),
     );
   }
+
+  /// How many of the optional fields this record has, a name only when it
+  /// names someone ([personName]).
+  int get _detail =>
+      [personName(name), avatarUrl, mxid, dmRoomId].nonNulls.length +
+      (identifiers.isEmpty ? 0 : 1);
+
+  /// This record and [other], two answers about the same person: the one
+  /// with more fields (this one when they have as many), with the fields
+  /// it lacks taken from the other. A name that names nobody counts as
+  /// missing.
+  BridgeUser fullerWith(BridgeUser other) {
+    final (main, rest) = other._detail > _detail
+        ? (other, this)
+        : (this, other);
+    return BridgeUser(
+      id: main.id,
+      name: personName(main.name) ?? personName(rest.name) ?? main.name,
+      avatarUrl: main.avatarUrl ?? rest.avatarUrl,
+      identifiers: main.identifiers.isNotEmpty
+          ? main.identifiers
+          : rest.identifiers,
+      mxid: main.mxid ?? rest.mxid,
+      dmRoomId: main.dmRoomId ?? rest.dmRoomId,
+    );
+  }
+}
+
+/// What a bridge can look a person up by in `resolve_identifier`.
+class BridgeLookups {
+  /// Whether it takes a phone number: `lookup_phone`, or `any_phone` for a
+  /// network that reaches any number without a lookup.
+  final bool phone;
+
+  /// Whether it takes an email address (`lookup_email`).
+  final bool email;
+
+  const BridgeLookups({required this.phone, required this.email});
+
+  /// The networks known to take phone numbers, by bridge name or network
+  /// ID, for a bridge that does not declare its lookups.
+  static const phoneNetworks = {
+    'imessage',
+    'gmessages',
+    'signal',
+    'whatsapp',
+    'telegram',
+  };
+
+  /// The networks known to take email addresses, likewise.
+  static const emailNetworks = {'imessage'};
+
+  /// The networks whose `resolve_identifier` and `create_dm` take a
+  /// person's own network user ID (a contact's `id`), likewise: Xbox looks
+  /// up an xuid or a gamertag.
+  static const userIdNetworks = {'xbox'};
+
+  /// Whether [bridge] takes a contact's own `id` ([userIdNetworks]).
+  static bool takesUserIds(BridgeInfo bridge) =>
+      userIdNetworks.contains(bridge.name) ||
+      userIdNetworks.contains(bridge.networkId);
+
+  /// From `resolve_identifier` in a bridge's `GET /v3/capabilities`
+  /// (`ResolveIdentifierCapabilities` in mautrix-go). Null when it declares
+  /// no way to look anyone up, as a bridge that predates the field does.
+  static BridgeLookups? fromCapabilities(Map<String, Object?> json) {
+    final lookups = json['resolve_identifier'];
+    if (lookups is! Map) return null;
+    bool flag(String key) => lookups[key] == true;
+    final phone = flag('lookup_phone') || flag('any_phone');
+    final email = flag('lookup_email');
+    if (!phone && !email && !flag('lookup_username')) return null;
+    return BridgeLookups(phone: phone, email: email);
+  }
+
+  /// What [bridge] is known to take, by its name or network ID.
+  static BridgeLookups knownFor(BridgeInfo bridge) {
+    bool known(Set<String> networks) =>
+        networks.contains(bridge.name) || networks.contains(bridge.networkId);
+    return BridgeLookups(
+      phone: known(phoneNetworks),
+      email: known(emailNetworks),
+    );
+  }
+}
+
+/// The kinds of group in a bridge's [capabilities] (`group_creation`).
+/// Empty when it creates none.
+List<BridgeGroupType> groupTypesOf(Map<String, Object?> capabilities) {
+  final types = capabilities['group_creation'];
+  if (types is! Map) return const [];
+  return [
+    for (final MapEntry(:key, :value) in types.entries)
+      if (key is String) BridgeGroupType.fromJson(key, value),
+  ];
+}
+
+/// Whether [error], from `resolve_identifier`, says the bridge cannot take
+/// that kind of identifier at all (such as a phone number on a network of
+/// usernames), which means the person is not reachable there rather than
+/// that the bridge failed to answer.
+bool bridgeRejectsIdentifier(Object error) {
+  if (error is! BridgeProvisioningException) return false;
+  final text = '${error.errcode ?? ''} ${error.error ?? ''}'.toLowerCase();
+  return RegExp(
+    r'(invalid|unsupported|not supported|unrecognized)[^.]*identifier'
+    r'|identifier[^.]*(invalid|not supported|unsupported)'
+    r'|invalid (phone|email|user ?name)',
+  ).hasMatch(text);
 }
 
 /// One kind of group a bridge can create: an entry of `group_creation` in
@@ -241,10 +371,13 @@ class BridgeProvisioning {
 
   static const Duration timeout = Duration(seconds: 20);
 
+  /// The proxy's URL for [path] on [bridge]: under the provisioning API's
+  /// `v3` unless [api] names another of the bridge's APIs.
   Uri _url(
     String bridge,
     List<String> path, [
     Map<String, String> query = const {},
+    List<String> api = const ['v3'],
   ]) => homeserver.replace(
     // Every segment is fully escaped, `+` included, so a phone number
     // reaches the bridge as written whatever decodes the path on the way.
@@ -255,30 +388,42 @@ class BridgeProvisioning {
       'unstable',
       'net.graysons.bridge',
       bridge,
-      'v3',
+      ...api,
       ...path,
     ].map(Uri.encodeComponent).join('/'),
     queryParameters: {'user_id': userId, ...query},
   );
 
+  /// Sends one request to [bridge] and reads its JSON answer, giving up
+  /// after [limit] ([timeout] by default). Completing [abortTrigger] drops
+  /// the request with an [http.RequestAbortedException]. [path] is under
+  /// the provisioning API unless [api] names another (see [_url]).
   Future<Map<String, Object?>> _send(
     String bridge,
     String method,
     List<String> path, {
     Map<String, String> query = const {},
     Object? body,
+    Duration limit = timeout,
+    Future<void>? abortTrigger,
+    List<String> api = const ['v3'],
   }) async {
     final http.Response response;
     try {
-      final request = http.Request(method, _url(bridge, path, query))
-        ..headers['Authorization'] = 'Bearer $accessToken';
+      final request = http.AbortableRequest(
+        method,
+        _url(bridge, path, query, api),
+        abortTrigger: abortTrigger,
+      )..headers['Authorization'] = 'Bearer $accessToken';
       if (body != null) {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(body);
       }
       response = await http.Response.fromStream(
-        await httpClient.send(request).timeout(timeout),
-      ).timeout(timeout);
+        await httpClient.send(request).timeout(limit),
+      ).timeout(limit);
+    } on http.RequestAbortedException {
+      rethrow;
     } catch (e) {
       throw BridgeProvisioningException(bridge, error: e.toString());
     }
@@ -343,6 +488,37 @@ class BridgeProvisioning {
     return list.map(BridgeUser.fromJson).whereType<BridgeUser>().toList();
   }
 
+  /// `POST /v3/search_users`: the people [bridge]'s network finds for
+  /// [query], such as the Xbox friends whose classic or modern gamertag
+  /// contains it. Null when the bridge cannot search (it answers
+  /// `M_UNRECOGNIZED`). Gives up after [limit]; completing [abortTrigger]
+  /// drops the request with an [http.RequestAbortedException].
+  Future<List<BridgeUser>?> searchUsers(
+    BridgeInfo bridge,
+    String query, {
+    Duration limit = timeout,
+    Future<void>? abortTrigger,
+  }) async {
+    final Map<String, Object?> json;
+    try {
+      json = await _send(
+        bridge.name,
+        'POST',
+        ['search_users'],
+        query: {'login_id': bridge.loginId},
+        body: {'query': query},
+        limit: limit,
+        abortTrigger: abortTrigger,
+      );
+    } on BridgeProvisioningException catch (e) {
+      if (e.errcode == 'M_UNRECOGNIZED') return null;
+      rethrow;
+    }
+    final list = json['results'];
+    if (list is! List) return const [];
+    return list.map(BridgeUser.fromJson).whereType<BridgeUser>().toList();
+  }
+
   /// `GET /v3/resolve_identifier/{identifier}`: whether [identifier] (a
   /// phone number, email, network user ID or ghost Matrix ID) is reachable
   /// on [bridge]. Null when the bridge does not know it (`M_NOT_FOUND`).
@@ -387,17 +563,15 @@ class BridgeProvisioning {
     return roomId;
   }
 
+  /// `GET /v3/capabilities`: what [bridge] can do through this API
+  /// (`ProvisioningCapabilities` in mautrix-go).
+  Future<Map<String, Object?>> capabilities(BridgeInfo bridge) =>
+      _send(bridge.name, 'GET', ['capabilities']);
+
   /// The kinds of group [bridge] can create, from `GET /v3/capabilities`
   /// (`group_creation`). Empty when it creates none.
-  Future<List<BridgeGroupType>> groupTypes(BridgeInfo bridge) async {
-    final json = await _send(bridge.name, 'GET', ['capabilities']);
-    final types = json['group_creation'];
-    if (types is! Map) return const [];
-    return [
-      for (final MapEntry(:key, :value) in types.entries)
-        if (key is String) BridgeGroupType.fromJson(key, value),
-    ];
-  }
+  Future<List<BridgeGroupType>> groupTypes(BridgeInfo bridge) async =>
+      groupTypesOf(await capabilities(bridge));
 
   /// `POST /v3/create_group/{type}`: creates a group of [type] with
   /// [participants] (network user IDs, as `resolve_identifier` answers
@@ -438,4 +612,18 @@ class BridgeProvisioning {
       },
     );
   }
+
+  /// One request to an API of [bridge] other than provisioning, which the
+  /// proxy routes the same way (`{bridge}/{api...}/{path...}`) and which
+  /// takes the same token: [api] then [path] follow the bridge's name, and
+  /// the answer is read as a JSON object, an error status throwing a
+  /// [BridgeProvisioningException].
+  Future<Map<String, Object?>> request(
+    String bridge,
+    String method, {
+    required List<String> api,
+    required List<String> path,
+    Map<String, String> query = const {},
+    Object? body,
+  }) => _send(bridge, method, path, query: query, body: body, api: api);
 }

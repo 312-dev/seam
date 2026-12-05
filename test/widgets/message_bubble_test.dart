@@ -5,9 +5,11 @@
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
 import 'package:fluffychat/pages/chat/events/message_reactions.dart';
+import 'package:fluffychat/pages/chat/status_mark.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/message_search/search_test_client.dart';
+import 'render_pixels.dart';
 
 /// Stands in for the app's Matrix widget, which widgets only ask for its
 /// client.
@@ -81,6 +84,9 @@ void main() {
     List<Event> others = const [],
     Event? below,
     bool deliveryStatus = false,
+    Brightness brightness = Brightness.light,
+    bool startSelected = false,
+    void Function(Event event)? onMenu,
   }) async {
     final timeline = Timeline(
       room: room,
@@ -89,11 +95,12 @@ void main() {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);
     String? revealed;
-    final selected = <String>{};
+    final selected = <String>{if (startSelected) event.eventId};
     await tester.pumpWidget(
       Provider<MatrixState>.value(
         value: _FakeMatrix(client),
         child: MaterialApp(
+          theme: ThemeData(brightness: brightness),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: Scaffold(
@@ -110,6 +117,9 @@ void main() {
                             ? null
                             : selected.add(e.eventId),
                       ),
+                      onContextMenu: onMenu == null
+                          ? null
+                          : (e, _, {byKeyboard = false}) => onMenu(e),
                       selected: selected.contains(e.eventId),
                       longPressSelect: selected.isNotEmpty,
                       timeRevealed: revealed == e.eventId,
@@ -127,8 +137,6 @@ void main() {
                       singleSelected: false,
                       hideReactionPicker: true,
                       timeline: timeline,
-                      scrollController: scrollController,
-                      colors: const [Colors.blue, Colors.blue],
                     );
                 return ListView(
                   controller: scrollController,
@@ -161,6 +169,30 @@ void main() {
         )
         .first,
   );
+
+  group('bubble colour', () {
+    for (final brightness in Brightness.values) {
+      testWidgets('an own bubble in a plain Matrix room is the theme\'s '
+          'bubble colour throughout, ${brightness.name}', (tester) async {
+        await pumpMessage(
+          tester,
+          textEvent('\$own', 'A message of my own, long enough'),
+          brightness: brightness,
+        );
+        final theme = Theme.of(tester.element(find.byType(Message)));
+        final colors = await bubbleEdgeColors(
+          tester,
+          find.text('A message of my own, long enough', findRichText: true),
+        );
+        expect(colors, isNotEmpty);
+        expect(colors.toSet(), {theme.bubbleColor});
+        // Reading the pixels runs real time, in which the bubble may ask for
+        // its sender; let that request's timer run out.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 1));
+      });
+    }
+  });
 
   group('reactions', () {
     for (final own in [false, true]) {
@@ -278,16 +310,33 @@ void main() {
       expect(time(), findsNothing);
     });
 
-    testWidgets('a long press still selects the message', (tester) async {
-      await pumpMessage(tester, textEvent('\$msg', 'Hold me'));
+    testWidgets('a long press opens the message\'s menu and selects '
+        'nothing', (tester) async {
+      final opened = <Event>[];
+      await pumpMessage(
+        tester,
+        textEvent('\$msg', 'Hold me'),
+        onMenu: opened.add,
+      );
 
       await tester.longPress(find.text('Hold me', findRichText: true));
       await tester.pumpAndSettle();
+      expect(opened.map((e) => e.eventId), ['\$msg']);
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(find.byIcon(Icons.circle_outlined), findsNothing);
+    });
+
+    testWidgets('in selection mode a tap on the bubble does not toggle the '
+        'time', (tester) async {
+      await pumpMessage(
+        tester,
+        textEvent('\$msg', 'Hold me'),
+        startSelected: true,
+      );
       // Selection mode shows the select toggle beside the message.
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(time(), findsOneWidget);
 
-      // In selection mode a tap on the bubble does not toggle the time.
       await tester.tap(find.text('Hold me', findRichText: true));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
@@ -296,7 +345,9 @@ void main() {
   });
 
   group('delivery status', () {
-    Finder sentMark() => find.byIcon(Icons.check_circle_outline);
+    Finder sentMark() => find.byWidgetPredicate(
+      (widget) => widget is StatusMark && widget.state == StatusMarkState.sent,
+    );
 
     testWidgets('the newest own message shows it was sent', (tester) async {
       await pumpMessage(
@@ -322,15 +373,18 @@ void main() {
       expect(sentMark(), findsNothing);
     });
 
-    testWidgets('a failed message says so instead', (tester) async {
+    testWidgets('a failed message has no mark; its own line says so', (
+      tester,
+    ) async {
       await pumpMessage(
         tester,
         textEvent('\$msg', 'Failed', status: EventStatus.error),
         deliveryStatus: true,
       );
       expect(sentMark(), findsNothing);
-      expect(find.text('Could not be sent'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outlined), findsOneWidget);
+      expect(find.byType(StatusMark), findsNothing);
+      expect(find.text('Could not be sent'), findsNothing);
+      expect(find.text('Not sent. Tap for options'), findsOneWidget);
     });
   });
 }

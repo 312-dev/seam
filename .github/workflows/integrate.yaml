@@ -28,6 +28,10 @@ jobs:
       - run: flutter pub get
       - name: Check if pubspec.lock is up to date
         run: git diff --exit-code pubspec.lock
+      - name: Check the release notes and the Play listing copy
+        run: |
+          scripts/release-notes check
+          node android/store/check.js
       - name: Check formatting
         run: dart format lib/ test/ --set-exit-if-changed
       - name: Check license compliance
@@ -194,7 +198,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: debug-windows-x64-setup
-          path: build/windows/installer/fluffychat-windows-x64-setup.exe
+          path: build/windows/installer/Seam-*-windows-x64-setup.exe
 
   integration_test:
     runs-on: ubuntu-26.04

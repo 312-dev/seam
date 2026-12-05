@@ -89,13 +89,16 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "chat.fluffy" "\0"
+            // path_provider names the app data folder %APPDATA%\CompanyName\ProductName,
+            // so these two decide where Seam keeps its data (migrateFluffyChatWindowsData
+            // copies the folder FluffyChat used into it on the first start).
+            VALUE "CompanyName", "threeonetwo" "\0"
             VALUE "FileDescription", "Seam" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "fluffychat" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2022 chat.fluffy. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Based on FluffyChat, Copyright (C) 2019-Present Christian Kussowski and contributors. AGPL-3.0-or-later." "\0"
             VALUE "OriginalFilename", "fluffychat.exe" "\0"
-            VALUE "ProductName", "fluffychat" "\0"
+            VALUE "ProductName", "Seam" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -8,6 +8,8 @@ import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/add_people/add_people.dart';
 import 'package:fluffychat/pages/chat_details/chat_details.dart';
 import 'package:fluffychat/utils/bridge_provisioning.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
+import 'package:fluffychat/utils/media_browser/fake_media_browser_source.dart';
 import 'package:fluffychat/utils/new_chat/add_people.dart';
 import 'package:fluffychat/utils/new_chat/new_chat_search.dart';
 import 'package:fluffychat/utils/new_chat/new_group.dart';
@@ -90,10 +92,15 @@ void main() {
 
   setUp(() async {
     client = await setUpFakeChatList('add people test');
+    // The details' media card is not what is tested here.
+    ChatDetailsController.debugMediaSource = (_) => FakeMediaBrowserSource({});
     delivery = _FakeDelivery();
   });
 
-  tearDown(() => tearDownFakeChatList(client));
+  tearDown(() {
+    ChatDetailsController.debugMediaSource = null;
+    tearDownFakeChatList(client);
+  });
 
   void addMember(Room room, String id, String name) {
     room.setState(
@@ -218,7 +225,10 @@ void main() {
       room = bridgedGroup();
       await pumpApp(tester, '/rooms/!group:x/details');
       expect(find.text('Invite'), findsNothing);
-      await tester.tap(find.text('Add people'));
+      // Offered twice, as the action button under the name and on the
+      // people's card.
+      expect(find.text('Add people'), findsNWidgets(2));
+      await tester.tap(find.text('Add people').last);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Add people'), findsOneWidget);
       // The picker is limited to the group's network: its icon leads the
@@ -246,7 +256,8 @@ void main() {
       addMember(room, client.userID!, 'Gray');
       await pumpApp(tester, '/rooms/!matrix:x/details');
       expect(find.text('Add people'), findsNothing);
-      await tester.tap(find.text('Invite'));
+      expect(find.text('Invite'), findsNWidgets(2));
+      await tester.tap(find.text('Invite').last);
       await tester.pumpAndSettle();
       expect(find.text('matrix invite page'), findsOneWidget);
     });
@@ -343,6 +354,50 @@ void main() {
       expect(find.text('1 person added'), findsOneWidget);
     });
 
+    testWidgets('someone whose bridged chat the user left is looked up only '
+        'once the user says so', (tester) async {
+      room = bridgedGroup();
+      await LeftPortals.record(client, [
+        const LeftPortal(
+          roomId: '!old-imsg:x',
+          bot: '@imessagebot:x',
+          network: 'iMessage',
+          ghost: '@imessage_tel=3a+14045550199:x',
+          identifiers: ['tel:+14045550199'],
+        ),
+      ]);
+      delivery.reachable['+14045550199'] = const BridgeUser(
+        id: 'tel:+14045550199',
+        mxid: '@imessage_tel=3a+14045550199:x',
+      );
+      await pumpApp(tester, '/rooms/!group:x/add-people');
+      await search(tester, '404-555-0199');
+      await tester.tap(find.text('Phone number'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('You left your chat with (404) 555-0199'),
+        findsOneWidget,
+      );
+      expect(delivery.resolved, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(delivery.resolved, isEmpty);
+      expect(
+        find.byKey(const ValueKey('group-chip-+14045550199')),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Phone number'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add anyway'));
+      await tester.pumpAndSettle();
+      expect(delivery.resolved, ['imessage +14045550199']);
+      expect(
+        find.byKey(const ValueKey('group-chip-+14045550199')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a typed email is resolved and its ghost invited', (
       tester,
     ) async {
@@ -372,7 +427,7 @@ void main() {
       await tester.tap(find.text('Phone number'));
       await tester.pumpAndSettle();
       expect(delivery.resolved, ['imessage +14045550177']);
-      expect(find.text('+1 404 555 0177: Not on iMessage'), findsOneWidget);
+      expect(find.text('(404) 555-0177: Not on iMessage'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('group-chip-+14045550177')),
         findsNothing,
@@ -401,7 +456,7 @@ void main() {
       expect(delivery.invited, isEmpty);
       expect(find.text('Not added'), findsOneWidget);
       expect(
-        find.textContaining('+1 404 555 0199: ', findRichText: true),
+        find.textContaining('(404) 555-0199: ', findRichText: true),
         findsOneWidget,
       );
       expect(find.text('chat !group:x'), findsNothing);
@@ -435,7 +490,7 @@ void main() {
       await tester.tap(find.text('Phone number'));
       await tester.pumpAndSettle();
       expect(
-        find.text('+1 404 555 0142: Already in this group'),
+        find.text('(404) 555-0142: Already in this group'),
         findsOneWidget,
       );
       expect(find.byType(FloatingActionButton), findsNothing);

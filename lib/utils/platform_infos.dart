@@ -6,19 +6,17 @@
 import 'dart:io';
 
 import 'package:fluffychat/config/setting_keys.dart';
-import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/widgets/seam_about_dialog.dart';
 import 'package:flutter/foundation.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' as material show showDialog;
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher_string.dart';
-
-import '../config/app_config.dart';
 
 abstract class PlatformInfos {
-  /// The operating system to behave as, in place of the one the app runs
-  /// on, as a `Platform.operatingSystem` value. Lets tests render a screen
-  /// the way a phone shows it; null in the app.
+  /// The operating system the getters below answer for, named as
+  /// [Platform.operatingSystem] names it. Null answers for the one the app
+  /// runs on; a test sets it to run code as another platform runs it,
+  /// whatever the test's host.
   @visibleForTesting
   static String? debugOperatingSystem;
 
@@ -67,60 +65,11 @@ abstract class PlatformInfos {
   }
 
   static Future<void> showDialog(BuildContext context) async {
-    final l10n = L10n.of(context);
     final version = await PlatformInfos.getVersion();
     if (!context.mounted) return;
-    showAboutDialog(
+    await material.showDialog(
       context: context,
-      children: [
-        Text(l10n.versionWithNumber(version)),
-        TextButton.icon(
-          onPressed: () => launchUrlString(AppConfig.sourceCodeUrl),
-          icon: const Icon(Icons.source_outlined),
-          label: Text(l10n.sourceCode),
-        ),
-        TextButton.icon(
-          onPressed: () => launchUrlString(AppConfig.upstreamSourceCodeUrl),
-          icon: const Icon(Icons.call_split_outlined),
-          label: Text(l10n.originalProject),
-        ),
-        Builder(
-          builder: (innerContext) {
-            return TextButton.icon(
-              onPressed: () {
-                context.go('/logs');
-                Navigator.of(innerContext).pop();
-              },
-              icon: const Icon(Icons.list_outlined),
-              label: Text(l10n.logs),
-            );
-          },
-        ),
-        Builder(
-          builder: (innerContext) {
-            return TextButton.icon(
-              onPressed: () {
-                context.go('/configs');
-                Navigator.of(innerContext).pop();
-              },
-              icon: const Icon(Icons.settings_applications_outlined),
-              label: Text(l10n.advancedConfigs),
-            );
-          },
-        ),
-      ],
-      applicationIcon: ClipRRect(
-        borderRadius: BorderRadius.circular(64),
-        child: Image.asset(
-          './assets/seam/seam_app_icon.png',
-          width: 64,
-          height: 64,
-        ),
-      ),
-      applicationName: AppSettings.applicationName.value,
-      // The AGPL's "Appropriate Legal Notices": credit, licence and no
-      // warranty. The dialog's own "View licenses" button lists the licences.
-      applicationLegalese: l10n.aboutLegalNotice,
+      builder: (_) => SeamAboutDialog(version: version),
     );
   }
 }

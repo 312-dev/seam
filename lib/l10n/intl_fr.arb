@@ -815,7 +815,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} vous a invité·e sur FluffyChat.\n1. Visiter fluffychat.im et installer l'application\n2. Inscrivez-vous ou connectez-vous\n3. Ouvrez le lien d'invitation :\n{link}",
+    "inviteText": "{username} vous a invité·e sur Seam.\n1. Visiter seam.312.dev et installer l'application\n2. Inscrivez-vous ou connectez-vous\n3. Ouvrez le lien d'invitation :\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -972,7 +972,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nouveau message dans FluffyChat",
+    "newMessageInFluffyChat": "💬 Nouveau message dans Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1881,7 +1881,6 @@
     },
     "fileIsTooBigForServer": "Impossible d'envoyer ! Le serveur accepte uniquement les pièces jointes jusqu'à {max}.",
     "jumpToLastReadMessage": "Aller au dernier message lu",
-    "readUpToHere": "Lisez jusqu’ici",
     "chatPermissions": "Permissions du salon",
     "importFromZipFile": "Importer depuis un fichier .zip",
     "importEmojis": "Importer des Émoticônes",
@@ -2200,21 +2199,11 @@
     "changeTheChatPermissions": "Modifier les permissions de cette discussion",
     "changeTheVisibilityOfChatHistory": "Modifier la visibilité de l'historique de la discussion",
     "changeTheCanonicalRoomAlias": "Modifier l'adresse publique principale de la discussion",
-    "changelog": "Journal des modifications",
     "synchronizingPleaseWaitCounter": " Synchronisation… ({percentage} %)",
     "@synchronizingPleaseWaitCounter": {
         "type": "String",
         "placeholders": {
             "percentage": {
-                "type": "String"
-            }
-        }
-    },
-    "updateInstalled": "🎉 La mise à niveau {version} est installée !",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
                 "type": "String"
             }
         }
@@ -2311,7 +2300,7 @@
     "notificationRuleIsUserMentionDescription": "Notifie l'utilisateur/trice lorsqu'il est mentionné directement dans un message.",
     "notificationRuleServerAcl": "Retire les Évènements ACL du Serveur",
     "advancedConfigurations": "Configurations avancées",
-    "signUpGreeting": "FluffyChat est décentralisé ! Sélectionnez un hôte sur lequel vous voulez créer un compte et c'est parti !",
+    "signUpGreeting": "Seam est décentralisé ! Sélectionnez un hôte sur lequel vous voulez créer un compte et c'est parti !",
     "notificationRuleCall": "Appeler",
     "baseUrl": "URL racine",
     "pause": "Pause",
@@ -2584,7 +2573,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat utilise le chiffrement de bout en bout. Pour ne pas perdre vos messages, veuillez choisir une phrase de passe forte pour sécuriser votre profile crypto et votre sauvegarde chiffrée des messages.",
+    "newPassphraseDescription": "Seam utilise le chiffrement de bout en bout. Pour ne pas perdre vos messages, veuillez choisir une phrase de passe forte pour sécuriser votre profile crypto et votre sauvegarde chiffrée des messages.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2756,49 +2745,11 @@
     "doubleTapToReact": "Double-tappez pour réagir",
     "doubleTapToReactDescription": "Double-tappez sur un message pour réagir au lieu de sélectionner du texte",
     "doubleTapReaction": "Réaction du double appuis",
-    "sendingFilesDoNotExit": "Envoi de {count} fichiers... Veuillez de pas quitter !",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Compression de la vidéo...",
     "shareCrashReports": "Partager le rapport de crash",
     "shareCrashReportsDescription": "Partage automatiquement les rapports de crash avec les developpeurs ?",
     "activeCall": "Appel actif",
-    "countActiveCallMembers": "{count} membres actifs dans l'appel",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "Entrer dans l'appel",
-    "videoCallsBetaWarning": "Les appels vidéos sont une fonctionnalité en beta. Il peut y avoir des bugs ou des comportements inattendus. Nous serons heureux d'entendre vos retours.",
-    "noDevicesFound": "Aucun appareil trouvé",
-    "incomingCall": "Appel entrant",
-    "videoCall": "Appel vidéo",
-    "voiceCall": "Appel vocal",
-    "missedCall": "Appel manqué",
-    "callBack": "Rappeler",
-    "hangUp": "Raccrocher",
-    "waitingForParticipant": "En attente de participants...",
     "decline": "Décliner",
-    "startCall": "Démarrer l'appel",
-    "selectCamera": "Sélectionner une caméra",
-    "selectMicrophone": "Sélectionner un micro",
-    "selectSpeaker": "Sélectionner une sortie audio",
-    "toggleMicrophone": "Activer le microphone",
-    "toggleCamera": "Activer la caméra",
-    "startScreensharing": "Commencer le partage d'écran",
-    "stopScreensharing": "Arrêter le partage d'écran",
-    "raiseHand": "Lever la main",
-    "stopRaiseHand": "Baisser la main",
-    "preferSpeaker": "Sortie audio favorite",
     "unexpectedErrorOccurded": "Malheuresement, une erreur est survenue : {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2861,6 +2812,17 @@
                 "type": "String"
             },
             "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender} : {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
                 "type": "String"
             }
         }

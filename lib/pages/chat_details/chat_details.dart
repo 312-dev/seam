@@ -7,18 +7,21 @@ import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_details/chat_details_view.dart';
+import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
+import 'package:fluffychat/pages/media_browser/media_tiles.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
 import 'package:fluffychat/utils/file_selector.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
+import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
+import 'package:matrix/matrix.dart' hide MediaKind;
 
 class ChatDetails extends StatefulWidget {
   final String roomId;
@@ -42,6 +45,61 @@ class ChatDetailsController extends State<ChatDetails> {
 
   String? get roomId => widget.roomId;
 
+  /// Makes the media source of the details' media card, in place of the
+  /// room's own, for tests and screenshots.
+  @visibleForTesting
+  static MediaBrowserSource Function(Room room)? debugMediaSource;
+
+  final scrollController = ScrollController();
+
+  /// Whether the large avatar and name have scrolled away, so the app bar
+  /// shows a small copy of them.
+  final titleCollapsed = ValueNotifier(false);
+
+  /// How far the page scrolls before the app bar takes the title.
+  static const collapseOffset = 200.0;
+
+  /// The media of the room, for the media card; null until the room is
+  /// known.
+  MediaBrowserSource? mediaSource;
+  MediaTileScope? mediaScope;
+
+  @override
+  void initState() {
+    super.initState();
+    scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    titleCollapsed.value = scrollController.offset > collapseOffset;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (mediaSource != null) return;
+    final room = Matrix.of(context).client.getRoomById(widget.roomId);
+    if (room == null) return;
+    final source = mediaSource =
+        debugMediaSource?.call(room) ?? MediaBrowserSource.room(room);
+    mediaScope = MediaTileScope(room.client, source);
+  }
+
+  @override
+  void dispose() {
+    scrollController.dispose();
+    titleCollapsed.dispose();
+    mediaSource?.dispose();
+    super.dispose();
+  }
+
+  /// Opens the media browser of this room, on [kind] or on its overview.
+  void openMediaBrowser(MediaKind? kind) => context.push(
+    kind == null
+        ? '/rooms/${widget.roomId}/media'
+        : '/rooms/${widget.roomId}/media?kind=${kind.name}',
+  );
+
   Future<void> setDisplaynameAction() async {
     final l10n = L10n.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(context);
@@ -51,7 +109,7 @@ class ChatDetailsController extends State<ChatDetails> {
       title: l10n.changeTheNameOfTheGroup,
       okLabel: l10n.ok,
       cancelLabel: l10n.cancel,
-      initialText: room.getLocalizedDisplayname(MatrixLocals(l10n)),
+      initialText: room.chatDisplayname(MatrixLocals(l10n)),
     );
     if (input == null) return;
     if (!mounted) return;
@@ -130,34 +188,28 @@ class ChatDetailsController extends State<ChatDetails> {
     );
   }
 
-  /// Leaves the group after the user confirms, and goes back to the chat
-  /// list. A chat bridged to another network is deleted, as the chat menu
-  /// says.
+  /// Leaves the chat after the user confirms, and goes back to the chat
+  /// list. Where Matrix rooms are no concern of the user's (no room
+  /// plumbing), a one-to-one chat is deleted for them instead (see
+  /// [confirmDeleteChatsForMe]), as the button says.
   Future<void> leaveGroupAction() async {
     final room = Matrix.of(context).client.getRoomById(roomId!);
     if (room == null) return;
-    final l10n = L10n.of(context);
     final router = GoRouter.of(context);
-    final plumbing = MatrixFeatures.forClient(
-      room.client,
-    ).isRelevant(MatrixFeature.roomPlumbing, room: room);
-    final confirmed = await showOkCancelAlertDialog(
-      context: context,
-      title: l10n.areYouSure,
-      message: plumbing
-          ? l10n.archiveRoomDescription
-          : l10n.deleteConversationDescription,
-      okLabel: plumbing ? l10n.leave : l10n.deleteConversation,
-      cancelLabel: l10n.cancel,
-      isDestructive: true,
-    );
-    if (confirmed != OkCancelResult.ok || !mounted) return;
-    final result = await showFutureLoadingDialog(
-      context: context,
-      future: room.leave,
-    );
-    if (result.error == null) router.go('/rooms');
+    final done = deletesForMe(room)
+        ? await confirmDeleteChatsForMe(context, [room])
+        : await confirmLeaveChats(context, [room]);
+    if (done) router.go('/rooms');
   }
+
+  /// Whether the chat page's last action on [room] deletes it for the user
+  /// rather than leaving it: a one-to-one chat where room plumbing is not
+  /// relevant.
+  static bool deletesForMe(Room room) =>
+      !room.isGroupChat &&
+      !MatrixFeatures.forClient(
+        room.client,
+      ).isRelevant(MatrixFeature.roomPlumbing, room: room);
 
   static const fixedWidth = 360.0;
 

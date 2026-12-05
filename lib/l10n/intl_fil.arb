@@ -959,10 +959,6 @@
             }
         }
     },
-    "@videoCall": {
-        "type": "String",
-        "placeholders": {}
-    },
     "@noMatrixServer": {
         "type": "String",
         "placeholders": {
@@ -1187,14 +1183,6 @@
     "@weSentYouAnEmail": {
         "type": "String",
         "placeholders": {}
-    },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
     },
     "@loadMore": {
         "type": "String",

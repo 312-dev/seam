@@ -5,21 +5,24 @@
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/emoji_popover.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/recording_input_row.dart';
 import 'package:fluffychat/pages/chat/recording_view_model.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
-import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_features.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/hover_builder.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
-import '../../config/themes.dart';
+import 'attachment_panel.dart';
 import 'chat.dart';
 import 'composer_attachments.dart';
 import 'input_bar.dart';
@@ -86,7 +89,7 @@ class ChatInputRow extends StatelessWidget {
         (networks == null
             ? spacesByChild(
                 targetRoom.client,
-              )[targetRoom.id]?.getLocalizedDisplayname(locals)
+              )[targetRoom.id]?.chatDisplayname(locals)
             : null) ??
         (targetRoom.encrypted
             ? L10n.of(context).encryptedMessage
@@ -98,9 +101,12 @@ class ChatInputRow extends StatelessWidget {
     ) {
       {
         if (recordingViewModel.isRecording) {
+          final (sendColor, onSendColor) = controller.sendButtonColors(context);
           return RecordingInputRow(
             state: recordingViewModel,
             onSend: controller.onVoiceMessageSend,
+            sendColor: sendColor,
+            onSendColor: onSendColor,
           );
         }
         return Row(
@@ -145,19 +151,27 @@ class ChatInputRow extends StatelessWidget {
                                 .getDisplayEvent(controller.timeline!)
                                 .status
                                 .isSent
-                            ? SizedBox(
-                                height: height,
-                                child: TextButton(
-                                  style: selectedTextButtonStyle,
-                                  onPressed: controller.replyAction,
-                                  child: Row(
-                                    children: <Widget>[
-                                      Text(L10n.of(context).reply),
-                                      const Icon(Icons.keyboard_arrow_right),
-                                    ],
-                                  ),
-                                ),
-                              )
+                            // Reply only where the message's bridge takes
+                            // replies.
+                            ? RoomFeatures.of(
+                                    controller.selectedEvents.first.room,
+                                  ).allowsReply
+                                  ? SizedBox(
+                                      height: height,
+                                      child: TextButton(
+                                        style: selectedTextButtonStyle,
+                                        onPressed: controller.replyAction,
+                                        child: Row(
+                                          children: <Widget>[
+                                            Text(L10n.of(context).reply),
+                                            const Icon(
+                                              Icons.keyboard_arrow_right,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink()
                             : Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -202,57 +216,28 @@ class ChatInputRow extends StatelessWidget {
                       : const SizedBox.shrink(),
                 ]
               : <Widget>[
-                  const SizedBox(width: 2),
-                  // Hides once there is text, which the chat does not
-                  // rebuild for (see ChatController.inputTextIsEmpty).
-                  ValueListenableBuilder(
-                    valueListenable: controller.inputTextIsEmpty,
-                    builder: (context, _, child) {
-                      final textMessageOnly =
-                          controller.sendController.text.isNotEmpty ||
-                          controller.replyEvent != null ||
-                          controller.editEvent != null;
-                      return AnimatedContainer(
-                        duration: FluffyThemes.animationDuration,
-                        curve: FluffyThemes.animationCurve,
-                        // Collapsed, the slot stays as the text's inset
-                        // from the rounded edge of the composer.
-                        width: textMessageOnly ? 16 : 44,
-                        height: height,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(),
-                        clipBehavior: Clip.hardEdge,
-                        child: textMessageOnly ? null : child,
-                      );
-                    },
-                    child: IconButton(
+                  // Files attach to whatever is being written, a reply or
+                  // an edit included, so the attach button always shows.
+                  if (controller.usesAttachMenu(context))
+                    AttachmentMenu(
+                      controller: controller,
+                      button: (context, onPressed) => ComposerIconButton(
+                        buttonKey: const ValueKey('composer-attach'),
+                        tooltip: L10n.of(context).addAttachment,
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: onPressed,
+                      ),
+                    )
+                  else
+                    ComposerIconButton(
+                      buttonKey: const ValueKey('composer-attach'),
                       tooltip: L10n.of(context).addAttachment,
                       icon: Icon(
                         controller.showAttachmentPanel
                             ? Icons.close
                             : Icons.add_circle_outline,
                       ),
-                      color: theme.colorScheme.onPrimaryContainer,
                       onPressed: controller.toggleAttachmentPanel,
-                    ),
-                  ),
-                  // Android keyboards carry their own emoji picker.
-                  if (!PlatformInfos.isAndroid)
-                    Container(
-                      height: height,
-                      width: 48,
-                      alignment: Alignment.center,
-                      child: IconButton(
-                        tooltip: L10n.of(context).emojis,
-                        color: theme.colorScheme.onPrimaryContainer,
-                        icon: Icon(
-                          controller.showEmojiPicker
-                              ? Icons.keyboard
-                              : Icons.add_reaction_outlined,
-                          key: ValueKey(controller.showEmojiPicker),
-                        ),
-                        onPressed: controller.emojiPickerAction,
-                      ),
                     ),
                   if (Matrix.of(context).isMultiAccount &&
                       Matrix.of(context).hasComplexBundles &&
@@ -272,11 +257,7 @@ class ChatInputRow extends StatelessWidget {
                         maxLines: 8,
                         autofocus: !PlatformInfos.isMobile,
                         keyboardType: TextInputType.multiline,
-                        textInputAction:
-                            AppSettings.sendOnEnter.value == true &&
-                                PlatformInfos.isMobile
-                            ? TextInputAction.send
-                            : null,
+                        textInputAction: controller.composerInputAction,
                         onSubmitted: controller.onInputBarSubmitted,
                         onSubmitImage: controller.sendImageFromClipBoard,
                         onInsertFile: (file) =>
@@ -284,9 +265,12 @@ class ChatInputRow extends StatelessWidget {
                         focusNode: controller.inputFocus,
                         controller: controller.sendController,
                         decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.only(
-                            left: 2.0,
-                            right: 6.0,
+                          // 4 more beside a 48 target leaves 16 between its
+                          // icon and the text, M3's gap between a text
+                          // field's icons and its text.
+                          contentPadding: EdgeInsets.only(
+                            left: 4.0,
+                            right: controller.emojiButtonShown ? 4.0 : 6.0,
                             bottom: 6.0,
                             top: 3.0,
                           ),
@@ -299,6 +283,8 @@ class ChatInputRow extends StatelessWidget {
                         ),
                         onChanged: controller.onInputBarChanged,
                         undoController: controller.undoController,
+                        emoticonFormatter: controller.emoticonFormatter,
+                        suggestions: controller.composerSuggestions,
                         suggestionEmojis: controller.suggestionEmojisFor(
                           AppSettings.emojiSuggestionLocale.value.isNotEmpty
                               ? Locale(AppSettings.emojiSuggestionLocale.value)
@@ -307,6 +293,30 @@ class ChatInputRow extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // A trailing icon, beside send as in Google Messages. The
+                  // row aligns to its end, so it stays on the last line.
+                  // Selected while it has the emoji popover open; the
+                  // panel in the keyboard's place offers the keyboard back.
+                  if (controller.emojiButtonShown)
+                    EmojiPopoverAnchor(
+                      controller: controller,
+                      child: ComposerIconButton(
+                        buttonKey: const ValueKey('composer-emoji'),
+                        tooltip: L10n.of(context).emojis,
+                        selected:
+                            controller.showEmojiPicker &&
+                            controller.emojiPickerAsPopover,
+                        icon: Icon(
+                          !controller.showEmojiPicker
+                              ? Icons.add_reaction_outlined
+                              : controller.emojiPickerAsPopover
+                              ? Icons.add_reaction
+                              : Icons.keyboard,
+                          key: ValueKey(controller.showEmojiPicker),
+                        ),
+                        onPressed: controller.emojiPickerAction,
+                      ),
+                    ),
                   if (showSendButton)
                     Padding(
                       padding: const EdgeInsets.only(right: 4),
@@ -358,18 +368,19 @@ class _ChatAccountPicker extends StatelessWidget {
               .map(
                 (client) => PopupMenuItem(
                   value: client!.userID,
+                  height: MenuRows.height,
+                  padding: MenuRows.padding,
                   child: FutureBuilder<Profile>(
                     future: client.fetchOwnProfile(),
-                    builder: (context, snapshot) => ListTile(
+                    builder: (context, snapshot) => MenuRowContent(
                       leading: Avatar(
                         mxContent: snapshot.data?.avatarUrl,
                         name:
                             snapshot.data?.displayName ??
                             client.userID!.localpart,
-                        size: 20,
+                        size: MenuRows.iconSize,
                       ),
-                      title: Text(snapshot.data?.displayName ?? client.userID!),
-                      contentPadding: const EdgeInsets.all(0),
+                      label: snapshot.data?.displayName ?? client.userID!,
                     ),
                   ),
                 ),
@@ -416,23 +427,7 @@ class ChatSendButton extends StatelessWidget {
   );
 
   Widget _build(BuildContext context) {
-    final theme = Theme.of(context);
-    // In a merged contact's chat the button takes the color of the network
-    // the message will go out on, as that network's bubbles do.
-    Color? networkColor;
-    if (AppSettings.networkBubbleColors.value) {
-      final networks = controller.mergedNetworks(
-        MatrixLocals(L10n.of(context)),
-      );
-      final targetRoomId = controller.composerTarget.roomId;
-      for (final network in networks ?? const <MergedNetwork>[]) {
-        if (network.room.id == targetRoomId) networkColor = network.bubbleColor;
-      }
-    }
-    final background = networkColor ?? theme.bubbleColor;
-    final foreground = networkColor == null
-        ? theme.onBubbleColor
-        : NetworkColors.foregroundOn(networkColor);
+    final (background, foreground) = controller.sendButtonColors(context);
     final size = compact ? 40.0 : ChatInputRow.height;
     return Container(
       height: ChatInputRow.height,
@@ -476,13 +471,15 @@ class ChatSendButton extends StatelessWidget {
               ),
             )
           : GestureDetector(
-              // Long press or right click offers scheduling.
+              // Right click offers scheduling. So does a long press, except
+              // in an iMessage chat, where it offers the message effects.
               onSecondaryTap: controller.openSendOptions,
               child: IconButton(
                 key: Key('send_button'),
                 tooltip: L10n.of(context).send,
                 onPressed: controller.send,
-                onLongPress: controller.openSendOptions,
+                onLongPress: () =>
+                    controller.onSendLongPress(background, foreground),
                 style: IconButton.styleFrom(
                   fixedSize: Size.square(size),
                   minimumSize: Size.square(size),
@@ -518,6 +515,7 @@ class ChatComposer extends StatelessWidget {
           children: [
             Expanded(
               child: Material(
+                key: controller.composerPillKey,
                 clipBehavior: Clip.hardEdge,
                 color: controller.selectedEvents.isNotEmpty
                     ? theme.colorScheme.tertiaryContainer
@@ -545,4 +543,58 @@ class ChatComposer extends StatelessWidget {
       },
     );
   }
+}
+
+/// An icon button inside the composer's pill: the attach button leading
+/// the text, the emoji button trailing it. Material's 48dp target, as tall
+/// as one line of the composer, so in its row, aligned to the end, the icon
+/// stays level with the last line. The 24dp icon sits 12dp in from each
+/// side, so flush with the pill's edge it is padded as a text field pads a
+/// leading icon.
+class ComposerIconButton extends StatelessWidget {
+  /// The key of the [IconButton] itself.
+  final Key? buttonKey;
+  final String tooltip;
+  final Widget icon;
+  final void Function() onPressed;
+
+  /// Whether the button is toggled on: its icon then takes the primary
+  /// colour, md.comp.icon-button.standard.selected.icon.color.
+  final bool selected;
+
+  /// The button's width and touch target.
+  static const double size = 48;
+
+  const ComposerIconButton({
+    this.buttonKey,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.selected = false,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: ChatInputRow.height,
+    width: size,
+    child: Center(
+      child: IconButton(
+        key: buttonKey,
+        tooltip: tooltip,
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(size),
+          minimumSize: const Size.square(size),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        isSelected: selected,
+        color: selected
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.onPrimaryContainer,
+        icon: icon,
+        onPressed: onPressed,
+      ),
+    ),
+  );
 }

@@ -29,15 +29,21 @@ enum MatrixFeature {
   /// Creating and browsing spaces.
   spaces,
 
-  /// Public rooms in search, and the space directory.
+  /// Public rooms, the user directory and the server switch in search, and
+  /// the space directory.
   explore,
 
-  /// Matrix calls, encryption, permissions and room addresses inside a
+  /// Matrix encryption, permissions and room addresses inside a
   /// chat. Decided per chat: only plain Matrix rooms show them.
   roomPlumbing,
 
   /// Custom emoji and sticker packs.
   customEmotes,
+
+  /// The moderator and admin badge before a sender's name in a chat. Decided
+  /// per chat: only plain Matrix rooms show it, since a bridge makes its bot
+  /// and puppets admins, where the badge only adds noise.
+  roleBadges,
 }
 
 /// How [MatrixFeatures] decides features that have no override.
@@ -60,7 +66,31 @@ class RoomBridge {
   /// The remote network's name, such as "iMessage", when the event names it.
   final String? network;
 
-  const RoomBridge({this.bot, this.network});
+  /// What the bridge says the room is on the remote network, from the
+  /// event's legacy `com.beeper.room_type`: `dm` for a one-to-one chat or
+  /// `group`. bridgev2 bridges write `dm` there for group DMs too (see
+  /// [roomTypeV2]). Null when the event does not say.
+  final String? roomType;
+
+  /// The room's type as bridgev2 bridges write it, from the event's
+  /// `com.beeper.room_type.v2`: `dm` for a one-to-one chat, `group_dm` for
+  /// a group DM (an Xbox group, say), and other types for other rooms.
+  /// Null when the event does not say.
+  final String? roomTypeV2;
+
+  const RoomBridge({this.bot, this.network, this.roomType, this.roomTypeV2});
+
+  /// Whether the bridge says the room is a one-to-one chat: by
+  /// [roomTypeV2] when the event has it, where only `dm` is one-to-one,
+  /// else by [roomType], `dm` or `group`. Null when neither says.
+  bool? get oneToOne {
+    if (roomTypeV2 case final type?) return type == 'dm';
+    return switch (roomType) {
+      'dm' => true,
+      'group' => false,
+      _ => null,
+    };
+  }
 
   static const stateTypes = ['m.bridge', 'uk.half-shot.bridge'];
 
@@ -81,22 +111,37 @@ class RoomBridge {
     final bot = content['bridgebot'];
     final protocol = content['protocol'];
     final network = protocol is Map ? protocol['displayname'] : null;
+    final roomType = content['com.beeper.room_type'];
+    final roomTypeV2 = content['com.beeper.room_type.v2'];
     return RoomBridge(
       bot: bot is String && bot.isNotEmpty ? bot : null,
       network: network is String && network.isNotEmpty ? network : null,
+      roomType: roomType is String && roomType.isNotEmpty ? roomType : null,
+      roomTypeV2: roomTypeV2 is String && roomTypeV2.isNotEmpty
+          ? roomTypeV2
+          : null,
     );
   }
 
-  Map<String, String> toJson() => {'bot': ?bot, 'network': ?network};
+  Map<String, String> toJson() => {
+    'bot': ?bot,
+    'network': ?network,
+    'type': ?roomType,
+    'type_v2': ?roomTypeV2,
+  };
 
   /// Reads the form written by [toJson].
   static RoomBridge fromJson(Object? json) {
     if (json is! Map) return const RoomBridge();
     final bot = json['bot'];
     final network = json['network'];
+    final roomType = json['type'];
+    final roomTypeV2 = json['type_v2'];
     return RoomBridge(
       bot: bot is String ? bot : null,
       network: network is String ? network : null,
+      roomType: roomType is String ? roomType : null,
+      roomTypeV2: roomTypeV2 is String ? roomTypeV2 : null,
     );
   }
 }
@@ -170,6 +215,10 @@ class MatrixFeatures extends ChangeNotifier {
         client,
         storedState: scanStoredState ? _databaseState : null,
       );
+
+  /// The instance of [client] when one was created, without creating one:
+  /// for code that runs while a chat is drawn and must not start a scan.
+  static MatrixFeatures? startedFor(Client client) => _instances[client];
 
   /// Stops the instance of [client], if there is one, so the next
   /// [forClient] starts afresh.
@@ -282,7 +331,7 @@ class MatrixFeatures extends ChangeNotifier {
       MatrixFeature.explore => !signals.messengerMode,
       MatrixFeature.spaces => signals.hasSpaces,
       MatrixFeature.customEmotes => signals.hasCustomEmotes,
-      MatrixFeature.roomPlumbing =>
+      MatrixFeature.roomPlumbing || MatrixFeature.roleBadges =>
         room == null ? !signals.messengerMode : !isBridged(room),
     };
   }
@@ -322,6 +371,12 @@ class MatrixFeatures extends ChangeNotifier {
   bool _scanning = false;
 
   /// The bridge [room] is a portal of, or null for a plain Matrix room.
+  /// How many rooms the stored state scan found a bridge in. Rooms are
+  /// only ever added, each once, so a change of this number says that
+  /// [bridgeOf] knows more than before, which the scan does not announce
+  /// to listeners unless the signals change too.
+  int get scannedBridgeCount => _scannedBridges.length;
+
   RoomBridge? bridgeOf(Room room) =>
       RoomBridge.fromState(room) ?? _scannedBridges[room.id];
 
@@ -342,19 +397,22 @@ class MatrixFeatures extends ChangeNotifier {
   /// results.
   @visibleForTesting
   static String scanCacheKeyFor(String clientName) =>
-      'chat.fluffy.matrix_features.scan.v2.$clientName';
+      'chat.fluffy.matrix_features.scan.v3.$clientName';
 
-  /// Where an earlier scan kept results that marked every bridged room it
-  /// read as plain, because it skipped the bridge types. It is cleared so
-  /// those rooms are scanned again.
-  static String _staleScanCacheKeyFor(String clientName) =>
-      'chat.fluffy.matrix_features.scan.$clientName';
+  /// Where earlier scans kept their results, cleared so those rooms are
+  /// scanned again: the first marked every bridged room it read as plain,
+  /// because it skipped the bridge types, and the second kept no
+  /// `com.beeper.room_type.v2`, which left a group DM it read one-to-one.
+  static List<String> _staleScanCacheKeysFor(String clientName) => [
+    'chat.fluffy.matrix_features.scan.$clientName',
+    'chat.fluffy.matrix_features.scan.v2.$clientName',
+  ];
 
   void _loadScanCache() {
     try {
-      unawaited(
-        AppSettings.store.remove(_staleScanCacheKeyFor(client.clientName)),
-      );
+      for (final key in _staleScanCacheKeysFor(client.clientName)) {
+        unawaited(AppSettings.store.remove(key));
+      }
       final raw = AppSettings.store.getString(_scanCacheKey);
       if (raw == null) return;
       final json = jsonDecode(raw);

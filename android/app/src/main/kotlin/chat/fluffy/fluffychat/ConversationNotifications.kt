@@ -7,6 +7,8 @@ package chat.fluffy.fluffychat
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -129,9 +131,17 @@ class ConversationNotifications(private val context: Context) : MethodChannel.Me
      * On API < 30 setConversationId() is a no-op via the AndroidX compat layer;
      * the channel still works correctly for grouping purposes.
      *
-     * If the channel with the given id already exists (e.g. created by an older
-     * app version without setConversationId), this call is a no-op and the
-     * existing channel is preserved.
+     * A channel's sound is fixed when it is created, so the sound can only
+     * change by creating a channel under a new id. When "legacyId" names a
+     * channel from an earlier version that still exists, its importance is
+     * carried over (a chat the user muted stays muted) and it is deleted, so
+     * Settings does not list the chat twice. Its other settings are not
+     * carried over.
+     *
+     * If the channel with the given id already exists this call is a no-op and
+     * the existing channel, with any customisation of the user, is preserved.
+     * "sound" names a resource in res/raw, played with the notification
+     * audio attributes.
      */
     private fun createConversationChannel(call: MethodCall, result: MethodChannel.Result) {
         try {
@@ -144,24 +154,40 @@ class ConversationNotifications(private val context: Context) : MethodChannel.Me
                 ?: return result.error("MISSING_ARG", "parentChannelId required", null)
             val shortcutId = call.argument<String>("shortcutId")
                 ?: return result.error("MISSING_ARG", "shortcutId required", null)
+            val legacyId = call.argument<String?>("legacyId")
+            val sound = call.argument<String?>("sound")
 
             val notificationManager = NotificationManagerCompat.from(context)
 
             // Skip if channel already exists to preserve any user customisations.
-            if (notificationManager.getNotificationChannel(id) != null) {
+            if (notificationManager.getNotificationChannelCompat(id) != null) {
                 return result.success(null)
             }
 
+            val legacy = legacyId?.let { notificationManager.getNotificationChannelCompat(it) }
+
             val channel = NotificationChannelCompat.Builder(
                 id,
-                NotificationManagerCompat.IMPORTANCE_HIGH,
+                legacy?.importance ?: NotificationManagerCompat.IMPORTANCE_HIGH,
             )
                 .setName(name)
                 .apply { groupId?.let { setGroup(it) } }
+                .apply {
+                    sound?.let {
+                        setSound(
+                            Uri.parse("android.resource://${context.packageName}/raw/$it"),
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build(),
+                        )
+                    }
+                }
                 .setConversationId(parentChannelId, shortcutId)
                 .build()
 
             notificationManager.createNotificationChannel(channel)
+            if (legacy != null) notificationManager.deleteNotificationChannel(legacy.id)
             result.success(null)
         } catch (e: Exception) {
             result.error("CHANNEL_ERROR", e.message, null)

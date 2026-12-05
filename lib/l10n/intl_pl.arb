@@ -726,7 +726,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} zaprosił/-a Cię do FluffyChat.\n1. Odwiedź fluffychat.im i zainstaluj aplikację\n2. Zarejestuj się lub zaloguj\n3. Otwórz link zaproszenia:\n{link}",
+    "inviteText": "{username} zaprosił/-a Cię do Seam.\n1. Odwiedź seam.312.dev i zainstaluj aplikację\n2. Zarejestuj się lub zaloguj\n3. Otwórz link zaproszenia:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -868,7 +868,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nowa wiadomość we FluffyChat",
+    "newMessageInFluffyChat": "💬 Nowa wiadomość w Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1880,7 +1880,6 @@
     "bundleName": "Nazwa pakietu",
     "editBundlesForAccount": "Edytuj pakiety dla tego konta",
     "jumpToLastReadMessage": "Przejdź do ostatnio przeczytanej wiadomości",
-    "readUpToHere": "Czytaj do tego miejsca",
     "jump": "Przejdź",
     "removeFromBundle": "Usuń z tego pakietu",
     "openLinkInBrowser": "Otwórz link w przeglądarce",
@@ -1983,7 +1982,6 @@
     "commandHint_ignore": "Ignoruj podany identyfikator Matrix",
     "commandHint_unignore": "Przestań ignorować podany identyfikator Matrix",
     "changeTheChatPermissions": "Zmień uprawnienia w czacie",
-    "changelog": "Lista zmian",
     "inviteOtherUsers": "Zaproś innych użytkowników do tego czatu",
     "blockListDescription": "Możesz zablokować uciążliwych użytkowników. Nie będziesz widzieć ani otrzymywać wiadomości oraz zaproszeń od nich.",
     "formattedMessages": "Sformatowane wiadomości",
@@ -2103,15 +2101,6 @@
         "type": "String",
         "placeholders": {
             "homeserver": {
-                "type": "String"
-            }
-        }
-    },
-    "updateInstalled": "🎉 Zainstalowano aktualizację do wersji {version}!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
                 "type": "String"
             }
         }
@@ -2435,7 +2424,7 @@
     "advancedConfigurations": "Zaawansowane konfiguracje",
     "signIn": "Zaloguj się",
     "createNewAccount": "Utwórz nowe konto",
-    "signUpGreeting": "FluffyChat jest zdecentralizowany! Wybierz serwer, na którym chcesz utworzyć konto i zaczynamy!",
+    "signUpGreeting": "Seam jest zdecentralizowany! Wybierz serwer, na którym chcesz utworzyć konto i zaczynamy!",
     "signInGreeting": "Masz już konto w sieci Matrix? Witaj z powrotem! Wybierz swój serwer macierzysty i zaloguj się.",
     "theProcessWasCanceled": "Proces został anulowany.",
     "join": "Dołącz",
@@ -2592,7 +2581,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat korzysta z szyfrowania od końca do końca. Aby nie utracić swoich wiadomości, wybierz silne hasło, które zabezpieczy Twoją tożsamość kryptograficzną oraz zaszyfrowaną kopię zapasową wiadomości.",
+    "newPassphraseDescription": "Seam korzysta z szyfrowania od końca do końca. Aby nie utracić swoich wiadomości, wybierz silne hasło, które zabezpieczy Twoją tożsamość kryptograficzną oraz zaszyfrowaną kopię zapasową wiadomości.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}

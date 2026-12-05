@@ -696,7 +696,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nauja žinutė FluffyChat'e",
+    "newMessageInFluffyChat": "💬 Nauja žinutė Seam'e",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1035,7 +1035,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "noGoogleServicesWarning": "Atrodo, kad jūsų telefone nėra Google Services. Tai geras sprendimas jūsų privatumui! Norėdami gauti tiesioginius pranešimus FluffyChat, rekomenduojame naudoti https://microg.org/ arba https://unifiedpush.org/.",
+    "noGoogleServicesWarning": "Atrodo, kad jūsų telefone nėra Google Services. Tai geras sprendimas jūsų privatumui! Norėdami gauti tiesioginius pranešimus Seam, rekomenduojame naudoti https://microg.org/ arba https://unifiedpush.org/.",
     "@noGoogleServicesWarning": {
         "type": "String",
         "placeholders": {}
@@ -1456,7 +1456,7 @@
             }
         }
     },
-    "inviteText": "{username} pakvietė jus prisijungti prie FluffyChat. \n1. Įdiekite FluffyChat: https://fluffychat.im \n2. Prisiregistruokite arba prisijunkite \n3. Atidarykite pakvietimo nuorodą: {link}",
+    "inviteText": "{username} pakvietė jus prisijungti prie Seam. \n1. Įdiekite Seam: https://seam.312.dev \n2. Prisiregistruokite arba prisijunkite \n3. Atidarykite pakvietimo nuorodą: {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -1896,7 +1896,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "„FluffyChat“ naudoja visapusišką šifravimą. Kad neprarastumėte savo žinučių, pasirinkite saugią slaptafrazę, kuri apsaugos jūsų kriptografinę tapatybę ir užšifruotą žinučių atsarginę kopiją.",
+    "newPassphraseDescription": "„Seam“ naudoja visapusišką šifravimą. Kad neprarastumėte savo žinučių, pasirinkite saugią slaptafrazę, kuri apsaugos jūsų kriptografinę tapatybę ir užšifruotą žinučių atsarginę kopiją.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -1922,9 +1922,6 @@
         "placeholders": {}
     },
     "decline": "Atmesti",
-    "waitingForParticipant": "Laukiama dalyvio...",
-    "incomingCall": "Gaunamas skambutis",
-    "enterCall": "Įeiti į skambutį",
     "allow": "Leisti",
     "deny": "Atmesti",
     "save": "Išsaugoti",

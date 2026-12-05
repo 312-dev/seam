@@ -5,6 +5,7 @@
 
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -77,13 +78,13 @@ class _EditContent extends StatelessWidget {
         Icon(Icons.edit, color: theme.colorScheme.primary),
         Container(width: 15.0),
         Text(
-          event
-              .calcLocalizedBody(
-                MatrixLocals(L10n.of(context)),
-                hideReply: true,
-              )
-              .trim()
-              .replaceAll('\n', ' '),
+          withPlainMentions(
+            event,
+            event.calcLocalizedBody(
+              MatrixLocals(L10n.of(context)),
+              hideReply: true,
+            ),
+          ).trim().replaceAll('\n', ' '),
           overflow: TextOverflow.ellipsis,
           maxLines: 1,
           style: TextStyle(color: theme.textTheme.bodyMedium!.color),

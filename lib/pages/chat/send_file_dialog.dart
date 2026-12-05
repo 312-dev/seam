@@ -16,12 +16,14 @@ import 'package:fluffychat/pages/chat/trust_user_key_dialog.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_file_extension.dart';
 import 'package:fluffychat/utils/media_adaptation.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
 import 'package:fluffychat/utils/other_party_can_receive.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/prepare_media.dart';
 import 'package:fluffychat/utils/room_features.dart';
+import 'package:fluffychat/utils/send_keep_alive.dart';
 import 'package:fluffychat/utils/show_scaffold_dialog.dart';
 import 'package:fluffychat/utils/size_string.dart';
-import 'package:fluffychat/utils/start_push_foreground_service.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/adaptive_dialog_action.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/dialog_text_field.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,8 +84,7 @@ class SendFileDialogState extends State<SendFileDialog> {
   Future<void> _send(String? uniqueFileType) async {
     final l10n = L10n.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(widget.outerContext);
-    // Files the room's bridge would refuse, reported once the progress
-    // snackbars are cleared.
+    // Files the room's bridge would refuse, reported once the send is done.
     final refusals = <String>[];
 
     final proceed = await showTrustUserInRoomDialog(
@@ -92,143 +93,163 @@ class SendFileDialogState extends State<SendFileDialog> {
     );
     if (!context.mounted || !proceed) return;
 
-    if (ForegroundServices.platformSupported) {
-      await ForegroundServices.startService('send_files');
-    } else {
-      scaffoldMessenger.showLoadingSnackBar(
-        l10n.sendingFilesDoNotExit(widget.files.length),
-      );
-    }
+    // Runs on with the app in the background (see SendKeepAlive).
     try {
-      if (!widget.room.otherPartyCanReceiveMessages) {
-        throw OtherPartyCanNotReceiveMessages();
-      }
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: false).pop();
-      final clientConfig = await Result.capture(widget.room.client.getConfig());
-      final maxUploadSize =
-          clientConfig.asValue?.value.mUploadSize ?? 100 * 1000 * 1000;
-      final features = await RoomFeatures.load(widget.room);
-      final label = _labelTextController.text.trim();
-      // Set when the room does not take captions on a file sent: the label
-      // then follows the files as its own message.
-      var sendLabelSeparately = false;
+      await SendKeepAlive.instance.hold(
+        room: widget.room,
+        files: _files.length,
+        send: (fileDone) async {
+          if (!widget.room.otherPartyCanReceiveMessages) {
+            throw OtherPartyCanNotReceiveMessages();
+          }
+          if (!mounted) return;
+          Navigator.of(context, rootNavigator: false).pop();
+          final clientConfig = await Result.capture(
+            widget.room.client.getConfig(),
+          );
+          final maxUploadSize =
+              clientConfig.asValue?.value.mUploadSize ?? 100 * 1000 * 1000;
+          final features = await RoomFeatures.load(widget.room);
+          final label = _labelTextController.text.trim();
+          // Set when the room does not take captions on a file sent: the label
+          // then follows the files as its own message.
+          var sendLabelSeparately = false;
 
-      for (var i = 0; i < _files.length; i++) {
-        final xfile = _files[i];
-        MatrixFile file;
-        MatrixImageFile? thumbnail;
-        final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
+          for (var i = 0; i < _files.length; i++) {
+            try {
+              final xfile = _files[i];
+              MatrixFile file;
+              MatrixImageFile? thumbnail;
+              final mimeType = xfile.mimeType ?? lookupMimeType(xfile.path);
 
-        // Generate video thumbnail
-        if (PlatformInfos.isMobile &&
-            mimeType != null &&
-            mimeType.startsWith('video')) {
-          thumbnail = await xfile.getVideoThumbnail();
-        }
+              // Generate video thumbnail
+              if (PlatformInfos.isMobile &&
+                  mimeType != null &&
+                  mimeType.startsWith('video')) {
+                thumbnail = await xfile.getVideoThumbnail();
+              }
 
-        Future<MatrixVideoFile> transcode(bool compress) async {
-          scaffoldMessenger.clearSnackBars();
-          scaffoldMessenger.showLoadingSnackBar(l10n.compressingVideo);
-          try {
-            return await xfile.getVideoInfo(compress: compress);
-          } finally {
-            scaffoldMessenger.clearSnackBars();
-            if (!ForegroundServices.platformSupported) {
-              scaffoldMessenger.showLoadingSnackBar(
-                l10n.sendingFilesDoNotExit(widget.files.length),
+              Future<MatrixVideoFile> transcode(bool compress) async {
+                scaffoldMessenger.clearSnackBars();
+                scaffoldMessenger.showLoadingSnackBar(l10n.compressingVideo);
+                try {
+                  return await xfile.getVideoInfo(compress: compress);
+                } finally {
+                  scaffoldMessenger.clearSnackBars();
+                }
+              }
+
+              // Media is sent as the original. A video is only read for its
+              // size and duration here; it is transcoded only when the
+              // network does not accept its format (convertVideo below).
+              if (PlatformInfos.isMobile &&
+                  mimeType != null &&
+                  mimeType.startsWith('video')) {
+                file = await xfile.getVideoInfo(compress: false);
+              } else {
+                // Else we just create a MatrixFile
+                file = MatrixFile(
+                  bytes: await _files[i].readAsBytes(),
+                  name: xfile.name,
+                  mimeType: mimeType,
+                ).detectFileType;
+              }
+
+              Logs().w(
+                '[media] send dialog: picked mime ${xfile.mimeType} (guessed '
+                'from the path: ${lookupMimeType(xfile.path)}), '
+                '${file.runtimeType}, upload limit $maxUploadSize',
               );
+              final PreparedMedia prepared;
+              try {
+                prepared = await prepareMediaForRoom(
+                  room: widget.room,
+                  features: features,
+                  file: file,
+                  thumbnail: thumbnail,
+                  hasCaption: label.isNotEmpty,
+                  sourcePath: PlatformInfos.isWeb ? null : xfile.path,
+                  convertVideo: canTranscodeVideo
+                      ? () => transcode(true)
+                      : null,
+                );
+              } on MediaTypeNotAcceptedException catch (e) {
+                if (widget.outerContext.mounted) {
+                  refusals.add(e.toLocalizedString(widget.outerContext));
+                }
+                continue;
+              } on FileTooBigForChatException catch (e) {
+                Logs().w(
+                  '[media] send dialog: refused, ${e.size} > ${e.maxSize}',
+                );
+                if (widget.outerContext.mounted) {
+                  refusals.add(e.toLocalizedString(widget.outerContext));
+                }
+                continue;
+              }
+              final adapted = prepared.adapted;
+              file = adapted.file;
+              thumbnail = adapted.thumbnail;
+              if (adapted.captionSeparately) sendLabelSeparately = true;
+              final extraContent = adapted.mergeExtraContent(
+                label.isEmpty || adapted.captionSeparately
+                    ? null
+                    : {'body': label},
+              );
+
+              if (file.bytes.length > maxUploadSize) {
+                await prepared.discard(widget.room);
+                throw FileTooBigMatrixException(
+                  file.bytes.length,
+                  maxUploadSize,
+                );
+              }
+
+              try {
+                await widget.room.sendFileEvent(
+                  file,
+                  txid: prepared.txid,
+                  thumbnail: thumbnail,
+                  extraContent: extraContent,
+                  threadRootEventId: widget.threadRootEventId,
+                  threadLastEventId: widget.threadLastEventId,
+                );
+              } on MatrixException catch (e) {
+                final retryAfterMs = e.retryAfterMs;
+                if (e.error != MatrixError.M_LIMIT_EXCEEDED ||
+                    retryAfterMs == null) {
+                  rethrow;
+                }
+                final retryAfterDuration = Duration(
+                  milliseconds: retryAfterMs + 1000,
+                );
+
+                await Future.delayed(retryAfterDuration);
+
+                await widget.room.sendFileEvent(
+                  file,
+                  txid: prepared.txid,
+                  thumbnail: thumbnail,
+                  extraContent: extraContent,
+                  threadRootEventId: widget.threadRootEventId,
+                  threadLastEventId: widget.threadLastEventId,
+                );
+              }
+            } finally {
+              fileDone();
             }
           }
-        }
-
-        // Media is sent as the original. A video is only read for its size
-        // and duration here; it is transcoded only when the network does
-        // not accept its format (convertVideo below).
-        if (PlatformInfos.isMobile &&
-            mimeType != null &&
-            mimeType.startsWith('video')) {
-          file = await xfile.getVideoInfo(compress: false);
-        } else {
-          // Else we just create a MatrixFile
-          file = MatrixFile(
-            bytes: await _files[i].readAsBytes(),
-            name: xfile.name,
-            mimeType: mimeType,
-          ).detectFileType;
-        }
-
-        final AdaptedMedia adapted;
-        try {
-          adapted = await adaptMediaForRoom(
-            features: features,
-            file: file,
-            thumbnail: thumbnail,
-            hasCaption: label.isNotEmpty,
-            convertVideo: canTranscodeVideo ? () => transcode(true) : null,
-          );
-        } on MediaTypeNotAcceptedException catch (e) {
-          if (widget.outerContext.mounted) {
-            refusals.add(e.toLocalizedString(widget.outerContext));
+          if (sendLabelSeparately) {
+            await widget.room.sendTextWithMentions(
+              label,
+              parseCommands: false,
+              threadRootEventId: widget.threadRootEventId,
+              threadLastEventId: widget.threadLastEventId,
+            );
           }
-          continue;
-        } on FileTooBigForChatException catch (e) {
-          if (widget.outerContext.mounted) {
-            refusals.add(e.toLocalizedString(widget.outerContext));
-          }
-          continue;
-        }
-        file = adapted.file;
-        thumbnail = adapted.thumbnail;
-        if (adapted.captionSeparately) sendLabelSeparately = true;
-        final extraContent = adapted.mergeExtraContent(
-          label.isEmpty || adapted.captionSeparately ? null : {'body': label},
-        );
-
-        if (file.bytes.length > maxUploadSize) {
-          throw FileTooBigMatrixException(file.bytes.length, maxUploadSize);
-        }
-
-        try {
-          await widget.room.sendFileEvent(
-            file,
-            thumbnail: thumbnail,
-            extraContent: extraContent,
-            threadRootEventId: widget.threadRootEventId,
-            threadLastEventId: widget.threadLastEventId,
-          );
-        } on MatrixException catch (e) {
-          final retryAfterMs = e.retryAfterMs;
-          if (e.error != MatrixError.M_LIMIT_EXCEEDED || retryAfterMs == null) {
-            rethrow;
-          }
-          final retryAfterDuration = Duration(
-            milliseconds: retryAfterMs + 1000,
-          );
-
-          await Future.delayed(retryAfterDuration);
-
-          await widget.room.sendFileEvent(
-            file,
-            thumbnail: thumbnail,
-            extraContent: extraContent,
-          );
-        }
-      }
-      if (sendLabelSeparately) {
-        await widget.room.sendTextEvent(
-          label,
-          parseCommands: false,
-          threadRootEventId: widget.threadRootEventId,
-          threadLastEventId: widget.threadLastEventId,
-        );
-      }
+        },
+      );
     } finally {
-      if (ForegroundServices.platformSupported) {
-        await ForegroundServices.stopService('send_files');
-      } else {
-        scaffoldMessenger.clearSnackBars();
-      }
       for (final message in refusals) {
         scaffoldMessenger.showSnackBar(SnackBar(content: Text(message)));
       }

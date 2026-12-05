@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/add_people/add_people.dart';
 import 'package:fluffychat/pages/archive/archive.dart';
+import 'package:fluffychat/pages/archived/archived_chats.dart';
 import 'package:fluffychat/pages/bootstrap/bootstrap_page.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/pages/chat_access_settings/chat_access_settings_controller.dart';
@@ -21,11 +22,14 @@ import 'package:fluffychat/pages/device_settings/device_settings.dart';
 import 'package:fluffychat/pages/intro/intro_page_presenter.dart';
 import 'package:fluffychat/pages/invitation_selection/invitation_selection.dart';
 import 'package:fluffychat/pages/login/login.dart';
+import 'package:fluffychat/pages/media_browser/media_browser_page.dart';
 import 'package:fluffychat/pages/new_group/new_group.dart';
 import 'package:fluffychat/pages/new_private_chat/new_private_chat.dart';
 import 'package:fluffychat/pages/settings/settings.dart';
 import 'package:fluffychat/pages/settings_3pid/settings_3pid.dart';
+import 'package:fluffychat/pages/settings_accounts/settings_accounts.dart';
 import 'package:fluffychat/pages/settings_chat/settings_chat.dart';
+import 'package:fluffychat/pages/settings_chat/settings_swipe_actions.dart';
 import 'package:fluffychat/pages/settings_emotes/settings_emotes.dart';
 import 'package:fluffychat/pages/settings_homeserver/settings_homeserver.dart';
 import 'package:fluffychat/pages/settings_ignore_list/settings_ignore_list.dart';
@@ -35,19 +39,27 @@ import 'package:fluffychat/pages/settings_notifications/settings_notifications.d
 import 'package:fluffychat/pages/settings_password/settings_password.dart';
 import 'package:fluffychat/pages/settings_security/settings_security.dart';
 import 'package:fluffychat/pages/settings_style/settings_style.dart';
+import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
+import 'package:fluffychat/pages/sign_in/browser_sign_in_page.dart';
 import 'package:fluffychat/pages/sign_in/sign_in_page.dart';
+import 'package:fluffychat/utils/android_bubble.dart';
+import 'package:fluffychat/utils/handoff_page.dart';
+import 'package:fluffychat/utils/media_browser/media_browser_source.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/share_items.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
+import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/chat_windows_host.dart';
 import 'package:fluffychat/widgets/config_viewer.dart';
 import 'package:fluffychat/widgets/layouts/empty_page.dart';
 import 'package:fluffychat/widgets/layouts/two_column_layout.dart';
 import 'package:fluffychat/widgets/log_view.dart';
 import 'package:fluffychat/widgets/matrix.dart';
-import 'package:fluffychat/widgets/share_scaffold_dialog.dart';
+import 'package:fluffychat/widgets/onboarding/shared_axis_page.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
+import 'package:matrix/matrix.dart' hide MediaKind;
 
 abstract class AppRoutes {
   static FutureOr<String?> loggedInRedirect(
@@ -80,31 +92,49 @@ abstract class AppRoutes {
     GoRoute(
       path: '/home',
       pageBuilder: (context, state) =>
-          defaultPageBuilder(context, state, const IntroPagePresenter()),
+          onboardingPageBuilder(context, state, const IntroPagePresenter()),
       redirect: loggedInRedirect,
       routes: [
         GoRoute(
           path: 'sign_in',
           pageBuilder: (context, state) =>
-              defaultPageBuilder(context, state, SignInPage(signUp: false)),
+              onboardingPageBuilder(context, state, SignInPage(signUp: false)),
           redirect: loggedInRedirect,
         ),
         GoRoute(
           path: 'sign_up',
           pageBuilder: (context, state) =>
-              defaultPageBuilder(context, state, SignInPage(signUp: true)),
+              onboardingPageBuilder(context, state, SignInPage(signUp: true)),
+          redirect: loggedInRedirect,
+        ),
+        GoRoute(
+          path: 'browser',
+          pageBuilder: (context, state) => onboardingPageBuilder(
+            context,
+            state,
+            BrowserSignInPage(args: state.extra as BrowserSignInArgs),
+          ),
           redirect: loggedInRedirect,
         ),
         GoRoute(
           path: 'login',
-          pageBuilder: (context, state) => defaultPageBuilder(
+          pageBuilder: (context, state) => onboardingPageBuilder(
             context,
             state,
-            Login(client: state.extra as Client),
+            Login(
+              client: state.extra as Client,
+              initialUsername: state.uri.queryParameters['username'],
+            ),
           ),
           redirect: loggedInRedirect,
         ),
       ],
+    ),
+    // The share sheet's window: the sheet over the app that shared.
+    GoRoute(
+      path: ShareSheet.route,
+      pageBuilder: (context, state) =>
+          noTransitionPageBuilder(context, state, const ShareSheetPage()),
     ),
     GoRoute(
       path: '/logs',
@@ -119,22 +149,27 @@ abstract class AppRoutes {
     GoRoute(
       path: '/backup',
       redirect: loggedOutRedirect,
-      pageBuilder: (context, state) => defaultPageBuilder(
+      pageBuilder: (context, state) => onboardingPageBuilder(
         context,
         state,
-        BootstrapPage(reset: state.uri.queryParameters['reset'] == 'true'),
+        BootstrapPage(
+          reset: state.uri.queryParameters['reset'] == 'true',
+          accountAdded: state.uri.queryParameters['added'] == 'true',
+        ),
       ),
     ),
     ShellRoute(
       // Never use a transition on the shell route. Changing the PageBuilder
       // here based on a MediaQuery causes the child to briefly be rendered
       // twice with the same GlobalKey, blowing up the rendering.
-      // A chat window shows its chat without the list beside it.
+      // A chat window and a chat bubble show their chat without the list
+      // beside it.
       pageBuilder: (context, state, child) => noTransitionPageBuilder(
         context,
         state,
         FluffyThemes.isColumnMode(context) &&
                 !ChatWindowScope.isChatWindow(context) &&
+                !AndroidBubble.isActive.value &&
                 state.fullPath?.startsWith('/rooms/settings') == false
             ? TwoColumnLayout(
                 mainView: ChatList(
@@ -151,12 +186,14 @@ abstract class AppRoutes {
         GoRoute(
           path: '/rooms',
           redirect: loggedOutRedirect,
-          // In a chat window this page only sits under the chat, never shown.
+          // In a chat window or bubble this page only sits under the chat,
+          // never shown.
           pageBuilder: (context, state) => defaultPageBuilder(
             context,
             state,
             FluffyThemes.isColumnMode(context) ||
-                    ChatWindowScope.isChatWindow(context)
+                    ChatWindowScope.isChatWindow(context) ||
+                    AndroidBubble.isActive.value
                 ? const EmptyPage()
                 : ChatList(
                     activeChat: _activeChat(state),
@@ -165,7 +202,13 @@ abstract class AppRoutes {
           ),
           routes: [
             GoRoute(
-              path: 'archive',
+              path: 'archived',
+              pageBuilder: (context, state) =>
+                  defaultPageBuilder(context, state, const ArchivedChats()),
+              redirect: loggedOutRedirect,
+            ),
+            GoRoute(
+              path: 'left',
               pageBuilder: (context, state) =>
                   defaultPageBuilder(context, state, const Archive()),
               routes: [
@@ -179,7 +222,6 @@ abstract class AppRoutes {
                       roomId: state.pathParameters['roomid']!,
                       eventId: state.uri.queryParameters['event'],
                       timeline: state.extra as Timeline?,
-                      action: state.uri.queryParameters['action'],
                     ),
                   ),
                   redirect: loggedOutRedirect,
@@ -198,6 +240,11 @@ abstract class AppRoutes {
                   ),
                   deeplink: state.uri.fragment,
                   startGroup: state.uri.queryParameters['group'] == '1',
+                  // What is shared from another app or forwarded, staged
+                  // in the composer.
+                  share: state.extra is SharedDraft
+                      ? state.extra as SharedDraft
+                      : null,
                 ),
               ),
               redirect: loggedOutRedirect,
@@ -291,6 +338,15 @@ abstract class AppRoutes {
                           redirect: loggedOutRedirect,
                         ),
                         GoRoute(
+                          path: 'swipe_actions',
+                          pageBuilder: (context, state) => defaultPageBuilder(
+                            context,
+                            state,
+                            const SettingsSwipeActions(),
+                          ),
+                          redirect: loggedOutRedirect,
+                        ),
+                        GoRoute(
                           path: 'matrix_features',
                           pageBuilder: (context, state) => defaultPageBuilder(
                             context,
@@ -315,40 +371,68 @@ abstract class AppRoutes {
                     GoRoute(
                       path: 'addaccount',
                       redirect: loggedOutRedirect,
-                      pageBuilder: (context, state) => defaultPageBuilder(
+                      pageBuilder: (context, state) => onboardingPageBuilder(
                         context,
                         state,
-                        const IntroPagePresenter(),
+                        SignInPage(signUp: false),
                       ),
                       routes: [
                         GoRoute(
                           path: 'sign_in',
-                          pageBuilder: (context, state) => defaultPageBuilder(
-                            context,
-                            state,
-                            SignInPage(signUp: false),
-                          ),
+                          pageBuilder: (context, state) =>
+                              onboardingPageBuilder(
+                                context,
+                                state,
+                                SignInPage(signUp: false),
+                              ),
                           redirect: loggedOutRedirect,
                         ),
                         GoRoute(
                           path: 'sign_up',
-                          pageBuilder: (context, state) => defaultPageBuilder(
-                            context,
-                            state,
-                            SignInPage(signUp: true),
-                          ),
+                          pageBuilder: (context, state) =>
+                              onboardingPageBuilder(
+                                context,
+                                state,
+                                SignInPage(signUp: true),
+                              ),
+                          redirect: loggedOutRedirect,
+                        ),
+                        GoRoute(
+                          path: 'browser',
+                          pageBuilder: (context, state) =>
+                              onboardingPageBuilder(
+                                context,
+                                state,
+                                BrowserSignInPage(
+                                  args: state.extra as BrowserSignInArgs,
+                                ),
+                              ),
                           redirect: loggedOutRedirect,
                         ),
                         GoRoute(
                           path: 'login',
-                          pageBuilder: (context, state) => defaultPageBuilder(
-                            context,
-                            state,
-                            Login(client: state.extra as Client),
-                          ),
+                          pageBuilder: (context, state) =>
+                              onboardingPageBuilder(
+                                context,
+                                state,
+                                Login(
+                                  client: state.extra as Client,
+                                  initialUsername:
+                                      state.uri.queryParameters['username'],
+                                ),
+                              ),
                           redirect: loggedOutRedirect,
                         ),
                       ],
+                    ),
+                    GoRoute(
+                      path: 'accounts',
+                      pageBuilder: (context, state) => defaultPageBuilder(
+                        context,
+                        state,
+                        const SettingsAccounts(),
+                      ),
+                      redirect: loggedOutRedirect,
                     ),
                     GoRoute(
                       path: 'homeserver',
@@ -419,27 +503,44 @@ abstract class AppRoutes {
                   key: ValueKey(state.uri),
                   roomId: '',
                   contactId: state.pathParameters['contactid'],
-                  // Items picked for this contact in the Android share sheet.
-                  shareItems: state.extra is List<ShareItem>
-                      ? state.extra as List<ShareItem>
+                  // A share picked for this contact in the Android share
+                  // sheet, staged in the composer.
+                  share: state.extra is SharedDraft
+                      ? state.extra as SharedDraft
                       : null,
                   eventId: state.uri.queryParameters['event'],
                   eventRoomId: state.uri.queryParameters['room'],
-                  action: state.uri.queryParameters['action'],
                 ),
+                handoff: true,
               ),
               redirect: loggedOutRedirect,
+              routes: [
+                GoRoute(
+                  path: 'media',
+                  pageBuilder: (context, state) => defaultPageBuilder(
+                    context,
+                    state,
+                    MediaBrowserPage(
+                      contactId: state.pathParameters['contactid'],
+                      initialKind: _mediaKindOf(state),
+                    ),
+                  ),
+                  redirect: loggedOutRedirect,
+                ),
+              ],
             ),
             GoRoute(
               path: ':roomid',
               pageBuilder: (context, state) {
                 final body = state.uri.queryParameters['body'];
-                var shareItems = state.extra is List<ShareItem>
-                    ? state.extra as List<ShareItem>
+                var share = state.extra is SharedDraft
+                    ? state.extra as SharedDraft
                     : null;
                 if (body != null && body.isNotEmpty) {
-                  shareItems ??= [];
-                  shareItems.add(TextShareItem(body));
+                  share = SharedDraft([
+                    ...?share?.items,
+                    TextShareItem(body),
+                  ], fromShareIntent: share?.fromShareIntent ?? false);
                 }
                 return defaultPageBuilder(
                   context,
@@ -447,10 +548,10 @@ abstract class AppRoutes {
                   ChatPage(
                     key: ValueKey(state.uri),
                     roomId: state.pathParameters['roomid']!,
-                    shareItems: shareItems,
+                    share: share,
                     eventId: state.uri.queryParameters['event'],
-                    action: state.uri.queryParameters['action'],
                   ),
+                  handoff: true,
                 );
               },
               redirect: (context, state) =>
@@ -466,6 +567,18 @@ abstract class AppRoutes {
                     context,
                     state,
                     ChatSearchPage(roomId: state.pathParameters['roomid']!),
+                  ),
+                  redirect: loggedOutRedirect,
+                ),
+                GoRoute(
+                  path: 'media',
+                  pageBuilder: (context, state) => defaultPageBuilder(
+                    context,
+                    state,
+                    MediaBrowserPage(
+                      roomId: state.pathParameters['roomid'],
+                      initialKind: _mediaKindOf(state),
+                    ),
                   ),
                   redirect: loggedOutRedirect,
                 ),
@@ -568,6 +681,10 @@ abstract class AppRoutes {
     ),
   ];
 
+  /// The kind the media browser opens on, from its `kind` query parameter.
+  static MediaKind? _mediaKindOf(GoRouterState state) =>
+      MediaKind.values.asNameMap()[state.uri.queryParameters['kind']];
+
   /// The chat the chat list highlights: the room shown, or a merged
   /// contact's screen.
   static String? _activeChat(GoRouterState state) {
@@ -600,13 +717,11 @@ abstract class AppRoutes {
     ).contactForRoom(roomId);
     if (contact == null) return null;
     final event = query['event'];
-    final action = query['action'];
     final clientName = query['client'];
     return Uri(
       path: '/rooms/contact/${contact.id}',
       queryParameters: {
         if (event != null) ...{'event': event, 'room': roomId},
-        'action': ?action,
         'client': ?clientName,
       },
     ).toString();
@@ -622,23 +737,52 @@ abstract class AppRoutes {
     child: child,
   );
 
-  static Page defaultPageBuilder(
+  /// The sign-in and setup steps move with the shared axis X transition;
+  /// beside the chat list on a wide window they switch without one, as
+  /// [defaultPageBuilder]'s pages do. The page is a [SharedAxisPage] in
+  /// both layouts, so a step and what it holds (the agreement to the terms
+  /// on the welcome page) stay when the window crosses the two-column
+  /// width. Where the app draws the title bar (Windows, GNOME) the bar over
+  /// it is clear (see [WindowsTitleBarSeeThrough]).
+  static Page onboardingPageBuilder(
     BuildContext context,
     GoRouterState state,
     Widget child,
-  ) {
+  ) => SharedAxisPage(
+    key: state.pageKey,
+    restorationId: state.pageKey.value,
+    instant: FluffyThemes.isColumnMode(context),
+    // Its background runs up under the app-drawn title bar.
+    child: WindowsTitleBarSeeThrough(child: child),
+  );
+
+  /// The page for [child]: without a transition beside the chat list, else
+  /// a Material page. A chat's page ([handoff]) enters at once when a peek
+  /// card grew into it, see [PageHandoff]. The page is a [HandoffPage] in
+  /// both layouts, so its route and what it holds (a chat's composer, with
+  /// a gallery pick on its way) stay when the window crosses the two-column
+  /// width, as a phone turned under the picker does.
+  static Page defaultPageBuilder(
+    BuildContext context,
+    GoRouterState state,
+    Widget child, {
+    bool handoff = false,
+  }) {
     final clientName = state.uri.queryParameters['client'];
     if (clientName != null) {
       final matrix = Matrix.of(context);
       final client = matrix.getClientByName(clientName);
       if (client != null) matrix.setActiveClient(client);
     }
-    return FluffyThemes.isColumnMode(context)
-        ? noTransitionPageBuilder(context, state, child)
-        : MaterialPage(
-            key: state.pageKey,
-            restorationId: state.pageKey.value,
-            child: child,
-          );
+    final beside = FluffyThemes.isColumnMode(context);
+    return HandoffPage(
+      key: state.pageKey,
+      restorationId: state.pageKey.value,
+      // Beside the list a page enters at once anyway, and the handoff is
+      // left for the next page.
+      enterInstantly: handoff && !beside && PageHandoff.take(),
+      beside: beside,
+      child: child,
+    );
   }
 }

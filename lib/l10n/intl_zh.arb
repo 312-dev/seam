@@ -786,7 +786,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} 邀请你使用 FluffyChat。 \n1. 安装 FluffyChat：https://fluffychat.im \n2. 注册或登录 \n3. 打开邀请链接：\n {link}",
+    "inviteText": "{username} 邀请你使用 Seam。 \n1. 安装 Seam：https://seam.312.dev \n2. 注册或登录 \n3. 打开邀请链接：\n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -933,7 +933,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat 新消息",
+    "newMessageInFluffyChat": "💬 Seam 新消息",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -968,7 +968,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "noGoogleServicesWarning": "看起来你手机上没有 Firebase Cloud Messaging。如果仍希望接收 FluffyChat 的推送通知，推荐安装 ntfy。借助 ntfy 或另一个 Unified Push 程序，你可以以一种数据安全的方式接收推送通知。你可以从 PlayStore 或 F-Droid 商店下载 ntfy。",
+    "noGoogleServicesWarning": "看起来你手机上没有 Firebase Cloud Messaging。如果仍希望接收 Seam 的推送通知，推荐安装 ntfy。借助 ntfy 或另一个 Unified Push 程序，你可以以一种数据安全的方式接收推送通知。你可以从 PlayStore 或 F-Droid 商店下载 ntfy。",
     "@noGoogleServicesWarning": {
         "type": "String",
         "placeholders": {}
@@ -1871,7 +1871,6 @@
     "fileIsTooBigForServer": "无法发送！服务器只支持最大 {max} 的文件。",
     "noOtherDevicesFound": "未找到其它设备",
     "jumpToLastReadMessage": "跳转到上次已读的消息",
-    "readUpToHere": "读到此处",
     "jump": "跳转",
     "openLinkInBrowser": "在浏览器中打开链接",
     "fileHasBeenSavedAt": "文件已保存在 {path}",
@@ -2102,7 +2101,7 @@
             }
         }
     },
-    "appLockDescription": "用 pin 码在不用 FluffyChat 时锁定它",
+    "appLockDescription": "用 pin 码在不用 Seam 时锁定它",
     "globalChatId": "全局聊天 ID",
     "accessAndVisibility": "访问和可见性",
     "accessAndVisibilityDescription": "谁可以加入此聊天以及怎样发现该聊天。",
@@ -2190,16 +2189,6 @@
     "changeTheDescriptionOfTheGroup": "更改聊天描述",
     "changeGeneralChatSettings": "更改常规聊天设置",
     "chatPermissionsDescription": "定义此聊天中哪个权限等级对特定操作是必需的。权限等级 0、50 和 100 通常代表用户、主持人和管理员，但你可以自定义任何等级。",
-    "changelog": "更新记录",
-    "updateInstalled": "🎉 已安装更新 {version} ！",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "发送被取消",
     "noChatsFoundHere": "此处尚未找到聊天。使用下方按钮 ⤵️ 开始和某人的新聊天",
     "loginWithMatrixId": "使用 Matrix-ID 登录",
@@ -2471,7 +2460,7 @@
     "advancedConfigurations": "高级配置",
     "signIn": "登录",
     "createNewAccount": "创建新账户",
-    "signUpGreeting": "FluffyChat 是去中心化的！选择您希望创建账户的服务器！",
+    "signUpGreeting": "Seam 是去中心化的！选择您希望创建账户的服务器！",
     "signInGreeting": "已经有 Matrix 账户了？欢迎回来！选择 homeserver 登录。",
     "theProcessWasCanceled": "过程被取消。",
     "join": "加入",
@@ -2590,7 +2579,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat 使用端到端加密。为了不丢失消息，请选择强密码短语来保护加密身份和加密的消息备份。",
+    "newPassphraseDescription": "Seam 使用端到端加密。为了不丢失消息，请选择强密码短语来保护加密身份和加密的消息备份。",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2756,48 +2745,10 @@
     "doubleTapToReact": "轻按两次回应",
     "doubleTapToReactDescription": "轻按消息两次进行回应而非选中文本",
     "doubleTapReaction": "轻按两次回应",
-    "sendingFilesDoNotExit": "正发送 {count} 个文件… 请不要退出！",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "正在压缩视频…",
     "shareCrashReports": "分享崩溃报告",
     "shareCrashReportsDescription": "自动与开发者分享崩溃报告？",
-    "videoCallsBetaWarning": "视频通话是测试功能。可能有故障或意外行为。我们可以聆听您的反馈。",
-    "countActiveCallMembers": "{count} 名活跃通话成员",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "进入通话",
-    "noDevicesFound": "未找到设备",
-    "incomingCall": "来电",
-    "waitingForParticipant": "等待参与者…",
     "decline": "拒绝",
-    "videoCall": "视频通话",
-    "voiceCall": "音频通话",
-    "missedCall": "未接电话",
-    "callBack": "回呼",
-    "hangUp": "挂断",
-    "startCall": "开始通话",
-    "selectCamera": "选择相机",
-    "selectMicrophone": "选择麦克风",
-    "selectSpeaker": "选择扬声器",
-    "toggleMicrophone": "切换麦克风状态",
-    "toggleCamera": "切换相机状态",
-    "startScreensharing": "开始屏幕分享",
-    "stopScreensharing": "停止屏幕分享",
-    "raiseHand": "举手",
-    "stopRaiseHand": "停止举手",
-    "preferSpeaker": "偏好扬声器",
     "unexpectedErrorOccurded": "不幸发生了意外错误：{msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2860,6 +2811,17 @@
                 "type": "String"
             },
             "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
                 "type": "String"
             }
         }

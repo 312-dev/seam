@@ -814,7 +814,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} heeft je uitgenodigd voor FluffyChat.\n1. Bezoek https://fluffychat.im en installeer de app\n2. Registreer of log in\n3. Open deze uitnodigingslink:\n{link}",
+    "inviteText": "{username} heeft je uitgenodigd voor Seam.\n1. Bezoek https://seam.312.dev en installeer de app\n2. Registreer of log in\n3. Open deze uitnodigingslink:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -971,7 +971,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nieuw bericht in FluffyChat",
+    "newMessageInFluffyChat": "💬 Nieuw bericht in Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1880,7 +1880,6 @@
         }
     },
     "jumpToLastReadMessage": "Spring naar het laatst gelezen bericht",
-    "readUpToHere": "Lees tot hier",
     "jump": "Spring",
     "openLinkInBrowser": "Link in browser openen",
     "notAnImage": "Geen afbeeldingsbestand.",
@@ -2225,16 +2224,6 @@
     },
     "contactServerSecurity": "Contact opnemen met serverbeveiliger",
     "newChatRequest": "📩 Nieuw chat verzoek",
-    "updateInstalled": "🎉 Update {version} geïnstalleerd!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Wijzigingengeschiedenis",
     "loginWithMatrixId": "Inloggen met Matrix-ID",
     "calculatingFileSize": "Bestandsgrootte berekenen...",
     "version": "Versie",
@@ -2470,7 +2459,7 @@
     "advancedConfigurations": "Geavanceerde configuraties",
     "signIn": "Log in",
     "createNewAccount": "Registreer nieuw account",
-    "signUpGreeting": "FluffyChat is decentraal! Kies een server waar je wil voor jouw account en laten we gaan!",
+    "signUpGreeting": "Seam is decentraal! Kies een server waar je wil voor jouw account en laten we gaan!",
     "signInGreeting": "Heb je al een Matrix account? Welkom terug! Kies jouw server en log in.",
     "theProcessWasCanceled": "Het proces is geannuleerd.",
     "join": "Deelnemen",
@@ -2591,7 +2580,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat gebruikt eind-tot-eind versleuteling. Om je berichten niet te verliezen, kies alsjeblieft een sterke wachtwoordzin. Hiermee beveilig je je crypto-identiteit en je versleutelde berichten back-up.",
+    "newPassphraseDescription": "Seam gebruikt eind-tot-eind versleuteling. Om je berichten niet te verliezen, kies alsjeblieft een sterke wachtwoordzin. Hiermee beveilig je je crypto-identiteit en je versleutelde berichten back-up.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2757,51 +2746,13 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "{count} bestanden sturen... Even geduld ajb!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Video comprimeren...",
     "doubleTapToReact": "Dubbele tik om te reageren",
     "doubleTapToReactDescription": "Dubbele tik op een bericht om te reageren of tekst te selecteren",
     "doubleTapReaction": "Dubbele tik reactie",
     "shareCrashReports": "Foutmeldingen delen",
     "shareCrashReportsDescription": "Automatisch foutmeldingen delen met de ontwikkelaars?",
-    "countActiveCallMembers": "{count} actieve oproep deelnemers",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "Oproep opnemen",
-    "videoCallsBetaWarning": "Video oproepen zijn een beta functie. Er zijn mogelijk fouten of onverwachte reacties. We horen graag je feedback.",
-    "noDevicesFound": "Geen apparaten gevonden",
-    "incomingCall": "Inkomende oproep",
-    "videoCall": "Video oproepen",
-    "voiceCall": "Spraakoproep",
-    "missedCall": "Oproep gemist",
-    "callBack": "Terugbellen",
-    "hangUp": "Ophangen",
-    "waitingForParticipant": "Wachten op deelnemer...",
     "decline": "Weigeren",
-    "startCall": "Start een oproep",
-    "selectCamera": "Camera selecteren",
-    "selectMicrophone": "Microfoon selecteren",
-    "selectSpeaker": "Speaker selecteren",
-    "toggleMicrophone": "Microfoon aan/uit",
-    "toggleCamera": "Camera aan/uit",
-    "startScreensharing": "Schermdelen starten",
-    "stopScreensharing": "Schermdelen stoppen",
-    "raiseHand": "Hand opsteken",
-    "stopRaiseHand": "Hand omlaag",
-    "preferSpeaker": "Voorkeur aan speaker",
     "unexpectedErrorOccurded": "Helaas is er een onverwachte fout opgetreden: {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2836,5 +2787,42 @@
         }
     },
     "download": "Downloaden",
-    "sharedLocation": "Gedeelde locatie"
+    "sharedLocation": "Gedeelde locatie",
+    "pasteImage": "Afbeelding plakken",
+    "noImageInClipboard": "Geen afbeelding op het klembord",
+    "doYouAlsoWantToBlock": "Wil je deze persoon ook blokkeren?",
+    "declineAndBlock": "Afwijzen en blokkeren",
+    "senderHasInvitedYouToTheChat": "{sender} heeft je uitgenodigd voor de chat '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheChat": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderHasInvitedYouToTheSpace": "{sender} heeft je uitgenodigd voor de space '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheSpace": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
+                "type": "String"
+            }
+        }
+    }
 }

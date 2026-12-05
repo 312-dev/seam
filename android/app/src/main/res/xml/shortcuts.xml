@@ -5,7 +5,7 @@
 <!-- Direct Share: conversation shortcuts in this category show up as
      targets in the Android share sheet. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <share-target android:targetClass="chat.fluffy.fluffychat.MainActivity">
+    <share-target android:targetClass="chat.fluffy.fluffychat.ShareSheetActivity">
         <data android:mimeType="text/*" />
         <data android:mimeType="image/*" />
         <data android:mimeType="video/*" />

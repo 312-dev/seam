@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen before Android 12, and the window behind the system
+     splash screen from Android 12 on: the Seam mark on Seam Cobalt, at the
+     size and place the start screen's stitch loader takes over with
+     (192 dp, centred). The mark is a vector drawable, so it is sharp at
+     every density. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <bitmap android:gravity="fill" android:src="@drawable/background"/>
-    </item>
-    <item>
-        <bitmap android:gravity="center" android:src="@drawable/splash"/>
-    </item>
+    <item android:drawable="@color/seam_cobalt" />
+    <item
+        android:drawable="@drawable/seam_splash_mark"
+        android:gravity="center" />
 </layer-list>

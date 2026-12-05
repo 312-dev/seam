@@ -8,11 +8,15 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat/events/message_detections.dart';
 import 'package:fluffychat/utils/code_highlight_theme.dart';
+import 'package:fluffychat/utils/data_detectors/detection.dart';
 import 'package:fluffychat/utils/event_checkbox_extension.dart';
-import 'package:fluffychat/widgets/avatar.dart';
+import 'package:fluffychat/utils/mention_brackets.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:highlight/highlight.dart' show highlight;
 import 'package:html/dom.dart' as dom;
@@ -32,6 +36,10 @@ class HtmlMessage extends StatefulWidget {
   final String? eventId;
   final Set<Event>? checkboxCheckedEvents;
 
+  /// Whether the message is someone else's, where a mention of the user is
+  /// drawn in the accent colour.
+  final bool incoming;
+
   const HtmlMessage({
     super.key,
     required this.html,
@@ -42,7 +50,12 @@ class HtmlMessage extends StatefulWidget {
     required this.onOpen,
     this.eventId,
     this.checkboxCheckedEvents,
+    this.incoming = false,
   });
+
+  /// The text's line height, as a multiple of its font size: 1.5 gives a
+  /// 24dp line at the default size of 16.
+  static const double lineHeight = 1.5;
 
   /// Keep in sync with: https://spec.matrix.org/latest/client-server-api/#mroommessage-msgtypes
   static const Set<String> allowedHtmlTags = {
@@ -170,14 +183,99 @@ class _HtmlMessageState extends State<HtmlMessage> {
   Widget? _built;
   _HtmlInputs? _builtFor;
 
-  /// Mentioned user and room ids, recorded while rendering, whose pills
-  /// show names and avatars read from memory at render time.
+  /// Mentioned user and room ids, recorded while rendering, whose mentions
+  /// show names read from memory at render time.
   List<String> _pillIds = const [];
   List<Object?> _pillValues = const [];
 
   /// Whether the HTML has task list checkboxes, whose state depends on
   /// [HtmlMessage.checkboxCheckedEvents] and the user's power level.
   bool _hasCheckboxes = false;
+
+  /// The message's data detections, from the [DetectionScope] around it.
+  DetectionScope? _scope;
+
+  /// Hands out the message's detections to its text runs while rendering.
+  _DetectionMatcher? _matcher;
+
+  /// How deep rendering is inside a link, where nothing is detected.
+  int _inLink = 0;
+
+  /// The tap handlers of the rendered detections, disposed when the text is
+  /// rendered again.
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    super.dispose();
+  }
+
+  /// [text] as linkified runs, with the stretches the matcher finds in it
+  /// underlined in the text colour and tappable.
+  InlineSpan _detectedText(String text, BuildContext context) {
+    final matcher = _matcher;
+    final runs = matcher == null || _inLink > 0
+        ? [(text, null)]
+        : matcher.split(text);
+    if (runs.length == 1 && runs.single.$2 == null) {
+      return LinkifySpan(
+        text: text,
+        options: const LinkifyOptions(humanize: false),
+        linkStyle: linkStyle,
+        onOpen: onOpen,
+      );
+    }
+    return TextSpan(
+      children: [
+        for (final (run, detection) in runs)
+          if (detection == null)
+            LinkifySpan(
+              text: run,
+              options: const LinkifyOptions(humanize: false),
+              linkStyle: linkStyle,
+              onOpen: onOpen,
+            )
+          else
+            TextSpan(
+              text: run,
+              style: TextStyle(
+                decoration: TextDecoration.underline,
+                decorationColor: textColor,
+                backgroundColor: identical(_scope?.pressed, detection)
+                    ? textColor.withAlpha(46)
+                    : null,
+              ),
+              recognizer: _recognizerFor(detection, context),
+            ),
+      ],
+    );
+  }
+
+  TapGestureRecognizer? _recognizerFor(
+    Detection detection,
+    BuildContext context,
+  ) {
+    if (_scope?.onTap == null) return null;
+    void open(Offset global) {
+      final onTap = _scope?.onTap;
+      if (onTap == null || !context.mounted) return;
+      onTap(
+        detection,
+        detectionSpanRect(context, detection, global) ??
+            Rect.fromCenter(center: global, width: 1, height: 1),
+      );
+    }
+
+    final recognizer = TapGestureRecognizer()
+      ..onTapUp = ((details) => open(details.globalPosition))
+      // A right click on a desktop opens the same menu.
+      ..onSecondaryTapUp = ((details) => open(details.globalPosition));
+    _recognizers.add(recognizer);
+    return recognizer;
+  }
 
   /// Adding line breaks before block elements.
   List<InlineSpan> _renderWithLineBreaks(
@@ -238,12 +336,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
       // Single linebreak nodes between Elements are ignored:
       if (text == '\n') text = '';
 
-      return LinkifySpan(
-        text: text,
-        options: const LinkifyOptions(humanize: false),
-        linkStyle: linkStyle,
-        onOpen: onOpen,
-      );
+      return _detectedText(text, context);
     }
 
     switch (node.localName) {
@@ -256,18 +349,36 @@ class _HtmlMessageState extends State<HtmlMessage> {
             ?.parseIdentifierIntoParts()
             ?.primaryIdentifier;
         if (matrixId != null) {
+          // A mention reads as the link text as written, unless that is
+          // empty or a bare ID, without its "@" and without the brackets of
+          // a mention written "@[Name]" (see unbracketMentions).
+          final linkText = node.text.trim();
+          String label(String fallback) =>
+              linkText.isEmpty ||
+                  linkText.isValidMatrixIdStrict() ||
+                  '@$linkText'.isValidMatrixIdStrict() && linkText.contains(':')
+              ? fallback
+              : unbracketMentions(
+                  linkText,
+                  (_) => true,
+                ).replaceFirst(RegExp('^@'), '');
           if (matrixId.sigil == '@') {
             _pillIds.add(matrixId);
             final user = room.unsafeGetUserFromMemoryOrFallback(matrixId);
+            final fullName = user.calcDisplayname();
+            // A mention of the user stands out on someone else's bubble.
+            final you = matrixId == room.client.userID && widget.incoming;
             return WidgetSpan(
-              child: MatrixPill(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: MentionName(
                 key: Key('user_pill_$matrixId'),
-                name: user.calcDisplayname(),
-                avatar: user.avatarUrl,
+                name: label(fullName),
+                fullName: fullName,
                 uri: href,
                 outerContext: context,
                 fontSize: fontSize,
-                color: linkStyle.color,
+                color: you ? Theme.of(context).colorScheme.primary : textColor,
               ),
             );
           }
@@ -276,18 +387,33 @@ class _HtmlMessageState extends State<HtmlMessage> {
             final room = matrixId.sigil == '!'
                 ? this.room.client.getRoomById(matrixId)
                 : this.room.client.getRoomByAlias(matrixId);
+            final shown = linkText.isEmpty || linkText == matrixId
+                ? room?.chatDisplayname() ?? matrixId
+                : linkText;
             return WidgetSpan(
-              child: MatrixPill(
-                name: room?.getLocalizedDisplayname() ?? matrixId,
-                avatar: room?.avatar,
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: MentionName(
+                key: Key('room_pill_$matrixId'),
+                name: shown.startsWith('#') || shown.startsWith('!')
+                    ? shown
+                    : '#$shown',
+                fullName: room?.chatDisplayname() ?? shown,
                 uri: href,
                 outerContext: context,
                 fontSize: fontSize,
-                color: linkStyle.color,
+                color: textColor,
               ),
             );
           }
         }
+        _inLink++;
+        final linkText = _renderWithLineBreaks(
+          node.nodes,
+          context,
+          depth: depth,
+        );
+        _inLink--;
         return WidgetSpan(
           child: Tooltip(
             message: href,
@@ -295,14 +421,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
               splashColor: Colors.transparent,
               onTap: () => UrlLauncher(context, href, node.text).launchUrl(),
               child: Text.rich(
-                TextSpan(
-                  children: _renderWithLineBreaks(
-                    node.nodes,
-                    context,
-                    depth: depth,
-                  ),
-                  style: linkStyle,
-                ),
+                TextSpan(children: linkText, style: linkStyle),
                 style: const TextStyle(height: 1.25),
               ),
             ),
@@ -625,7 +744,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
           style: switch (node.localName) {
             'body' => TextStyle(fontSize: fontSize, color: textColor),
             'a' => linkStyle,
-            'strong' => const TextStyle(fontWeight: FontWeight.bold),
+            'strong' || 'b' => const TextStyle(fontWeight: FontWeight.bold),
             'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
             'del' || 's' || 'strikethrough' => const TextStyle(
               decoration: TextDecoration.lineThrough,
@@ -655,9 +774,9 @@ class _HtmlMessageState extends State<HtmlMessage> {
     }
   }
 
-  /// What the rendered pills showed for each id in [ids]. Member state
+  /// What the rendered mentions showed for each id in [ids]. Member state
   /// events are replaced, not mutated, when a member changes, so identity is
-  /// enough to notice a new name or avatar without side effects.
+  /// enough to notice a new name without side effects.
   List<Object?> _readPillValues(List<String> ids) => [
     for (final id in ids)
       if (id.startsWith('@'))
@@ -666,11 +785,8 @@ class _HtmlMessageState extends State<HtmlMessage> {
         ...switch (id.startsWith('!')
             ? room.client.getRoomById(id)
             : room.client.getRoomByAlias(id)) {
-          null => const [null, null],
-          final pillRoom => [
-            pillRoom.getLocalizedDisplayname(),
-            pillRoom.avatar,
-          ],
+          null => const [null],
+          final pillRoom => [pillRoom.chatDisplayname()],
         },
   ];
 
@@ -689,10 +805,14 @@ class _HtmlMessageState extends State<HtmlMessage> {
           ]
         : const [],
     canSendMessages: _hasCheckboxes && widget.room.canSendDefaultMessages,
+    detections: _scope?.detections,
+    detectionsTappable: _scope?.onTap != null,
+    pressed: _scope?.pressed,
   );
 
   @override
   Widget build(BuildContext context) {
+    _scope = DetectionScope.maybeOf(context, widget.eventId);
     final built = _built;
     if (built != null &&
         _builtFor == _currentInputs() &&
@@ -704,7 +824,17 @@ class _HtmlMessageState extends State<HtmlMessage> {
 
     _pillIds = [];
     _hasCheckboxes = false;
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+    final detections = _scope?.detections;
+    _matcher = detections == null || detections.isEmpty
+        ? null
+        : _DetectionMatcher(detections);
+    _inLink = 0;
     final result = _build(context);
+    _matcher = null;
     _pillValues = _readPillValues(_pillIds);
     _built = result;
     // Taken after rendering, once it is known whether the message has
@@ -722,8 +852,11 @@ class _HtmlMessageState extends State<HtmlMessage> {
     final configuredMaxLines = AppSettings.messagePreviewMaxLines.value;
     final maxLines = configuredMaxLines <= 0 ? null : configuredMaxLines;
     final span = _renderHtml(element, context);
-    // 1.5 gives a 24 line at the default size of 16.
-    final style = TextStyle(fontSize: fontSize, color: textColor, height: 1.5);
+    final style = TextStyle(
+      fontSize: fontSize,
+      color: textColor,
+      height: HtmlMessage.lineHeight,
+    );
 
     if (maxLines == null) {
       return Text.rich(
@@ -758,8 +891,7 @@ class _HtmlMessageState extends State<HtmlMessage> {
   }
 }
 
-/// Compares member state events by identity and room names and avatars by
-/// value.
+/// Compares member state events by identity and room names by value.
 class _PillValueEquality implements Equality<Object?> {
   const _PillValueEquality();
 
@@ -774,7 +906,7 @@ class _PillValueEquality implements Equality<Object?> {
   bool isValidKey(Object? o) => true;
 }
 
-/// Everything besides pills that the rendered message depends on.
+/// Everything besides mentions that the rendered message depends on.
 class _HtmlInputs {
   final String html;
   final Room room;
@@ -785,6 +917,9 @@ class _HtmlInputs {
   final int maxLinesSetting;
   final List<(String, String, int?)> checkboxes;
   final bool canSendMessages;
+  final List<Detection>? detections;
+  final bool detectionsTappable;
+  final Detection? pressed;
 
   const _HtmlInputs({
     required this.html,
@@ -796,6 +931,9 @@ class _HtmlInputs {
     required this.maxLinesSetting,
     required this.checkboxes,
     required this.canSendMessages,
+    required this.detections,
+    required this.detectionsTappable,
+    required this.pressed,
   });
 
   @override
@@ -809,6 +947,9 @@ class _HtmlInputs {
       other.eventId == eventId &&
       other.maxLinesSetting == maxLinesSetting &&
       other.canSendMessages == canSendMessages &&
+      identical(other.detections, detections) &&
+      other.detectionsTappable == detectionsTappable &&
+      identical(other.pressed, pressed) &&
       const ListEquality<(String, String, int?)>().equals(
         other.checkboxes,
         checkboxes,
@@ -874,53 +1015,56 @@ class _CollapsibleTextState extends State<_CollapsibleText> {
   }
 }
 
-class MatrixPill extends StatelessWidget {
+/// A mention in a message: the name of the person or room it mentions, in
+/// bold, in [color] and the size of the text around it, with no "@" (a
+/// room's with its "#"). A tap opens whom or what it mentions; a pointer over
+/// it shows the click cursor, and a screen reader reads it as a button named
+/// [fullName].
+class MentionName extends StatelessWidget {
+  /// The name as the message shows it.
   final String name;
-  final BuildContext outerContext;
-  final Uri? avatar;
-  final String uri;
-  final double? fontSize;
-  final Color? color;
 
-  const MatrixPill({
+  /// The person's or room's whole name, for screen readers.
+  final String fullName;
+
+  final String uri;
+  final BuildContext outerContext;
+  final double fontSize;
+  final Color color;
+
+  const MentionName({
     super.key,
     required this.name,
-    required this.outerContext,
-    this.avatar,
+    required this.fullName,
     required this.uri,
+    required this.outerContext,
     required this.fontSize,
     required this.color,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      splashColor: Colors.transparent,
-      onTap: UrlLauncher(outerContext, uri).launchUrl,
-      child: Text.rich(
-        TextSpan(
-          children: [
-            WidgetSpan(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(end: 4.0),
-                child: Avatar(mxContent: avatar, name: name, size: 16),
-              ),
-            ),
-            TextSpan(
-              text: name,
-              style: TextStyle(
-                color: color,
-                decorationColor: color,
-                decoration: TextDecoration.underline,
-                fontSize: fontSize,
-                height: 1.25,
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: fullName,
+    excludeSemantics: true,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: UrlLauncher(outerContext, uri).launchUrl,
+        child: Text(
+          name,
+          key: const ValueKey('mention_label'),
+          style: TextStyle(
+            color: color,
+            fontSize: fontSize,
+            // As bold text in a bubble is.
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 extension on String {
@@ -935,4 +1079,78 @@ extension on String {
 
 extension on dom.Element {
   dom.Element get rootElement => parent?.rootElement ?? this;
+}
+
+/// Hands out a message's data detections to its runs of text in reading
+/// order. A detection written over several lines, such as an address, is
+/// looked for line by line, since each line is its own run.
+///
+/// The detections were found in the message's plain body, while the runs
+/// come from its rendered HTML, which can differ (a reply quote, markup).
+/// A line not found in one run is looked for in the next; one never found
+/// is passed over once a later detection turns up first.
+class _DetectionMatcher {
+  _DetectionMatcher(List<Detection> detections)
+    : _pieces = [
+        for (final detection in detections)
+          for (final piece in detection.pieces) (detection, piece),
+      ];
+
+  final List<(Detection, String)> _pieces;
+  int _next = 0;
+
+  /// How many lines ahead a missing one may be passed over for.
+  static const _lookahead = 3;
+
+  /// [text] cut into runs, each with the detection it belongs to or null.
+  List<(String, Detection?)> split(String text) {
+    final runs = <(String, Detection?)>[];
+    var cursor = 0;
+    while (_next < _pieces.length) {
+      var found = -1;
+      var index = -1;
+      for (var k = _next; k < _pieces.length && k <= _next + _lookahead; k++) {
+        final at = _find(text, _pieces[k].$2, cursor);
+        if (at >= 0 && (found < 0 || at < found)) {
+          found = at;
+          index = k;
+        }
+        if (k == _next && at >= 0) break;
+      }
+      if (found < 0) break;
+      final (detection, piece) = _pieces[index];
+      if (found > cursor) runs.add((text.substring(cursor, found), null));
+      runs.add((piece, detection));
+      cursor = found + piece.length;
+      _next = index + 1;
+    }
+    if (cursor < text.length) runs.add((text.substring(cursor), null));
+    return runs;
+  }
+
+  /// Where [piece] is in [text] from [from], outside any link or email
+  /// address the run's linkifier will turn into a link.
+  static int _find(String text, String piece, int from) {
+    var at = text.indexOf(piece, from);
+    while (at >= 0) {
+      var start = at;
+      while (start > 0 && !_space.hasMatch(text[start - 1])) {
+        start--;
+      }
+      var end = at + piece.length;
+      while (end < text.length && !_space.hasMatch(text[end])) {
+        end++;
+      }
+      final word = text.substring(start, end);
+      if (!word.contains('://') &&
+          !word.contains('www.') &&
+          !word.contains('@')) {
+        return at;
+      }
+      at = text.indexOf(piece, at + 1);
+    }
+    return -1;
+  }
+
+  static final _space = RegExp(r'\s');
 }

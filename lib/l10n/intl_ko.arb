@@ -1057,7 +1057,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 FluffyChat에서 새로운 메시지",
+    "newMessageInFluffyChat": "💬 Seam에서 새로운 메시지",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1273,7 +1273,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "noGoogleServicesWarning": "이 휴대폰에 Firebase Cloud Messaging 서비스가 없는 것 같습니다. FluffyChat에서 푸시 알림을 받으려면 ntfy 사용을 추천합니다. ntfy 혹은 다른 푸시 알림 제공자를 사용하면 알림을 보안적인 방법으로 받을 수 있습니다. ntfy는 PlayStore와 F-Droid에서 설치 가능합니다.",
+    "noGoogleServicesWarning": "이 휴대폰에 Firebase Cloud Messaging 서비스가 없는 것 같습니다. Seam에서 푸시 알림을 받으려면 ntfy 사용을 추천합니다. ntfy 혹은 다른 푸시 알림 제공자를 사용하면 알림을 보안적인 방법으로 받을 수 있습니다. ntfy는 PlayStore와 F-Droid에서 설치 가능합니다.",
     "@noGoogleServicesWarning": {
         "type": "String",
         "placeholders": {}
@@ -1488,7 +1488,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username}님이 당신을 FluffyChat에 초대했습니다.\n1. FluffyChat 설치: https://fluffychat.im \n2. 가입하거나 로그인 \n3. 초대 링크 열기: \n {link}",
+    "inviteText": "{username}님이 당신을 Seam에 초대했습니다.\n1. Seam 설치: https://seam.312.dev \n2. 가입하거나 로그인 \n3. 초대 링크 열기: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -1825,7 +1825,6 @@
         }
     },
     "fileIsTooBigForServer": "전송에 실패했습니다. 서버는 {max}가 넘는 파일을 지원하지 않습니다.",
-    "readUpToHere": "여기까지 읽음",
     "optionalRedactReason": "(선택) 이 메시지를 편집하는 이유...",
     "archiveRoomDescription": "채팅이 보관함으로 이동합니다. 다른 유저들은 당신이 떠난다는것을 볼 수 있습니다.",
     "exportEmotePack": ".zip 파일로 이모트 내보내기",
@@ -2217,16 +2216,6 @@
     "loginWithMatrixId": "Matrix-ID로 로그인",
     "doesNotSeemToBeAValidHomeserver": "호환되는 홈서버가 아닌 것 같습니다. URL을 올바르게 입력됐나요?",
     "continueText": "계속하기",
-    "updateInstalled": "🎉 {version} 업데이트가 설치되었습니다!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "변경 기록",
     "blur": "블러:",
     "sendImages": "이미지 {count}개 보내기",
     "@sendImages": {

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fluffychat/utils/client_download_content_extension.dart';
+import 'package:fluffychat/utils/merged_contacts/person_photo.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as path;
 
@@ -33,9 +34,46 @@ extension NotificationAvatarExtension on Client {
     }
   }
 
+  /// The picture [tryDownloadNotificationAvatar] gives for [avatar], from
+  /// the cache alone: null when it was never downloaded.
+  Future<Uint8List?> cachedNotificationAvatar(Uri? avatar) async {
+    if (avatar == null || homeserver == null) return null;
+    try {
+      return await database.getFile(
+        mxcCacheKey(
+          avatar,
+          thumbnailMethod: ThumbnailMethod.crop,
+          width: notificationAvatarDimension,
+          height: notificationAvatarDimension,
+          animated: false,
+          isThumbnail: true,
+        ),
+      );
+    } catch (e, s) {
+      Logs().w('Unable to read a cached avatar picture', e, s);
+      return null;
+    }
+  }
+
   /// Keep in sync with `createAttachment()` in iOS Notification Extension
   /// This loads the avatar for a room and also stores it in a temporary
   /// directory so the Notification Service Extension can access it later.
+  /// The picture of [room]'s person (see [personPictureBytes]), or of the
+  /// group, as a file for an iOS notification's attachment. Null when there
+  /// is none.
+  Future<String?> getIosNotificationPicture(Room room) async {
+    final bytes = await personPictureBytes(room, tryDownloadNotificationAvatar);
+    if (bytes == null) return null;
+    final directory = await getFileStorageLocation();
+    if (directory == null) return null;
+    final name = room.id.hashCode.toUnsigned(32);
+    final file = File(
+      path.join(directory.path, 'notification_person_$name.jpg'),
+    );
+    await file.writeAsBytes(bytes);
+    return file.path;
+  }
+
   Future<String?> getIosNotificationAvatar(Uri? roomAvatar) async {
     if (roomAvatar == null) return null;
 

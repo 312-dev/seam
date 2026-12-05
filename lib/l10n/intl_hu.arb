@@ -569,7 +569,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} meghívta a FluffyChat-be.\n1. Keresse fel a fluffychat.im oldalt, és telepítse az alkalmazást \n2. Regisztráljon vagy jelentkezzen be \n3. Nyissa meg a meghívó linket: \n {link}",
+    "inviteText": "{username} meghívta a Seam-be.\n1. Keresse fel a seam.312.dev oldalt, és telepítse az alkalmazást \n2. Regisztráljon vagy jelentkezzen be \n3. Nyissa meg a meghívó linket: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -706,7 +706,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Új FluffyChat üzenet",
+    "newMessageInFluffyChat": "💬 Új Seam üzenet",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1773,7 +1773,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "readUpToHere": "Olvasás idáig",
     "optionalRedactReason": "(Választható) A szerkesztés oka...",
     "sendAsText": "Küldés szövegként",
     "@sendAsText": {
@@ -2158,16 +2157,6 @@
         }
     },
     "changeGeneralChatSettings": "Általános csevegés beállítások módosítása",
-    "updateInstalled": "🎉 {version} verziójú frissítés telepítve!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Változásnapló",
     "sendCanceled": "Küldés visszavonva",
     "noChatsFoundHere": "Itt még nem található csevegés. Kezdjen egy új csevegést valakivel a lenti gomb segítéségvel. ⤵️",
     "goToSpace": "Ugrás a {space} térre",

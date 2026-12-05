@@ -3,6 +3,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// Its goldens come from the Linux CI (flutter_update.yaml) and its setup builds
+// vodozemac with scripts/prepare_vodozemac.sh, so it runs on Linux only.
+@TestOn('linux')
+library;
+
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/widgets/fluffy_chat_app.dart';
 import 'package:flutter_test/flutter_test.dart';

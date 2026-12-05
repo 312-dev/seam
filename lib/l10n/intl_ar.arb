@@ -540,7 +540,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "دعاك {username} إلى FluffyChat.\n1. قم بزيارة موقع fluffychat.im وقم بتثبيت التطبيق\n2. قم بإنشاءحساب أو تسجيل الدخول\n3. افتح رابط الدعوة:\n {link}",
+    "inviteText": "دعاك {username} إلى Seam.\n1. قم بزيارة موقع seam.312.dev وقم بتثبيت التطبيق\n2. قم بإنشاءحساب أو تسجيل الدخول\n3. افتح رابط الدعوة:\n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -672,7 +672,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 رسالة جديدة في FluffyChat",
+    "newMessageInFluffyChat": "💬 رسالة جديدة في Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1876,7 +1876,6 @@
     "noOtherDevicesFound": "لم يتم العثور على أجهزة أخرى",
     "fileIsTooBigForServer": "تعذر الإرسال! لا يدعم الخادم سوى المرفقات التي تصل إلى {max}.",
     "jumpToLastReadMessage": "الانتقال إلى آخر رسالة مقروءة",
-    "readUpToHere": "اقرأ حتى هنا",
     "importNow": "استيراد الآن",
     "importEmojis": "استيراد الرموز التعبيرية",
     "exportEmotePack": "تصدير حزمة الرموز التعبيرية بتنسيق zip",
@@ -2181,16 +2180,6 @@
     "sendRoomNotifications": "إرسال إشعارات @room",
     "changeTheDescriptionOfTheGroup": "تغيير وصف الدردشة",
     "chatPermissionsDescription": "‪حدد مستوى الصلاحية الضروري لإجراءات معينة في هذه الدردشة. عادة ما تمثل مستويات الصلاحية 0 و 50 و 100 المستخدمين والمشرفين ولكن أي تدرج ممكن.",
-    "changelog": "سجل التغييرات",
-    "updateInstalled": "تم تثبيت🎉 تحديث {version}!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "sendCanceled": "تم إلغاء الإرسال",
     "noChatsFoundHere": "لم يتم العثور على دردشات هنا حتى الآن. ابدأ محادثة جديدة مع شخص ما باستخدام الزر أدناه. ⤵️",
     "loginWithMatrixId": "تسجيل الدخول باستخدام معرف ماتريكس",
@@ -2449,7 +2438,7 @@
     "advancedConfigurations": "التكويناتالمتقدمة",
     "signIn": "تسجيل الدخول",
     "createNewAccount": "إنشاء حساب جديد",
-    "signUpGreeting": "FluffyChat لا مركزي! اختر الخادم الذي تريد إنشاء حسابك عليه ولنبدأ!",
+    "signUpGreeting": "Seam لا مركزي! اختر الخادم الذي تريد إنشاء حسابك عليه ولنبدأ!",
     "signInGreeting": "هل لديك حساب بالفعل في ماتريكس؟ أهلاً بك مجدداً! اختر خادمك المنزلي وسجّل الدخول.",
     "theProcessWasCanceled": "تم إلغاء العملية.",
     "join": "انضمام",
@@ -2552,7 +2541,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "يستخدم تطبيق FluffyChat التشفير التام بين الطرفين. ولضمان عدم فقدان رسائلك، يُرجى اختيار عبارة مرور قوية لحماية هويتك الرقمية ونسخة احتياطية من رسائلك المشفرة.",
+    "newPassphraseDescription": "يستخدم تطبيق Seam التشفير التام بين الطرفين. ولضمان عدم فقدان رسائلك، يُرجى اختيار عبارة مرور قوية لحماية هويتك الرقمية ونسخة احتياطية من رسائلك المشفرة.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2720,15 +2709,6 @@
         "placeholders": {}
     },
     "download": "تحميل",
-    "sendingFilesDoNotExit": "جاري إرسال {count} من الملفات... يُرجى عدم الخروج!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "جاري ضغط الفيديو...",
     "updateAvailable": "التحديث {version} متاح",
     "@updateAvailable": {
@@ -2742,23 +2722,33 @@
     "loadingMessages": "جاري تحميل الرسائل...",
     "buildDoesNotSupportFirebase": "هذا الإصدار لا يدعم خدمة firebase cloud messaging.",
     "unableToRegisterDeviceForFirebase": "يتعذر تسجيل الجهاز في خدمة firebase cloud messaging.",
-    "missedCall": "مكالمة فائتة",
-    "hangUp": "إنهاء المكالمة",
-    "waitingForParticipant": "في انتظار المشارك...",
     "decline": "رفض",
-    "startCall": "بدء المكالمة",
-    "selectCamera": "إختيار الكاميرا",
-    "selectMicrophone": "إختيار الميكروفون",
-    "incomingCall": "مكالمة واردة",
     "shareCrashReports": "مشاركة تقارير الأعطال",
     "shareCrashReportsDescription": "مشاركة تقارير الأعطال تلقائيًا مع المطورين؟",
-    "countActiveCallMembers": "‏{count} أعضاء نشطون في المكالمة",
-    "@countActiveCallMembers": {
+    "countVotes": "{count, plural, =1{صوت واحد} other{{count} أصوات}}",
+    "@countVotes": {
+        "type": "int",
         "placeholders": {
             "count": {
                 "type": "int"
             }
         }
     },
-    "toggleMicrophone": "تشغيل/إيقاف الميكروفون"
+    "countReplies": "{count, plural, =1{رد واحد} other{{count} ردود}}",
+    "@countReplies": {
+        "type": "int",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "forwardCountMessages": "إعادة توجيه {count, plural, =1{رسالة واحدة} other{{count} رسالة}}؟",
+    "@forwardCountMessages": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    }
 }

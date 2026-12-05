@@ -33,12 +33,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2019-Present Christian Kußowski"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The interface and notification sounds are original works made for Seam.
 [[annotations]]
 path = [
     "assets/sounds/**"
 ]
-SPDX-FileCopyrightText = "Pixabay"
-SPDX-License-Identifier = "CC-BY-4.0"
+SPDX-FileCopyrightText = "2026-Present Grayson Adams"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
 path = [
@@ -59,25 +60,12 @@ SPDX-License-Identifier = "Apache-2.0"
 # App Logo
 [[annotations]]
 path = [
-    "assets/logo/*/logo**",
-    "ios/Runner/Assets.xcassets/AppIcon.appiconset/**",
-    "macos/Runner/Assets.xcassets/AppIcon.appiconset/**",
     "web/splash/**",
     "snap/gui/*.png",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2017-Present Fabiyamada"
 SPDX-License-Identifier = "CC-BY-4.0"
-
-# Artwork
-[[annotations]]
-path = [
-    "assets/logo/*/mascot.**",
-    "assets/logo/*/banner.**",
-]
-precedence = "aggregate"
-SPDX-FileCopyrightText = "2026-Present Christian Kußowski"
-SPDX-License-Identifier = "LicenseRef-All-Rights-Reserved"
 
 [[annotations]]
 path = [
@@ -86,11 +74,19 @@ path = [
     "android/app/src/main/res/mipmap**/**",
     "android/app/src/main/res/drawable-*/ic_launcher_foreground.png",
     "android/app/src/main/res/drawable-*/ic_launcher_monochrome.png",
-    "android/app/src/main/res/drawable-*/notifications_icon.png",
-    "android/app/src/main/res/drawable-*/splash.png",
+    "android/app/src/main/res/drawable/notifications_icon.xml",
+    "android/app/src/main/res/drawable/seam_splash_icon.xml",
+    "android/app/src/main/res/drawable/seam_splash_mark.xml",
     "web/icons/**",
     "web/favicon.png",
     "windows/runner/resources/app_icon.ico",
+    "ios/Runner/Assets.xcassets/AppIcon.appiconset/**",
+    "ios/Runner/Assets.xcassets/LaunchImage.imageset/**",
+    "macos/Runner/Assets.xcassets/AppIcon.appiconset/**",
+    "android/store/icon-512.png",
+    "android/store/play/*.png",
+    "android/store/play/screenshots/*.png",
+    "docs/assets/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 312.dev LLC"
@@ -121,5 +117,19 @@ path = [
     "test/parity/anim/*.json",
     "test/parity/anim/*.png",
 ]
+SPDX-FileCopyrightText = "2026 Grayson Adams"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Play store kit: listing copy, scripts and docs
+[[annotations]]
+path = [
+    "android/store/*.md",
+    "android/store/*.js",
+    "android/store/*.py",
+    "android/store/copy/**",
+    "android/store/declarations/**",
+    "android/store/play/screenshots/README.md",
+]
+precedence = "override"
 SPDX-FileCopyrightText = "2026 Grayson Adams"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

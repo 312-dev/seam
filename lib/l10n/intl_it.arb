@@ -690,7 +690,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} ti ha invitato/a a FluffyChat.\n1. Visita fluffychat.im e installa l'applicazione\n2. Iscriviti o accedi\n3. Apri il collegamento di invito: \n {link}",
+    "inviteText": "{username} ti ha invitato/a a Seam.\n1. Visita seam.312.dev e installa l'applicazione\n2. Iscriviti o accedi\n3. Apri il collegamento di invito: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -837,7 +837,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nuovo messaggio in FluffyChat",
+    "newMessageInFluffyChat": "💬 Nuovo messaggio in Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1714,7 +1714,6 @@
         }
     },
     "fileIsTooBigForServer": "Impossibile inviare! Il server supporta solo allegati fino a {max}.",
-    "readUpToHere": "Letto fino a qui",
     "optionalRedactReason": "(Opzionale) Ragione per rimuovere questo messaggio...",
     "dehydrate": "Esporta la sessione e cancella il dispositivo",
     "locationPermissionDeniedNotice": "Permesso per accedere alla posizione negato. Per favore concedilo per essere in grado di condividere la tua posizione.",
@@ -2168,15 +2167,6 @@
         }
     },
     "changeTheDescriptionOfTheGroup": "Cambia la descrizione della chat",
-    "updateInstalled": "🎉 Aggiornamento {version} installato!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "inviteOtherUsers": "Invita altri utenti a questa chat",
     "userLevel": "{level} - Utente",
     "@userLevel": {
@@ -2198,7 +2188,6 @@
     },
     "changeGeneralChatSettings": "Modifica le impostazioni generali della chat",
     "loginWithMatrixId": "Accedi con il Matrix ID",
-    "changelog": "Registro delle modifiche",
     "doesNotSeemToBeAValidHomeserver": "Non sembra essere un homeserver compatibile. URL sbagliato?",
     "goToSpace": "Vai allo spazio: {space}",
     "@goToSpace": {
@@ -2544,5 +2533,15 @@
     "removeTag": "Rimuovi l'etichetta",
     "tagName": "Nome dell'etichetta",
     "createNewTag": "Crea una nuova etichetta",
-    "hideRoomsInSpaces": "Nascondi le stanze che sono in uno spazio"
+    "hideRoomsInSpaces": "Nascondi le stanze che sono in uno spazio",
+    "accountsAndSettings": "Account e impostazioni",
+    "@accountsAndSettings": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "openFile": "Apri file",
+    "@openFile": {
+        "type": "String",
+        "placeholders": {}
+    }
 }

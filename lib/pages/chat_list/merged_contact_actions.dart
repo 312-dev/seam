@@ -2,14 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
+import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -28,22 +27,18 @@ bool isMergedContactActive(MergedContact contact, String? activeChat) =>
     (activeChat == mergedContactActiveChat(contact.id) ||
         contact.roomIds.contains(activeChat));
 
-/// Asks, then dissolves the contact. Returns whether it was unmerged.
+/// Asks (see [askUnmerge]), then dissolves the contact. Returns whether it
+/// was unmerged.
 Future<bool> confirmUnmerge(
   BuildContext context,
   Client client,
   String contactId,
 ) async {
-  final l10n = L10n.of(context);
-  final confirmed = await showOkCancelAlertDialog(
-    context: context,
-    title: l10n.unmergeContactQuestion,
-    message: l10n.unmergeContactDescription,
-    okLabel: l10n.unmerge,
-    cancelLabel: l10n.cancel,
-    isDestructive: true,
-  );
-  if (confirmed != OkCancelResult.ok || !context.mounted) return false;
+  final entry = MergedContactsStore.forClient(client).contactById(contactId);
+  final contact = entry == null ? null : MergedContact.resolve(client, entry);
+  if (contact == null) return false;
+  final confirmed = await askUnmerge(context, contact);
+  if (!confirmed || !context.mounted) return false;
   final result = await showFutureLoadingDialog(
     context: context,
     future: () => MergedContactsStore.forClient(client).unmerge(contactId),

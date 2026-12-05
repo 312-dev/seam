@@ -3,8 +3,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math';
+
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/pages/chat/events/media_sending_indicator.dart';
 import 'package:fluffychat/utils/file_description.dart';
 import 'package:fluffychat/utils/url_launcher.dart';
 import 'package:fluffychat/widgets/mxc_image.dart';
@@ -13,6 +16,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../widgets/blur_hash.dart';
+
+/// The size of an image bubble for a picture of [aspectRatio] (width over
+/// height): [maxSize] along its longer side and its own shape, but never
+/// thinner than 32. Without an aspect ratio it is a [maxSize] square.
+Size imageBubbleSize(double? aspectRatio, {double maxSize = 256}) {
+  if (aspectRatio == null || !aspectRatio.isFinite || aspectRatio <= 0) {
+    return Size.square(maxSize);
+  }
+  return aspectRatio > 1
+      ? Size(maxSize, max(32, maxSize / aspectRatio))
+      : Size(max(32, maxSize * aspectRatio), maxSize);
+}
 
 class ImageBubble extends StatelessWidget {
   final Event event;
@@ -48,15 +63,13 @@ class ImageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     var borderRadius =
         this.borderRadius ?? BorderRadius.circular(AppConfig.borderRadius);
 
     final fileDescription = event.fileDescription;
     final textColor = this.textColor;
 
-    if (fileDescription != null) {
+    if (fileDescription != null && textColor != null) {
       borderRadius = borderRadius.copyWith(
         bottomLeft: Radius.zero,
         bottomRight: Radius.zero,
@@ -72,11 +85,6 @@ class ImageBubble extends StatelessWidget {
           clipBehavior: Clip.hardEdge,
           shape: RoundedRectangleBorder(
             borderRadius: borderRadius,
-            side: BorderSide(
-              color: event.messageType == MessageTypes.Sticker
-                  ? Colors.transparent
-                  : theme.dividerColor,
-            ),
           ),
           child: InkWell(
             onTap: onTap,
@@ -112,6 +120,9 @@ class ImageBubble extends StatelessWidget {
                           fit: fit,
                         ),
                 ),
+                if (!event.status.isSynced &&
+                    event.messageType != MessageTypes.Sticker)
+                  MediaSendingIndicator(event: event),
               ],
             ),
           ),

@@ -9,25 +9,29 @@ import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat/chat.dart';
+import 'package:fluffychat/pages/chat/chat_keyline.dart';
 import 'package:fluffychat/pages/chat/encryption_info.dart';
+import 'package:fluffychat/pages/chat/events/liftable_bubble.dart';
 import 'package:fluffychat/pages/chat/events/message.dart';
+import 'package:fluffychat/pages/chat/events/message_reactions.dart';
+import 'package:fluffychat/pages/chat/events/state_message.dart';
+import 'package:fluffychat/pages/chat/events/timeline_entry.dart';
 import 'package:fluffychat/pages/chat/merged_network_menu.dart';
 import 'package:fluffychat/pages/chat/message_context_menu.dart';
-import 'package:fluffychat/pages/chat/seen_by_row.dart';
 import 'package:fluffychat/pages/chat/typing_indicators.dart';
 import 'package:fluffychat/utils/account_config.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/filtered_timeline_extension.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
-import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:fluffychat/widgets/mxc_image_viewer.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
 import '../../config/app_config.dart';
-import '../../utils/date_time_extension.dart';
 
 class ChatEventList extends StatelessWidget {
   final ChatController controller;
@@ -37,7 +41,6 @@ class ChatEventList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final timeline = controller.timeline;
-    final theme = Theme.of(context);
 
     if (controller.room.membership == .invite) {
       final room = controller.room;
@@ -52,7 +55,7 @@ class ChatEventList extends StatelessWidget {
           : room.canonicalAlias.isNotEmpty
           ? room.canonicalAlias
           : null;
-      final roomAvatar = room.avatar;
+      final roomAvatar = room.chatAvatar;
 
       return Center(
         child: Container(
@@ -66,7 +69,7 @@ class ChatEventList extends StatelessWidget {
             children: [
               Avatar(
                 mxContent: roomAvatar,
-                name: room.getLocalizedDisplayname(),
+                name: room.chatDisplayname(),
                 size: Avatar.defaultSize * 2.5,
                 onTap: roomAvatar != null
                     ? () => showDialog(
@@ -100,22 +103,16 @@ class ChatEventList extends StatelessWidget {
       return const Center(child: CupertinoActivityIndicator());
     }
 
-    final colors = [theme.secondaryBubbleColor, theme.bubbleColor];
+    // The rows pad themselves by Message.rowInset; the list brings their
+    // bubbles, avatars and lines in to the header's keyline.
+    final keyline = ChatKeyline.of(context);
 
-    final horizontalPadding = FluffyThemes.isColumnMode(context) ? 8.0 : 0.0;
-
-    final events = timeline.events.filterByVisibleInGui(
+    final entries = TimelineEntries.of(
+      timeline,
       threadId: controller.activeThreadId,
     );
-
-    // create a map of item key --> index to greatly improve performance of
-    // ListView's findChildIndexCallback. It must use the same value as the
-    // ValueKey of each item below, or messages still carrying a transaction
-    // id (our own) are never found and get rebuilt from scratch.
-    final thisEventsKeyMap = <String, int>{};
-    for (var i = 0; i < events.length; i++) {
-      thisEventsKeyMap[events[i].transactionId ?? events[i].eventId] = i;
-    }
+    final events = entries.events;
+    final interaction = _ChatTimelineInteraction(controller);
 
     // In a merged contact's chat a message names its network when it is on
     // another network than the message before it.
@@ -129,14 +126,6 @@ class ChatEventList extends StatelessWidget {
         : const <String, MergedNetwork>{};
     final colorByNetwork = AppSettings.networkBubbleColors.value;
 
-    // The user's newest message, which shows under its bubble that it was
-    // sent and, in a group, who has read it.
-    final newestOwnEvent = events.firstWhereOrNull(
-      (event) =>
-          event.senderId == event.room.client.userID &&
-          {EventTypes.Message, EventTypes.Sticker}.contains(event.type),
-    );
-
     final hasWallpaper =
         controller.room.client.applicationAccountConfig.wallpaperUrl != null;
 
@@ -144,243 +133,155 @@ class ChatEventList extends StatelessWidget {
     final defaultInputBarHeight =
         72.0 + (FluffyThemes.isColumnMode(context) ? 16.0 : 0.0);
 
-    return SelectionArea(
-      child: _ChatTextScale(
-        // The same layout ListView.custom builds from a delegate and padding,
-        // spelled out so that only the padding listens to the composer
-        // height, which changes on every frame of its animations.
-        child: CustomScrollView(
-          reverse: true,
-          controller: controller.scrollController,
-          keyboardDismissBehavior: PlatformInfos.isIOS
-              ? ScrollViewKeyboardDismissBehavior.onDrag
-              : ScrollViewKeyboardDismissBehavior.manual,
-          slivers: [
-            ValueListenableBuilder<double?>(
-              valueListenable: controller.inputBarHeight,
-              builder: (context, inputBarHeight, list) => SliverPadding(
-                padding: EdgeInsets.only(
-                  top: topPadding,
-                  bottom: 8.0 + (inputBarHeight ?? defaultInputBarHeight),
-                  left: horizontalPadding,
-                  right: horizontalPadding,
-                ),
-                sliver: list,
-              ),
-              child: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (BuildContext context, int i) {
-                    // Footer to display typing indicator and read receipts:
-                    if (i == 0) {
-                      if (timeline.canRequestFuture) {
-                        return Center(
-                          child: TextButton.icon(
-                            onPressed: timeline.isRequestingFuture
-                                ? null
-                                : controller.requestFuture,
-                            icon: timeline.isRequestingFuture
-                                ? CircularProgressIndicator.adaptive(
-                                    strokeWidth: 2,
-                                  )
-                                : const Icon(Icons.arrow_downward_outlined),
-                            label: Text(L10n.of(context).loadMore),
-                          ),
-                        );
-                      }
-                      return Column(
-                        mainAxisSize: .min,
-                        children: [
-                          // A group shows who has read the user's newest
-                          // message under that message instead.
-                          if (events.isNotEmpty && !controller.room.isGroupChat)
-                            SeenByRow(event: events.first, timeline: timeline),
-                          TypingIndicators(controller),
-                          EncryptionInfo(room: controller.room),
-                        ],
-                      );
-                    }
-
-                    // Request history button or progress indicator:
-                    if (i == events.length + 1) {
-                      if (controller.activeThreadId != null ||
-                          !timeline.canRequestHistory) {
-                        return const SizedBox.shrink();
-                      }
-                      return Builder(
-                        builder: (context) {
-                          final visibleIndex = timeline.events.lastIndexWhere(
-                            (event) =>
-                                !event.isCollapsedState && event.isVisibleInGui,
-                          );
-                          if (visibleIndex > timeline.events.length - 50) {
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              controller.requestHistory,
+    // A drag or wheel on the timeline makes the reading position the
+    // user's: the chat stops holding the read marker where it landed.
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (notification) {
+        if (notification.direction != ScrollDirection.idle) {
+          controller.releaseReadMarker();
+        }
+        return false;
+      },
+      // Reaction chips, assist chips or a status line opening or closing
+      // under a bubble at the bottom of the chat keep it at the bottom
+      // (see ChatController.belowBubbleChanged).
+      child: NotificationListener<BelowBubbleChanged>(
+        onNotification: (_) {
+          controller.belowBubbleChanged();
+          return true;
+        },
+        child: SelectionArea(
+          child: _ChatTextScale(
+            // The same layout ListView.custom builds from a delegate and padding,
+            // spelled out so that only the padding listens to the composer
+            // height, which changes on every frame of its animations.
+            child: CustomScrollView(
+              reverse: true,
+              controller: controller.scrollController,
+              keyboardDismissBehavior: PlatformInfos.isIOS
+                  ? ScrollViewKeyboardDismissBehavior.onDrag
+                  : ScrollViewKeyboardDismissBehavior.manual,
+              slivers: [
+                ValueListenableBuilder<double?>(
+                  valueListenable: controller.inputBarHeight,
+                  builder: (context, inputBarHeight, list) => SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: topPadding,
+                      bottom: 8.0 + (inputBarHeight ?? defaultInputBarHeight),
+                      left: keyline.left - Message.rowInset,
+                      right: keyline.right - Message.rowInset,
+                    ),
+                    sliver: list,
+                  ),
+                  child: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int i) {
+                        // Footer to display the typing indicator:
+                        if (i == 0) {
+                          if (timeline.canRequestFuture) {
+                            return Center(
+                              child: TextButton.icon(
+                                onPressed: timeline.isRequestingFuture
+                                    ? null
+                                    : controller.requestFuture,
+                                icon: timeline.isRequestingFuture
+                                    ? CircularProgressIndicator.adaptive(
+                                        strokeWidth: 2,
+                                      )
+                                    : const Icon(Icons.arrow_downward_outlined),
+                                label: Text(L10n.of(context).loadMore),
+                              ),
                             );
                           }
-                          return Center(
-                            child: TextButton.icon(
-                              onPressed: timeline.isRequestingHistory
-                                  ? null
-                                  : controller.requestHistory,
-                              icon: timeline.isRequestingHistory
-                                  ? CircularProgressIndicator.adaptive(
-                                      strokeWidth: 2,
-                                    )
-                                  : const Icon(Icons.arrow_upward_outlined),
-                              label: Text(L10n.of(context).loadMore),
-                            ),
+                          return Column(
+                            mainAxisSize: .min,
+                            children: [
+                              TypingIndicators(controller),
+                              EncryptionInfo(room: controller.room),
+                            ],
                           );
-                        },
-                      );
-                    }
-                    i--;
+                        }
 
-                    // The message at this index:
-                    final event = events[i];
-                    final animateIn =
-                        (event.transactionId ?? event.eventId) ==
-                        controller.animateInEventId;
-
-                    final nextEvent = i + 1 < events.length
-                        ? events[i + 1]
-                        : null;
-                    final previousEvent = i > 0 ? events[i - 1] : null;
-
-                    // Collapsed state event
-                    final canExpand =
-                        event.isCollapsedState &&
-                        nextEvent?.isCollapsedState == true &&
-                        previousEvent?.isCollapsedState != true;
-                    final isCollapsed =
-                        event.isCollapsedState &&
-                        previousEvent?.isCollapsedState == true &&
-                        !controller.expandedEventIds.contains(event.eventId);
-
-                    // A separator names the time wherever the
-                    // conversation paused for an hour or crossed midnight.
-                    final displayDate =
-                        event.type == EventTypes.RoomCreate ||
-                        nextEvent == null ||
-                        !event.originServerTs.sameDay(
-                          nextEvent.originServerTs,
-                        ) ||
-                        event.originServerTs
-                                .difference(nextEvent.originServerTs)
-                                .abs() >=
-                            const Duration(hours: 1);
-                    final now = DateTime.now();
-                    final separatorText = event.originServerTs.sameDay(now)
-                        ? event.originServerTs.localizedTimeOfDay(context)
-                        : '${event.originServerTs.localizedDate(context)} \u2022 '
-                              '${event.originServerTs.localizedTimeOfDay(context)}';
-
-                    return AutoScrollTag(
-                      key: ValueKey(event.transactionId ?? event.eventId),
-                      index: i,
-                      controller: controller.scrollController,
-                      child: Column(
-                        mainAxisSize: .min,
-                        children: [
-                          if (!isCollapsed && displayDate)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: 22.0,
-                                bottom: 8.0,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  separatorText,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
+                        // Request history button or progress indicator:
+                        if (i == events.length + 1) {
+                          // The user deleted what came before for
+                          // themselves: say so, and load nothing older.
+                          if (entries.earlierDeleted &&
+                              controller.activeThreadId == null) {
+                            return EarlierMessagesDeleted(
+                              key: const ValueKey('earlier-messages-deleted'),
+                            );
+                          }
+                          if (controller.activeThreadId != null ||
+                              !timeline.canRequestHistory) {
+                            return const SizedBox.shrink();
+                          }
+                          return Builder(
+                            builder: (context) {
+                              final visibleIndex = timeline.events
+                                  .lastIndexWhere(
+                                    (event) =>
+                                        !event.isCollapsedState &&
+                                        event.isVisibleInGui,
+                                  );
+                              if (visibleIndex > timeline.events.length - 50) {
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  controller.requestHistory,
+                                );
+                              }
+                              return Center(
+                                child: TextButton.icon(
+                                  onPressed: timeline.isRequestingHistory
+                                      ? null
+                                      : controller.requestHistory,
+                                  icon: timeline.isRequestingHistory
+                                      ? CircularProgressIndicator.adaptive(
+                                          strokeWidth: 2,
+                                        )
+                                      : const Icon(Icons.arrow_upward_outlined),
+                                  label: Text(L10n.of(context).loadMore),
                                 ),
-                              ),
-                            ),
-                          Message(
-                            event,
-                            bigEmojis: controller.bigEmojis,
-                            animateIn: animateIn,
-                            onSwipe: () =>
-                                controller.replyAction(replyTo: event),
-                            onInfoTab: controller.showEventInfo,
-                            onMention: () => controller.sendController.text +=
-                                '${event.senderFromMemoryOrFallback.mention} ',
-                            highlightMarker:
-                                controller.scrollToEventIdMarker ==
-                                event.eventId,
-                            onSelect: controller.onSelectMessage,
-                            onToggleTime: controller.toggleMessageTime,
-                            showDeliveryStatus: identical(
-                              event,
-                              newestOwnEvent,
-                            ),
-                            timeRevealed:
-                                controller.timeRevealedEventId == event.eventId,
-                            onContextMenu: (event, position) =>
-                                showMessageContextMenu(
-                                  controller,
-                                  event,
-                                  position,
-                                ),
-                            scrollToEventId: controller.scrollToEventId,
-                            longPressSelect:
-                                controller.selectedEvents.isNotEmpty,
-                            selected: controller.selectedEvents.any(
-                              (e) => e.eventId == event.eventId,
-                            ),
-                            singleSelected:
-                                controller
-                                    .selectedEvents
-                                    .singleOrNull
-                                    ?.eventId ==
-                                event.eventId,
-                            hideReactionPicker: controller.messageMenuOpen,
-                            onEdit: controller.editSelectedEventAction,
-                            timeline: timeline,
-                            displayReadMarker:
-                                i > 0 &&
-                                controller.readMarkerEventId == event.eventId,
-                            nextEvent: nextEvent,
-                            previousEvent: previousEvent,
+                              );
+                            },
+                          );
+                        }
+                        i--;
+
+                        // The message at this index, or a run of system
+                        // events folded at its newest event, keyed with the
+                        // same value as the key map above so that
+                        // findChildIndexCallback finds it.
+                        final event = events[i];
+                        return AutoScrollTag(
+                          key: ValueKey(TimelineEntries.keyOf(event)),
+                          index: i,
+                          controller: controller.scrollController,
+                          child: TimelineEntry(
+                            entries: entries,
+                            index: i,
+                            interaction: interaction,
+                            expandedStateGroups: controller.expandedStateGroups,
                             wallpaperMode: hasWallpaper,
-                            scrollController: controller.scrollController,
-                            colors: colors,
-                            isCollapsed: isCollapsed,
                             // The bubble's color already names the network
                             // when colors by network are on.
-                            networkBadge:
-                                networks.isEmpty ||
-                                    colorByNetwork ||
-                                    nextEvent?.roomId == event.roomId
+                            networkBadge: networks.isEmpty || colorByNetwork
                                 ? null
-                                : _NetworkBadge(networks[event.roomId]),
-                            networkColor: colorByNetwork
-                                ? networks[event.roomId]?.bubbleColor
-                                : null,
-                            enterThread: controller.activeThreadId == null
-                                ? controller.enterThread
-                                : null,
-                            onExpand: canExpand
-                                ? () => controller.expandEventsFrom(
-                                    event,
-                                    !controller.expandedEventIds.contains(
-                                      event.eventId,
-                                    ),
-                                  )
-                                : null,
+                                : (event, older) =>
+                                      older?.roomId == event.roomId
+                                      ? null
+                                      : _NetworkBadge(networks[event.roomId]),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                  childCount: events.length + 2,
-                  findChildIndexCallback: (key) =>
-                      controller.findChildIndexCallback(key, thisEventsKeyMap),
+                        );
+                      },
+                      childCount: events.length + 2,
+                      findChildIndexCallback: (key) => controller
+                          .findChildIndexCallback(key, entries.indexByKey),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -424,4 +325,94 @@ class _NetworkBadge extends StatelessWidget {
       child: Text(network.name, style: TextStyle(fontSize: 11, color: color)),
     );
   }
+}
+
+/// The chat's answers to what its reader can do with a message, read from
+/// [controller] as each entry builds.
+class _ChatTimelineInteraction implements TimelineInteraction {
+  final ChatController controller;
+
+  const _ChatTimelineInteraction(this.controller);
+
+  @override
+  Set<String> get bigEmojis => controller.bigEmojis;
+
+  @override
+  bool animatesIn(Event event) =>
+      TimelineEntries.keyOf(event) == controller.animateInEventId;
+
+  @override
+  bool highlights(Event event) =>
+      controller.scrollToEventIdMarker == event.eventId;
+
+  @override
+  bool timeRevealed(Event event) =>
+      controller.timeRevealedEventId == event.eventId;
+
+  @override
+  bool showsReadMarker(Event event) =>
+      controller.readMarkerEventId == event.eventId;
+
+  @override
+  bool isSelected(Event event) =>
+      controller.selectedEvents.any((e) => e.eventId == event.eventId);
+
+  @override
+  bool isSingleSelected(Event event) =>
+      controller.selectedEvents.singleOrNull?.eventId == event.eventId;
+
+  @override
+  Key get readMarkerKey => controller.readMarkerKey;
+
+  @override
+  bool get selecting => controller.selectedEvents.isNotEmpty;
+
+  @override
+  bool get hideReactionPicker => controller.messageMenuOpen;
+
+  @override
+  void onSelect(Event event) => controller.onSelectMessage(event);
+
+  @override
+  void onFailedOptions(Event event) => controller.showFailedSendOptions(event);
+
+  @override
+  String? failedNetworkName(Event event) => controller.networkNameOf(event);
+
+  @override
+  void onToggleTime(Event event) => controller.toggleMessageTime(event);
+
+  @override
+  String? get editHistoryEventId => controller.editHistoryEventId;
+
+  @override
+  void onEditHistory(Event? event) => controller.showEditHistory(event);
+
+  @override
+  void onContextMenu(
+    Event event,
+    LiftableBubbleState bubble, {
+    bool byKeyboard = false,
+  }) =>
+      showMessageContextMenu(controller, event, bubble, byKeyboard: byKeyboard);
+
+  @override
+  void onInfo(Event event) => controller.showEventInfo(event);
+
+  @override
+  void onSwipe(Event event) => controller.replyAction(replyTo: event);
+
+  @override
+  void onMention(Event event) => controller.sendController.text +=
+      '${event.senderFromMemoryOrFallback.mention} ';
+
+  @override
+  void onEdit() => controller.editSelectedEventAction();
+
+  @override
+  void scrollToEventId(String eventId) => controller.scrollToEventId(eventId);
+
+  @override
+  void Function(String eventId)? get enterThread =>
+      controller.activeThreadId == null ? controller.enterThread : null;
 }

@@ -10,6 +10,7 @@ import 'package:collection/collection.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/android_bubble.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
+import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/client_manager.dart';
 import 'package:fluffychat/utils/init_with_restore.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
@@ -19,9 +20,13 @@ import 'package:fluffychat/utils/merged_contacts/conversation.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
 import 'package:fluffychat/utils/merged_contacts/suggestion_service.dart';
 import 'package:fluffychat/utils/message_search/message_search_indexer.dart';
+import 'package:fluffychat/utils/new_chat/phone_contacts.dart';
 import 'package:fluffychat/utils/notification_background_handler.dart';
+import 'package:fluffychat/utils/notification_permission.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/push_helper.dart';
+import 'package:fluffychat/utils/send_keep_alive.dart';
+import 'package:fluffychat/utils/share_sheet.dart';
 import 'package:fluffychat/utils/uia_request_manager.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
@@ -36,14 +41,15 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 import '../config/setting_keys.dart';
 import '../pages/key_verification/key_verification_dialog.dart';
 import '../utils/account_bundles.dart';
 import '../utils/android_conversation_notifications.dart';
 import '../utils/background_push.dart';
+import '../utils/terms_acceptance.dart';
 import 'local_notifications_extension.dart';
+import 'terms_acceptance_views.dart';
 
 class Matrix extends StatefulWidget {
   final Widget? child;
@@ -78,11 +84,6 @@ class MatrixState extends State<Matrix> {
 
   BackgroundPush? backgroundPush;
 
-  final ValueNotifier<String?> activeCallRoomId = ValueNotifier(null);
-  final ValueNotifier<CallPosition> callPosition = ValueNotifier(
-    CallPosition.fullScreen,
-  );
-
   Client get client {
     if (_activeClient < 0 || _activeClient >= widget.clients.length) {
       return currentBundle!.first!;
@@ -91,6 +92,9 @@ class MatrixState extends State<Matrix> {
   }
 
   bool get isMultiAccount => widget.clients.length > 1;
+
+  /// Whether any account is signed in, or being signed in to.
+  bool get hasClients => widget.clients.isNotEmpty;
 
   int getClientIndexByMatrixId(String matrixId) =>
       widget.clients.indexWhere((client) => client.userID == matrixId);
@@ -152,6 +156,16 @@ class MatrixState extends State<Matrix> {
   AudioPlayer? audioPlayer;
   final ValueNotifier<String?> voiceMessageEventId = ValueNotifier(null);
 
+  /// Where a sign-in goes next: encryption setup, marked as an added
+  /// account when another account was already signed in here.
+  String get afterSignInLocation => setupLocation(
+    accountAdded:
+        widget.clients.where((client) => client.isLogged()).length > 1,
+  );
+
+  static String setupLocation({required bool accountAdded}) =>
+      accountAdded ? '/backup?added=true' : '/backup';
+
   Future<Client> getLoginClient() async {
     if (widget.clients.isNotEmpty && !client.isLogged()) {
       return client;
@@ -175,7 +189,7 @@ class MatrixState extends State<Matrix> {
                 _registerSubs(_loginClientCandidate!.clientName);
                 setActiveClient(_loginClientCandidate);
                 _loginClientCandidate = null;
-                FluffyChatApp.router.go('/backup');
+                FluffyChatApp.router.go(afterSignInLocation);
               });
     if (widget.clients.isEmpty) widget.clients.add(candidate);
     return candidate;
@@ -189,6 +203,10 @@ class MatrixState extends State<Matrix> {
   final onNotification = <String, StreamSubscription>{};
   final onReceipts = <String, StreamSubscription>{};
   final onTaskbarBadge = <String, StreamSubscription>{};
+
+  /// Brings archived and deleted chats back when a new message arrives
+  /// (see [ChatVisibilityWatcher]).
+  final onChatVisibility = <String, StreamSubscription>{};
   final onLogoutSub = <String, StreamSubscription<LoginState>>{};
   final onUiaRequest = <String, StreamSubscription<UiaRequest>>{};
 
@@ -218,7 +236,9 @@ class MatrixState extends State<Matrix> {
     super.initState();
     _listener = AppLifecycleListener(onStateChange: didChangeAppLifecycleState);
     initMatrix();
-    AndroidBubble.init(FluffyChatApp.router);
+    AndroidBubble.init(FluffyChatApp.router, () => widget.clients);
+    ShareSheet.init(FluffyChatApp.router);
+    SendKeepAlive.listenForTaps(FluffyChatApp.router);
   }
 
   AppLifecycleListener? _listener;
@@ -292,6 +312,7 @@ class MatrixState extends State<Matrix> {
           MergeSuggestionService.disposeFor(c);
           MergedContactsStore.disposeFor(c);
           MatrixFeatures.disposeFor(c);
+          TermsAcceptance.disposeFor(c);
           widget.clients.remove(c);
           ClientManager.removeClientNameFromStore(c.clientName, store);
           InitWithRestoreExtension.deleteSessionBackup(name);
@@ -315,11 +336,22 @@ class MatrixState extends State<Matrix> {
           FluffyChatApp.router.go('/');
         });
     onUiaRequest[name] ??= c.onUiaRequest.stream.listen(uiaRequestHandler);
+    promptForTermsIfNeeded(
+      c,
+      () =>
+          FluffyChatApp.router.routerDelegate.navigatorKey.currentContext ??
+          context,
+    );
     final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
     if (PlatformInfos.isWeb || PlatformInfos.isDesktop) {
       c.onSync.stream.first.then((s) {
         if (kIsWeb) {
           WebFlutterLocalNotificationsPlugin().requestNotificationsPermission();
+        }
+        // The account is signed in once it syncs, so macOS asks here, as
+        // iOS does when push is set up.
+        if (PlatformInfos.isMacOS) {
+          requestAppleNotificationPermission([c]);
         }
         onNotification[name] ??= c.onNotification.stream.listen(
           showLocalNotification,
@@ -337,18 +369,25 @@ class MatrixState extends State<Matrix> {
         client: c,
       ),
     );
-    if (PlatformInfos.isWindows) {
+    if (PlatformInfos.isWindows || PlatformInfos.isMacOS) {
       onTaskbarBadge[name] ??= c.onSync.stream.listen(
         (_) => _updateTaskbarBadge(),
       );
     }
+    onChatVisibility[name] ??= ChatVisibilityWatcher(c).listen();
   }
 
+  /// Shows the number of unread chats on the Windows taskbar button or the
+  /// macOS Dock icon.
   void _updateTaskbarBadge() {
     if (!mounted) return;
     final unreadChats = widget.clients
         .map((c) => c.rooms.where((r) => r.isUnreadOrInvited).length)
         .sum;
+    if (PlatformInfos.isMacOS) {
+      updateAppBadge(unreadChats);
+      return;
+    }
     updateWindowsTaskbarBadge(context, unreadChats);
   }
 
@@ -365,13 +404,15 @@ class MatrixState extends State<Matrix> {
     onReceipts.remove(name);
     onTaskbarBadge[name]?.cancel();
     onTaskbarBadge.remove(name);
+    onChatVisibility[name]?.cancel();
+    onChatVisibility.remove(name);
   }
 
   Future<void> initMatrix() async {
     if (PlatformInfos.isMobile) {
       backgroundPush = BackgroundPush(
         this,
-        onFcmError: (errorMsg, {Uri? link}) async {
+        onFcmError: (errorMsg) async {
           final context =
               FluffyChatApp.router.routerDelegate.navigatorKey.currentContext ??
               this.context;
@@ -380,17 +421,9 @@ class MatrixState extends State<Matrix> {
             context: context,
             title: L10n.of(context).pushNotificationsNotAvailable,
             message: errorMsg,
-            okLabel: link == null
-                ? L10n.of(context).ok
-                : L10n.of(context).learnMore,
+            okLabel: L10n.of(context).ok,
             cancelLabel: L10n.of(context).doNotShowAgain,
           );
-          if (result == OkCancelResult.ok && link != null) {
-            launchUrlString(
-              link.toString(),
-              mode: LaunchMode.externalApplication,
-            );
-          }
           if (result == OkCancelResult.cancel) {
             await AppSettings.showNoGoogle.setItem(true);
           }
@@ -398,17 +431,21 @@ class MatrixState extends State<Matrix> {
       );
     }
     if (backgroundPush == null) {
-      await FlutterLocalNotificationsPlugin().initialize(
+      await ClientManager.initializeNotificationTaps(
         settings: InitializationSettings(
           linux: LinuxInitializationSettings(
             defaultActionName: FluffyChatNotificationActions.open.name,
           ),
-          windows: ClientManager.windowsNotificationSettings,
-          macOS: const DarwinInitializationSettings(),
-          iOS: const DarwinInitializationSettings(),
+          windows: ClientManager.windowsNotificationSettings(),
+          macOS: darwinInitializationSettings(
+            notificationCategories: darwinNotificationCategories(
+              await L10n.delegate.load(PlatformDispatcher.instance.locale),
+            ),
+          ),
+          iOS: darwinInitializationSettings(),
           android: const AndroidInitializationSettings('notifications_icon'),
         ),
-        onDidReceiveNotificationResponse: (response) => notificationTap(
+        onTap: (response) => notificationTap(
           response,
           clients: widget.clients,
           router: FluffyChatApp.router,
@@ -420,6 +457,9 @@ class MatrixState extends State<Matrix> {
     for (final c in widget.clients) {
       _registerSubs(c.clientName);
     }
+    // People's photos from the address book, for the chat list and the
+    // notifications, before New Chat ever opens.
+    unawaited(PhoneContacts.refreshPhotos());
   }
 
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -466,7 +506,11 @@ class MatrixState extends State<Matrix> {
     for (final sub in onTaskbarBadge.values) {
       sub.cancel();
     }
+    for (final sub in onChatVisibility.values) {
+      sub.cancel();
+    }
     onTaskbarBadge.clear();
+    onChatVisibility.clear();
     onRoomKeyRequestSub.clear();
     onKeyVerificationRequestSub.clear();
     onLogoutSub.clear();
@@ -505,12 +549,10 @@ class MatrixState extends State<Matrix> {
     final exportBytes = Uint8List.fromList(const Utf8Codec().encode(export));
 
     final exportFileName =
-        'fluffychat-export-${DateFormat(DateFormat.YEAR_MONTH_DAY).format(DateTime.now())}.fluffybackup';
+        'seam-export-${DateFormat(DateFormat.YEAR_MONTH_DAY).format(DateTime.now())}.seambackup';
 
     final file = MatrixFile(bytes: exportBytes, name: exportFileName);
     if (!context.mounted) return;
     file.save(context);
   }
 }
-
-enum CallPosition { fullScreen, top }

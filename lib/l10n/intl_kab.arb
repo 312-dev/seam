@@ -752,7 +752,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Izen amaynut deg FluffyChat",
+    "newMessageInFluffyChat": "💬 Izen amaynut deg Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1133,7 +1133,7 @@
         }
     },
     "noChatDescriptionYet": "Ulac aglam n udiwenni i d-yenulfan yakan.",
-    "inviteText": "{username} yeɛreḍ-ik·m ɣer FluffyChat.\n1. Rzu ɣer fluffychat.im syin sbedd asnas \n2. Jerred neɣ kcem \n3. Ldi aseɣwen n tinubga: \n {link}",
+    "inviteText": "{username} yeɛreḍ-ik·m ɣer Seam.\n1. Rzu ɣer seam.312.dev syin sbedd asnas \n2. Jerred neɣ kcem \n3. Ldi aseɣwen n tinubga: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -1522,7 +1522,6 @@
         }
     },
     "jumpToLastReadMessage": "Ddu ɣer yizen aneggaru yettwaɣen",
-    "readUpToHere": "Ɣeṛ dagi",
     "jump": "Neggez",
     "openLinkInBrowser": "Ldi aseɣwen deg yiminig",
     "reportErrorDescription": "😭 Uhu. Yella kra n wugur ay yellan. Ma tebɣiḍ, tzemreḍ ad tazneḍ aneqqis-a i yineflayen.",
@@ -1691,7 +1690,7 @@
     "clientWellKnownInformation": "Talɣut yettwasnen ɣef umsaɣ:",
     "advancedConfigs": "Tawila leqqayen",
     "advancedConfigurations": "Tawila tinaẓiyin",
-    "signUpGreeting": "FluffyChat d araslemmes! Fren aqeddac anda tebɣiḍ ad ternuḍ amiḍan-ik·im, u yyaw ad neddu!",
+    "signUpGreeting": "Seam d araslemmes! Fren aqeddac anda tebɣiḍ ad ternuḍ amiḍan-ik·im, u yyaw ad neddu!",
     "signInGreeting": "Tesɛiḍ yakan amiḍan deg Matriks? Anṣuf yes-k·m tikkelt niḍen! Fren aqeddac-ik·im, u tkecmeḍ.",
     "theProcessWasCanceled": "Tettwasefsex ukala-nni.",
     "searchOrEnterHomeserverAddress": "Nadi neɣ sekcem tansa n uqeddac agejdan",
@@ -1749,7 +1748,6 @@
     "gallery": "Timidelt",
     "files": "Ifuyla",
     "discover": "Snirem",
-    "changelog": "Aɣmis n ibeddilen",
     "notificationRuleCall": "Asiwel",
     "notificationRuleMessage": "Izen",
     "notificationRuleEncrypted": "Yettwawgelhen",
@@ -1986,14 +1984,6 @@
                 "type": "String"
             },
             "rules": {
-                "type": "String"
-            }
-        }
-    },
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
                 "type": "String"
             }
         }

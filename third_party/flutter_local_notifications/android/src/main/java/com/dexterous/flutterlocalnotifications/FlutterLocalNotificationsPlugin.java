@@ -132,6 +132,8 @@ public class FlutterLocalNotificationsPlugin
   static final String NOTIFICATION_ID = "notificationId";
   static final String NOTIFICATION_TAG = "notificationTag";
   static final String CANCEL_NOTIFICATION = "cancelNotification";
+  // FluffyChat: text an action copies to the clipboard when tapped.
+  static final String CLIPBOARD_TEXT = "clipboardText";
 
   private static final String TAG = "FLTLocalNotifPlugin";
 
@@ -363,6 +365,10 @@ public class FlutterLocalNotificationsPlugin
             .putExtra(ACTION_ID, action.id)
             .putExtra(CANCEL_NOTIFICATION, action.cancelNotification)
             .putExtra(PAYLOAD, notificationDetails.payload);
+        // FluffyChat: the receiver copies this before the action reaches Dart.
+        if (action.clipboardText != null) {
+          actionIntent.putExtra(CLIPBOARD_TEXT, action.clipboardText);
+        }
         int actionFlags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (action.actionInputs == null || action.actionInputs.isEmpty()) {
           if (VERSION.SDK_INT >= VERSION_CODES.M) {
@@ -1351,7 +1357,20 @@ public class FlutterLocalNotificationsPlugin
             messageDetails.timestamp,
             buildPerson(context, messageDetails.person));
     if (messageDetails.dataUri != null && messageDetails.dataMimeType != null) {
-      message.setData(messageDetails.dataMimeType, Uri.parse(messageDetails.dataUri));
+      Uri dataUri = Uri.parse(messageDetails.dataUri);
+      message.setData(messageDetails.dataMimeType, dataUri);
+      // FluffyChat: the system UI draws the picture, so it needs read access
+      // to the app's own content URI.
+      if ("content".equals(dataUri.getScheme())
+          && dataUri.getAuthority() != null
+          && dataUri.getAuthority().startsWith(context.getPackageName() + ".")) {
+        try {
+          context.grantUriPermission(
+              "com.android.systemui", dataUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (RuntimeException e) {
+          // The notification still posts, without its picture.
+        }
+      }
     }
     return message;
   }

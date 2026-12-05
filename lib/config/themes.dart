@@ -5,13 +5,13 @@
 
 import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
+import 'package:fluffychat/utils/merged_contacts/network_colors.dart';
 import 'package:flutter/services.dart';
+import 'package:material_color_utilities/material_color_utilities.dart';
 import 'package:material_ui/material_ui.dart';
 
 abstract class FluffyThemes {
   static const double columnWidth = 380.0;
-
-  static const double maxTimelineWidth = columnWidth * 2;
 
   static const double navRailWidth = 80.0;
 
@@ -43,7 +43,9 @@ abstract class FluffyThemes {
   /// ColorScheme.fromSeed computes its tonal palettes from scratch and is
   /// costly. buildTheme runs for both brightnesses whenever the app root
   /// rebuilds (it reads the window width), usually with unchanged inputs.
-  /// The immutable result depends only on brightness and seed.
+  /// The immutable result depends only on brightness and seed. The default
+  /// seed, Seam Cobalt, gets [seamCobaltScheme]; any other seed the user
+  /// picks gets fromSeed's rainbow scheme.
   static final Map<(Brightness, Color), ColorScheme> _colorSchemeCache = {};
 
   static ColorScheme _colorSchemeFor(Brightness brightness, Color seed) {
@@ -53,12 +55,81 @@ abstract class FluffyThemes {
     // Each pick in the color settings adds a seed; a handful covers the
     // light and dark schemes of the current and previous choices.
     if (_colorSchemeCache.length >= 8) _colorSchemeCache.clear();
-    return _colorSchemeCache[key] = ColorScheme.fromSeed(
+    return _colorSchemeCache[key] = seed == AppConfig.primaryColor
+        ? seamCobaltScheme(brightness)
+        : ColorScheme.fromSeed(
+            brightness: brightness,
+            seedColor: seed,
+            dynamicSchemeVariant: DynamicSchemeVariant.rainbow,
+          );
+  }
+
+  /// The HCT hue of Seam Cobalt's light tints, #7EA6FF. HCT keeps a
+  /// colour's hue as its chroma falls, but the seed's own hue (about 271)
+  /// reads lavender in the light, low-chroma tones that dark mode uses.
+  static final double cobaltHue = Hct.fromInt(0xFF7EA6FF).hue;
+
+  /// The scheme of the default seed: fromSeed's rainbow scheme, whose
+  /// surfaces are neutral greys, with the primary and secondary roles
+  /// retuned so the accent stays cobalt. The primary roles sit on
+  /// [cobaltHue] at more chroma than fromSeed gives them, and the
+  /// secondary roles, which fill the selected chat, are a quiet blue
+  /// turned 15 degrees towards cyan, where low chroma reads slate rather
+  /// than violet. In dark mode primary is tone 70 rather than 80, a cobalt
+  /// tint rather than periwinkle, and the selection is tone 26 so primary
+  /// text on it (someone typing) keeps 4.5:1.
+  static ColorScheme seamCobaltScheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final primary = TonalPalette.of(cobaltHue, 56);
+    final container = TonalPalette.of(cobaltHue, 36);
+    final secondary = TonalPalette.of(cobaltHue - 15, 16);
+    Color tone(TonalPalette palette, int tone) => Color(palette.get(tone));
+    return ColorScheme.fromSeed(
       brightness: brightness,
-      seedColor: seed,
+      seedColor: AppConfig.primaryColor,
       dynamicSchemeVariant: DynamicSchemeVariant.rainbow,
+    ).copyWith(
+      primary: tone(primary, dark ? 70 : 40),
+      surfaceTint: tone(primary, dark ? 70 : 40),
+      onPrimary: tone(primary, dark ? 15 : 100),
+      primaryContainer: tone(container, dark ? 30 : 90),
+      onPrimaryContainer: tone(container, dark ? 90 : 10),
+      inversePrimary: tone(primary, dark ? 40 : 70),
+      primaryFixed: tone(primary, 90),
+      primaryFixedDim: tone(primary, 80),
+      onPrimaryFixed: tone(primary, 10),
+      onPrimaryFixedVariant: tone(primary, 30),
+      secondary: tone(secondary, dark ? 80 : 40),
+      onSecondary: tone(secondary, dark ? 20 : 100),
+      secondaryContainer: tone(secondary, dark ? 26 : 90),
+      onSecondaryContainer: tone(secondary, dark ? 90 : 10),
+      secondaryFixed: tone(secondary, 90),
+      secondaryFixedDim: tone(secondary, 80),
+      onSecondaryFixed: tone(secondary, 10),
+      onSecondaryFixedVariant: tone(secondary, 30),
     );
   }
+
+  /// The colour of every menu: a step lighter than anything it opens over
+  /// in dark mode (the chat pane, the received bubbles in
+  /// surfaceContainerHigh), and white in light mode, where its shadow
+  /// lifts it off the pane. No outline.
+  static Color menuColor(ColorScheme colorScheme) =>
+      colorScheme.brightness == Brightness.dark
+      ? colorScheme.surfaceContainerHighest
+      : colorScheme.surfaceContainerLowest;
+
+  /// Material 3 elevation level 2, the level of menus.
+  static const double menuElevation = 3;
+
+  /// The scrim under a surface lifted over the app, a chat's peek and a
+  /// message's menu: the theme's scrim colour at this opacity, over what is
+  /// behind blurred with a sigma of [liftScrimBlur]. Both rise with the
+  /// surface.
+  static const double liftScrimOpacity = 0.32;
+
+  /// The blur of the scrim under a lifted surface, see [liftScrimOpacity].
+  static const double liftScrimBlur = 16;
 
   static ThemeData buildTheme(
     BuildContext context,
@@ -93,16 +164,30 @@ abstract class FluffyThemes {
         builders: {TargetPlatform.android: _SolidSlidePageTransitionsBuilder()},
       ),
       // Menus hang below the button that opened them rather than covering
-      // it. Without room underneath, a menu shifts up to stay on screen.
+      // it. Without room underneath, a menu opens above where it fits there
+      // and otherwise shifts up to stay on screen.
       popupMenuTheme: PopupMenuThemeData(
         position: PopupMenuPosition.under,
         // Rounded like the app's bubbles and dialogs.
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppConfig.borderRadius),
         ),
-        color: colorScheme.surfaceContainer,
+        color: menuColor(colorScheme),
         surfaceTintColor: Colors.transparent,
-        elevation: 3,
+        elevation: menuElevation,
+      ),
+      // MenuAnchor menus look the same.
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(menuColor(colorScheme)),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(menuElevation),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppConfig.borderRadius),
+            ),
+          ),
+        ),
       ),
       textSelectionTheme: TextSelectionThemeData(
         selectionColor: colorScheme.onSurface.withAlpha(128),
@@ -176,6 +261,26 @@ abstract class FluffyThemes {
       ),
     );
   }
+
+  /// The theme inside the column-mode chat card (TwoColumnLayout), a chat
+  /// window (ChatWindowPane) and, on desktop, a chat on its own in a narrow
+  /// main window (ChatPage), which all look the same. The card's colour,
+  /// surfaceContainerLow, stands in for surface, so scaffolds, app bars,
+  /// chips and the composer's backdrop blend into the card. Applied to a
+  /// theme it already shaped, it changes nothing.
+  static ThemeData cardPaneTheme(ThemeData theme) {
+    final cardColor = theme.colorScheme.surfaceContainerLow;
+    return theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(surface: cardColor),
+      scaffoldBackgroundColor: cardColor,
+      canvasColor: cardColor,
+      appBarTheme: theme.appBarTheme.copyWith(
+        backgroundColor: cardColor,
+        surfaceTintColor: cardColor,
+      ),
+      chipTheme: theme.chipTheme.copyWith(backgroundColor: cardColor),
+    );
+  }
 }
 
 extension on Brightness {
@@ -192,11 +297,13 @@ extension BubbleColorTheme on ThemeData {
       ? colorScheme.onPrimary
       : colorScheme.onPrimaryContainer;
 
-  Color get secondaryBubbleColor => HSLColor.fromColor(
-    brightness == Brightness.light
-        ? colorScheme.tertiary
-        : colorScheme.tertiaryContainer,
-  ).withSaturation(0.5).toColor();
+  /// The background and foreground of the user's own bubbles, one flat
+  /// colour each: [networkColor], the colour of the network the message
+  /// goes out on (see `NetworkColors.bubbleColorOf`), else the theme's
+  /// own bubble colours.
+  (Color, Color) ownBubbleColors(Color? networkColor) => networkColor == null
+      ? (bubbleColor, onBubbleColor)
+      : (networkColor, NetworkColors.foregroundOn(networkColor));
 }
 
 /// Slides a page in from the right and back out again without ever changing

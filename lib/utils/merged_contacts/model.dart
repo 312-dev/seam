@@ -31,8 +31,15 @@ enum SendMode {
 class MergedContactEntry {
   final String id;
 
-  /// A name the user gave the contact. Null shows the `send_via` room's name.
+  /// A name the user gave the contact. Null shows the `send_via` room's
+  /// name, or for group chats a name made from the rooms as they are now
+  /// (see `MergedContact.displayName`).
   final String? name;
+
+  /// Whether [name] was set by renaming the contact (`name_set`). A group
+  /// contact's [name] without it may be one an earlier version stored as
+  /// it was shown, which is not kept when it is the rooms' own name.
+  final bool nameSet;
 
   /// Member room IDs, most preferred first. Can hold rooms that are no
   /// longer usable; [MergedContactsData.normalized] drops those from the
@@ -63,17 +70,37 @@ class MergedContactEntry {
   /// message meant for an encrypted network.
   final bool fallback;
 
+  /// Where the person's online status comes from, in their chat and in
+  /// groups: null for whichever network provides one, a room ID for always
+  /// that room, or
+  /// [onlineStatusHidden]. Read through [onlineStatusIn].
+  final String? onlineStatus;
+
+  /// The [onlineStatus] that never shows one. Room IDs start with `!`, so
+  /// none is spelled like it.
+  static const onlineStatusHidden = 'hidden';
+
   const MergedContactEntry({
     required this.id,
     required this.rooms,
     required this.updated,
     this.name,
+    this.nameSet = false,
     this.sendVia,
     this.sendMode = SendMode.preferred,
     this.removed = false,
     this.identifier,
     this.fallback = false,
+    this.onlineStatus,
   });
+
+  /// The prefix of the ID of a contact the app made by itself for group
+  /// chats on one bridge with the same people (see `findSameGroups`). Such
+  /// a contact lives in memory only and is never stored.
+  static const automaticIdPrefix = 'auto_';
+
+  /// Whether the app made this contact by itself for same-people groups.
+  bool get automatic => id.startsWith(automaticIdPrefix);
 
   /// The `send_via` room if it is one of [usableRooms], else the first of
   /// them in the stored order.
@@ -83,25 +110,36 @@ class MergedContactEntry {
     return usableRooms.isEmpty ? null : usableRooms.first;
   }
 
+  /// [onlineStatus], except that a room not in [usableRooms] goes back to
+  /// whichever network provides a status.
+  String? onlineStatusIn(List<String> usableRooms) =>
+      onlineStatus == onlineStatusHidden || usableRooms.contains(onlineStatus)
+      ? onlineStatus
+      : null;
+
   MergedContactEntry copyWith({
     List<String>? rooms,
     String? Function()? name,
+    bool? nameSet,
     String? Function()? sendVia,
     SendMode? sendMode,
     int? updated,
     bool? removed,
     Map<String, Object?>? Function()? identifier,
     bool? fallback,
+    String? Function()? onlineStatus,
   }) => MergedContactEntry(
     id: id,
     rooms: rooms ?? this.rooms,
     name: name == null ? this.name : name(),
+    nameSet: nameSet ?? this.nameSet,
     sendVia: sendVia == null ? this.sendVia : sendVia(),
     sendMode: sendMode ?? this.sendMode,
     updated: updated ?? this.updated,
     removed: removed ?? this.removed,
     identifier: identifier == null ? this.identifier : identifier(),
     fallback: fallback ?? this.fallback,
+    onlineStatus: onlineStatus == null ? this.onlineStatus : onlineStatus(),
   );
 
   /// Parses one contact, or returns null for an entry too malformed to use.
@@ -120,11 +158,13 @@ class MergedContactEntry {
     final name = json['name'];
     final sendVia = json['send_via'];
     final identifier = json['identifier'];
+    final onlineStatus = json['online_status'];
     return MergedContactEntry(
       id: id,
       rooms: roomIds,
       updated: updated is int ? updated : 0,
       name: name is String && name.trim().isNotEmpty ? name : null,
+      nameSet: json['name_set'] == true,
       sendVia: sendVia is String ? sendVia : null,
       sendMode: SendMode.fromJson(json['send_mode']),
       removed: json['removed'] == true,
@@ -132,6 +172,12 @@ class MergedContactEntry {
           ? Map<String, Object?>.from(identifier.cast<String, Object?>())
           : null,
       fallback: json['fallback'] == true,
+      onlineStatus:
+          onlineStatus is String &&
+              (onlineStatus == onlineStatusHidden ||
+                  onlineStatus.startsWith('!'))
+          ? onlineStatus
+          : null,
     );
   }
 
@@ -139,12 +185,14 @@ class MergedContactEntry {
       ? {'removed': true, 'rooms': const <String>[], 'updated': updated}
       : {
           'name': ?name,
+          if (nameSet) 'name_set': true,
           'rooms': rooms,
           'send_via': ?sendVia,
           'send_mode': sendMode.jsonValue,
           'updated': updated,
           'identifier': ?identifier,
           if (fallback) 'fallback': true,
+          'online_status': ?onlineStatus,
         };
 }
 
@@ -224,7 +272,8 @@ class MergedContactsData {
 
   /// Combines two copies of the event, keeping the newer copy of each
   /// contact by `updated` (a tie keeps [a]). Dismissed pairs are united,
-  /// since a dismissal is never taken back.
+  /// except those in one contact: merging two rooms takes their dismissal
+  /// back, and a copy from before the merge must not bring it back.
   ///
   /// Account data is one event written whole, so two devices editing at once
   /// would otherwise lose the whole of whichever write landed first. With
@@ -249,6 +298,23 @@ class MergedContactsData {
     return MergedContactsData(
       contacts: contacts,
       dismissedSuggestions: dismissed,
+    ).withoutMergedDismissals();
+  }
+
+  /// Without the dismissed pairs whose two rooms are in one contact.
+  MergedContactsData withoutMergedDismissals() {
+    final contactOf = {
+      for (final contact in active)
+        for (final room in contact.rooms) room: contact.id,
+    };
+    return MergedContactsData(
+      contacts: contacts,
+      dismissedSuggestions: [
+        for (final pair in dismissedSuggestions)
+          if (contactOf[pair[0]] == null ||
+              contactOf[pair[0]] != contactOf[pair[1]])
+            pair,
+      ],
     );
   }
 
@@ -291,7 +357,11 @@ class MergedContactsData {
       if (rooms.length < 2) continue;
       claimed.addAll(rooms);
       result.add(
-        contact.copyWith(rooms: rooms, sendVia: () => contact.sendViaIn(rooms)),
+        contact.copyWith(
+          rooms: rooms,
+          sendVia: () => contact.sendViaIn(rooms),
+          onlineStatus: () => contact.onlineStatusIn(rooms),
+        ),
       );
     }
     result.sort((a, b) => a.id.compareTo(b.id));

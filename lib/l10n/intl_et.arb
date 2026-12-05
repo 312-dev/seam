@@ -814,7 +814,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} kutsus sind kasutama Matrix'i-põhist suhtlusrakendust FluffyChat. \n1. Ava fluffychat.im ja paigalda FluffyChat'i rakendus \n2. Liitu kasutajaks või logi sisse olemasoleva Matrix'i kasutajakontoga\n3. Ava kutse link: \n {link}",
+    "inviteText": "{username} kutsus sind kasutama Matrix'i-põhist suhtlusrakendust Seam. \n1. Ava seam.312.dev ja paigalda Seam'i rakendus \n2. Liitu kasutajaks või logi sisse olemasoleva Matrix'i kasutajakontoga\n3. Ava kutse link: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -971,7 +971,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Uus sõnum FluffyChati vahendusel",
+    "newMessageInFluffyChat": "💬 Uus sõnum Seami vahendusel",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1006,7 +1006,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "noGoogleServicesWarning": "Tundub, et sinu nutiseadmes pole Firebase Cloud Messaging teenuseid. Sinu privaatsuse mõttes on see kindlasti hea otsus! Kui sa soovid FluffyChatis näha tõuketeavitusi, siis soovitame, et selle jaoks kasutad ntfy liidestust. Kasutades ntfyd või mõnda muud Unified Push standardil põhinevat liidestust saad tõuketeavitusi turvalisel moel. Ntfy rakendus on saadaval nii PlayStore kui F-Droidi rakendusepoodides.",
+    "noGoogleServicesWarning": "Tundub, et sinu nutiseadmes pole Firebase Cloud Messaging teenuseid. Sinu privaatsuse mõttes on see kindlasti hea otsus! Kui sa soovid Seamis näha tõuketeavitusi, siis soovitame, et selle jaoks kasutad ntfy liidestust. Kasutades ntfyd või mõnda muud Unified Push standardil põhinevat liidestust saad tõuketeavitusi turvalisel moel. Ntfy rakendus on saadaval nii PlayStore kui F-Droidi rakendusepoodides.",
     "@noGoogleServicesWarning": {
         "type": "String",
         "placeholders": {}
@@ -1884,7 +1884,6 @@
         }
     },
     "jumpToLastReadMessage": "Liigu viimase loetud sõnumini",
-    "readUpToHere": "Siiamaani on loetud",
     "jump": "Hüppa",
     "openLinkInBrowser": "Ava link veebibrauseris",
     "report": "teata",
@@ -2193,16 +2192,6 @@
     "changeTheChatPermissions": "Muuda vestluse õigusi",
     "changeTheDescriptionOfTheGroup": "Muuda vestluse/jututoa kirjeldust",
     "chatPermissionsDescription": "Määra erinevatele kasutajatele selles vestluses vajalikud õigused. Tüüpiliselt on need 0, 50 ja 100 (vastavalt kasutajad, moderaatorid ja peakasutajad), kuid igasugused vahepealsed variatsioonid on ka võimalikud.",
-    "updateInstalled": "🎉 Versiooniuuendus {version} on paigaldatud!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Muudatuste logi",
     "sendCanceled": "Saatmine on katkestatud",
     "noChatsFoundHere": "Siin ei leidu veel ühtegi vestlust. Alusta uut vestlust klõpsides allpool asuvat nuppu. ⤵️",
     "loginWithMatrixId": "Logi sisse Matrixi kasutajatunnuse alusel",
@@ -2474,7 +2463,7 @@
     "advancedConfigurations": "Täiendavad seadistused",
     "signIn": "Logi sisse",
     "createNewAccount": "Loo uus kasutajakonto",
-    "signUpGreeting": "FluffyChat kasutab hajutatud võrku! Vali server, kuhu tahad oma kasutajakonto lisada ning alustame!",
+    "signUpGreeting": "Seam kasutab hajutatud võrku! Vali server, kuhu tahad oma kasutajakonto lisada ning alustame!",
     "signInGreeting": "Sul juba on Matrixi kasutajakonto olemas? Tere tulemast tagasi! Vali oma koduserver ja logi sisse.",
     "theProcessWasCanceled": "Protsess on katkestatud.",
     "join": "Liitu",
@@ -2611,7 +2600,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat kasutab läbivat krüptimist. Et sa ei kaotaks oma sõnumeid, turvaks oma krüptidentitedi ja krüptiks sõnumite varunduse, siis palun sisesta korralik ja tugev salafraas.",
+    "newPassphraseDescription": "Seam kasutab läbivat krüptimist. Et sa ei kaotaks oma sõnumeid, turvaks oma krüptidentitedi ja krüptiks sõnumite varunduse, siis palun sisesta korralik ja tugev salafraas.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2759,53 +2748,15 @@
     "doubleTapToReact": "Reageerimiseks topeltklõpsa",
     "doubleTapToReactDescription": "Teksti valimise asemel saad reageerida sõnumil topeltklõpsamisega",
     "doubleTapReaction": "Reageerimine topeltklõpsamisel",
-    "sendingFilesDoNotExit": "Edastan {count} faili… Palun ära sulge vaadet!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Pakime videot väiksemaks...",
     "shareCrashReports": "Jaga krahhilogisid",
     "shareCrashReportsDescription": "Kas jagad rakenduse kokkujooksmise aruandeid automaatselt arendajatega?",
-    "countActiveCallMembers": "Pooleliolevas kõnes on {count} osalejat",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "Liitu kõnega",
-    "videoCallsBetaWarning": "Palun arvesta, et videokõned on veel beetajärgus. Neis võib olla vigu ja ootamatusi. Kui midagi niisugust peaks juhtuma, siis hea meelega sooviksime sellest teada.",
-    "noDevicesFound": "Ühtegi seadet ei leidu",
-    "incomingCall": "Telefon heliseb",
-    "waitingForParticipant": "Ootan osaleja järgi…",
     "decline": "Keeldu",
-    "videoCall": "Videokõne",
-    "voiceCall": "Häälkõne",
-    "missedCall": "Märkamata kõne",
-    "callBack": "Helista tagasi",
-    "hangUp": "Lõpeta kõne",
-    "startCall": "Helista",
-    "selectCamera": "Vali kaamera",
-    "selectMicrophone": "Vali mikrofon",
-    "selectSpeaker": "Vali kõlar",
-    "toggleMicrophone": "Lülita mikrofon sisse/välja",
-    "toggleCamera": "Lülita kaamera sisse/välja",
-    "startScreensharing": "Alusta ekraanijagamist",
-    "stopScreensharing": "Lõpeta ekraanijagamine",
-    "raiseHand": "Anna käega märku",
-    "stopRaiseHand": "Lõpeta käega märkuandmine",
     "accountsAndSettings": "Kasutajakontod ja seadistused",
     "@accountsAndSettings": {
         "type": "String",
         "placeholders": {}
     },
-    "preferSpeaker": "Eelista esinejat",
     "unexpectedErrorOccurded": "Kahjuks tekkis ootamatu viga: {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2863,6 +2814,17 @@
                 "type": "String"
             },
             "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
                 "type": "String"
             }
         }

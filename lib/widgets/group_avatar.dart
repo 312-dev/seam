@@ -3,51 +3,78 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/avatar.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-
-extension GroupChatExtension on Room {
-  /// Whether this is a group chat: neither a direct chat nor a space.
-  bool get isGroupChat => !isDirectChat && !isSpace;
-}
 
 /// The picture of a group chat that has none of its own: its members as a
 /// collage, two overlapping or three in a cluster, as Google Messages shows
 /// them. With fewer than two members to show it is the usual [Avatar] with
 /// the initials of [name].
 ///
-/// Members come from memory first, then from the database, never from the
-/// server, so a list of these scrolls without network calls.
+/// Members come from memory first, then from the database. A room with
+/// fewer than two of them there loads its member list once (see
+/// [loadMembers]): bridges name their groups, and Synapse sends no heroes
+/// for a named room, while a room loaded from the database keeps no members
+/// in memory, so the newest sender is often the only one known.
 class GroupAvatar extends StatefulWidget {
   final Room room;
   final String name;
   final double size;
 
-  /// The color behind the avatar, which outlines each face so the faces
-  /// read as separate.
-  final Color? outlineColor;
   final void Function()? onTap;
 
   const GroupAvatar({
     required this.room,
     required this.name,
     this.size = Avatar.defaultSize,
-    this.outlineColor,
     this.onTap,
     super.key,
   });
 
   /// Whether [room] is shown as a collage: a group without a picture.
-  static bool shows(Room room) => room.isGroupChat && room.avatar == null;
+  static bool shows(Room room) => room.isGroupChat && room.chatAvatar == null;
 
-  /// The members the collage of [room] shows, at most three: the sender of
-  /// the newest message first, then the room's heroes, then whoever else is
-  /// in memory. The user and the chat's bridge bot are left out.
-  static List<String> memberIds(Room room) {
+  /// The rooms of each client whose member list was loaded this session or
+  /// is loading, by room ID.
+  static final _membersLoaded = Expando<Map<String, Future<void>>>();
+
+  /// The most joined members a room may have for its list to be loaded:
+  /// enough for any group on a phone network, few enough that a large
+  /// public room without a picture never downloads its member list.
+  static const int maxLoadedMembers = 50;
+
+  /// Loads the joined members of [room] into memory, once per session: from
+  /// the database, else from the server, keeping the server's list in the
+  /// database for the next start. Completes at once for a room that was
+  /// loaded, or whose member count is unknown or over [maxLoadedMembers].
+  static Future<void> loadMembers(Room room) {
+    final rooms = _membersLoaded[room.client] ??= {};
+    final loaded = rooms[room.id];
+    if (loaded != null) return loaded;
+    final count = room.summary.mJoinedMemberCount;
+    if (count == null || count > maxLoadedMembers) return Future.value();
+    return rooms[room.id] = room
+        .requestParticipants(const [Membership.join], true, true)
+        .then<void>((_) {})
+        .catchError((Object e, StackTrace s) {
+          // Tried again by the next avatar built for the room.
+          rooms.remove(room.id);
+          Logs().w('Unable to load the members of ${room.id}', e, s);
+        });
+  }
+
+  /// The members the collage of [room] shows, at most [max] (three in the
+  /// app): the sender of the newest message first, then the room's heroes,
+  /// then whoever else is in memory. The user, the chat's bridge bot and
+  /// its other service members are left out.
+  static List<String> memberIds(Room room, {int max = 3}) {
     final skip = {
       room.client.userID,
       MatrixFeatures.forClient(room.client).bridgeOf(room)?.bot,
+      ...room.serviceMembers,
     };
     final ids = <String>[];
     void add(String? id) {
@@ -57,13 +84,13 @@ class GroupAvatar extends StatefulWidget {
 
     add(room.lastEvent?.senderId);
     room.summary.mHeroes?.forEach(add);
-    if (ids.length < 3) {
+    if (ids.length < max) {
       for (final user in room.getParticipants(const [Membership.join])) {
         add(user.id);
-        if (ids.length >= 3) break;
+        if (ids.length >= max) break;
       }
     }
-    return ids.take(3).toList();
+    return ids.take(max).toList();
   }
 
   @override
@@ -77,10 +104,22 @@ class _GroupAvatarState extends State<GroupAvatar> {
   Object? _key;
   Future<List<User>>? _future;
 
+  /// The room whose member list this avatar waits for.
+  String? _loadingRoomId;
+
+  void _loadMembers(Room room) {
+    if (_loadingRoomId == room.id) return;
+    _loadingRoomId = room.id;
+    GroupAvatar.loadMembers(room).then((_) {
+      if (mounted && widget.room.id == room.id) setState(() {});
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final room = widget.room;
     final ids = GroupAvatar.memberIds(room);
+    if (ids.length < 2) _loadMembers(room);
     final fromMemory = [
       for (final id in ids)
         if (room.getState(EventTypes.RoomMember, id) case final state?)
@@ -116,8 +155,6 @@ class _GroupAvatarState extends State<GroupAvatar> {
     if (members.length < 2) {
       return Avatar(name: widget.name, size: size, onTap: widget.onTap);
     }
-    final outline =
-        widget.outlineColor ?? Theme.of(context).colorScheme.surface;
     // Two faces are two thirds of the size, one top left and one bottom
     // right. Three are just over half, one centred on top and two below.
     final three = members.length >= 3;
@@ -129,24 +166,37 @@ class _GroupAvatarState extends State<GroupAvatar> {
             Offset(size - face, size * 0.42),
           ]
         : [Offset.zero, Offset(size - face, size - face)];
-    final ring = size >= 40 ? 2.0 : 1.5;
+    final gap = size >= 40 ? 2.0 : 1.5;
+    final shown = members.take(3).toList();
     final collage = SizedBox(
       width: size,
       height: size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          for (final (i, user) in members.take(3).indexed)
+          for (final (i, user) in shown.indexed)
             Positioned(
-              left: positions[i].dx,
-              top: positions[i].dy,
-              child: Avatar(
-                mxContent: user.avatarUrl,
-                name: user.calcDisplayname(),
-                size: face,
-                shapeBorder: RoundedSuperellipseBorder(
-                  side: BorderSide(width: ring, color: outline),
-                  borderRadius: BorderRadius.circular(face / 2),
+              left: positions[i].dx + gap,
+              top: positions[i].dy + gap,
+              // Each face is cut away around the faces drawn over it, [gap]
+              // wide, so whatever lies behind the avatar shows between
+              // them. A ring painted in the background's color would need
+              // that color, which a highlighted or hovered row changes, and
+              // its edge would meet the face's on the same path.
+              child: ClipPath(
+                clipper: _FaceCutout([
+                  for (var j = i + 1; j < shown.length; j++)
+                    Rect.fromLTWH(
+                      positions[j].dx - positions[i].dx - gap,
+                      positions[j].dy - positions[i].dy - gap,
+                      face,
+                      face,
+                    ),
+                ]),
+                child: Avatar(
+                  mxContent: user.avatarUrl,
+                  name: user.calcDisplayname(),
+                  size: face - 2 * gap,
                 ),
               ),
             ),
@@ -160,4 +210,27 @@ class _GroupAvatarState extends State<GroupAvatar> {
       child: GestureDetector(onTap: onTap, child: collage),
     );
   }
+}
+
+/// Clips a face of the collage to its box less the circles [cutouts], the
+/// places of the faces drawn over it with the gap around them.
+class _FaceCutout extends CustomClipper<Path> {
+  final List<Rect> cutouts;
+
+  const _FaceCutout(this.cutouts);
+
+  @override
+  Path getClip(Size size) {
+    final box = Path()..addRect(Offset.zero & size);
+    if (cutouts.isEmpty) return box;
+    final circles = Path();
+    for (final cutout in cutouts) {
+      circles.addOval(cutout);
+    }
+    return Path.combine(PathOperation.difference, box, circles);
+  }
+
+  @override
+  bool shouldReclip(_FaceCutout oldClipper) =>
+      !listEquals(oldClipper.cutouts, cutouts);
 }

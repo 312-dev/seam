@@ -7,34 +7,29 @@
          additional functionality it is fine to subclass or reimplement
          FlutterApplication and put your custom class here. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <uses-permission android:name="android.permission.BLUETOOTH" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" />
+    <!-- For SendingService, which keeps attachments sending in the
+         background (see below). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- To make app compatible with tablets -->
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <uses-sdk
-            tools:overrideLibrary="io.wazo.callkeep, net.touchcapture.qr.flutterqr, com.cloudwebrtc.webrtc, org.webrtc, com.it_nomads.fluttersecurestorage, com.pichillilorenzo.flutter_inappwebview, com.example.video_compress, com.otaliastudios.transcoder, com.otaliastudios.opengl, com.kineapps.flutter_file_dialog, com.llfbandit.record, com.pravera.flutter_foreground_task"/>
+            tools:overrideLibrary="net.touchcapture.qr.flutterqr, com.it_nomads.fluttersecurestorage, com.pichillilorenzo.flutter_inappwebview, com.example.video_compress, com.otaliastudios.transcoder, com.otaliastudios.opengl, com.kineapps.flutter_file_dialog, com.llfbandit.record, com.pravera.flutter_foreground_task"/>
     <application
         android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
-        android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:localeConfig="@xml/locale_config"
@@ -51,7 +46,11 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize"
-            android:exported="false" />
+            android:exported="false">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+        </activity>
 
         <activity
             android:name=".MainActivity"
@@ -63,6 +62,11 @@
             android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
+            <!-- The theme once Flutter draws its first frame; LaunchTheme shows
+                 the launch screen until then. -->
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
             <!-- Direct Share targets for conversation shortcuts. -->
             <meta-data
                 android:name="android.app.shortcuts"
@@ -96,22 +100,41 @@
                <data android:scheme="matrix" />
             </intent-filter>
 
-            <!-- App can open im.fluffychat:// uris -->
+            <!-- App can open its own deep links (appUrlScheme in
+                 android/app/build.gradle.kts) -->
             <intent-filter>
                <action android:name="android.intent.action.VIEW" />
                <category android:name="android.intent.category.DEFAULT" />
                <category android:name="android.intent.category.BROWSABLE" />
-               <data android:scheme="im.fluffychat" android:host="chat" />
+               <data android:scheme="${appUrlScheme}" android:host="chat" />
             </intent-filter>
 
-            <!-- App can receive shared text -->
+        </activity>
+
+        <!-- Sharing into Seam: a sheet over the app that shared, in a task of
+             its own so that app stays behind it, never the main window. Its
+             theme is translucent before and after Flutter's first frame. -->
+        <activity
+            android:name=".ShareSheetActivity"
+            android:theme="@style/ShareSheetTheme"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:documentLaunchMode="never"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/ShareSheetTheme" />
+            <!-- Shared text -->
             <intent-filter>
                <action android:name="android.intent.action.SEND" />
                <category android:name="android.intent.category.DEFAULT" />
                <data android:mimeType="text/*" />
             </intent-filter>
-
-            <!-- App can receive shared any type of files -->
+            <!-- Shared files of any type -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -131,7 +154,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="im.fluffychat.auth" android:path="/login"/>
+                <data android:scheme="${appSsoUrlScheme}" android:path="/login"/>
             </intent-filter>
         </activity>
 
@@ -154,15 +177,48 @@
           </intent-filter>
         </service>
 
+        <!-- Only ever started as a short service, to fetch a message after
+             a push (lib/utils/start_push_foreground_service.dart). -->
         <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
-             android:foregroundServiceType="camera|microphone|mediaProjection|shortService"
+             android:foregroundServiceType="shortService"
              android:exported="false">
         </service>
+
+        <!-- Runs while attachments send, so compressing and uploading go on
+             with the app in the background (lib/utils/send_keep_alive.dart).
+             dataSync: Android 15 allows it 6 hours in 24 in the background,
+             where shortService stops after about 3 minutes. -->
+        <service android:name=".SendingService"
+             android:foregroundServiceType="dataSync"
+             android:exported="false" />
+
+        <!-- Plugin services the app never starts: light_compressor_v2 runs
+             one only when a compression asks for background execution
+             (BackgroundConfig, never passed), and geolocator only for a
+             position stream with a foreground notification (the app takes
+             one-shot positions). Removed so the manifest declares only the
+             foreground services the app runs, and no location one. -->
+        <service android:name="com.gurfdev.light_compressor_v2.CompressionForegroundService"
+             tools:node="remove" />
+        <service android:name="com.baseflow.geolocator.GeolocatorLocationService"
+             tools:node="remove" />
 
         <!-- From flutter_local_notifications package for notification actions -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
 
-        <!-- To make notifications available in Android Auto -->
+        <!-- To make notifications and the conversation list available in Android Auto. -->
+        <service
+            android:name=".SeamCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.MESSAGING" />
+            </intent-filter>
+        </service>
+        <!-- ConversationItem needs Car API level 7. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="7" />
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc"/>
@@ -176,6 +232,18 @@
         <!-- Enables configuration via MDM -->
         <meta-data android:name="android.content.APP_RESTRICTIONS"
             android:resource="@xml/app_restrictions" />
+
+        <!-- Serves the pictures of message notifications, which the system UI
+             reads. The plugin grants it read access to each URI it shows. -->
+        <provider
+            android:name=".NotificationMediaProvider"
+            android:authorities="${applicationId}.notification_media"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/notification_media_paths" />
+        </provider>
 
     </application>
 </manifest>

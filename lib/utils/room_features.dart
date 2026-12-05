@@ -31,6 +31,18 @@ abstract final class CapabilityLevel {
   /// Whether a bridge refuses a message using a feature at [level]
   /// (mautrix-go `CapabilitySupportLevel.Reject`).
   static bool rejects(int level) => level <= rejected;
+
+  /// Whether the app offers an action at [level]: partly or fully
+  /// supported (mautrix-go `CapabilitySupportLevel.Partial`, which bridgev2
+  /// itself checks before it passes a reply, thread or edit on).
+  static bool offered(int level) => level >= partial;
+}
+
+/// Keys of the `formatting` map, mautrix-go's `FormattingFeature`, that the
+/// app has a control for.
+abstract final class FormattingFeature {
+  static const String bold = 'bold';
+  static const String italic = 'italic';
 }
 
 /// Message types that are keys of the `file` map. Besides the real
@@ -127,16 +139,35 @@ class FileFeatures {
 
 /// The parts of a room's `com.beeper.room_features` state event this app
 /// reads, which mautrix bridges publish to say what the remote network
-/// accepts: media (`file`), state changes (`state`) and membership changes
-/// (`member_actions`).
+/// accepts: media (`file`), state changes (`state`), membership changes
+/// (`member_actions`), and what can be done to messages and the chat
+/// (replies, threads, edits, deletes, reactions, polls, locations,
+/// formatting and the rest below).
 ///
-/// For media, a room without the event, or with one whose `file` member is
-/// missing or not an object, has no restrictions: everything is accepted,
-/// so plain Matrix rooms behave as if this class did not exist. State and
-/// membership changes the event does not list count as refused; callers
-/// ask about those only for bridged rooms.
+/// The JSON names and meanings are mautrix-go's `RoomFeatures` struct in
+/// `event/capabilities.go`, as of commit ef9b6a2833c4 (2026-11-24, after
+/// v0.33.0). Every member there is `omitzero` or `omitempty`, so a bridge
+/// leaves out whatever is at Go's zero value, and a member missing from an
+/// event means that zero value: level 0 ([CapabilityLevel.unsupported]),
+/// false, or no limit for the `max_*` bounds and `reaction_count`, which
+/// bridgev2 enforces only when above zero (`bridgev2/portal.go`,
+/// `handleMatrixEdit`). Members this class does not know are ignored.
+///
+/// A room without the event, or whose event has no content (as a cleared
+/// state event has), is [declared] false: it has no restrictions, so plain
+/// Matrix rooms and bridges that publish no features (legacy mautrix
+/// bridges) offer everything, as if this class did not exist.
+///
+/// For media the rule is looser: a declared room whose `file` member is
+/// missing or not an object still accepts everything. State and membership
+/// changes the event does not list count as refused, declared or not;
+/// callers ask about those only for bridged rooms.
 class RoomFeatures {
   static const String eventType = 'com.beeper.room_features';
+
+  /// Whether the room publishes the event with any content. When false, the
+  /// checks from [allowsReply] to [allowsFormatting] all hold.
+  final bool declared;
 
   /// Features per message type, or null when the room states none.
   final Map<String, FileFeatures>? file;
@@ -151,15 +182,149 @@ class RoomFeatures {
   /// `MemberFeatureMap`). Null when the room states none.
   final Map<String, int>? memberActions;
 
-  const RoomFeatures({this.file, this.state, this.memberActions});
+  /// Support level per [FormattingFeature] key (`formatting`, mautrix-go's
+  /// `FormattingFeatureMap`), such as `bold`. Null when the room states
+  /// none, which for a declared room makes every feature level 0.
+  final Map<String, int>? formatting;
+
+  /// Longest text message in characters as the network counts them
+  /// (`max_text_length`), or null for no limit.
+  final int? maxTextLength;
+
+  /// Support level for `m.location` messages (`location_message`).
+  final int locationMessage;
+
+  /// Support level for starting a poll (`poll`).
+  final int poll;
+
+  /// Support level for Matrix threads (`thread`).
+  final int thread;
+
+  /// Support level for replies (`reply`).
+  final int reply;
+
+  /// Support level for edits (`edit`).
+  final int edit;
+
+  /// How many times a message may be edited (`edit_max_count`), or null for
+  /// no limit.
+  final int? editMaxCount;
+
+  /// How old a message may be and still be edited (`edit_max_age`, in
+  /// seconds), or null for no limit.
+  final Duration? editMaxAge;
+
+  /// Support level for deleting a message for everyone (`delete`), which a
+  /// Matrix redaction asks for.
+  final int delete;
+
+  /// Whether the network deletes a message for the user alone
+  /// (`delete_for_me`); see [allowsDeleteForMe].
+  final bool deleteForMe;
+
+  /// How old a message may be and still be deleted (`delete_max_age`, in
+  /// seconds), or null for no limit.
+  final Duration? deleteMaxAge;
+
+  /// Whether the bridge deletes the chat on the network when asked with
+  /// `com.beeper.delete_chat` (`delete_chat`).
+  final bool deleteChat;
+
+  /// Support level for reactions (`reaction`).
+  final int reaction;
+
+  /// How many reactions one person keeps on a message (`reaction_count`),
+  /// or null for no limit. Past it, bridgev2 removes the oldest.
+  final int? reactionCount;
+
+  /// The only emoji allowed as reactions (`allowed_reactions`), or null when
+  /// any is.
+  final List<String>? allowedReactions;
+
+  /// Whether custom emoji (an image pack's `mxc://` emoticons) work as
+  /// reactions (`custom_emoji_reactions`).
+  final bool customEmojiReactions;
+
+  /// Whether the bridge carries read receipts to the network
+  /// (`read_receipts`).
+  final bool readReceipts;
+
+  /// Whether the bridge carries typing notifications to the network
+  /// (`typing_notifications`).
+  final bool typingNotifications;
+
+  /// Whether the bridge carries archiving a chat to the network
+  /// (`archive`).
+  final bool archive;
+
+  /// Whether the bridge carries `m.marked_unread` to the network
+  /// (`mark_as_unread`).
+  final bool markAsUnread;
+
+  const RoomFeatures({
+    this.declared = false,
+    this.file,
+    this.state,
+    this.memberActions,
+    this.formatting,
+    this.maxTextLength,
+    this.locationMessage = CapabilityLevel.unsupported,
+    this.poll = CapabilityLevel.unsupported,
+    this.thread = CapabilityLevel.unsupported,
+    this.reply = CapabilityLevel.unsupported,
+    this.edit = CapabilityLevel.unsupported,
+    this.editMaxCount,
+    this.editMaxAge,
+    this.delete = CapabilityLevel.unsupported,
+    this.deleteForMe = false,
+    this.deleteMaxAge,
+    this.deleteChat = false,
+    this.reaction = CapabilityLevel.unsupported,
+    this.reactionCount,
+    this.allowedReactions,
+    this.customEmojiReactions = false,
+    this.readReceipts = false,
+    this.typingNotifications = false,
+    this.archive = false,
+    this.markAsUnread = false,
+  });
 
   static const RoomFeatures unrestricted = RoomFeatures();
 
+  /// Whether the room puts no limit on media: it has no `file` member.
   bool get isUnrestricted => file == null;
 
   /// Parses the content of a `com.beeper.room_features` event.
   factory RoomFeatures.fromJson(Object? content) {
-    if (content is! Map) return unrestricted;
+    if (content is! Map || content.isEmpty) return unrestricted;
+    int level(String key) => switch (content[key]) {
+      final int level => level,
+      _ => CapabilityLevel.unsupported,
+    };
+    bool flag(String key) => content[key] == true;
+    int? bound(String key) => switch (content[key]) {
+      final int value when value > 0 => value,
+      _ => null,
+    };
+    Duration? seconds(String key) => switch (content[key]) {
+      final num value when value > 0 => Duration(
+        milliseconds: (value * 1000).round(),
+      ),
+      _ => null,
+    };
+    final rawFormatting = content['formatting'];
+    Map<String, int>? formatting;
+    if (rawFormatting is Map) {
+      formatting = {
+        for (final entry in rawFormatting.entries)
+          if (entry.key case final String feature)
+            if (entry.value case final int level) feature: level,
+      };
+    }
+    final rawAllowed = content['allowed_reactions'];
+    final allowedReactions = rawAllowed is List
+        ? rawAllowed.whereType<String>().toList()
+        : null;
     final rawState = content['state'];
     Map<String, int>? state;
     if (rawState is Map) {
@@ -179,19 +344,45 @@ class RoomFeatures {
       };
     }
     final rawFile = content['file'];
-    if (rawFile is! Map) {
-      return RoomFeatures(state: state, memberActions: memberActions);
-    }
-    final file = <String, FileFeatures>{};
-    for (final entry in rawFile.entries) {
-      final key = entry.key;
-      final features = FileFeatures.fromJson(entry.value);
-      if (key is String && features != null) file[key] = features;
+    Map<String, FileFeatures>? file;
+    if (rawFile is Map) {
+      file = {};
+      for (final entry in rawFile.entries) {
+        final key = entry.key;
+        final features = FileFeatures.fromJson(entry.value);
+        if (key is String && features != null) file[key] = features;
+      }
     }
     return RoomFeatures(
+      declared: true,
       file: file,
       state: state,
       memberActions: memberActions,
+      formatting: formatting,
+      maxTextLength: bound('max_text_length'),
+      locationMessage: level('location_message'),
+      poll: level('poll'),
+      thread: level('thread'),
+      reply: level('reply'),
+      edit: level('edit'),
+      editMaxCount: bound('edit_max_count'),
+      editMaxAge: seconds('edit_max_age'),
+      delete: level('delete'),
+      deleteForMe: flag('delete_for_me'),
+      deleteMaxAge: seconds('delete_max_age'),
+      deleteChat: flag('delete_chat'),
+      reaction: level('reaction'),
+      reactionCount: bound('reaction_count'),
+      // mautrix-go leaves an empty list out (omitempty), so an empty one
+      // limits nothing either.
+      allowedReactions: allowedReactions == null || allowedReactions.isEmpty
+          ? null
+          : allowedReactions,
+      customEmojiReactions: flag('custom_emoji_reactions'),
+      readReceipts: flag('read_receipts'),
+      typingNotifications: flag('typing_notifications'),
+      archive: flag('archive'),
+      markAsUnread: flag('mark_as_unread'),
     );
   }
 
@@ -275,4 +466,101 @@ class RoomFeatures {
 
   /// Largest accepted [msgType] file in bytes, or null for no limit.
   int? maxSize(String msgType) => featuresFor(msgType)?.maxSize;
+
+  // What the app offers for messages and the chat. A room that is not
+  // [declared] offers everything; a declared one offers what is at least
+  // partly supported (CapabilityLevel.offered). The app hides what is not
+  // offered rather than showing it disabled, and asks again on every build
+  // or menu, so a changed declaration shows without reopening the chat.
+
+  bool _offers(int level) => !declared || CapabilityLevel.offered(level);
+
+  /// Whether Reply is offered.
+  bool get allowsReply => _offers(reply);
+
+  /// Whether Reply in thread is offered.
+  bool get allowsThread => _offers(thread);
+
+  /// Whether the room takes edits at all; see [allowsEditOf] for one
+  /// message.
+  bool get allowsEdit => _offers(edit);
+
+  /// Whether a message sent at [sentAt] and edited [editCount] times so far
+  /// may be edited at [now] (the current time when null): edits are
+  /// [allowsEdit], [editCount] is under [editMaxCount] and the message is
+  /// no older than [editMaxAge], as bridgev2 checks them.
+  bool allowsEditOf(DateTime sentAt, {int editCount = 0, DateTime? now}) {
+    if (!allowsEdit) return false;
+    final maxCount = editMaxCount;
+    if (maxCount != null && editCount >= maxCount) return false;
+    final maxAge = editMaxAge;
+    return maxAge == null ||
+        !(now ?? DateTime.now()).isAfter(sentAt.add(maxAge));
+  }
+
+  /// Whether the room takes deleting a message for everyone at all; see
+  /// [allowsDeleteOf] for one message.
+  bool get allowsDelete => _offers(delete);
+
+  /// Whether a message sent at [sentAt] may be deleted for everyone at
+  /// [now] (the current time when null): deletes are [allowsDelete] and
+  /// the message is no older than [deleteMaxAge].
+  bool allowsDeleteOf(DateTime sentAt, {DateTime? now}) {
+    if (!allowsDelete) return false;
+    final maxAge = deleteMaxAge;
+    return maxAge == null ||
+        !(now ?? DateTime.now()).isAfter(sentAt.add(maxAge));
+  }
+
+  /// Whether deleting a message for the user alone is offered: the room
+  /// says its network deletes a message for the user alone ([deleteForMe])
+  /// and does not delete for everyone ([allowsDelete]). A Matrix redaction
+  /// is all a bridge is sent (bridgev2's `MatrixMessageRemove` has no "for
+  /// me" flag), and the bridge does with it what its network does, so
+  /// where the room deletes for everyone a redaction does that, and only
+  /// deleting for everyone is offered. A room that is not [declared]
+  /// offers deleting for everyone alone.
+  bool get allowsDeleteForMe => declared && deleteForMe && !allowsDelete;
+
+  /// Whether reacting is offered.
+  bool get allowsReactions => _offers(reaction);
+
+  /// Whether [emoji] may be sent as a reaction: reactions are offered and
+  /// [emoji] is among the [allowedReactions], if the room lists any.
+  /// Variation selectors are ignored in the comparison, as bridges list
+  /// emoji fully qualified while pickers do not always send them so.
+  bool allowsReaction(String emoji) {
+    if (!allowsReactions) return false;
+    final allowed = allowedReactions;
+    if (allowed == null) return true;
+    final key = _withoutVariationSelectors(emoji);
+    return allowed.any((a) => _withoutVariationSelectors(a) == key);
+  }
+
+  /// Whether any emoji may be picked as a reaction, not only the
+  /// [allowedReactions].
+  bool get allowsAnyReaction => allowsReactions && allowedReactions == null;
+
+  /// Whether an image pack's custom emoji may be sent as a reaction.
+  bool get allowsCustomEmojiReactions =>
+      allowsReactions && (!declared || customEmojiReactions);
+
+  /// The emoji a row of quick reactions offers: the [allowedReactions] when
+  /// the room lists them, else [defaults].
+  List<String> quickReactions(Iterable<String> defaults) =>
+      allowedReactions ?? defaults.toList();
+
+  /// Whether starting a poll is offered.
+  bool get allowsPolls => _offers(poll);
+
+  /// Whether sending a location is offered.
+  bool get allowsLocation => _offers(locationMessage);
+
+  /// Whether the composer's control for [feature], a [FormattingFeature],
+  /// is offered.
+  bool allowsFormatting(String feature) =>
+      _offers(formatting?[feature] ?? CapabilityLevel.unsupported);
+
+  static String _withoutVariationSelectors(String emoji) =>
+      emoji.replaceAll('\u{FE0F}', '').replaceAll('\u{FE0E}', '');
 }

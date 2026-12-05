@@ -3,11 +3,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
+import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
 import 'package:fluffychat/pages/chat_list/navigation_rail.dart';
+import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
+import 'package:fluffychat/utils/windows_shell.dart';
+import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_list_body.dart';
@@ -19,6 +22,8 @@ class ChatListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final selectionToolbar =
+        controller.selectionMode && controller.titleBarSearch != null;
     return PopScope(
       canPop:
           !controller.selectionMode &&
@@ -47,10 +52,24 @@ class ChatListView extends StatelessWidget {
               duration: FluffyThemes.animationDuration,
               curve: FluffyThemes.animationCurve,
               child: FluffyThemes.isColumnMode(context)
-                  ? SpacesNavigationRail(
-                      activeSpaceId: controller.activeSpaceId,
-                      onGoToChats: controller.clearActiveSpace,
-                      onGoToSpaceId: controller.setActiveSpace,
+                  // Under the app-drawn title bar, which starts after the
+                  // rail, the rail runs from the top of the window, unless
+                  // the bar's window buttons sit at its start, over the
+                  // rail's column: then its tiles start below the bar.
+                  ? ListenableBuilder(
+                      listenable: WindowsChrome.buttonsChanged,
+                      builder: (context, _) => MediaQuery.removePadding(
+                        context: context,
+                        removeTop:
+                            controller.titleBarSearch != null &&
+                            WindowsChrome.startButtonsWidth == 0,
+                        child: SpacesNavigationRail(
+                          controller: controller,
+                          activeSpaceId: controller.activeSpaceId,
+                          onGoToChats: controller.clearActiveSpace,
+                          onGoToSpaceId: controller.setActiveSpace,
+                        ),
+                      ),
                     )
                   : SizedBox(
                       width: 0,
@@ -58,11 +77,6 @@ class ChatListView extends StatelessWidget {
                     ),
             ),
           ),
-          if (FluffyThemes.isColumnMode(context) ||
-              AppSettings.displayNavigationRail.value)
-            if (FluffyThemes.isColumnMode(context))
-              Container(width: 1, color: Theme.of(context).dividerColor),
-
           Expanded(
             child: GestureDetector(
               onTap: FocusManager.instance.primaryFocus?.unfocus,
@@ -70,9 +84,20 @@ class ChatListView extends StatelessWidget {
               behavior: HitTestBehavior.translucent,
               child: Scaffold(
                 body: Material(child: ChatListViewBody(controller)),
+                // Under the app-drawn title bar a selection's controls float
+                // at the bottom middle of the list, in New chat's place.
+                floatingActionButtonLocation: selectionToolbar
+                    ? FloatingActionButtonLocation.centerFloat
+                    : null,
                 // Floats at the bottom right of the chat list in every layout.
-                floatingActionButton:
-                    !controller.isSearchMode && controller.activeSpaceId == null
+                floatingActionButton: selectionToolbar
+                    ? RoomUpdatesBuilder(
+                        client: Matrix.of(context).client,
+                        builder: (context) =>
+                            ChatListSelectionToolbar(controller: controller),
+                      )
+                    : !controller.isSearchMode &&
+                          controller.activeSpaceId == null
                     // Always the compact button, so it stays clear of the
                     // unread chip in the middle of the bottom edge.
                     ? const StartChatFab()

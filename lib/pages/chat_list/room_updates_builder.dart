@@ -5,12 +5,15 @@
 
 import 'dart:async';
 
+import 'package:fluffychat/utils/optimistic.dart';
 import 'package:fluffychat/utils/stream_extension.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 /// Rebuilds [builder] whenever a sync of [client] touches a room, at most once
-/// per second, and whenever this widget itself is rebuilt.
+/// per second, whenever a quick action changes a room or is put back
+/// ([Optimistic.changes], at once), and whenever this widget itself is
+/// rebuilt.
 ///
 /// The rate-limited stream is created once per client and kept in the State.
 /// Handing a StreamBuilder a stream built inside `build` would subscribe a
@@ -24,10 +27,15 @@ class RoomUpdatesBuilder extends StatefulWidget {
   /// rebuild that came from the parent.
   final VoidCallback? onUpdate;
 
+  /// Called with every sync that touches a room, ahead of the rate limit,
+  /// so a listener can collect what changed between two rebuilds.
+  final void Function(SyncUpdate sync)? onSync;
+
   const RoomUpdatesBuilder({
     required this.client,
     required this.builder,
     this.onUpdate,
+    this.onSync,
     super.key,
   });
 
@@ -37,11 +45,16 @@ class RoomUpdatesBuilder extends StatefulWidget {
 
 class _RoomUpdatesBuilderState extends State<RoomUpdatesBuilder> {
   StreamSubscription<bool>? _subscription;
+  StreamSubscription<void>? _quickActions;
 
   void _subscribe() {
     _subscription?.cancel();
     _subscription = widget.client.onSync.stream
-        .where((s) => s.hasRoomUpdate)
+        .where((s) {
+          if (!s.hasRoomUpdate) return false;
+          widget.onSync?.call(s);
+          return true;
+        })
         .rateLimit(const Duration(seconds: 1))
         .listen((_) {
           if (!mounted) return;
@@ -54,6 +67,9 @@ class _RoomUpdatesBuilderState extends State<RoomUpdatesBuilder> {
   void initState() {
     super.initState();
     _subscribe();
+    _quickActions = Optimistic.changes.listen((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -65,6 +81,7 @@ class _RoomUpdatesBuilderState extends State<RoomUpdatesBuilder> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _quickActions?.cancel();
     super.dispose();
   }
 

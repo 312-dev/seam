@@ -11,16 +11,18 @@ import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/notification_snooze.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart' hide Result;
 
 import '../../utils/fluffy_share.dart';
 import 'chat_list.dart';
+import 'header_menu.dart';
 
-/// The own avatar, opening the account menu: accounts, new group, status,
+/// The own avatar, opening the account menu: accounts, status, snooze,
 /// settings and the like. Shown beside the chat list's search field, or in
-/// the Windows title bar (TitleBarAccountButton), which sits outside the
+/// the app-drawn title bar (TitleBarAccountButton), which sits outside the
 /// app's pages; so the menu opens over the pages of [controller]'s
 /// navigator and the choices act through the chat list.
 class ClientChooserButton extends StatefulWidget {
@@ -37,7 +39,7 @@ class ClientChooserButton extends StatefulWidget {
 
   const ClientChooserButton(
     this.controller, {
-    this.size = 42,
+    this.size = 32,
     this.onPressedWithoutList,
     super.key,
   });
@@ -74,7 +76,7 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
 
   /// Opens the menu below the button, as a PopupMenuButton places it, on
   /// the overlay of the chat list's navigator, which need not hold the
-  /// button.
+  /// button; or closes the header menu open (see [HeaderMenu]).
   Future<void> _openMenu() async {
     final controller = widget.controller;
     if (controller == null || !controller.mounted) return;
@@ -96,10 +98,14 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
       ),
       Offset.zero & overlay.size,
     );
-    final picked = await showMenu<Object>(
-      context: listContext,
-      position: position,
-      items: _bundleMenuItems(context),
+    final picked = await HeaderMenu.show(
+      anchor: ClientChooserButton,
+      navigator: Navigator.of(listContext),
+      showMenu: () => showMenu<Object>(
+        context: listContext,
+        position: position,
+        items: _bundleMenuItems(context),
+      ),
     );
     if (picked == null || !mounted || !controller.mounted) return;
     _clientSelected(picked, controller.context);
@@ -158,85 +164,36 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
             : 1,
       );
     return <PopupMenuEntry<Object>>[
-      PopupMenuItem(
-        value: SettingsAction.newGroup,
-        child: Row(
-          children: [
-            const Icon(Icons.group_add_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).createGroup),
-          ],
-        ),
-      ),
       if (features.isRelevant(MatrixFeature.status))
-        PopupMenuItem(
+        menuRow(
           value: SettingsAction.setStatus,
-          child: Row(
-            children: [
-              const Icon(Icons.edit_outlined),
-              const SizedBox(width: 18),
-              Text(L10n.of(context).setStatus),
-            ],
-          ),
+          icon: Icons.edit_outlined,
+          label: L10n.of(context).setStatus,
         ),
-      PopupMenuItem(
-        value: SettingsAction.markAllAsRead,
-        child: Row(
-          children: [
-            const Icon(Icons.mark_chat_read_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).markAllAsRead),
-          ],
-        ),
-      ),
-      PopupMenuItem(
+      menuRow(
         value: SettingsAction.snooze,
-        child: Row(
-          children: [
-            Icon(
-              notificationsSnoozedUntil == null
-                  ? Icons.notifications_paused_outlined
-                  : Icons.notifications_active_outlined,
-            ),
-            const SizedBox(width: 18),
-            Text(
-              notificationsSnoozedUntil == null
-                  ? L10n.of(context).snoozeNotifications
-                  : L10n.of(context).resumeNotifications,
-            ),
-          ],
-        ),
+        icon: notificationsSnoozedUntil == null
+            ? Icons.notifications_paused_outlined
+            : Icons.notifications_active_outlined,
+        label: notificationsSnoozedUntil == null
+            ? L10n.of(context).snoozeNotifications
+            : L10n.of(context).resumeNotifications,
       ),
       if (features.isRelevant(MatrixFeature.identity))
-        PopupMenuItem(
+        menuRow(
           value: SettingsAction.invite,
-          child: Row(
-            children: [
-              Icon(Icons.adaptive.share_outlined),
-              const SizedBox(width: 18),
-              Text(L10n.of(context).inviteContact),
-            ],
-          ),
+          icon: Icons.adaptive.share_outlined,
+          label: L10n.of(context).inviteContact,
         ),
-      PopupMenuItem(
-        value: SettingsAction.archive,
-        child: Row(
-          children: [
-            const Icon(Icons.archive_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).archive),
-          ],
-        ),
+      menuRow(
+        value: SettingsAction.leftChats,
+        icon: Icons.logout,
+        label: L10n.of(context).leftChats,
       ),
-      PopupMenuItem(
+      menuRow(
         value: SettingsAction.settings,
-        child: Row(
-          children: [
-            const Icon(Icons.settings_outlined),
-            const SizedBox(width: 18),
-            Text(L10n.of(context).settings),
-          ],
-        ),
+        icon: Icons.settings_outlined,
+        label: L10n.of(context).settings,
       ),
       const PopupMenuDivider(),
       for (final bundle in bundles) ...[
@@ -300,6 +257,11 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
               ),
             ),
       ],
+      menuRow(
+        value: SettingsAction.addAccount,
+        icon: Icons.person_add_outlined,
+        label: L10n.of(context).addAccount,
+      ),
     ];
   }
 
@@ -339,25 +301,20 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
       controller.setActiveBundle(object);
     } else if (object is SettingsAction) {
       switch (object) {
-        case SettingsAction.newGroup:
-          // Picks people in the new chat page, which creates the group on
-          // their network.
-          context.go('/rooms/newprivatechat?group=1');
-          break;
         case SettingsAction.invite:
           FluffyShare.shareInviteLink(context);
           break;
         case SettingsAction.settings:
           context.go('/rooms/settings');
           break;
-        case SettingsAction.archive:
-          context.go('/rooms/archive');
+        case SettingsAction.leftChats:
+          context.go('/rooms/left');
+          break;
+        case SettingsAction.addAccount:
+          controller.addAccountAction();
           break;
         case SettingsAction.setStatus:
           controller.setStatus();
-          break;
-        case SettingsAction.markAllAsRead:
-          controller.markAllAsRead();
           break;
         case SettingsAction.snooze:
           controller.toggleNotificationSnooze();
@@ -368,11 +325,10 @@ class _ClientChooserButtonState extends State<ClientChooserButton> {
 }
 
 enum SettingsAction {
-  newGroup,
   setStatus,
-  markAllAsRead,
   snooze,
   invite,
   settings,
-  archive,
+  leftChats,
+  addAccount,
 }

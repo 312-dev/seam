@@ -1,74 +1,75 @@
-name: 🐛 Bug report
-description: Create a report to help us improve
+name: Bug report
+description: Something in Seam is broken or behaves wrongly
 labels: bug
 body:
-  - type: textarea
-    id: bug-description
+  - type: markdown
     attributes:
-      label: "Bug Description"
-      description: "A clear and concise description of what the bug is. Please add screenshots if you have as they usually help us a lot."
-      placeholder: "Describe the bug here..."
+      value: |
+        Security problems do not go here: see [SECURITY.md](https://github.com/312-dev/seam/blob/main/SECURITY.md).
+        If a bridged chat is missing or late in every Matrix client, the bridge's own tracker is the place.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. Screenshots help; check them for private messages first.
     validations:
       required: true
   - type: textarea
-    id: reproduce-steps
+    id: steps
     attributes:
-      label: "Steps to Reproduce"
-      description: "Steps to reproduce the behavior:"
-      placeholder: "1. Go to '...'\n2. Click on '...'\n3. Scroll down to '...'\n4. See error"
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a chat with ...
+        2. Tap ...
+        3. ...
     validations:
       required: true
-  - type: textarea
-    id: stacktrace
-    attributes:
-      label: "StackTrace or logs"
-      description: "A clear and concise description of what you expected to happen."
-      placeholder: "Describe what you expected to happen here..."
-    validations:
-      required: false
   - type: input
-    id: app-version
+    id: version
     attributes:
-      label: "App Version"
-      description: "Please provide the version of the app you are using."
-      placeholder: "e.g. 1.12.0"
+      label: Seam version
+      description: Settings, About.
+      placeholder: 2.11.6
     validations:
       required: true
   - type: dropdown
     id: platform
     attributes:
-      label: "Platform"
-      description: "Select the platform where the bug occurs."
+      label: Platform
       options:
-        - Android (PlayStore)
-        - Android (F-Droid)
-        - Android
+        - Android (Google Play)
+        - Android (built from source)
         - iOS
-        - iOS (iPad)
-        - Web (Chrome(ium))
-        - Web (Firefox)
-        - Web (Safari)
-        - Linux (Snap)
+        - iPadOS
+        - macOS
+        - Windows (Microsoft Store)
+        - Windows (built from source)
+        - Linux (AppImage)
         - Linux (Flatpak)
-        - Linux
-        - macOS (iOS/iPadOS version)
-        - macOS (Self-compiled)
-        - Windows (Self-compiled)
+        - Linux (Snap)
+        - Linux (built from source)
         - Other
     validations:
       required: true
   - type: input
-    id: platform-info
+    id: device
     attributes:
-      label: "Additional Platform Information"
-      description: "Please provide the following information:"
-      placeholder: "Device: [e.g. iPhone6, PC, Pixel 3]\nOS: [e.g. iOS, Android, Windows, Linux, macOS]\nBrowser (if applicable): [e.g. Chrome, Safari]"
+      label: Device and OS version
+      placeholder: Pixel 9, Android 16
     validations:
       required: true
-  - type: textarea
-    id: additional-context
+  - type: input
+    id: bridge
     attributes:
-      label: "Additional Context"
-      description: "Add any other context about the problem here."
+      label: Bridge, if the chat is bridged
+      description: The bridge and its version, for example mautrix-signal v0.8. Leave empty for a plain Matrix chat.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error text
+      description: Remove access tokens, phone numbers and message text before pasting.
+      render: text
     validations:
       required: false

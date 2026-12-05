@@ -4,16 +4,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:ui' show lerpDouble;
 
 import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_list/chat_filter_menu.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/client_chooser_button.dart';
+import 'package:fluffychat/pages/chat_list/search_open_motion.dart';
+import 'package:fluffychat/pages/chat_list/search_scope.dart';
+import 'package:fluffychat/utils/matrix_features.dart';
+import 'package:fluffychat/utils/shown_sync_status.dart';
 import 'package:fluffychat/utils/sync_status_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../widgets/matrix.dart';
+
+/// The colour of a bar that floats over the chat list: the surface while
+/// it sits at the top, and the surface container once the list scrolls
+/// under it, as Material's top app bar does. Never see-through, so a bar
+/// that floats back in over the middle of the list hides the rows below.
+WidgetStateColor chatListBarColor(ColorScheme colors) =>
+    WidgetStateColor.resolveWith(
+      (states) => states.contains(WidgetState.scrolledUnder)
+          ? colors.surfaceContainer
+          : colors.surface,
+    );
+
+/// The height of the chat list's bar below the status bar: Material's small
+/// top app bar on a phone, which keeps the pinned row close under the
+/// title, and a taller bar beside the chats in a wide layout.
+double chatListHeaderHeight(BuildContext context) =>
+    FluffyThemes.isColumnMode(context) ? 72 : 64;
 
 class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
   final ChatListController controller;
@@ -29,45 +52,50 @@ class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isColumnMode = FluffyThemes.isColumnMode(context);
+    // A phone's search keeps its field at the top while the results scroll
+    // under it, on the bar colour of a list scrolled under, which also
+    // fills in behind the status bar.
+    final phoneSearch = !isColumnMode && controller.isSearchMode;
 
     return SliverAppBar(
       floating: true,
-      toolbarHeight: 72,
-      pinned: isColumnMode,
+      toolbarHeight: chatListHeaderHeight(context),
+      pinned: isColumnMode || phoneSearch,
       scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
       backgroundColor: isColumnMode
           ? theme.colorScheme.surface.withAlpha(240)
-          : Colors.transparent,
+          : phoneSearch
+          ? theme.colorScheme.surfaceContainer
+          : chatListBarColor(theme.colorScheme),
       automaticallyImplyLeading: false,
       // The account button sits beside the search field, not inside it. On a
       // phone the field stays folded into a search button until it is used,
       // leaving the screen to the chats.
-      title: !isColumnMode && !controller.isSearchMode
+      title: isColumnMode
           ? Row(
               children: [
-                Expanded(
-                  child: Text(
-                    L10n.of(context).chats,
-                    style: theme.textTheme.titleLarge,
+                if (!controller.isSearchMode) ...[
+                  ChatFilterButton(
+                    controller: controller,
+                    style: theme.textTheme.titleMedium,
                   ),
-                ),
-                IconButton(
-                  tooltip: L10n.of(context).search,
-                  onPressed: controller.startSearch,
-                  icon: const Icon(Icons.search_outlined),
-                ),
-                const SizedBox(width: 4),
-                ClientChooserButton(controller),
-              ],
-            )
-          : Row(
-              children: [
+                  const SizedBox(width: 8),
+                ],
                 Expanded(child: _SearchField(controller, globalSearch)),
                 if (!controller.isSearchMode) ...[
                   const SizedBox(width: 8),
                   ClientChooserButton(controller),
                 ],
               ],
+            )
+          : _PhoneTitle(
+              // The bar is rebuilt when search pins it, and the key carries
+              // the title, its animation and the focused field over.
+              key: controller.phoneTitleKey,
+              controller: controller,
+              searching: controller.isSearchMode,
+              globalSearch: globalSearch,
             ),
     );
   }
@@ -76,6 +104,309 @@ class ChatListHeader extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(56);
 }
 
+/// The phone header's content. At rest: the filter dropdown as its title
+/// (see [ChatFilterButton]), a search button and the account button. While
+/// searching: a pill search field from the start of the bar to the search
+/// icon, which stays where it was and becomes the end of the field, with
+/// the Search in button at the field's start (see [SearchScopeButton]), and
+/// a close button in the account button's place.
+///
+/// It opens and closes in [SearchOpenMotion], as the app-drawn title bar's
+/// search does: the field appears behind the search icon and grows
+/// leftwards to the start of the bar, the title fades and drifts, and the
+/// account button gives way to the close button. The close behind a chat
+/// opened from the search happens at once (see
+/// [ChatListController.closesSearchInstantly]).
+class _PhoneTitle extends StatefulWidget {
+  final ChatListController controller;
+  final bool searching;
+  final bool globalSearch;
+
+  const _PhoneTitle({
+    required this.controller,
+    super.key,
+    required this.searching,
+    required this.globalSearch,
+  });
+
+  /// The part of the field that is revealed while it opens.
+  static const revealKey = ValueKey('chat_list_search_reveal');
+
+  /// The pill behind the search field.
+  static const pillKey = ValueKey('chat_list_search_pill');
+
+  @override
+  State<_PhoneTitle> createState() => _PhoneTitleState();
+}
+
+class _PhoneTitleState extends State<_PhoneTitle>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _open = SearchOpenMotion.controller(
+    this,
+    open: widget.searching,
+  );
+
+  late final Animation<double> _grow = SearchOpenMotion.grow(_open);
+
+  /// The width of an icon button, and the gap between the search button
+  /// and the account button.
+  static const _slot = 48.0;
+  static const _gap = 4.0;
+
+  @override
+  void didUpdateWidget(_PhoneTitle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searching == oldWidget.searching) return;
+    SearchOpenMotion.run(
+      _open,
+      context,
+      open: widget.searching,
+      instantly: widget.controller.closesSearchInstantly,
+    );
+  }
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final l10n = L10n.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final textDirection = Directionality.of(context);
+    final title = ChatFilterButton(controller: controller);
+    final account = Center(child: ClientChooserButton(controller));
+    // Buttons sit centred in their slots rather than filling them: given the
+    // slot's tight 48, an icon button would draw its state layer 48 across
+    // instead of Material's 40 circle.
+    final close = Center(
+      child: IconButton(
+        tooltip: l10n.cancel,
+        icon: const Icon(Icons.close_outlined),
+        onPressed: controller.cancelSearch,
+      ),
+    );
+    final field = _PhoneSearchField(controller, widget.globalSearch);
+    // The search icon's distance from the end of the bar, which is where
+    // the field ends.
+    const fieldEnd = _slot + _gap;
+    return SizedBox(
+      height: _slot,
+      width: double.infinity,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fullWidth = constraints.maxWidth - fieldEnd;
+          return AnimatedBuilder(
+            animation: _open,
+            builder: (context, _) {
+              final searching = widget.searching;
+              final value = _open.value;
+              // Every child is keyed, so each keeps its element while the
+              // others come and go. The field in particular is one element
+              // for the whole animation, so its focus, text and keyboard
+              // carry through it: rebuilt, it would drop the keyboard.
+              return Stack(
+                children: [
+                  if (value < 1)
+                    PositionedDirectional(
+                      key: const ValueKey('title'),
+                      start: 0,
+                      end: fieldEnd + _slot,
+                      top: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        ignoring: searching,
+                        child: SearchOpenMotion.title(
+                          value,
+                          textDirection,
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: title,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (value > 0 || searching)
+                    PositionedDirectional(
+                      key: const ValueKey('field'),
+                      end: fieldEnd,
+                      top: 0,
+                      bottom: 0,
+                      width: lerpDouble(_slot, fullWidth, _grow.value),
+                      child: IgnorePointer(
+                        ignoring: !searching,
+                        // The pill is the Material the field's buttons
+                        // draw their ink on.
+                        child: Material(
+                          key: _PhoneTitle.pillKey,
+                          animationDuration: Duration.zero,
+                          color: colors.surfaceContainerHigh.withValues(
+                            alpha: SearchOpenMotion.fillIn.transform(value),
+                          ),
+                          shape: const StadiumBorder(),
+                          child: ClipRect(
+                            key: _PhoneTitle.revealKey,
+                            // Laid out at its full width from the start and
+                            // revealed from the end, so nothing in it moves
+                            // while the pill grows.
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.centerEnd,
+                              minWidth: fullWidth,
+                              maxWidth: fullWidth,
+                              child: Opacity(
+                                opacity: SearchOpenMotion.contentIn.transform(
+                                  value,
+                                ),
+                                child: field,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  PositionedDirectional(
+                    key: const ValueKey('search'),
+                    end: fieldEnd,
+                    top: 0,
+                    bottom: 0,
+                    width: _slot,
+                    child: searching
+                        // The end of the field, which is already focused.
+                        ? ExcludeSemantics(
+                            child: Center(
+                              child: Icon(
+                                Icons.search_outlined,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: IconButton(
+                              tooltip: l10n.search,
+                              onPressed: controller.startSearch,
+                              icon: const Icon(Icons.search_outlined),
+                            ),
+                          ),
+                  ),
+                  if (value < 1)
+                    PositionedDirectional(
+                      key: const ValueKey('account'),
+                      end: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: _slot,
+                      child: IgnorePointer(
+                        ignoring: searching,
+                        child: SearchOpenMotion.button(value, account),
+                      ),
+                    ),
+                  if (value > 0 || searching)
+                    PositionedDirectional(
+                      key: const ValueKey('close'),
+                      end: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: _slot,
+                      child: IgnorePointer(
+                        ignoring: !searching,
+                        child: SearchOpenMotion.close(value, close),
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The phone's search field, in the pill of [_PhoneTitle]: the Search in
+/// button or chip at its start, the text, and room at its end for the
+/// search icon, which [_PhoneTitle] places there.
+class _PhoneSearchField extends StatelessWidget {
+  final ChatListController controller;
+  final bool globalSearch;
+
+  const _PhoneSearchField(this.controller, this.globalSearch);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onField = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        SearchScopeButton(controller: controller),
+        Expanded(
+          child: TextField(
+            textAlignVertical: TextAlignVertical.center,
+            controller: controller.searchController,
+            focusNode: controller.searchFocusNode,
+            // The field only exists once search starts.
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: (text) =>
+                controller.onSearchEnter(text, globalSearch: globalSearch),
+            style: theme.textTheme.bodyLarge,
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsetsDirectional.only(start: 4),
+              border: InputBorder.none,
+              hintText: controller.searchScope.hint(L10n.of(context)),
+              hintStyle: theme.textTheme.bodyLarge!.copyWith(color: onField),
+            ),
+          ),
+        ),
+        if (globalSearch) ?_searchProgressOrServer(context, controller),
+        const SizedBox(width: 48),
+      ],
+    );
+  }
+}
+
+/// The end of a search field while it searches the server: progress while
+/// the server answers, then the server whose public rooms are listed, which
+/// a tap changes. The server only matters while public rooms are searched
+/// at all, so without them there is nothing after the progress.
+Widget? _searchProgressOrServer(
+  BuildContext context,
+  ChatListController controller,
+) {
+  if (controller.isSearching) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 10.0, horizontal: 12),
+      child: SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+      ),
+    );
+  }
+  final explore = MatrixFeatures.forClient(
+    Matrix.of(context).client,
+  ).isRelevant(MatrixFeature.explore);
+  if (!explore) return null;
+  final theme = Theme.of(context);
+  return TextButton.icon(
+    onPressed: controller.setServer,
+    style: TextButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+      // The theme's label style, so the text keeps the app font.
+      textStyle: theme.textTheme.labelLarge?.copyWith(fontSize: 12),
+    ),
+    icon: const Icon(Icons.edit_outlined, size: 16),
+    label: Text(
+      controller.searchServer ?? Matrix.of(context).client.homeserver!.host,
+      maxLines: 2,
+    ),
+  );
+}
+
+/// The search field of the wide layout, which is always shown: a search
+/// button at its start that turns into a close button while searching.
 class _SearchField extends StatelessWidget {
   final ChatListController controller;
   final bool globalSearch;
@@ -91,8 +422,6 @@ class _SearchField extends StatelessWidget {
       textAlignVertical: TextAlignVertical.center,
       controller: controller.searchController,
       focusNode: controller.searchFocusNode,
-      // On a phone the field only appears once search starts.
-      autofocus: !FluffyThemes.isColumnMode(context),
       textInputAction: TextInputAction.search,
       onChanged: (text) =>
           controller.onSearchEnter(text, globalSearch: globalSearch),
@@ -123,37 +452,7 @@ class _SearchField extends StatelessWidget {
                 icon: Icon(Icons.search_outlined, color: onField),
               ),
         suffixIcon: controller.isSearchMode && globalSearch
-            ? controller.isSearching
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: 10.0,
-                        horizontal: 12,
-                      ),
-                      child: SizedBox.square(
-                        dimension: 24,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                        ),
-                      ),
-                    )
-                  : TextButton.icon(
-                      onPressed: controller.setServer,
-                      style: TextButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        // The theme's label style, so the text keeps the app font.
-                        textStyle: theme.textTheme.labelLarge?.copyWith(
-                          fontSize: 12,
-                        ),
-                      ),
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: Text(
-                        controller.searchServer ??
-                            Matrix.of(context).client.homeserver!.host,
-                        maxLines: 2,
-                      ),
-                    )
+            ? _searchProgressOrServer(context, controller)
             : null,
       ),
     );
@@ -171,7 +470,6 @@ class SyncStatusToast extends StatelessWidget {
     final theme = Theme.of(context);
     final foreground = theme.colorScheme.onInverseSurface;
     return _SyncStatusBuilder(
-      client: Matrix.of(context).client,
       builder: (context, status, hide) => AnimatedSwitcher(
         duration: FluffyThemes.animationDuration,
         child: hide
@@ -219,9 +517,11 @@ class SyncStatusToast extends StatelessWidget {
 /// The client reports several status updates per sync loop, and most leave
 /// the display as it was once the first sync is done. Each update is reduced
 /// to the inputs the parts read, and only a different result rebuilds them.
+///
+/// The status is the active account's. [Matrix] tells no one when the active
+/// account changes, so each build reads it again, and the bound account
+/// signing out rebuilds the parts, which then show the account that is left.
 class _SyncStatusBuilder extends StatefulWidget {
-  final Client client;
-
   /// Gets the current status and whether it is hidden, which it is once the
   /// client has synced and while no error is reported.
   final Widget Function(
@@ -231,35 +531,27 @@ class _SyncStatusBuilder extends StatefulWidget {
   )
   builder;
 
-  const _SyncStatusBuilder({required this.client, required this.builder});
+  const _SyncStatusBuilder({required this.builder});
 
   @override
   State<_SyncStatusBuilder> createState() => _SyncStatusBuilderState();
 }
 
 class _SyncStatusBuilderState extends State<_SyncStatusBuilder> {
-  StreamSubscription<SyncStatusUpdate>? _subscription;
+  Client? _client;
+  ShownSyncStatus? _source;
+  StreamSubscription<LoginState>? _signOut;
   Object? _shown;
 
-  SyncStatusUpdate get _status =>
-      _failure ??
-      widget.client.onSyncStatus.value ??
-      const SyncStatusUpdate(SyncStatus.waitingForResponse);
+  /// The status as the app shows it (see [ShownSyncStatus]), which leaves
+  /// out a failure from while the app was away.
+  ShownSyncStatus get _sync => _source!;
 
-  /// The latest failure, set by a failed sync and cleared only by one that
-  /// succeeds. Each retry first reports that it is waiting for a response,
-  /// which is no error, so going by the latest status alone would hide the
-  /// status between retries and show it again when the retry fails.
-  SyncStatusUpdate? _failure;
-
-  void _track(SyncStatusUpdate? status) {
-    if (status?.status == SyncStatus.error) _failure = status;
-    if (status?.status == SyncStatus.finished) _failure = null;
-  }
+  SyncStatusUpdate get _status => _sync.failure ?? _sync.latest;
 
   bool _hide(SyncStatusUpdate status) {
-    final client = widget.client;
-    return _failure == null &&
+    final client = _client!;
+    return _sync.failure == null &&
         client.onSync.value != null &&
         status.status != SyncStatus.error &&
         client.prevBatch != null;
@@ -277,39 +569,50 @@ class _SyncStatusBuilderState extends State<_SyncStatusBuilder> {
     );
   }
 
-  void _subscribe() {
-    _subscription?.cancel();
-    _track(widget.client.onSyncStatus.value);
-    _shown = _displayedState();
-    _subscription = widget.client.onSyncStatus.stream.listen((status) {
-      _track(status);
-      if (!mounted) return;
-      final state = _displayedState();
-      if (state == _shown) return;
-      setState(() => _shown = state);
-    });
+  void _onStatus() {
+    if (!mounted) return;
+    final state = _displayedState();
+    if (state == _shown) return;
+    setState(() => _shown = state);
+  }
+
+  /// Rebuilds once [Matrix] has dropped the signed-out account, which it
+  /// does from its own listener, so the next build reads the account left.
+  /// Nothing is left to show after the last account signs out.
+  void _onSignOut(LoginState _) => Future.microtask(() {
+    if (!mounted || !Matrix.of(context).hasClients) return;
+    setState(() {});
+  });
+
+  /// Watches [client] when it is not the account watched already.
+  void _bind(Client client) {
+    if (client == _client) return;
+    _source?.removeListener(_onStatus);
+    _signOut?.cancel();
+    _client = client;
+    _source = ShownSyncStatus.of(client)..addListener(_onStatus);
+    _signOut = client.onLoginStateChanged.stream
+        .where((state) => state == LoginState.loggedOut)
+        .listen(_onSignOut);
   }
 
   @override
   void initState() {
     super.initState();
-    _subscribe();
-  }
-
-  @override
-  void didUpdateWidget(covariant _SyncStatusBuilder oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.client != widget.client) _subscribe();
+    _bind(Matrix.of(context).client);
+    _shown = _displayedState();
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    _source?.removeListener(_onStatus);
+    _signOut?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    _bind(Matrix.of(context).client);
     // A rebuild from the parent can follow changes no status update
     // reported, so start comparing from what is about to be shown.
     _shown = _displayedState();

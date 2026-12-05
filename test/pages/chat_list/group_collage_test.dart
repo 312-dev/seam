@@ -8,8 +8,10 @@ import 'package:fluffychat/pages/chat_list/chat_list_item.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/group_avatar.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../widgets/render_pixels.dart';
 import 'chat_list_fakes.dart';
 
 void main() {
@@ -68,14 +70,44 @@ void main() {
 
     final shown = faces(tester, 'Trio');
     expect(shown.map((a) => a.name), ['Trio', 'Drew Andersen']);
-    // Two thirds of the row's avatar, the second down and to the right.
-    expect(shown.first.size, closeTo(Avatar.defaultSize * 2 / 3, 0.01));
+    // Two thirds of the row's avatar less a 2dp gap all round, the second
+    // down and to the right.
+    expect(shown.first.size, closeTo(Avatar.defaultSize * 2 / 3 - 4, 0.01));
     final first = tester.getTopLeft(find.byWidget(shown[0]));
     final second = tester.getTopLeft(find.byWidget(shown[1]));
     expect(second.dx - first.dx, closeTo(Avatar.defaultSize / 3, 0.01));
     expect(second.dy - first.dy, closeTo(Avatar.defaultSize / 3, 0.01));
 
     await finishFakeChatList(tester, client);
+  });
+
+  testWidgets('the gap between two faces shows what lies behind them', (
+    tester,
+  ) async {
+    final room = addFakeChat(client, '!duo:x', 'Duo');
+    addMembers(room, ['Drew Andersen']);
+    // A hovered or highlighted row: lighter than the surface.
+    const behind = Color(0xFF2A2A2A);
+    final (pixels, width) = await renderPixels(
+      tester,
+      GroupAvatar(room: room, name: 'Duo'),
+      background: behind,
+      size: const Size.square(Avatar.defaultSize),
+    );
+    // The faces' centres are a third and two thirds of the way across. The
+    // second is cut 2dp wide out of the first: halfway across that gap, on
+    // the line between the centres, lies 15dp from the second centre.
+    const third = Avatar.defaultSize / 3;
+    const along = 15 / 1.4142135;
+    for (final offset in [0.0, 0.5]) {
+      final x = ((2 * third - along + offset) * 2).floor();
+      final i = (x * width + x) * 4;
+      expect(
+        [pixels[i], pixels[i + 1], pixels[i + 2]],
+        [0x2A, 0x2A, 0x2A],
+        reason: 'pixel ($x, $x)',
+      );
+    }
   });
 
   testWidgets('a larger group shows three members in a cluster', (
@@ -96,6 +128,115 @@ void main() {
     expect(right.dy, left.dy);
     expect(left.dx, lessThan(top.dx));
     expect(right.dx, greaterThan(top.dx));
+
+    await finishFakeChatList(tester, client);
+  });
+
+  /// A Google Messages group as Synapse and the bridge leave it: named by
+  /// the bridge, so the sync carries no heroes; loaded partial, so no
+  /// members are in memory; and the newest message is the user's own. The
+  /// members are the user, the bridge bot and two ghosts. Each test takes
+  /// its own [id], as the in-memory database outlives a test.
+  FakeChatListRoom addBridgedGroup(String id) {
+    const name = 'Drew Andersen, Harrison Young';
+    final room = addFakeChat(client, id, name);
+    room.states[EventTypes.RoomMember]?.clear();
+    addFakeBridge(room, bot: '@gmessagesbot:x', network: 'Google Messages');
+    room.summary
+      ..mHeroes = null
+      ..mJoinedMemberCount = 4
+      ..mInvitedMemberCount = 0;
+    room.lastEvent = Event(
+      content: {'msgtype': 'm.text', 'body': 'see you there'},
+      type: EventTypes.Message,
+      eventId: '\$$id-last',
+      senderId: client.userID!,
+      originServerTs: DateTime(2026),
+      room: room,
+    );
+    return room;
+  }
+
+  /// The joined members of the bridged group, as the server lists them.
+  List<MatrixEvent> bridgedMembers() => [
+    for (final (id, name) in [
+      ('@me:x', 'Me'),
+      ('@gmessagesbot:x', 'Google Messages bridge bot'),
+      ('@gmessages_4.46:x', 'Drew Andersen'),
+      ('@gmessages_4.19:x', 'Harrison Young'),
+    ])
+      MatrixEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'join', 'displayname': name},
+        senderId: id,
+        stateKey: id,
+        eventId: '\$member-$id',
+        originServerTs: DateTime(2026),
+      ),
+  ];
+
+  /// Lets the database and the fake server answer, then draws the result.
+  /// Loading takes several database calls in turn, each finishing in real
+  /// time and continuing on a pump.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a bridged group shows the members kept in the database', (
+    tester,
+  ) async {
+    final room = addBridgedGroup('!gm-database:x');
+    await tester.runAsync(() async {
+      for (final member in bridgedMembers()) {
+        await client.database.storeEventUpdate(
+          room.id,
+          Event.fromMatrixEvent(member, room),
+          EventUpdateType.state,
+          client,
+        );
+      }
+    });
+    await pumpFakeChatList(tester, client);
+    await settle(tester);
+
+    final shown = faces(tester, 'Drew Andersen, Harrison Young');
+    expect(shown.map((a) => a.name).toSet(), {
+      'Drew Andersen',
+      'Harrison Young',
+    });
+    // The database had the whole list, so the server was not asked.
+    expect(client.memberRequests, isEmpty);
+
+    await finishFakeChatList(tester, client);
+  });
+
+  testWidgets('a bridged group asks the server once for members it lacks', (
+    tester,
+  ) async {
+    final room = addBridgedGroup('!gm-server:x');
+    client.serverMembers[room.id] = bridgedMembers();
+    await pumpFakeChatList(tester, client);
+    await settle(tester);
+
+    final shown = faces(tester, 'Drew Andersen, Harrison Young');
+    expect(shown.map((a) => a.name).toSet(), {
+      'Drew Andersen',
+      'Harrison Young',
+    });
+    expect(client.memberRequests, [room.id]);
+
+    // The list is kept, so the list built again asks nothing more.
+    await finishFakeChatList(tester, client);
+    await pumpFakeChatList(tester, client);
+    await settle(tester);
+    expect(faces(tester, 'Drew Andersen, Harrison Young'), hasLength(2));
+    expect(client.memberRequests, [room.id]);
 
     await finishFakeChatList(tester, client);
   });

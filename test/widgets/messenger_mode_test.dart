@@ -81,10 +81,30 @@ void main() {
       addFakeBridge(room);
       await pumpFakeChatList(tester, client);
       await inAccountMenu(tester, () {
-        expect(find.text('Mark all as read'), findsOneWidget);
+        expect(find.text('Snooze notifications'), findsOneWidget);
         expect(find.text('Set status'), findsNothing);
         expect(find.text('Invite contact'), findsNothing);
-        expect(find.text('Add account'), findsNothing);
+        // Add account stays: a second account is not a Matrix-only idea.
+        expect(find.text('Add account'), findsOneWidget);
+      });
+      await finishFakeChatList(tester, client);
+    });
+
+    testWidgets('leaves Create group and Mark all as read out', (tester) async {
+      addFakeChat(client, '!kim:x', 'Kim', partner: '@kim:matrix.org');
+      await pumpFakeChatList(tester, client);
+      await inAccountMenu(tester, () {
+        expect(find.text('Create group'), findsNothing);
+        expect(find.text('Mark all as read'), findsNothing);
+        for (final kept in [
+          'Set status',
+          'Snooze notifications',
+          'Invite contact',
+          'Left chats',
+          'Settings',
+        ]) {
+          expect(find.text(kept), findsOneWidget, reason: kept);
+        }
       });
       await finishFakeChatList(tester, client);
     });
@@ -97,8 +117,8 @@ void main() {
       await inAccountMenu(tester, () {
         expect(find.text('Set status'), findsOneWidget);
         expect(find.text('Invite contact'), findsOneWidget);
-        // Add account lives in Settings > Advanced either way.
-        expect(find.text('Add account'), findsNothing);
+        // Add account is in this menu as well as Settings > Accounts.
+        expect(find.text('Add account'), findsOneWidget);
       });
       await finishFakeChatList(tester, client);
     });
@@ -111,21 +131,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('a bridged chat has no encryption and deletes instead', (
-      tester,
-    ) async {
-      final room = addFakeChat(client, '!a:x', 'Drew', partner: '@ghost:x');
-      addFakeBridge(room);
-      // Decided per chat: a Matrix contact elsewhere changes nothing here.
-      addFakeChat(client, '!kim:x', 'Kim', partner: '@kim:matrix.org');
-      await openChatMenu(tester, room);
-      expect(find.text('Chat details'), findsOneWidget);
-      expect(find.text('Search'), findsOneWidget);
-      expect(find.text('Encryption'), findsNothing);
-      expect(find.text('Leave'), findsNothing);
-      expect(find.text('Delete conversation'), findsOneWidget);
-      await closeMenu(tester);
-    });
+    testWidgets(
+      'a bridged chat has no encryption and deletes for you instead',
+      (tester) async {
+        final room = addFakeChat(client, '!a:x', 'Drew', partner: '@ghost:x');
+        addFakeBridge(room);
+        // Decided per chat: a Matrix contact elsewhere changes nothing here.
+        addFakeChat(client, '!kim:x', 'Kim', partner: '@kim:matrix.org');
+        await openChatMenu(tester, room);
+        expect(find.text('Chat details'), findsOneWidget);
+        expect(find.text('Search'), findsOneWidget);
+        expect(find.text('Encryption'), findsNothing);
+        expect(find.text('Leave'), findsNothing);
+        expect(find.text('Delete conversation'), findsOneWidget);
+        await closeMenu(tester);
+      },
+    );
 
     testWidgets('a plain Matrix room keeps the full menu', (tester) async {
       final room = addFakeChat(
@@ -186,7 +207,11 @@ void main() {
       await tester.tap(find.text('Always hide'));
       await tester.pumpAndSettle();
       expect(features.mode, MatrixFeaturesMode.alwaysHide);
-      expect(find.text('Hidden · Always hide'), findsNWidgets(6));
+      // Every feature but status, which the user chose to show.
+      expect(
+        find.text('Hidden · Always hide'),
+        findsNWidgets(MatrixFeature.values.length - 1),
+      );
     });
   });
 }

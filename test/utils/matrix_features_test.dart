@@ -4,6 +4,8 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'dart:convert';
+
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/room_features.dart';
@@ -262,7 +264,7 @@ void main() {
       expect(features.userLabel('@kim:matrix.org'), '@kim:matrix.org');
       expect(
         features.userLabel('@imessage_tel=3a+14045550142:x', room: room),
-        '+1 404 555 0142 · iMessage',
+        '(404) 555-0142 · iMessage',
       );
       // A ghost whose ID carries no number shows its network.
       final gm = bridgedChat(
@@ -328,6 +330,89 @@ void main() {
       expect(next.isBridged(room), isTrue);
       next.dispose();
     });
+
+    /// A bridgev2 group DM's bridge state: `dm` in the legacy key,
+    /// `group_dm` in v2.
+    final groupDmBridge = StrippedStateEvent(
+      type: 'm.bridge',
+      content: {
+        'bridgebot': '@xboxbot:x',
+        'com.beeper.room_type': 'dm',
+        'com.beeper.room_type.v2': 'group_dm',
+      },
+      senderId: '@xboxbot:x',
+      stateKey: 'k',
+    );
+
+    test('caches the v2 room type with the bridge', () async {
+      final room = addFakeChat(client, '!xg:x', 'Xbox group');
+      final scanner = MatrixFeatures(
+        client,
+        storedState: (room) async => [groupDmBridge],
+      );
+      await pumpEventQueue();
+      expect(scanner.bridgeOf(room)?.oneToOne, isFalse);
+      scanner.dispose();
+
+      final next = MatrixFeatures(
+        client,
+        storedState: (room) async => fail('scanned again'),
+      );
+      await pumpEventQueue();
+      expect(next.bridgeOf(room)?.roomTypeV2, 'group_dm');
+      expect(next.bridgeOf(room)?.oneToOne, isFalse);
+      next.dispose();
+    });
+
+    test('scans again what a cache without v2 room types holds', () async {
+      final room = addFakeChat(client, '!xg:x', 'Xbox group');
+      // As a build that read only the legacy key cached the group DM.
+      await AppSettings.store.setString(
+        'chat.fluffy.matrix_features.scan.v2.${client.clientName}',
+        jsonEncode({
+          'bridged': {
+            '!xg:x': {'bot': '@xboxbot:x', 'type': 'dm'},
+          },
+          'plain': [],
+        }),
+      );
+      final scanned = <String>[];
+      final scanner = MatrixFeatures(
+        client,
+        storedState: (room) async {
+          scanned.add(room.id);
+          return [groupDmBridge];
+        },
+      );
+      await pumpEventQueue();
+      expect(scanned, ['!xg:x']);
+      expect(scanner.bridgeOf(room)?.oneToOne, isFalse);
+      scanner.dispose();
+    });
+  });
+
+  group('what a bridge says a room is', () {
+    for (final (legacy, v2, oneToOne) in [
+      ('dm', 'dm', true),
+      ('dm', 'group_dm', false),
+      (null, 'dm', true),
+      (null, 'group_dm', false),
+      ('dm', null, true),
+      ('group', null, false),
+      ('dm', '', true),
+      ('channel', null, null),
+      (null, null, null),
+    ]) {
+      test('legacy $legacy, v2 $v2: $oneToOne', () {
+        final bridge = RoomBridge.fromContent({
+          'bridgebot': '@bot:x',
+          'com.beeper.room_type': ?legacy,
+          'com.beeper.room_type.v2': ?v2,
+        });
+        expect(bridge.oneToOne, oneToOne);
+        expect(RoomBridge.fromJson(bridge.toJson()).oneToOne, oneToOne);
+      });
+    }
   });
 
   group('room features', () {

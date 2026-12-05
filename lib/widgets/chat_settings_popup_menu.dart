@@ -6,9 +6,10 @@
 import 'dart:async';
 
 import 'package:fluffychat/l10n/l10n.dart';
+import 'package:fluffychat/pages/chat_details/chat_details.dart';
+import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
-import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
-import 'package:fluffychat/widgets/future_loading_dialog.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -18,6 +19,7 @@ import 'matrix.dart';
 enum ChatPopupMenuActions {
   openInNewWindow,
   details,
+  media,
   encryption,
   leave,
   search,
@@ -35,11 +37,16 @@ class ChatSettingsPopupMenu extends StatefulWidget {
   /// set.
   final VoidCallback? onOpenInNewWindow;
 
+  /// The linked chat shown, whose media, links and files the menu opens
+  /// across all of its rooms; null for [room] alone.
+  final String? mergedContactId;
+
   const ChatSettingsPopupMenu(
     this.room,
     this.displayChatDetails, {
     this.onChatDetails,
     this.onOpenInNewWindow,
+    this.mergedContactId,
     super.key,
   });
 
@@ -68,10 +75,12 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
         )
         .listen((u) => setState(() {}));
     // A chat bridged to another network has no Matrix encryption settings
-    // worth showing, and leaving it means deleting the conversation.
+    // worth showing, and a one-to-one one is deleted for the user rather
+    // than left (see ChatDetailsController.deletesForMe).
     final plumbing = MatrixFeatures.forClient(
       widget.room.client,
     ).isRelevant(MatrixFeature.roomPlumbing, room: widget.room);
+    final deletesForMe = ChatDetailsController.deletesForMe(widget.room);
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -84,28 +93,11 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
                 widget.onOpenInNewWindow?.call();
                 break;
               case ChatPopupMenuActions.leave:
-                final l10n = L10n.of(context);
                 final router = GoRouter.of(context);
-                final confirmed = await showOkCancelAlertDialog(
-                  context: context,
-                  title: l10n.areYouSure,
-                  message: plumbing
-                      ? l10n.archiveRoomDescription
-                      : l10n.deleteConversationDescription,
-                  okLabel: plumbing ? l10n.leave : l10n.deleteConversation,
-                  cancelLabel: l10n.cancel,
-                  isDestructive: true,
-                );
-                if (confirmed != OkCancelResult.ok) return;
-                if (!context.mounted) return;
-                final result = await showFutureLoadingDialog(
-                  context: context,
-                  future: () => widget.room.leave(),
-                );
-                if (result.error == null) {
-                  router.go('/rooms');
-                }
-
+                final done = deletesForMe
+                    ? await confirmDeleteChatsForMe(context, [widget.room])
+                    : await confirmLeaveChats(context, [widget.room]);
+                if (done) router.go('/rooms');
                 break;
               case ChatPopupMenuActions.details:
                 final onChatDetails = widget.onChatDetails;
@@ -118,6 +110,14 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
               case ChatPopupMenuActions.search:
                 context.go('/rooms/${widget.room.id}/search');
                 break;
+              case ChatPopupMenuActions.media:
+                final contactId = widget.mergedContactId;
+                context.push(
+                  contactId != null
+                      ? '/rooms/contact/$contactId/media'
+                      : '/rooms/${widget.room.id}/media',
+                );
+                break;
               case ChatPopupMenuActions.encryption:
                 context.go('/rooms/${widget.room.id}/encryption');
                 break;
@@ -125,66 +125,44 @@ class ChatSettingsPopupMenuState extends State<ChatSettingsPopupMenu> {
           },
           itemBuilder: (BuildContext context) => [
             if (widget.onOpenInNewWindow != null)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.openInNewWindow,
-                child: Row(
-                  children: [
-                    const Icon(Icons.open_in_new_outlined),
-                    const SizedBox(width: 12),
-                    Flexible(child: Text(L10n.of(context).openInNewWindow)),
-                  ],
-                ),
+                icon: Icons.open_in_new_outlined,
+                label: L10n.of(context).openInNewWindow,
               ),
             if (widget.displayChatDetails && widget.room.membership == .join)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.details,
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline_rounded),
-                    const SizedBox(width: 12),
-                    Text(L10n.of(context).chatDetails),
-                  ],
-                ),
+                icon: Icons.info_outline_rounded,
+                label: L10n.of(context).chatDetails,
               ),
             if (widget.room.membership case .join || .leave)
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.search,
-                child: Row(
-                  children: [
-                    const Icon(Icons.search_outlined),
-                    const SizedBox(width: 12),
-                    Text(L10n.of(context).search),
-                  ],
-                ),
+                icon: Icons.search_outlined,
+                label: L10n.of(context).search,
+              ),
+            if (widget.room.membership case .join || .leave)
+              menuRow(
+                value: ChatPopupMenuActions.media,
+                icon: Icons.perm_media_outlined,
+                label: L10n.of(context).mediaLinksAndFiles,
               ),
             if (plumbing &&
                 (widget.room.membership == Membership.join ||
                     widget.room.membership == Membership.leave))
-              PopupMenuItem<ChatPopupMenuActions>(
+              menuRow(
                 value: ChatPopupMenuActions.encryption,
-                child: Row(
-                  children: [
-                    const Icon(Icons.lock_outlined),
-                    const SizedBox(width: 12),
-                    Text(L10n.of(context).encryption),
-                  ],
-                ),
+                icon: Icons.lock_outlined,
+                label: L10n.of(context).encryption,
               ),
-            PopupMenuItem<ChatPopupMenuActions>(
+            menuRow(
               value: ChatPopupMenuActions.leave,
-              child: Row(
-                children: [
-                  const Icon(Icons.delete_outlined),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      plumbing
-                          ? L10n.of(context).leave
-                          : L10n.of(context).deleteConversation,
-                    ),
-                  ),
-                ],
-              ),
+              icon: deletesForMe ? Icons.delete_outlined : Icons.logout,
+              label: deletesForMe
+                  ? L10n.of(context).deleteChat
+                  : L10n.of(context).leave,
+              destructive: true,
             ),
           ],
         ),

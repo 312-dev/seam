@@ -15,6 +15,10 @@
 /// not phone numbers (short codes, alphanumeric senders).
 library;
 
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:fluffychat/config/setting_keys.dart';
+
 final _escapedByte = RegExp(r'=([0-9a-fA-F]{2})');
 
 /// A `tel` prefix, either plain (`tel:`) or with the colon still in its
@@ -87,19 +91,68 @@ String? normalizePhone(String raw, {String defaultRegion = 'US'}) {
   return _e164.hasMatch(result) ? result : null;
 }
 
-/// Formats an E.164 number from [normalizePhone] for labels such as
-/// "Same number: +1 404 555 1234".
+/// The region phone numbers are shown for ([formatPhoneForDisplay]): the
+/// phone number region picked in the merged contacts settings (`US` for the
+/// United States and Canada, `other` for elsewhere), else the device's
+/// region. Null when neither says, and numbers then show in the
+/// international format.
+String? phoneDisplayRegion() {
+  final setting = AppSettings.mergedContactsPhoneRegion.value;
+  if (setting.isNotEmpty) return setting;
+  return PlatformDispatcher.instance.locale.countryCode;
+}
+
+/// Formats an E.164 number from [normalizePhone] for people to read, as in
+/// "Same number: (404) 555-1234".
 ///
-/// Only +1 numbers are grouped (`+1 404 555 1234`), since their layout is
-/// fixed. Other countries group digits differently and that would need
-/// per-country tables, so they are shown as `+` and the digits unchanged.
-String formatPhoneForDisplay(String e164) {
-  final digits = e164.startsWith('+') ? e164.substring(1) : e164;
-  if (digits.length == 11 &&
-      digits.startsWith('1') &&
-      !digits.contains(_nonDigit)) {
-    return '+1 ${digits.substring(1, 4)} ${digits.substring(4, 7)} '
-        '${digits.substring(7)}';
+/// A number from [region]'s own country shows in its national format, one
+/// from another country in the international format; [region] is
+/// [phoneDisplayRegion] unless given. Only +1 numbers (the United States
+/// and Canada) have their layout here, as it is fixed: "(404) 555-1234" at
+/// home, "+1 404-555-1234" elsewhere. Other countries group their digits in
+/// ways that would need per-country tables, so they show in the
+/// international format with the country code apart and the rest
+/// unchanged ("+44 2079460958"). Anything that is not E.164, or a +1
+/// number of the wrong length, is shown as given.
+String formatPhoneForDisplay(String e164, {String? region}) {
+  if (!_e164.hasMatch(e164)) return e164;
+  final digits = e164.substring(1);
+  if (digits.startsWith('1')) {
+    // A +1 number has ten digits after the country code.
+    if (digits.length != 11) return e164;
+    final area = digits.substring(1, 4);
+    final exchange = digits.substring(4, 7);
+    final line = digits.substring(7);
+    final home = (region ?? phoneDisplayRegion())?.toUpperCase();
+    return _nanpRegions.contains(home)
+        ? '($area) $exchange-$line'
+        : '+1 $area-$exchange-$line';
   }
-  return '+$digits';
+  final country = _countryCodeOf(digits);
+  return country == null
+      ? e164
+      : '+$country ${digits.substring(country.length)}';
+}
+
+/// The two-digit country calling codes (ITU-T E.164). Of the rest, 1 and 7
+/// are one digit long and the others three.
+const _twoDigitCountryCodes = {
+  '20', '27', '30', '31', '32', '33', '34', '36', '39', '40', '41', '43', //
+  '44', '45', '46', '47', '48', '49', '51', '52', '53', '54', '55', '56', //
+  '57', '58', '60', '61', '62', '63', '64', '65', '66', '81', '82', '84', //
+  '86', '90', '91', '92', '93', '94', '95', '98',
+};
+
+/// The country calling code [digits] (an E.164 number without its `+`)
+/// starts with, or null when too little is left after it to be a number.
+String? _countryCodeOf(String digits) {
+  final String code;
+  if (digits.startsWith('1') || digits.startsWith('7')) {
+    code = digits.substring(0, 1);
+  } else if (_twoDigitCountryCodes.contains(digits.substring(0, 2))) {
+    code = digits.substring(0, 2);
+  } else {
+    code = digits.substring(0, 3);
+  }
+  return digits.length - code.length >= 4 ? code : null;
 }

@@ -648,7 +648,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} bjöd in dig till FluffyChat.\n1. Besök fluffychat.im och installera appen\n2. Registrera dig eller logga in\n3. Öppna inbjudningslänk:\n {link}",
+    "inviteText": "{username} bjöd in dig till Seam.\n1. Besök seam.312.dev och installera appen\n2. Registrera dig eller logga in\n3. Öppna inbjudningslänk:\n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -795,7 +795,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nya meddelanden i FluffyChat",
+    "newMessageInFluffyChat": "💬 Nya meddelanden i Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -825,7 +825,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "noGoogleServicesWarning": "De ser ut som att du inte har google-tjänster på din telefon. Det är ett bra beslut för din integritet! För att få aviseringar i FluffyChat rekommenderar vi att använda https://microg.org/ eller https://unifiedpush.org/ .",
+    "noGoogleServicesWarning": "De ser ut som att du inte har google-tjänster på din telefon. Det är ett bra beslut för din integritet! För att få aviseringar i Seam rekommenderar vi att använda https://microg.org/ eller https://unifiedpush.org/ .",
     "@noGoogleServicesWarning": {
         "type": "String",
         "placeholders": {}
@@ -1871,7 +1871,6 @@
     "newSpaceDescription": "Utrymmen möjliggör konsolidering av chattar och att bygga privata eller offentliga gemenskaper.",
     "reopenChat": "Återöppna chatt",
     "jumpToLastReadMessage": "Hoppa till det senast lästa meddelandet",
-    "readUpToHere": "Läs upp till hit",
     "fileHasBeenSavedAt": "Filen har sparats i {path}",
     "@fileHasBeenSavedAt": {
         "type": "String",
@@ -2230,16 +2229,6 @@
     "sendRoomNotifications": "Skicka en @rum notis",
     "changeTheDescriptionOfTheGroup": "Ändra beskrivningen på chatten",
     "chatPermissionsDescription": "Definiera vilket tillståndsnivå som krävs för vissa handlingar i chatten. Tillståndsnivåerna 0, 50 och 100 representerar ofta användare, moderatorer och admins, men vilken gradering som helst fungerar.",
-    "updateInstalled": "🎉 Uppdatering {version} installerad!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Ändringslogg",
     "sendCanceled": "Skickande avbröts",
     "loginWithMatrixId": "Logga in med Matrix-ID",
     "doesNotSeemToBeAValidHomeserver": "Verkar inte vara en kompatibel hemserver. Fel URL?",
@@ -2459,7 +2448,7 @@
     "identityServer": "Identitetsserver:",
     "advancedConfigs": "Avancerad konfiguration",
     "advancedConfigurations": "Avancerade konfigurationer",
-    "signUpGreeting": "FluffyChat är decentraliserad! Välj en server där du vill skapa ditt konto och kom igång!",
+    "signUpGreeting": "Seam är decentraliserad! Välj en server där du vill skapa ditt konto och kom igång!",
     "signInGreeting": "Har du redan ett konto i Matrix? Välkommen tillbaka! Välj din hemserver och logga in.",
     "theProcessWasCanceled": "Processen blev avbruten.",
     "join": "Gå med",
@@ -2573,7 +2562,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat använder helsträckskryptering. För att inte bli av med dina meddelanden, vänligen välj en stark lösenfras för att säkra din krypto-identitet och din krypterade säkerhetskopiering av meddelanden.",
+    "newPassphraseDescription": "Seam använder helsträckskryptering. För att inte bli av med dina meddelanden, vänligen välj en stark lösenfras för att säkra din krypto-identitet och din krypterade säkerhetskopiering av meddelanden.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}

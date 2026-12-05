@@ -7,9 +7,30 @@ import 'dart:math' show min;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:fluffychat/utils/media_load_watch.dart';
 import 'package:matrix/matrix.dart';
 
 extension ClientDownloadContentExtension on Client {
+  /// The key [downloadMxcCached] keeps [mxc] under in the file cache.
+  Uri mxcCacheKey(
+    Uri mxc, {
+    num? width,
+    num? height,
+    bool isThumbnail = false,
+    bool? animated,
+    ThumbnailMethod? thumbnailMethod,
+  }) => isThumbnail
+      // To stay compatible with previous storeKeys:
+      // ignore: deprecated_member_use
+      ? mxc.getThumbnail(
+          this,
+          width: width,
+          height: height,
+          animated: animated,
+          method: thumbnailMethod,
+        )
+      : mxc;
+
   Future<Uint8List> downloadMxcCached(
     Uri mxc, {
     num? width,
@@ -19,30 +40,33 @@ extension ClientDownloadContentExtension on Client {
     ThumbnailMethod? thumbnailMethod,
     bool rounded = false,
   }) async {
-    // To stay compatible with previous storeKeys:
-    final cacheKey = isThumbnail
-        // ignore: deprecated_member_use
-        ? mxc.getThumbnail(
-            this,
-            width: width,
-            height: height,
-            animated: animated,
-            method: thumbnailMethod,
-          )
-        : mxc;
+    final cacheKey = mxcCacheKey(
+      mxc,
+      width: width,
+      height: height,
+      isThumbnail: isThumbnail,
+      animated: animated,
+      thumbnailMethod: thumbnailMethod,
+    );
 
-    final cachedData = await database.getFile(cacheKey);
+    final cachedData = await MediaLoadWatch.during(
+      'file cache read',
+      () => database.getFile(cacheKey),
+    );
     if (cachedData != null) return cachedData;
 
-    final httpUri = isThumbnail
-        ? await mxc.getThumbnailUri(
-            this,
-            width: width,
-            height: height,
-            animated: animated,
-            method: thumbnailMethod,
-          )
-        : await mxc.getDownloadUri(this);
+    final httpUri = await MediaLoadWatch.during(
+      'media address',
+      () => isThumbnail
+          ? mxc.getThumbnailUri(
+              this,
+              width: width,
+              height: height,
+              animated: animated,
+              method: thumbnailMethod,
+            )
+          : mxc.getDownloadUri(this),
+    );
 
     final response = await httpClient.get(
       httpUri,
@@ -51,7 +75,14 @@ extension ClientDownloadContentExtension on Client {
           : {'authorization': 'Bearer $accessToken'},
     );
     if (response.statusCode != 200) {
-      unexpectedResponse(response, response.bodyBytes);
+      try {
+        unexpectedResponse(response, response.bodyBytes);
+      } on MatrixException catch (e) {
+        // unexpectedResponse builds the exception from the body alone; the
+        // status lets MxcImage tell an answer that does not change (a 4xx
+        // such as "cannot thumbnail") from one worth trying again.
+        throw e..response = response;
+      }
     }
     var imageData = response.bodyBytes;
 
@@ -62,7 +93,10 @@ extension ClientDownloadContentExtension on Client {
       );
     }
 
-    await database.storeFile(cacheKey, imageData, 0);
+    await MediaLoadWatch.during(
+      'file cache write',
+      () => database.storeFile(cacheKey, imageData, 0),
+    );
 
     return imageData;
   }

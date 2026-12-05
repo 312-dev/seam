@@ -622,7 +622,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} te invitó a FluffyChat.\n1.Visita fluffychat.im e instala la app\n2. Regístrate o inicia sesión\n3. Abre el enlace de invitación:\n{link}",
+    "inviteText": "{username} te invitó a Seam.\n1.Visita seam.312.dev e instala la app\n2. Regístrate o inicia sesión\n3. Abre el enlace de invitación:\n{link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -759,7 +759,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "Nuevo mensaje en FluffyChat",
+    "newMessageInFluffyChat": "Nuevo mensaje en Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1950,16 +1950,6 @@
     "thisDevice": "Este dispositivo:",
     "verifyOtherDevice": "🔐 Verificar otro dispositivo",
     "chatPermissionsDescription": "Definir el nivel necesario para ciertas acciones en este chat. Los niveles 0, 50 y 100 habitualmente representan usuarios, moderadores y administradores, pero se puede establecer cualquier escala.",
-    "updateInstalled": "¡🎉 Actualización {version} instalada!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Cambios",
     "sendCanceled": "Envío cancelado",
     "invite": "Invitar",
     "searchIn": "Buscar en chat \"{chat}\"...",
@@ -2073,7 +2063,6 @@
     },
     "jumpToLastReadMessage": "Saltar al último mensaje leído",
     "report": "informe",
-    "readUpToHere": "Leer hasta aquí",
     "formattedMessages": "Mensajes con formato",
     "publicSpaces": "Espacios públicos",
     "formattedMessagesDescription": "Mostrar contenido de mensaje enriquecido, como texto en negrita, usando markdown.",
@@ -2479,7 +2468,7 @@
     "advancedConfigurations": "Configuraciones Avanzadas",
     "signIn": "Iniciar sesión",
     "createNewAccount": "Crear nueva cuenta",
-    "signUpGreeting": "¡FluffyChat está descentralizado! ¡Selecciona un servidor donde quieres crear tu cuenta y sigamos!",
+    "signUpGreeting": "¡Seam está descentralizado! ¡Selecciona un servidor donde quieres crear tu cuenta y sigamos!",
     "signInGreeting": "¿Ya tienes una cuenta en Matrix? ¡Bienvenido de nuevo! Selecciona tu servidor e inicia sesión.",
     "theProcessWasCanceled": "El proceso se ha cancelado.",
     "join": "Unirse",
@@ -2589,19 +2578,10 @@
         "type": "String",
         "placeholders": {}
     },
-    "crop": "Cortar",
+    "crop": "Recortar",
     "@crop": {
         "type": "String",
         "placeholders": {}
-    },
-    "sendingFilesDoNotExit": "Enviando {count} archivos... ¡Por favor espere!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
     },
     "compressingVideo": "Comprimiendo video...",
     "deviceIdentityKey": "Dispositivo de llave de identidad",
@@ -2659,5 +2639,174 @@
     "@openFile": {
         "type": "String",
         "placeholders": {}
+    },
+    "download": "Descargar",
+    "resetAccountWarning": "Si restableces tu cuenta, perderás el acceso a tus mensajes antiguos para siempre. Todos tus dispositivos deberán verificarse de nuevo. ¡Realiza esta acción solo si ya no te queda ningún otro dispositivo con el que verificar tu sesión y has perdido tu clave de recuperación y tu frase de contraseña!",
+    "@resetAccountWarning": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "newPassphrase": "Nueva frase de contraseña",
+    "@newPassphrase": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "repeatPassphrase": "Repita la frase de contraseña",
+    "@repeatPassphrase": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "passphrasesMatch": "Las frases de contraseña coinciden",
+    "@passphrasesMatch": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "passphraseLengthRequirement": "Debe tener al menos 12 caracteres.",
+    "@passphraseLengthRequirement": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "passphraseUpperAndLowerCaseRequirement": "Contiene mayúsculas y minúsculas.",
+    "@passphraseUpperAndLowerCaseRequirement": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "passphraseSpecialCharactersRequirement": "Contiene caracteres especiales.",
+    "@passphraseSpecialCharactersRequirement": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "passphraseNumberRequirement": "Contiene al menos un número.",
+    "@passphraseNumberRequirement": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "storeRecoveryKeyDescription": "Por favor, apunta tu clave de recuperación para poder restaurar tus mensajes cifrados y tu identidad criptográfica.",
+    "@storeRecoveryKeyDescription": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "saveAsFile": "Guardar como archivo",
+    "@saveAsFile": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "youAreReadyToStart": "¡Estás listo para comenzar!",
+    "noUserKeyFound": "No se ha encontrado ninguna clave de usuario",
+    "@noUserKeyFound": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "knownSince": "Visto por primera vez: {date}",
+    "@knownSince": {
+        "type": "String",
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "unsignedDevice": "Dispositivo no firmado",
+    "@unsignedDevice": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "signedDevice": "Dispositivo firmado",
+    "@signedDevice": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "noCurve25519KeyFound": "No se ha encontrado ninguna clave curve25519",
+    "@noCurve25519KeyFound": {
+        "type": "String",
+        "placeholders": {}
+    },
+    "messageNotDecryptable": "No se puede descifrar el mensaje",
+    "today": "Hoy",
+    "sending": "Enviando",
+    "generatingThumbnail": "Generando miniatura",
+    "encrypting": "Cifrando",
+    "uploading": "Subiendo",
+    "edited": "(editado)",
+    "couldNotBeSent": "No se ha podido enviar",
+    "yesterday": "Ayer",
+    "resetRecoveryKey": "Restablecer clave de recuperación",
+    "pleaseEnter6Digits": "Por favor, introduce 6 dígitos para activar el bloqueo de la app.",
+    "disableAppLock": "Desactivar bloqueo de la app",
+    "disableAppLockAreYouSure": "¿Seguro que quieres desactivar el bloqueo de la app?",
+    "enableBiometrics": "Activar autenticación biométrica",
+    "disableBiometrics": "Desactivar autenticación biométrica",
+    "biometricsDescription": "Con la autenticación biométrica puedes desbloquear la app con tu cara o tu huella dactilar. Las opciones disponibles dependen de tu dispositivo.",
+    "useAppLock": "Usar bloqueo de la app",
+    "unlockWithBiometrics": "Desbloquear con autenticación biométrica",
+    "resetPin": "Restablecer PIN",
+    "forwardCountMessages": "¿Reenviar {count, plural, =1{un mensaje} other{{count} mensajes}}?",
+    "@forwardCountMessages": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "loadingMessages": "Cargando mensajes...",
+    "buildDoesNotSupportFirebase": "Esta compilación no admite Firebase Cloud Messaging.",
+    "unableToRegisterDeviceForFirebase": "No se ha podido registrar el dispositivo en Firebase Cloud Messaging.",
+    "unifiedPushDistributors": "Distribuidores de UnifiedPush:",
+    "doubleTapToReact": "Toca dos veces para reaccionar",
+    "doubleTapToReactDescription": "Toca dos veces un mensaje para reaccionar en lugar de seleccionar texto",
+    "doubleTapReaction": "Reacción con doble toque",
+    "shareCrashReports": "Compartir informes de fallos",
+    "shareCrashReportsDescription": "¿Compartir automáticamente los informes de fallos con los desarrolladores?",
+    "decline": "Rechazar",
+    "unexpectedErrorOccurded": "Lo sentimos, se ha producido un error inesperado: {msg}",
+    "@unexpectedErrorOccurded": {
+        "placeholders": {
+            "msg": {
+                "type": "String"
+            }
+        }
+    },
+    "incomingCallFrom": "Llamada entrante de {user}",
+    "@incomingCallFrom": {
+        "placeholders": {
+            "user": {
+                "type": "String"
+            }
+        }
+    },
+    "serverRespondedWithError": "El servidor ha respondido con un error: {error}",
+    "@serverRespondedWithError": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "sharedLocation": "Ubicación compartida",
+    "pasteImage": "Pegar imagen",
+    "noImageInClipboard": "No hay imágenes en el portapapeles",
+    "doYouAlsoWantToBlock": "¿También quieres bloquear a este usuario?",
+    "declineAndBlock": "Rechazar y bloquear",
+    "senderHasInvitedYouToTheChat": "{sender} te ha invitado al chat '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheChat": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderHasInvitedYouToTheSpace": "{sender} te ha invitado al espacio '{nameOrAlias}'.",
+    "@senderHasInvitedYouToTheSpace": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "nameOrAlias": {
+                "type": "String"
+            }
+        }
     }
 }

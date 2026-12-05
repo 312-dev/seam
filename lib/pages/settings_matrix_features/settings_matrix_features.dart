@@ -2,11 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
-import 'package:fluffychat/widgets/layouts/max_width_body.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/settings_list.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Settings > Chats > Matrix features: whether Matrix-only features follow
@@ -24,6 +23,7 @@ class SettingsMatrixFeatures extends StatelessWidget {
         MatrixFeature.explore => l10n.matrixFeatureExplore,
         MatrixFeature.roomPlumbing => l10n.matrixFeatureRoomPlumbing,
         MatrixFeature.customEmotes => l10n.matrixFeatureCustomEmotes,
+        MatrixFeature.roleBadges => l10n.matrixFeatureRoleBadges,
       };
 
   /// What makes [feature] show in auto mode.
@@ -38,6 +38,7 @@ class SettingsMatrixFeatures extends StatelessWidget {
         MatrixFeature.spaces => l10n.matrixFeatureTriggerSpaces,
         MatrixFeature.roomPlumbing => l10n.matrixFeatureTriggerRoomPlumbing,
         MatrixFeature.customEmotes => l10n.matrixFeatureTriggerCustomEmotes,
+        MatrixFeature.roleBadges => l10n.matrixFeatureTriggerRoleBadges,
       };
 
   /// The state of [feature] and why, such as "Hidden · shows after your
@@ -52,7 +53,8 @@ class SettingsMatrixFeatures extends StatelessWidget {
     final perChat =
         override == null &&
         mode == MatrixFeaturesMode.auto &&
-        feature == MatrixFeature.roomPlumbing;
+        (feature == MatrixFeature.roomPlumbing ||
+            feature == MatrixFeature.roleBadges);
     final shown = features.isRelevant(feature);
     final state = perChat
         ? l10n.matrixFeaturePerChat
@@ -110,75 +112,64 @@ class SettingsMatrixFeatures extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
-    final theme = Theme.of(context);
     final features = MatrixFeatures.forClient(Matrix.of(context).client);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.matrixFeatures),
-        automaticallyImplyLeading: !FluffyThemes.isColumnMode(context),
-        centerTitle: FluffyThemes.isColumnMode(context),
-      ),
-      body: MaxWidthBody(
-        child: ListenableBuilder(
-          listenable: features,
-          builder: (context, _) {
-            final signals = features.signals;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ListenableBuilder(
+      listenable: features,
+      builder: (context, _) {
+        final signals = features.signals;
+        return SettingsPage(
+          title: l10n.matrixFeatures,
+          nested: true,
+          children: [
+            SettingsCaption(l10n.matrixFeaturesDescription),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SettingsMetrics.pageMargin,
+                vertical: 8,
+              ),
+              child: SegmentedButton<MatrixFeaturesMode>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: MatrixFeaturesMode.auto,
+                    label: Text(l10n.matrixFeaturesAuto),
+                  ),
+                  ButtonSegment(
+                    value: MatrixFeaturesMode.alwaysShow,
+                    label: Text(l10n.matrixFeaturesAlwaysShow),
+                  ),
+                  ButtonSegment(
+                    value: MatrixFeaturesMode.alwaysHide,
+                    label: Text(l10n.matrixFeaturesAlwaysHide),
+                  ),
+                ],
+                selected: {features.mode},
+                onSelectionChanged: (selected) =>
+                    features.setMode(selected.single),
+              ),
+            ),
+            SettingsCaption(
+              signals.messengerMode
+                  ? l10n.matrixFeaturesAutoMessengerMode(signals.realContacts)
+                  : l10n.matrixFeaturesAutoAllFeatures(signals.realContacts),
+            ),
+            const SizedBox(height: 8),
+            SettingsGroup(
               children: [
-                ListTile(subtitle: Text(l10n.matrixFeaturesDescription)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SegmentedButton<MatrixFeaturesMode>(
-                    showSelectedIcon: false,
-                    segments: [
-                      ButtonSegment(
-                        value: MatrixFeaturesMode.auto,
-                        label: Text(l10n.matrixFeaturesAuto),
-                      ),
-                      ButtonSegment(
-                        value: MatrixFeaturesMode.alwaysShow,
-                        label: Text(l10n.matrixFeaturesAlwaysShow),
-                      ),
-                      ButtonSegment(
-                        value: MatrixFeaturesMode.alwaysHide,
-                        label: Text(l10n.matrixFeaturesAlwaysHide),
-                      ),
-                    ],
-                    selected: {features.mode},
-                    onSelectionChanged: (selected) =>
-                        features.setMode(selected.single),
-                  ),
-                ),
-                ListTile(
-                  subtitle: Text(
-                    signals.messengerMode
-                        ? l10n.matrixFeaturesAutoMessengerMode(
-                            signals.realContacts,
-                          )
-                        : l10n.matrixFeaturesAutoAllFeatures(
-                            signals.realContacts,
-                          ),
-                  ),
-                ),
                 for (final feature in MatrixFeature.values)
-                  ListTile(
+                  SettingsTile(
                     key: ValueKey('matrix_feature_${feature.name}'),
                     title: Text(featureTitle(l10n, feature)),
-                    subtitle: Text(
-                      stateLine(l10n, features, feature),
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    subtitle: Text(stateLine(l10n, features, feature)),
                     onTap: () => _pickOverride(context, features, feature),
                   ),
-                ListTile(subtitle: Text(l10n.matrixFeaturesFooter)),
               ],
-            );
-          },
-        ),
-      ),
+            ),
+            const SizedBox(height: 8),
+            SettingsCaption(l10n.matrixFeaturesFooter),
+          ],
+        );
+      },
     );
   }
 }

@@ -809,7 +809,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} hat Dich zu FluffyChat eingeladen. \n1. Gehe auf fluffychat.im und installiere die App \n2. Melde Dich in der App an \n3. Öffne den Einladungslink: \n {link}",
+    "inviteText": "{username} hat Dich zu Seam eingeladen. \n1. Gehe auf seam.312.dev und installiere die App \n2. Melde Dich in der App an \n3. Öffne den Einladungslink: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -966,7 +966,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Neue Nachricht in FluffyChat",
+    "newMessageInFluffyChat": "💬 Neue Nachricht in Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1880,7 +1880,6 @@
         }
     },
     "jumpToLastReadMessage": "Zur letzten ungelesenen Nachricht",
-    "readUpToHere": "Bis hier gelesen",
     "jump": "Springen",
     "openLinkInBrowser": "Link im Browser öffnen",
     "reportErrorDescription": "😭 Oh nein. Etwas ist schief gelaufen. Wenn du möchtest, kannst du den Bug bei den Entwicklern melden.",
@@ -2189,16 +2188,6 @@
     "changeTheCanonicalRoomAlias": "Ändern der Hauptadresse für den öffentlichen Chat",
     "sendRoomNotifications": "Sende eine @room-Benachrichtigung",
     "changeTheDescriptionOfTheGroup": "Chat-Beschreibung ändern",
-    "updateInstalled": "🎉 Update {version} installiert!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Änderungsprotokoll",
     "sendCanceled": "Senden abgebrochen",
     "noChatsFoundHere": "Hier wurden noch keine Chats gefunden. Starte einen neuen Chat mit jemandem, indem du die Schaltfläche unten verwenden. ⤵️",
     "doesNotSeemToBeAValidHomeserver": "Scheint kein kompatibler Homeserver zu sein. Falsche URL?",
@@ -2477,7 +2466,7 @@
     "advancedConfigurations": "Erweiterte Konfigurationen",
     "signIn": "Anmelden",
     "createNewAccount": "Neues Konto erstellen",
-    "signUpGreeting": "FluffyChat ist dezentral! Wähle einen Server, auf dem du dein Konto erstellen möchtest, und los geht's!",
+    "signUpGreeting": "Seam ist dezentral! Wähle einen Server, auf dem du dein Konto erstellen möchtest, und los geht's!",
     "signInGreeting": "Du hast bereits ein Konto bei Matrix? Willkommen zurück! Wähle deinen Homeserver aus und melde dich an.",
     "theProcessWasCanceled": "Der Vorgang wurde abgebrochen.",
     "federationBaseUrl": "Basis-URL der Föderation",
@@ -2600,7 +2589,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "FluffyChat verwendet Ende-zu-Ende-Verschlüsselung. Um deine Nachrichten nicht zu verlieren, wähle bitte eine starke Passphrase, um deine Krypto-Identität und dein verschlüsseltes Nachrichten-Backup zu sichern.",
+    "newPassphraseDescription": "Seam verwendet Ende-zu-Ende-Verschlüsselung. Um deine Nachrichten nicht zu verlieren, wähle bitte eine starke Passphrase, um deine Krypto-Identität und dein verschlüsseltes Nachrichten-Backup zu sichern.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2746,15 +2735,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Sende {count} Dateien... Bitte nicht schliessen!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "pleaseEnter6Digits": "Bitte 6 Ziffern eingeben, um die App-Sperre zu aktivieren.",
     "disableAppLock": "App-Sperre deaktivieren",
     "disableAppLockAreYouSure": "Bist du sicher, dass du die App-Sperre deaktivieren möchtest?",
@@ -2781,35 +2761,7 @@
     "doubleTapReaction": "Doppeltippreaktion",
     "shareCrashReports": "Absturzberichte teilen",
     "shareCrashReportsDescription": "Absturzberichte automatisch mit den Entwicklern teilen?",
-    "countActiveCallMembers": "{count} aktive Anrufteilnehmer",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "Anruf beitreten",
-    "videoCallsBetaWarning": "Videoanrufe sind eine Betafunktion. Es können Fehler oder unerwartetes Verhalten auftreten. Wir würden uns über Rückmeldungen freuen.",
-    "noDevicesFound": "Keine Geräte gefunden",
-    "incomingCall": "Eingehender Anruf",
-    "videoCall": "Videoanruf",
-    "voiceCall": "Sprachanruf",
-    "missedCall": "Verpasster Anruf",
-    "callBack": "Zurückrufen",
-    "hangUp": "Auflegen",
-    "waitingForParticipant": "Warte auf Teilnehmer...",
     "decline": "Ablehnen",
-    "startCall": "Anrufen",
-    "selectCamera": "Kamera auswählen",
-    "selectMicrophone": "Mikrophon auswählen",
-    "selectSpeaker": "Lautsprecher auswählen",
-    "toggleMicrophone": "Mikrophon wechseln",
-    "toggleCamera": "Kamera wechseln",
-    "startScreensharing": "Bildschirm teilen",
-    "stopScreensharing": "Bildschirm nicht mehr teilen",
-    "raiseHand": "Hand heben",
-    "stopRaiseHand": "Hand senken",
     "unexpectedErrorOccurded": "Unglücklicherweise ist ein unerwarteter Fehler aufgetreten: {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2818,7 +2770,6 @@
             }
         }
     },
-    "preferSpeaker": "Lautsprecher bevorzugen",
     "incomingCallFrom": "Eingehender Anruf von {user}",
     "@incomingCallFrom": {
         "placeholders": {

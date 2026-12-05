@@ -999,7 +999,7 @@
         "placeholders": {}
     },
     "scanQrCode": "Scan cód QR",
-    "inviteText": "Thug {username} cuireadh duit chuig FluffyChat.\n1. Tabhair cuairt ar fluffychat.im agus a shuiteáil an app\n2. Cláraigh nó sínigh isteach\n3. Oscail an nasc cuirí:\n {link}",
+    "inviteText": "Thug {username} cuireadh duit chuig Seam.\n1. Tabhair cuairt ar seam.312.dev agus a shuiteáil an app\n2. Cláraigh nó sínigh isteach\n3. Oscail an nasc cuirí:\n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -1048,7 +1048,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Teachtaireacht nua in FluffyChat",
+    "newMessageInFluffyChat": "💬 Teachtaireacht nua in Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1856,7 +1856,6 @@
         }
     },
     "jumpToLastReadMessage": "Léim go dtí an teachtaireacht léite is déanaí",
-    "readUpToHere": "Léigh suas go dtí seo",
     "openLinkInBrowser": "Oscail nasc sa bhrabhsálaí",
     "wrongPinEntered": "Tháinig biorán mícheart isteach! Bain triail eile as i {seconds} soicind...",
     "@wrongPinEntered": {
@@ -1975,7 +1974,6 @@
     "changeTheChatPermissions": "Athraigh na ceadanna comhrá",
     "changeTheVisibilityOfChatHistory": "Athraigh infheictheacht stair an chomhrá",
     "chatPermissionsDescription": "Sainmhínigh cén leibhéal cumhachta is gá le haghaidh gníomhartha áirithe sa chomhrá seo. De ghnáth bíonn na leibhéil chumhachta 0, 50 agus 100 ag déanamh ionadaíochta d'úsáideoirí, do mhodhnóirí agus do riarthóirí, ach is féidir aon ghrádú a dhéanamh.",
-    "changelog": "ChangelogName",
     "sendCanceled": "Cealaíodh seoladh",
     "loginWithMatrixId": "Logáil isteach le Matrix-ID",
     "calculatingFileSize": "Méid an chomhaid á ríomh...",
@@ -2091,15 +2089,6 @@
         "placeholders": {
             "level": {
                 "type": "int"
-            }
-        }
-    },
-    "updateInstalled": "🎉 Nuashonraigh {version} suiteáilte!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
             }
         }
     },
@@ -2477,7 +2466,7 @@
     "advancedConfigurations": "Cumraíochtaí ardleibhéil",
     "signIn": "Sínigh isteach",
     "createNewAccount": "Cruthaigh cuntas nua",
-    "signUpGreeting": "Tá FluffyChat díláraithe! Roghnaigh freastalaí inar mian leat do chuntas a chruthú agus déanaimis é!",
+    "signUpGreeting": "Tá Seam díláraithe! Roghnaigh freastalaí inar mian leat do chuntas a chruthú agus déanaimis é!",
     "signInGreeting": "An bhfuil cuntas agat i Matrix cheana féin? Fáilte ar ais! Roghnaigh do fhreastalaí baile agus sínigh isteach.",
     "theProcessWasCanceled": "Cuireadh an próiseas ar ceal.",
     "join": "Téigh i",
@@ -2598,7 +2587,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newPassphraseDescription": "Úsáideann FluffyChat criptiú ó cheann ceann go ceann. Chun nach gcaillfidh tú do theachtaireachtaí, roghnaigh frása faire láidir le do chéannacht chripte agus cúltaca do theachtaireachta criptithe a dhaingniú.",
+    "newPassphraseDescription": "Úsáideann Seam criptiú ó cheann ceann go ceann. Chun nach gcaillfidh tú do theachtaireachtaí, roghnaigh frása faire láidir le do chéannacht chripte agus cúltaca do theachtaireachta criptithe a dhaingniú.",
     "@newPassphraseDescription": {
         "type": "String",
         "placeholders": {}
@@ -2762,53 +2751,15 @@
     "doubleTapToReact": "Tapáil faoi dhó le freagairt",
     "doubleTapToReactDescription": "Tapáil faoi dhó ar theachtaireacht le freagairt in ionad téacs a roghnú",
     "doubleTapReaction": "Imoibriú tapála faoi dhó",
-    "sendingFilesDoNotExit": "Ag seoladh {count} comhad... Ná scoir le do thoil!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "compressingVideo": "Ag comhbhrú físeáin...",
     "shareCrashReports": "Comhroinn tuairiscí tuairteála",
     "shareCrashReportsDescription": "An bhfuil tú ag iarraidh tuairiscí tuairteála a roinnt go huathoibríoch leis na forbróirí?",
-    "countActiveCallMembers": "{count} baill ghníomhacha glaonna",
-    "@countActiveCallMembers": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "enterCall": "Cuir isteach glao",
-    "videoCallsBetaWarning": "Is gné béite iad glaonna físe. D’fhéadfadh fabhtanna nó iompraíocht gan choinne a bheith ann. Bheimis sásta d’aiseolas a chloisteáil.",
-    "noDevicesFound": "Níor aimsíodh aon fheistí",
-    "incomingCall": "Glao isteach",
-    "videoCall": "Glao físe",
-    "voiceCall": "Glao gutha",
-    "missedCall": "Glao caillte",
-    "callBack": "Glaoigh ar ais",
-    "hangUp": "Croch suas",
-    "waitingForParticipant": "Ag fanacht leis an rannpháirtí...",
     "decline": "Diúltaigh",
-    "startCall": "Tosaigh glao",
-    "selectCamera": "Roghnaigh ceamara",
-    "selectMicrophone": "Roghnaigh micreafón",
-    "selectSpeaker": "Roghnaigh cainteoir",
-    "toggleMicrophone": "Athraigh an micreafón",
-    "toggleCamera": "Ceamara a scoránaigh",
-    "startScreensharing": "Tosaigh ag comhroinnt scáileáin",
-    "stopScreensharing": "Stop comhroinnt scáileáin",
-    "raiseHand": "Ardaigh lámh",
-    "stopRaiseHand": "Stop ag ardú láimhe",
     "accountsAndSettings": "Cuntais agus socruithe",
     "@accountsAndSettings": {
         "type": "String",
         "placeholders": {}
     },
-    "preferSpeaker": "Is fearr leat cainteoir",
     "unexpectedErrorOccurded": "Ar an drochuair, tharla earráid gan choinne: {msg}",
     "@unexpectedErrorOccurded": {
         "placeholders": {
@@ -2866,6 +2817,17 @@
                 "type": "String"
             },
             "nameOrAlias": {
+                "type": "String"
+            }
+        }
+    },
+    "senderMessage": "{sender}: {message}",
+    "@senderMessage": {
+        "placeholders": {
+            "sender": {
+                "type": "String"
+            },
+            "message": {
                 "type": "String"
             }
         }

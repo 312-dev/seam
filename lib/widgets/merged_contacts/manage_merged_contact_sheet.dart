@@ -8,19 +8,26 @@ import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merged_contact.dart';
 import 'package:fluffychat/utils/merged_contacts/model.dart';
 import 'package:fluffychat/utils/merged_contacts/networks.dart';
+import 'package:fluffychat/utils/merged_contacts/same_groups.dart';
 import 'package:fluffychat/utils/merged_contacts/store.dart';
+import 'package:fluffychat/utils/online_status.dart';
+import 'package:fluffychat/utils/room_kind.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_ok_cancel_alert_dialog.dart';
 import 'package:fluffychat/widgets/adaptive_dialogs/show_text_input_dialog.dart';
 import 'package:fluffychat/widgets/avatar.dart';
 import 'package:fluffychat/widgets/future_loading_dialog.dart';
 import 'package:fluffychat/widgets/matrix.dart';
+import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:fluffychat/widgets/merged_contacts/merge_picker.dart';
+import 'package:fluffychat/widgets/merged_contacts/online_status_choice.dart';
+import 'package:fluffychat/widgets/merged_contacts/unmerge_question.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Opens the sheet to manage the merged contact [contactId]: its name, its
-/// networks and which one sends by default, how replies pick a network,
-/// adding and removing chats, and unmerging.
+/// networks and which one sends by default, where its online status comes
+/// from, how replies pick a network, adding and removing chats, and
+/// unmerging.
 Future<void> showManageMergedContactSheet(
   BuildContext context,
   String contactId,
@@ -38,9 +45,9 @@ class ManageMergedContactSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final client = Matrix.of(context).client;
     final store = MergedContactsStore.forClient(client);
-    return ValueListenableBuilder(
-      valueListenable: store.revision,
-      builder: (context, _, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([store.revision, OnlineStatus.changes]),
+      builder: (context, _) {
         final entry = store.contactById(contactId);
         final contact = entry == null
             ? null
@@ -71,8 +78,10 @@ class _ManageContact extends StatelessWidget {
       title: l10n.renameContact,
       okLabel: l10n.ok,
       cancelLabel: l10n.cancel,
-      initialText: contact.entry.name ?? '',
-      hintText: contact.sendViaRoom.getLocalizedDisplayname(MatrixLocals(l10n)),
+      initialText: contact.userName ?? '',
+      hintText: contact.isGroup
+          ? liveGroupName(contact.rooms, MatrixLocals(l10n))
+          : contact.sendViaRoom.chatDisplayname(MatrixLocals(l10n)),
     );
     if (name == null || !context.mounted) return;
     await showFutureLoadingDialog(
@@ -99,7 +108,7 @@ class _ManageContact extends StatelessWidget {
     if (contact.rooms.length <= 2) {
       final ok = await showOkCancelAlertDialog(
         context: context,
-        title: l10n.unmergeContactQuestion,
+        title: unmergeQuestion(contact, l10n).title,
         message: l10n.removingLastChatUnmerges,
         okLabel: l10n.remove,
         cancelLabel: l10n.cancel,
@@ -114,16 +123,7 @@ class _ManageContact extends StatelessWidget {
   }
 
   Future<void> _unmerge(BuildContext context) async {
-    final l10n = L10n.of(context);
-    final ok = await showOkCancelAlertDialog(
-      context: context,
-      title: l10n.unmergeContactQuestion,
-      message: l10n.unmergeContactDescription,
-      okLabel: l10n.unmerge,
-      cancelLabel: l10n.cancel,
-      isDestructive: true,
-    );
-    if (ok != OkCancelResult.ok || !context.mounted) return;
+    if (!await askUnmerge(context, contact) || !context.mounted) return;
     final result = await showFutureLoadingDialog(
       context: context,
       future: () => store.unmerge(contact.id),
@@ -192,7 +192,7 @@ class _ManageContact extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      room.getLocalizedDisplayname(locals),
+                      room.chatDisplayname(locals),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -219,15 +219,22 @@ class _ManageContact extends StatelessWidget {
                         }
                       },
                       itemBuilder: (context) => [
-                        PopupMenuItem(
+                        menuRow(
                           value: 'details',
-                          child: Text(l10n.chatDetails),
+                          icon: Icons.info_outline_rounded,
+                          label: l10n.chatDetails,
                         ),
                         if (contact.rooms.first != room)
-                          PopupMenuItem(value: 'up', child: Text(l10n.moveUp)),
-                        PopupMenuItem(
+                          menuRow(
+                            value: 'up',
+                            icon: Icons.arrow_upward,
+                            label: l10n.moveUp,
+                          ),
+                        menuRow(
                           value: 'remove',
-                          child: Text(l10n.removeFromContact),
+                          // As Unmerge in the chat list's menus.
+                          icon: Icons.call_split,
+                          label: l10n.removeFromContact,
                         ),
                       ],
                     ),
@@ -240,6 +247,18 @@ class _ManageContact extends StatelessWidget {
             title: Text(l10n.addChatToContact),
             onTap: () => _addChats(context),
           ),
+          if (OnlineStatus.canChooseFor(contact)) ...[
+            const Divider(),
+            ListTile(
+              title: Text(
+                l10n.onlineStatus,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            OnlineStatusChoice(contact: contact),
+          ],
           const Divider(),
           ListTile(
             title: Text(
@@ -269,15 +288,6 @@ class _ManageContact extends StatelessWidget {
                   title: Text(l10n.sendModeLastReceived),
                 ),
               ],
-            ),
-          ),
-          SwitchListTile.adaptive(
-            value: contact.entry.fallback,
-            title: Text(l10n.offerFallback),
-            subtitle: Text(l10n.offerFallbackDescription),
-            onChanged: (value) => showFutureLoadingDialog(
-              context: context,
-              future: () => store.setFallback(contact.id, value),
             ),
           ),
           const Divider(),

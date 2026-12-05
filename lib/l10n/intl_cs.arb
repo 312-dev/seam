@@ -814,7 +814,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} vás pozval/a na FluffyChat.\n1. Navštivte fluffychat.im a nainstalujte si aplikaci.\n2. Zaregistrujte se nebo se přihlaste.\n3. Otevřte pozvánku: \n {link}",
+    "inviteText": "{username} vás pozval/a na Seam.\n1. Navštivte seam.312.dev a nainstalujte si aplikaci.\n2. Zaregistrujte se nebo se přihlaste.\n3. Otevřte pozvánku: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -971,7 +971,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nová zpráva ve FluffyChatu",
+    "newMessageInFluffyChat": "💬 Nová zpráva v Seamu",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1978,7 +1978,6 @@
     "checkList": "Kontrolní seznam",
     "knock": "Zaklepat",
     "noBackupWarning": "Pozor! Bez povolení zálohování konverzací ztratíte přístup k zašifrovaným zprávám. Důrazně doporučujeme zálohování konverzací před odhlášením povolit.",
-    "readUpToHere": "Čtěte až sem",
     "reportErrorDescription": "😭 Ale ne, něco se porouchalo. Pokud chcete, můžete tento bug nahlásit vývojářům.",
     "report": "hlášení",
     "invite": "Pozvánka",
@@ -2321,7 +2320,7 @@
     "advancedConfigs": "Pokročilá nastavení",
     "signIn": "Přihlásit se",
     "createNewAccount": "Vytvořit nový účet",
-    "signUpGreeting": "FluffyChat je decentralizovaný! Vyberte server, kde si chcete vytvořit účet, a jdeme na věc!",
+    "signUpGreeting": "Seam je decentralizovaný! Vyberte server, kde si chcete vytvořit účet, a jdeme na věc!",
     "signInGreeting": "Již máte účet na Matrixu? Vítejte zpět! Vyberte svůj domácí server a přihlaste se.",
     "theProcessWasCanceled": "Proces byl zrušen.",
     "sendImages": "Poslat {count} obrazků",
@@ -2399,15 +2398,6 @@
         "type": "String",
         "placeholders": {}
     },
-    "sendingFilesDoNotExit": "Odesílání {count} soubor/ů... Prosíme, neukončujte aplikaci!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "searchIn": "Hledat v chatu \"{chat}\"...",
     "@searchIn": {
         "type": "String",
@@ -2473,15 +2463,6 @@
     "sendRoomNotifications": "Posílat oznámení pro @room",
     "changeTheDescriptionOfTheGroup": "Změnit popis chatu",
     "chatPermissionsDescription": "Určete, jaká úroveň oprávnění je v tomto chatu nutná pro určité akce. Úrovně 0, 50 a 100 obvykle odpovídají uživatelům, moderátorům a administrátorům, ale je možné použít i libovolné jiné rozdělení.",
-    "updateInstalled": "🎉 Aktualizace {version} byla instalována!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
     "updateAvailable": "Je dostupná aktualizace {version}",
     "@updateAvailable": {
         "type": "String",

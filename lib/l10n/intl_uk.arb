@@ -534,7 +534,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} запрошує вас у FluffyChat. \n1. Перейдіть на fluffychat.im й установіть застосунок \n2. Зареєструйтесь або ввійдіть \n3. Відкрийте запрошувальне посилання:\n {link}",
+    "inviteText": "{username} запрошує вас у Seam. \n1. Перейдіть на seam.312.dev й установіть застосунок \n2. Зареєструйтесь або ввійдіть \n3. Відкрийте запрошувальне посилання:\n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -661,7 +661,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Нове повідомлення у FluffyChat",
+    "newMessageInFluffyChat": "💬 Нове повідомлення у Seam",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1881,7 +1881,6 @@
         }
     },
     "jumpToLastReadMessage": "Перейти до останнього прочитаного повідомлення",
-    "readUpToHere": "Читати тут",
     "jump": "Перейти",
     "openLinkInBrowser": "Відкрити посилання у браузері",
     "reportErrorDescription": "О, ні. Щось пішло не так. Якщо хочете, можете повідомити про помилку розробникам.",
@@ -2187,16 +2186,6 @@
     },
     "markAsUnread": "Позначити непрочитаним",
     "changeTheDescriptionOfTheGroup": "Змінити опис чату",
-    "updateInstalled": "🎉 Оновлення {version} встановлено!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Зміни",
     "chatPermissionsDescription": "Визначте, який рівень повноважень необхідний для певних дій у цьому чаті. Рівні повноважень 0, 50 і 100 зазвичай представляють користувачів, модераторів та адміністраторів, але можливі будь-які градації.",
     "noMoreChatsFound": "Більше чатів не знайдено...",
     "unread": "Непрочитані",
@@ -2471,7 +2460,7 @@
     "baseUrl": "Основний URL",
     "signIn": "Увійти",
     "createNewAccount": "Створити новий обліковий запис",
-    "signUpGreeting": "FluffyChat децентралізований! Виберіть сервер, на якому ви хочете створити свій обліковий запис, і почнімо!",
+    "signUpGreeting": "Seam децентралізований! Виберіть сервер, на якому ви хочете створити свій обліковий запис, і почнімо!",
     "signInGreeting": "Ви вже маєте обліковий запис у Matrix? Ласкаво просимо! Виберіть свій домашній сервер і ввійдіть.",
     "theProcessWasCanceled": "Процес скасовано.",
     "join": "Приєднатись",
@@ -2543,7 +2532,6 @@
             }
         }
     },
-    "videoCallsBetaWarning": "Відеовиклики на ранньому етапі розробки. Поведінка може бути непередбачуваною. Будемо раді отримати від вас відгук.",
     "editImage": "Змінити зображення",
     "@editImage": {
         "type": "String",
@@ -2598,15 +2586,6 @@
     "@accountsAndSettings": {
         "type": "String",
         "placeholders": {}
-    },
-    "sendingFilesDoNotExit": "Надсилання {count} файлів... Не виходьте!",
-    "@sendingFilesDoNotExit": {
-        "type": "String",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
     },
     "compressingVideo": "Стиснення відео...",
     "resetAccount": "Скинути обліковий запис",

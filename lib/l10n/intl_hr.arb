@@ -800,7 +800,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "inviteText": "{username} te je pozvao/la u FluffyChat. \n1. Posjeti strnicu fluffychat.im i instaliraj aplikaciju \n2. Registriraj ili prijavi se \n3. Otvori poveznicu poziva: \n {link}",
+    "inviteText": "{username} te je pozvao/la u Seam. \n1. Posjeti strnicu seam.312.dev i instaliraj aplikaciju \n2. Registriraj ili prijavi se \n3. Otvori poveznicu poziva: \n {link}",
     "@inviteText": {
         "type": "String",
         "placeholders": {
@@ -947,7 +947,7 @@
         "type": "String",
         "placeholders": {}
     },
-    "newMessageInFluffyChat": "💬 Nova poruka u FluffyChatu",
+    "newMessageInFluffyChat": "💬 Nova poruka u Seamu",
     "@newMessageInFluffyChat": {
         "type": "String",
         "placeholders": {}
@@ -1817,7 +1817,6 @@
     "commandHint_markasdm": "Označi kao sobu za izravnu razmjenu poruka za zadani Matrix ID",
     "commandHint_markasgroup": "Označi kao grupu",
     "doNotShowAgain": "Nemoj više prikazivati",
-    "readUpToHere": "Pročitaj do ovdje",
     "wasDirectChatDisplayName": "Prazan chat (zvao se {oldDisplayName})",
     "@wasDirectChatDisplayName": {
         "type": "String",
@@ -2231,16 +2230,6 @@
     "sendRoomNotifications": "Pošalji @room obavijesti",
     "changeTheDescriptionOfTheGroup": "Promijeni opis chata",
     "chatPermissionsDescription": "Definiraj razine dozvola koja su potrebna za određene radnje u ovom chatu. Razine dozvola 0, 50 i 100 obično predstavljaju korisnike, moderatore i administratore, ali je moguća svaka gradacija.",
-    "updateInstalled": "🎉 Aktualizirana verzija {version} je instalirana!",
-    "@updateInstalled": {
-        "type": "String",
-        "placeholders": {
-            "version": {
-                "type": "String"
-            }
-        }
-    },
-    "changelog": "Dnevnik promjena",
     "sendCanceled": "Slanje je prekinuto",
     "loginWithMatrixId": "Prijava pomoću Matrix-ID-a",
     "doesNotSeemToBeAValidHomeserver": "Čini se da nije kompatibilan homeserver. Pogrešan URL?",

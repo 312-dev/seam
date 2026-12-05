@@ -7,7 +7,7 @@ name: fluffychat
 description: Chat with your friends.
 publish_to: none
 # On version bump please also increase the build number (for F-Droid)
-version: 2.11.6+3580
+version: 2.13.0+4100
 
 environment:
   sdk: ">=3.11.1 <4.0.0"
@@ -15,12 +15,14 @@ environment:
 dependencies:
   archive: ^4.6.0
   async: ^2.13.1
+  # Direct for the AndroidAudioAttributes the interface sounds are played with.
+  audio_session: ^0.2.2
   badges: ^4.0.1
   blurhash_dart: ^1.2.1
   chewie: ^1.17.4
+  clock: ^1.1.2
   collection: ^1.18.0
   crop_image: ^1.0.17
-  camera: ^0.11.2
   cross_file: ^0.3.5
   crypto: ^3.0.7
   cupertino_ui: ^1.1.6
@@ -33,7 +35,6 @@ dependencies:
   file_selector: ^1.1.0
   flutter:
     sdk: flutter
-  flutter_callkit_incoming: ^3.1.6
   flutter_foreground_task: ^11.0.3
   flutter_linkify: ^6.0.0
   flutter_local_notifications: ^23.0.0
@@ -45,7 +46,6 @@ dependencies:
   flutter_shortcuts_new: ^2.1.0
   flutter_vodozemac: ^0.9.0
   flutter_web_auth_2: ^5.1.0
-  flutter_webrtc: ^1.6.2+hotfix.3
   geolocator: ^14.1.2
   go_router: ^18.1.2
   handy_window: ^0.4.2
@@ -54,15 +54,19 @@ dependencies:
   http: ^1.6.0
   image: ^4.12.0
   image_picker: ^1.2.4
+  # Direct only to switch Android to the system Photo Picker.
+  image_picker_android: ^0.8.13+19
+  image_picker_platform_interface: ^2.11.1
   intl: 0.20.3
   just_audio: ^0.10.6
   just_audio_media_kit: ^2.1.0
   latlong2: ^0.10.1
   light_compressor_v2: ^1.11.0
-  livekit_client: ^2.13.2
   local_auth: ^3.0.2
   lottie: ^3.8.2
   managed_configurations: ^1.2.0
+  markdown: ^7.3.1
+  material_color_utilities: ^0.13.0
   material_ui: 1.8.0
   matrix: ^16.0.4
   media_kit: ^1.2.6
@@ -76,11 +80,12 @@ dependencies:
   opus_codec_dart: ^3.0.5
   package_info_plus: ^10.2.2
   particles_network: ^1.9.6
-  photo_manager: ^3.7.1
   pasteboard: ^0.6.0
   path: ^1.9.0
   path_provider: ^2.1.6
   path_provider_foundation: ^2.6.0
+  path_provider_platform_interface: ^2.1.3
+  path_provider_windows: ^2.3.0
   pretty_qr_code: ^3.6.0
   provider: ^6.0.2
   punycode: ^1.0.0
@@ -92,6 +97,8 @@ dependencies:
   scroll_to_index: ^3.0.1
   share_plus: ^13.3.1
   shared_preferences: ^2.5.6
+  shared_preferences_platform_interface: ^2.4.2
+  shared_preferences_windows: ^2.4.1
   slugify: ^2.0.0
   sqflite_common_ffi: ^2.4.5
   synchronized: ^3.5.0
@@ -104,9 +111,12 @@ dependencies:
   video_player: ^2.14.1
   video_player_media_kit: ^2.0.0
   wakelock_plus: ^1.8.0
-  # Not imported directly. webpush_encryption needs it, and 0.6.1 builds its
-  # Android library 16 KB page aligned; 0.6.0 does not.
-  webcrypto: ^0.6.1
+  # Not imported directly; it arrives through unifiedpush_linux ->
+  # webpush_encryption. 0.6.2 is the first release whose macOS build links for
+  # Intel (google/webcrypto.dart#446), which the universal macOS build needs.
+  # Android release libraries must keep 16 KB page alignment; check
+  # libwebcrypto.so after any bump.
+  webcrypto: ^0.6.2
   whisper_ggml: ^2.9.0
   window_manager: ^0.5.2
   flutter_contacts: 2.6.0
@@ -121,16 +131,20 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   license_checker: ^1.6.2
+  msix: ^3.18.0
   vodozemac: ^0.9.0
+  yaml: ^3.1.3
 
 flutter:
   generate: true
   uses-material-design: true
   assets:
+    # Seam's release notes, read by What's new and Settings > About
+    - CHANGELOG.md
     - assets/
     # Seam brand images; FluffyChat's logo, mascot and banner are not bundled
     - assets/seam/
-    - assets/sounds/
+    - assets/sounds/ui/
     - assets/vodozemac/0.9.0/
     - assets/fonts/google_sans_flex/OFL.txt
   # Google Sans Flex (SIL OFL 1.1), as static weights cut from Google's
@@ -171,6 +185,53 @@ flutter_launcher_icons:
     background_color: "#1A5AD7"
     theme_color: "#1A5AD7"
 
+# The Microsoft Store package (docs/windows-store.md). `dart run
+# scripts/make_msix.dart --store` builds the unsigned upload; without --store,
+# and with a test certificate, it builds a copy that can be installed for
+# testing. The script runs msix with this configuration and adds what msix
+# cannot declare: the share target. The identity, publisher and display name
+# are Partner Center's (Apps and games > Seam - Matrix Messenger > Product
+# identity) and must match it exactly. The version is pubspec's x.y.z with a
+# fourth part of 0, as the Store requires.
+msix_config:
+  display_name: Seam - Matrix Messenger
+  identity_name: "312.devLLC.Seam-MatrixMessenger"
+  publisher: "CN=21612B8F-9232-419D-9360-A6D3A32E6474"
+  publisher_display_name: "312.dev LLC"
+  # The exe's rounded tile (brand/source/build_brand.py, windows_tile), so the
+  # packaged app shows the same icon in Start, the taskbar and the Store. It
+  # already fills the canvas edge to edge.
+  logo_path: brand/windows/seam-app-icon-windows-1024.png
+  trim_logo: false
+  languages: en-us
+  architecture: x64
+  # Windows 10 2004, the first to read uap10:Parameters, which passes the
+  # startup task its --hidden, and the first to start a packaged desktop app
+  # as a share target.
+  os_min_version: 10.0.19041.0
+  # msix adds runFullTrust. Voice messages, calls and location sharing are
+  # not offered on Windows, so microphone, webcam and location are not
+  # declared.
+  capabilities: internetClient
+  # Signing the test copy never adds its certificate to Windows.
+  install_certificate: false
+  # Opens matrix: links; the URI arrives on the command line
+  # (WindowsActivation).
+  protocol_activation: matrix
+  # Opens Seam for a click on one of its toasts when it is not running. The
+  # CLSID must equal AppConfig.windowsNotificationGuid, under which the
+  # notification plugin registers its activator.
+  toast_activator:
+    clsid: 6f3c1a5e-8d24-4b7a-9c0e-5a2d7e41b9f3
+    arguments: "-ToastActivated"
+    display_name: Seam
+  # "Start with Windows" of the packaged build (WindowsStartupTask). Off
+  # until the user turns it on; it starts Seam in the tray.
+  startup_task:
+    task_id: SeamStartup
+    enabled: false
+    parameters: "--hidden"
+
 # Guidelines for adding a dependency override:
 # 1. Don't do it if you can avoid it or fix it upstream in a manageable time
 # 2. Always link an (upstream?) issue
@@ -185,7 +246,21 @@ dependency_overrides:
   # third_party/flutter_local_notifications/FLUFFYCHAT.md).
   flutter_local_notifications:
     path: third_party/flutter_local_notifications
+  # Local fork: an unreadable shared file is reported, not a startup crash
+  # (see third_party/receive_sharing_intent/FLUFFYCHAT.md).
+  receive_sharing_intent:
+    path: third_party/receive_sharing_intent
   # Local fork: leaves the chat windows' messages alone on Windows (see
   # third_party/window_manager/FLUFFYCHAT.md).
   window_manager:
     path: third_party/window_manager
+  # Local forks: keep opus.xcframework inside the Swift package so the iOS
+  # and macOS builds can resolve it (see third_party/opus_codec_ios/FLUFFYCHAT.md).
+  opus_codec_ios:
+    path: third_party/opus_codec_ios
+  opus_codec_macos:
+    path: third_party/opus_codec_macos
+  # Local fork: Android only, so the iOS and macOS apps do not link FFmpeg
+  # (see third_party/ffmpeg_kit_flutter_new_min/FLUFFYCHAT.md).
+  ffmpeg_kit_flutter_new_min:
+    path: third_party/ffmpeg_kit_flutter_new_min
