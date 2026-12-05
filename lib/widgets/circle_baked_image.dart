@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -19,7 +20,9 @@ import 'package:material_ui/material_ui.dart';
 /// (what shows through a picture with transparent parts), and multiplies
 /// every pixel by the share of it inside the circle, measured with 16 x 16
 /// samples. The result is drawn as a plain image, one image pixel to one
-/// screen pixel, so its edge is as smooth as the samples.
+/// screen pixel, so its edge is as smooth as the samples. Cutting a 72 dp
+/// avatar took up to 2.5 ms on a Pixel 10 Pro, more than a frame can spare,
+/// so it runs on an isolate of its own (see [_CutWorker]).
 ///
 /// Only the cut picture goes into the [ImageCache]: the decoded one is let
 /// go as soon as it is cut, so a cut avatar costs what an uncut one did.
@@ -41,9 +44,9 @@ class CircleBakedImage extends ImageProvider<CircleBakedImage> {
     required this.backdrop,
   });
 
-  /// How long the last cuts took on the UI isolate, in microseconds: the
-  /// per-pixel work, without the decoding and upload around it, which run
-  /// on the engine's threads.
+  /// How long the last cuts held up the UI isolate, in microseconds: the
+  /// time to hand the decoded pixels to the isolate that cuts them. The
+  /// cutting itself, the decoding and the upload run on other threads.
   @visibleForTesting
   static final List<int> debugBakeMicros = [];
 
@@ -78,18 +81,13 @@ class CircleBakedImage extends ImageProvider<CircleBakedImage> {
         source.dispose();
       }
       if (data == null) throw StateError('No pixels in the decoded picture');
-      final watch = Stopwatch()..start();
-      final rgba = cutCircle(
+      final rgba = await _CutWorker.cut(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        sourceWidth: width,
-        sourceHeight: height,
-        pixelSize: pixelSize,
-        backdrop: backdrop,
+        width,
+        height,
+        pixelSize,
+        backdrop,
       );
-      if (kDebugMode || kProfileMode) {
-        debugBakeMicros.add(watch.elapsedMicroseconds);
-        if (debugBakeMicros.length > 200) debugBakeMicros.removeAt(0);
-      }
       final done = Completer<ui.Image>();
       ui.decodeImageFromPixels(
         rgba,
@@ -123,8 +121,7 @@ class CircleBakedImage extends ImageProvider<CircleBakedImage> {
       other.backdrop == backdrop;
 
   @override
-  int get hashCode =>
-      Object.hash(identityHashCode(bytes), pixelSize, backdrop);
+  int get hashCode => Object.hash(identityHashCode(bytes), pixelSize, backdrop);
 
   @override
   String toString() =>
@@ -134,6 +131,118 @@ class CircleBakedImage extends ImageProvider<CircleBakedImage> {
 /// Thrown by [CircleBakedImage] for a picture with more than one frame.
 class CircleBakeAnimatedSource implements Exception {
   const CircleBakeAnimatedSource();
+}
+
+/// Cuts pictures with [cutCircle] on one isolate, started on first use and
+/// kept: starting an isolate for each picture held the UI isolate up for
+/// up to 7 ms when 30 new avatars came on screen at once. The pixels go
+/// both ways as [TransferableTypedData], which the message hands over
+/// without copying them again. On the web, which has no isolates, the cut
+/// runs where it is asked for.
+class _CutWorker {
+  static _CutWorker? _instance;
+
+  final _pending = <int, Completer<Uint8List>>{};
+  final _receive = RawReceivePort(null, 'CircleBakedImage');
+  late final Future<SendPort> _send;
+  var _next = 0;
+
+  _CutWorker._() {
+    final send = Completer<SendPort>();
+    _send = send.future;
+    _receive.handler = (Object? message) {
+      if (message is SendPort) {
+        send.complete(message);
+        return;
+      }
+      final (int id, Object result) = message! as (int, Object);
+      final done = _pending.remove(id);
+      if (done == null) return;
+      if (result is TransferableTypedData) {
+        done.complete(result.materialize().asUint8List());
+      } else {
+        done.completeError(StateError('Cutting the picture failed: $result'));
+      }
+    };
+    Isolate.spawn(
+      _main,
+      _receive.sendPort,
+      debugName: 'CircleBakedImage',
+      errorsAreFatal: false,
+    ).catchError((Object error) {
+      if (!send.isCompleted) send.completeError(error);
+      return Isolate.current;
+    });
+  }
+
+  static Future<Uint8List> cut(
+    Uint8List source,
+    int width,
+    int height,
+    int pixelSize,
+    Color backdrop,
+  ) async {
+    if (kIsWeb) {
+      return cutCircle(
+        source,
+        sourceWidth: width,
+        sourceHeight: height,
+        pixelSize: pixelSize,
+        backdrop: backdrop,
+      );
+    }
+    final watch = Stopwatch()..start();
+    // In the root zone: the worker outlives the zone of whatever first
+    // asked for a cut, such as a test's, whose callbacks stop running.
+    final worker = _instance ??= Zone.root.run<_CutWorker>(_CutWorker._);
+    final id = worker._next++;
+    final done = worker._pending[id] = Completer<Uint8List>();
+    watch.stop();
+    final send = await worker._send;
+    watch.start();
+    send.send((
+      id,
+      TransferableTypedData.fromList([source]),
+      width,
+      height,
+      pixelSize,
+      backdrop.toARGB32(),
+    ));
+    watch.stop();
+    if (kDebugMode || kProfileMode) {
+      final micros = CircleBakedImage.debugBakeMicros
+        ..add(watch.elapsedMicroseconds);
+      if (micros.length > 200) micros.removeAt(0);
+    }
+    return done.future;
+  }
+
+  static void _main(SendPort replies) {
+    final requests = RawReceivePort();
+    requests.handler = (Object? message) {
+      final (
+        int id,
+        TransferableTypedData source,
+        int width,
+        int height,
+        int pixelSize,
+        int backdrop,
+      ) = message! as (int, TransferableTypedData, int, int, int, int);
+      try {
+        final out = cutCircle(
+          source.materialize().asUint8List(),
+          sourceWidth: width,
+          sourceHeight: height,
+          pixelSize: pixelSize,
+          backdrop: Color(backdrop),
+        );
+        replies.send((id, TransferableTypedData.fromList([out])));
+      } catch (error) {
+        replies.send((id, '$error'));
+      }
+    };
+    replies.send(requests.sendPort);
+  }
 }
 
 /// The middle [pixelSize] square of a premultiplied RGBA picture
@@ -207,6 +316,9 @@ Uint8List cutCircle(
 /// ready the old one stays up, scaled, and once it is shown the old one is
 /// taken out of the [ImageCache], so zooming back and forth keeps one cut
 /// per avatar, two while a new one is on its way.
+///
+/// Until the first cut is ready nothing is drawn, as for any picture still
+/// being decoded; it is never shown uncut.
 class CircleBakedPicture extends StatefulWidget {
   final Uint8List bytes;
   final double size;

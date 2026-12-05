@@ -39,7 +39,7 @@ void main() {
   ) async {
     final photo = await solidPng(tester, const Color(0xFF2F6DB5));
     await tester.pumpWidget(app(Avatar(name: 'Emil Abel', photo: photo)));
-    await settleImages(tester);
+    await settleImages(tester, done: () => hasPicture(tester));
 
     expect(inAvatar, findsNothing);
     final raw = tester.widget<RawImage>(
@@ -102,7 +102,7 @@ void main() {
         ),
       ),
     );
-    await settleImages(tester);
+    await settleImages(tester, done: () => cache.currentSize == 100);
     final px = (32 * tester.view.devicePixelRatio).round();
     final bytes = cache.currentSizeBytes;
     // Printed for the before and after comparison in the change's notes.
@@ -131,8 +131,15 @@ void main() {
         )
         .image!;
 
+    final avatarImage = find.descendant(
+      of: find.byType(Avatar),
+      matching: find.byType(RawImage),
+    );
     await tester.pumpWidget(app(Avatar(name: 'Emil Abel', photo: photo)));
-    await settleImages(tester);
+    await settleImages(
+      tester,
+      done: () => tester.widget<RawImage>(avatarImage).image != null,
+    );
     expect(shown().width, 144);
     expect(cache.containsKey(cut(144)), isTrue);
 
@@ -142,7 +149,7 @@ void main() {
     await tester.pump();
     // The old cut stays up while the new one is made.
     expect(shown().width, 144);
-    await settleImages(tester);
+    await settleImages(tester, done: () => shown().width == 72);
     expect(shown().width, 72);
     expect(cache.containsKey(cut(72)), isTrue);
     expect(cache.containsKey(cut(144)), isFalse);

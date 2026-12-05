@@ -132,12 +132,21 @@ Future<Uint8List> solidPng(
   return bytes!;
 }
 
-/// Lets decoding and baking, which run outside the fake clock, finish.
-Future<void> settleImages(WidgetTester tester) async {
-  for (var i = 0; i < 5; i++) {
+/// Lets decoding and baking, which run outside the fake clock, finish:
+/// until [done] holds, for up to 10 seconds, or for a quarter of a second
+/// without one.
+Future<void> settleImages(WidgetTester tester, {bool Function()? done}) async {
+  for (var i = 0; i < (done == null ? 5 : 200); i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pump();
+    if (done?.call() ?? false) return;
   }
+}
+
+/// Whether every [RawImage] on screen has its picture.
+bool hasPicture(WidgetTester tester) {
+  final images = tester.widgetList<RawImage>(find.byType(RawImage));
+  return images.isNotEmpty && images.every((image) => image.image != null);
 }

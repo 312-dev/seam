@@ -36,7 +36,7 @@ void main() {
         Avatar(name: 'Emil Abel', photo: photo),
         background: grey,
         brightness: brightness,
-        settle: () => settleImages(tester),
+        settle: () => settleImages(tester, done: () => hasPicture(tester)),
       );
       expect(maxDeviation(pixels, grey), lessThanOrEqualTo(2));
     });
