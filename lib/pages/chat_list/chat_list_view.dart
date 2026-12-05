@@ -10,6 +10,7 @@ import 'package:fluffychat/pages/chat_list/navigation_rail.dart';
 import 'package:fluffychat/pages/chat_list/room_updates_builder.dart';
 import 'package:fluffychat/pages/chat_list/start_chat_fab.dart';
 import 'package:fluffychat/utils/windows_shell.dart';
+import 'package:fluffychat/widgets/layouts/below_banner.dart';
 import 'package:fluffychat/widgets/matrix.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,26 +83,30 @@ class ChatListView extends StatelessWidget {
               onTap: FocusManager.instance.primaryFocus?.unfocus,
               excludeFromSemantics: true,
               behavior: HitTestBehavior.translucent,
-              child: Scaffold(
+              child: BelowBanner(
                 body: Material(child: ChatListViewBody(controller)),
-                // Under the app-drawn title bar a selection's controls float
-                // at the bottom middle of the list, in New chat's place.
-                floatingActionButtonLocation: selectionToolbar
-                    ? FloatingActionButtonLocation.centerFloat
-                    : null,
-                // Floats at the bottom right of the chat list in every layout.
-                floatingActionButton: selectionToolbar
-                    ? RoomUpdatesBuilder(
-                        client: Matrix.of(context).client,
-                        builder: (context) =>
-                            ChatListSelectionToolbar(controller: controller),
-                      )
-                    : !controller.isSearchMode &&
-                          controller.activeSpaceId == null
-                    // Always the compact button, so it stays clear of the
-                    // unread chip in the middle of the bottom edge.
-                    ? const StartChatFab()
-                    : const SizedBox.shrink(),
+                builder: (body) => Scaffold(
+                  body: body,
+                  // Under the app-drawn title bar a selection's controls float
+                  // at the bottom middle of the list, in New chat's place.
+                  floatingActionButtonLocation: selectionToolbar
+                      ? FloatingActionButtonLocation.centerFloat
+                      : null,
+                  // Floats at the bottom right of the chat list in every
+                  // layout.
+                  floatingActionButton: selectionToolbar
+                      ? RoomUpdatesBuilder(
+                          client: Matrix.of(context).client,
+                          builder: (context) =>
+                              ChatListSelectionToolbar(controller: controller),
+                        )
+                      : !controller.isSearchMode &&
+                            controller.activeSpaceId == null
+                      // Always the compact button, so it stays clear of the
+                      // unread chip in the middle of the bottom edge.
+                      ? const StartChatFab()
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

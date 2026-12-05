@@ -10,6 +10,7 @@ import 'package:fluffychat/config/themes.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/widgets/layouts/below_banner.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,6 +65,8 @@ abstract final class ChatListWidth {
 /// card on surfaceContainerLow, inset from the right and bottom window
 /// edges. Under the app-drawn title bar, which lies over the top of the
 /// window, the card starts below the bar so its top corners stay in sight.
+/// A banner, such as What's new after an update, shows across the whole
+/// window, and both columns start right below it (see [BelowBanner]).
 ///
 /// A handle on the edge between the two adjusts the list's width: dragged,
 /// with the arrow keys (Shift for bigger steps, Home and End for the
@@ -165,68 +168,75 @@ class _TwoColumnLayoutState extends State<TwoColumnLayout> {
   @override
   Widget build(BuildContext context) {
     final cardTheme = FluffyThemes.cardPaneTheme(Theme.of(context));
-    // The app-drawn title bar adds its height to the top padding.
-    final barHeight = TitleBarSearch.maybeOf(context) == null
-        ? 0.0
-        : MediaQuery.paddingOf(context).top;
     final shown = _shown;
     final edge = shown + (_rail ? FluffyThemes.navRailWidth : 0);
 
+    // A banner shows across the whole window, above both columns.
     return ScaffoldMessenger(
-      child: Scaffold(
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            Row(
+      child: BelowBanner(
+        builder: (body) => Scaffold(body: body),
+        body: Builder(
+          builder: (context) {
+            // The app-drawn title bar adds its height to the top padding,
+            // which a banner over the columns already keeps clear of.
+            final barHeight = TitleBarSearch.maybeOf(context) == null
+                ? 0.0
+                : MediaQuery.paddingOf(context).top;
+            return Stack(
+              fit: StackFit.expand,
               children: [
-                Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: const BoxDecoration(),
-                  width: edge,
-                  child: widget.mainView,
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: barHeight,
-                      right: TwoColumnLayout.cardInset,
-                      bottom: TwoColumnLayout.cardInset,
+                Row(
+                  children: [
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: const BoxDecoration(),
+                      width: edge,
+                      child: widget.mainView,
                     ),
-                    child: Theme(
-                      data: cardTheme,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          TwoColumnLayout.cardRadius,
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: barHeight,
+                          right: TwoColumnLayout.cardInset,
+                          bottom: TwoColumnLayout.cardInset,
                         ),
-                        child: Material(
-                          color: cardTheme.colorScheme.surface,
-                          // The card already starts below the bar.
-                          child: MediaQuery.removePadding(
-                            context: context,
-                            removeTop: barHeight > 0,
-                            child: widget.sideView,
+                        child: Theme(
+                          data: cardTheme,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              TwoColumnLayout.cardRadius,
+                            ),
+                            child: Material(
+                              color: cardTheme.colorScheme.surface,
+                              // The card already starts below the bar.
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeTop: barHeight > 0,
+                                child: widget.sideView,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
+                ),
+                _WidthHandle(
+                  edge: edge,
+                  top: barHeight,
+                  width: shown,
+                  touch: PlatformInfos.isMobile,
+                  maxWidth: ChatListWidth.maxFor(_window, rail: _rail),
+                  onDragStart: _dragStart,
+                  onDragUpdate: _dragUpdate,
+                  onDragEnd: _dragEnd,
+                  onToggle: _toggle,
+                  onKey: _key,
+                  onStep: (step) => _set(shown + step),
                 ),
               ],
-            ),
-            _WidthHandle(
-              edge: edge,
-              top: barHeight,
-              width: shown,
-              touch: PlatformInfos.isMobile,
-              maxWidth: ChatListWidth.maxFor(_window, rail: _rail),
-              onDragStart: _dragStart,
-              onDragUpdate: _dragUpdate,
-              onDragEnd: _dragEnd,
-              onToggle: _toggle,
-              onKey: _key,
-              onStep: (step) => _set(shown + step),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
