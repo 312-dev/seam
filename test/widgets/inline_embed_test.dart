@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:fluffychat/widgets/inline_embed_player.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  InlineEmbed? embed(String link) => InlineEmbed.of(Uri.parse(link));
+
+  group('YouTube', () {
+    test('plays watch, youtu.be, shorts and live links', () {
+      for (final link in [
+        'https://www.youtube.com/watch?v=X7sbn9LMZOg',
+        'https://youtube.com/watch?v=X7sbn9LMZOg&pp=ygUY',
+        'https://m.youtube.com/watch?v=X7sbn9LMZOg',
+        'https://youtu.be/X7sbn9LMZOg',
+        'https://www.youtube.com/shorts/X7sbn9LMZOg',
+        'https://www.youtube.com/live/X7sbn9LMZOg',
+      ]) {
+        final found = embed(link);
+        expect(found?.provider, 'youtube', reason: link);
+        expect(found?.id, 'X7sbn9LMZOg', reason: link);
+        expect(found?.embedUrl.host, 'www.youtube-nocookie.com');
+        expect(found?.embedUrl.path, '/embed/X7sbn9LMZOg');
+      }
+    });
+
+    test('starts at the time the link gives', () {
+      expect(
+        embed('https://youtu.be/X7sbn9LMZOg?t=90')!.embedUrl
+            .queryParameters['start'],
+        '90',
+      );
+      expect(
+        embed('https://www.youtube.com/watch?v=X7sbn9LMZOg&t=1m30s')!
+            .embedUrl
+            .queryParameters['start'],
+        '90',
+      );
+      expect(
+        embed('https://youtu.be/X7sbn9LMZOg')!.embedUrl.queryParameters,
+        isNot(contains('start')),
+      );
+    });
+
+    test('leaves channels, playlists and lookalikes alone', () {
+      for (final link in [
+        'https://www.youtube.com/@veritasium',
+        'https://www.youtube.com/playlist?list=PL123',
+        'https://www.youtube.com/watch?v=short',
+        'https://notyoutube.com/watch?v=X7sbn9LMZOg',
+        'https://youtu.be/X7sbn9LMZOg/extra',
+      ]) {
+        expect(embed(link), isNull, reason: link);
+      }
+    });
+  });
+
+  test('a plain page has no player', () {
+    expect(embed('https://example.com/story'), isNull);
+  });
+}

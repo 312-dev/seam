@@ -1,0 +1,285 @@
+// SPDX-FileCopyrightText: 2019-Present Contributors to FluffyChat
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:fluffychat/utils/platform_infos.dart';
+import 'package:fluffychat/utils/url_launcher.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
+
+/// A link a card can play in place: the provider's embed page for it and
+/// the shape of the player.
+///
+/// Nothing here touches the network. The card shows the homeserver's
+/// thumbnail and title until its play button is tapped, and only then does
+/// [InlineEmbedPlayer] load [embedUrl], so the provider learns of the link
+/// only when the user asks to play it.
+class InlineEmbed {
+  /// The provider, as `youtube`.
+  final String provider;
+
+  /// The provider's ID of the video or track.
+  final String id;
+
+  /// The page the player loads.
+  final Uri embedUrl;
+
+  /// The player's width over its height.
+  final double aspectRatio;
+
+  /// JavaScript, run in the page holding the player's iframe, that pauses
+  /// it.
+  final String pauseScript;
+
+  const InlineEmbed({
+    required this.provider,
+    required this.id,
+    required this.embedUrl,
+    required this.aspectRatio,
+    required this.pauseScript,
+  });
+
+  /// The embed for [link], or null when no provider plays it inline.
+  static InlineEmbed? of(Uri link) => _youTube(link);
+
+  static final _youTubeId = RegExp(r'^[A-Za-z0-9_-]{11}$');
+
+  /// A YouTube video: `youtube.com/watch?v=`, `youtu.be/`, `/shorts/` and
+  /// `/live/` links, in the privacy-enhanced player (youtube-nocookie.com),
+  /// which sets no cookies until the video plays. A `t` or `start` in the
+  /// link becomes the second it starts at.
+  static InlineEmbed? _youTube(Uri link) {
+    if (link.scheme != 'https' && link.scheme != 'http') return null;
+    final host = link.host.toLowerCase();
+    final segments = link.pathSegments.where((s) => s.isNotEmpty).toList();
+    String? id;
+    if (host == 'youtu.be' && segments.length == 1) {
+      id = segments.single;
+    } else if (const {
+      'youtube.com',
+      'www.youtube.com',
+      'm.youtube.com',
+      'music.youtube.com',
+    }.contains(host)) {
+      if (segments.length == 1 && segments.single == 'watch') {
+        id = link.queryParameters['v'];
+      } else if (segments.length == 2 &&
+          const {'shorts', 'live'}.contains(segments.first)) {
+        id = segments.last;
+      }
+    }
+    if (id == null || !_youTubeId.hasMatch(id)) return null;
+    final start = _seconds(
+      link.queryParameters['t'] ?? link.queryParameters['start'],
+    );
+    return InlineEmbed(
+      provider: 'youtube',
+      id: id,
+      embedUrl: Uri.https('www.youtube-nocookie.com', '/embed/$id', {
+        'autoplay': '1',
+        'playsinline': '1',
+        'rel': '0',
+        // Lets [pauseScript] reach the player.
+        'enablejsapi': '1',
+        'origin': InlineEmbedPlayer.origin,
+        if (start != null && start > 0) 'start': '$start',
+      }),
+      aspectRatio: 16 / 9,
+      pauseScript: _postToFrame(
+        '{"event":"command","func":"pauseVideo","args":""}',
+      ),
+    );
+  }
+
+  /// Seconds from a YouTube time: `90`, `90s` or `1h2m3s`.
+  static int? _seconds(String? value) {
+    if (value == null) return null;
+    final plain = int.tryParse(value);
+    if (plain != null) return plain;
+    final match = RegExp(
+      r'^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$',
+    ).firstMatch(value);
+    if (match == null || match.group(0)!.isEmpty) return null;
+    int part(int group) => int.tryParse(match.group(group) ?? '') ?? 0;
+    return part(1) * 3600 + part(2) * 60 + part(3);
+  }
+
+  /// A script that posts [message] to the player's iframe.
+  static String _postToFrame(String message) =>
+      "document.querySelector('iframe')?.contentWindow"
+      '?.postMessage(${jsonEncode(message)}, "*");';
+}
+
+/// Lets a card pause the player it shows, as when the player scrolls out of
+/// view.
+class InlineEmbedHandle {
+  Future<void> Function()? _pause;
+
+  /// Called by the player once it can be paused.
+  void attach(Future<void> Function() pause) => _pause = pause;
+
+  void detach() => _pause = null;
+
+  Future<void> pause() async => _pause?.call();
+}
+
+typedef InlineEmbedPlayerBuilder =
+    Widget Function(
+      BuildContext context,
+      InlineEmbed embed,
+      InlineEmbedHandle handle,
+    );
+
+/// The player a card shows in place of its picture once its play button is
+/// tapped: the provider's embed page in a system web view
+/// (webview_flutter), which has one on Android, iOS and macOS. Elsewhere
+/// ([supported] false) the card opens the link in the browser instead.
+class InlineEmbedPlayer {
+  /// The origin the embed pages are loaded from. YouTube's player refuses
+  /// to play in a page that sends no referrer.
+  static const String origin = 'https://312.dev';
+
+  /// Overrides [supported] in tests.
+  @visibleForTesting
+  static bool? debugSupported;
+
+  /// Builds a stand-in player in tests, which have no web view.
+  @visibleForTesting
+  static InlineEmbedPlayerBuilder? debugBuilder;
+
+  /// Whether a card plays in place on this platform.
+  static bool get supported =>
+      debugSupported ??
+      (!kIsWeb &&
+          (PlatformInfos.isAndroid ||
+              PlatformInfos.isIOS ||
+              PlatformInfos.isMacOS));
+
+  static Widget build(
+    BuildContext context,
+    InlineEmbed embed,
+    InlineEmbedHandle handle,
+  ) =>
+      debugBuilder?.call(context, embed, handle) ??
+      _WebViewEmbed(embed: embed, handle: handle);
+}
+
+class _WebViewEmbed extends StatefulWidget {
+  final InlineEmbed embed;
+  final InlineEmbedHandle handle;
+
+  const _WebViewEmbed({required this.embed, required this.handle});
+
+  @override
+  State<_WebViewEmbed> createState() => _WebViewEmbedState();
+}
+
+class _WebViewEmbedState extends State<_WebViewEmbed> {
+  late final WebViewController _controller;
+  bool _fullScreen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final platform = WebViewPlatform.instance;
+    final params = platform is WebKitWebViewPlatform
+        // Plays in the bubble on an iPhone, which otherwise takes every
+        // video full screen, and starts without a second tap.
+        ? WebKitWebViewControllerCreationParams(
+            allowsInlineMediaPlayback: true,
+            mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+          )
+        : const PlatformWebViewControllerCreationParams();
+    _controller = WebViewController.fromPlatformCreationParams(params)
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (request) {
+            // The player's own frame may go where it likes; a link in it
+            // that would take over the whole page (the provider's logo, a
+            // title) opens in the browser.
+            if (!request.isMainFrame ||
+                request.url == 'about:blank' ||
+                request.url.startsWith(InlineEmbedPlayer.origin)) {
+              return NavigationDecision.navigate;
+            }
+            UrlLauncher(context, request.url).launchUrl();
+            return NavigationDecision.prevent;
+          },
+        ),
+      );
+    final android = _controller.platform;
+    if (android is AndroidWebViewController) {
+      android
+        ..setMediaPlaybackRequiresUserGesture(false)
+        // The player's full-screen button hands over its video view, which
+        // is shown on a route of its own until the player takes it back.
+        ..setCustomWidgetCallbacks(
+          onShowCustomWidget: _showFullScreen,
+          onHideCustomWidget: _hideFullScreen,
+        );
+    }
+    _controller.loadHtmlString(
+      _page(widget.embed),
+      baseUrl: InlineEmbedPlayer.origin,
+    );
+    widget.handle.attach(
+      () => _controller.runJavaScript(widget.embed.pauseScript),
+    );
+  }
+
+  static String _page(InlineEmbed embed) {
+    final src = const HtmlEscape().convert(embed.embedUrl.toString());
+    return '<!DOCTYPE html><html><head>'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}'
+        'iframe{border:0;width:100%;height:100%}</style></head><body>'
+        '<iframe src="$src" allow="autoplay; encrypted-media; fullscreen; '
+        'picture-in-picture" allowfullscreen></iframe></body></html>';
+  }
+
+  void _showFullScreen(Widget view, void Function() onHidden) {
+    _fullScreen = true;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    Navigator.of(context, rootNavigator: true)
+        .push(
+          PageRouteBuilder<void>(
+            opaque: true,
+            pageBuilder: (_, _, _) => ColoredBox(
+              color: Colors.black,
+              child: Center(child: view),
+            ),
+          ),
+        )
+        .then((_) {
+          // Back pressed while full screen: the player is told to leave it.
+          if (_fullScreen) onHidden();
+          _fullScreen = false;
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        });
+  }
+
+  void _hideFullScreen() {
+    if (!_fullScreen) return;
+    _fullScreen = false;
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  @override
+  void dispose() {
+    widget.handle.detach();
+    // A chat that closes stops the sound with it.
+    _controller.loadHtmlString('');
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => WebViewWidget(controller: _controller);
+}

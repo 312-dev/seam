@@ -117,6 +117,13 @@ dependencies:
   # Android release libraries must keep 16 KB page alignment; check
   # libwebcrypto.so after any bump.
   webcrypto: ^0.6.2
+  # The player a link card opens in place when its play button is tapped
+  # (InlineEmbedPlayer): the provider's own embed page in a system web view,
+  # on Android, iOS and macOS. The two platform packages are direct for
+  # inline playback on iOS and the full-screen view on Android.
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  webview_flutter_wkwebview: ^3.27.2
   whisper_ggml: ^2.9.0
   window_manager: ^0.5.2
   flutter_contacts: 2.6.0
