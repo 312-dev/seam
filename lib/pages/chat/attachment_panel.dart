@@ -374,12 +374,18 @@ class _PickerPanel extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: EmbeddedPhotoPickerView(
-                  controller: controller.embeddedPicker,
-                  preselected: controller.embeddedPickKeys,
-                  dark: theme.brightness == Brightness.dark,
-                  accent: theme.colorScheme.primary,
-                ),
+                // The picker draws, and takes touches, above the whole app
+                // window: under a dialog or sheet over the chat it would
+                // cover them. It is taken down meanwhile, and opens again
+                // with its picks once the chat is on top.
+                child: ModalRoute.of(context)?.isCurrent ?? true
+                    ? EmbeddedPhotoPickerView(
+                        controller: controller.embeddedPicker,
+                        preselected: controller.embeddedPickKeys,
+                        dark: theme.brightness == Brightness.dark,
+                        accent: theme.colorScheme.primary,
+                      )
+                    : const SizedBox.expand(),
               ),
             ],
           ),

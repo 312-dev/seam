@@ -326,6 +326,29 @@ void main() {
     expect(stagedKeys(chat), [keyOf('a')]);
   });
 
+  testWidgets('a dialog or sheet over the chat takes the picker down, as it '
+      'would draw and take touches above them, and it comes back after', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    expect(find.byKey(const ValueKey('fake-picker')), findsOneWidget);
+    final sheet = showModalBottomSheet<void>(
+      context: chat.context,
+      builder: (_) => const SizedBox(height: 120, child: Text('Photo')),
+    );
+    await settle(tester);
+    expect(find.text('Photo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('fake-picker')), findsNothing);
+    Navigator.of(chat.context).pop();
+    await sheet;
+    await settle(tester);
+    expect(find.byKey(const ValueKey('fake-picker')), findsOneWidget);
+    expect(opened.last['preselected'], [keyOf('a')]);
+    expect(chat.showAttachmentPanel, isTrue);
+  });
+
   testWidgets('the handle expands the panel and tells the picker', (
     tester,
   ) async {
