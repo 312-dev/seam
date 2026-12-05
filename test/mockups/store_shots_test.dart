@@ -15,7 +15,7 @@
 //   android_phone, iphone   chat_list, merged_chat (both also _dark),
 //                           filter_menu, network_scope (WhatsApp picked
 //                           there), search ("cabin"), encrypted_chat
-//                           (Kenji), sign_in (the server step, matrix.org
+//                           (Marcus), sign_in (the server step, matrix.org
 //                           typed), network_switcher, send_warning, media,
 //                           transcript
 //   ipad, android_tablet,   desktop_chat, desktop_switcher, desktop_media,
@@ -96,13 +96,13 @@ const _networks = <String, (String, Color)>{
 
 const _me = '@me:x';
 const _myName = 'Jamie Rivera';
-const _amaraPhone = '+13125550142';
-const _amaraWa = '@whatsapp_13125550142:x';
-const _amaraSg = '@signal_4f1c9a2e-7b3d-4e8a-9c51-2d6f0b8e3a71:x';
-const _sofiaPhone = '+13125550163';
-const _sofiaWa = '@whatsapp_13125550163:x';
-const _mateoTg = '@telegram_482915736:x';
-const _mateoWa = '@whatsapp_13125550171:x';
+const _emilyPhone = '+13125550142';
+const _emilyWa = '@whatsapp_13125550142:x';
+const _emilySg = '@signal_4f1c9a2e-7b3d-4e8a-9c51-2d6f0b8e3a71:x';
+const _sarahPhone = '+13125550163';
+const _sarahWa = '@whatsapp_13125550163:x';
+const _rossTg = '@telegram_482915736:x';
+const _rossWa = '@whatsapp_13125550171:x';
 
 /// A store's device: its logical size, pixel ratio, platform and the
 /// status bar and home indicator insets the app leaves clear.
@@ -351,7 +351,7 @@ Future<void> _makeMedia() async {
         ? file.readAsBytesSync()
         : await _logo(value.$2);
   }
-  _media['av-amara'] = await _avatar(
+  _media['av-emily'] = await _avatar(
     const Color(0xFFF2A65A),
     const Color(0xFFD1495B),
     const Color(0xFFFFE3B3),
@@ -363,7 +363,7 @@ Future<void> _makeMedia() async {
     const Color(0xFFC6F1E7),
     const Offset(170, 100),
   );
-  _media['av-noor'] = await _avatar(
+  _media['av-natalie'] = await _avatar(
     const Color(0xFF9D8DF1),
     const Color(0xFF4C3B9E),
     const Color(0xFFF6C3E8),
@@ -601,10 +601,10 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   }
 
-  const merged = ChatPage(roomId: '!amara-sg:x', contactId: 'c_1');
+  const merged = ChatPage(roomId: '!emily-sg:x', contactId: 'c_1');
   const chatList = ChatList(activeChat: null);
 
-  /// The chat list with [side] beside it, [active] (Amara's merged chat
+  /// The chat list with [side] beside it, [active] (Emily's merged chat
   /// unless given) marked in the list.
   Widget columns(Widget side, {String? space, String? active}) =>
       TwoColumnLayout(
@@ -785,7 +785,7 @@ void main() {
         tester,
         phone,
         'encrypted_chat',
-        page: const ChatPage(roomId: '!kenji:x'),
+        page: const ChatPage(roomId: '!marcus:x'),
       );
     });
     testWidgets(
@@ -794,7 +794,7 @@ void main() {
     );
     testWidgets('$id send_warning', (tester) async {
       _quiet(client);
-      setMergedContacts(client, _contact(sendVia: '!amara-wa:x'));
+      setMergedContacts(client, _contact(sendVia: '!emily-wa:x'));
       await shoot(
         tester,
         phone,
@@ -829,7 +829,7 @@ void main() {
         tester,
         phone,
         'transcript',
-        page: const ChatPage(roomId: '!sofia-wa:x'),
+        page: const ChatPage(roomId: '!sarah-wa:x'),
         act: () async {
           await tester.tap(find.text('Show transcript'));
           await settle(tester);
@@ -854,7 +854,7 @@ void main() {
         tester,
         device,
         'desktop_encrypted',
-        page: columns(const ChatPage(roomId: '!kenji:x'), active: '!kenji:x'),
+        page: columns(const ChatPage(roomId: '!marcus:x'), active: '!marcus:x'),
       );
     });
     testWidgets(
@@ -879,8 +879,8 @@ void main() {
         device,
         'desktop_transcript',
         page: columns(
-          const ChatPage(roomId: '!sofia-wa:x'),
-          active: '!sofia-wa:x',
+          const ChatPage(roomId: '!sarah-wa:x'),
+          active: '!sarah-wa:x',
         ),
         act: () async {
           await tester.tap(find.text('Show transcript'));
@@ -937,7 +937,7 @@ void main() {
     final windows = installFakeChatWindows();
     addTearDown(removeFakeChatWindows);
     const target = ChatWindowTarget.contact('c_1');
-    ChatWindows.instance.open(target, title: 'Amara Okonkwo');
+    ChatWindows.instance.open(target, title: 'Emily Carter');
     await shoot(
       tester,
       _chatWindow,
@@ -955,16 +955,16 @@ void main() {
 
 // The cast.
 
-const _voiceEventId = r'$sofia-voice';
-const _kenji = '@kenji.watanabe:x';
+const _voiceEventId = r'$sarah-voice';
+const _marcus = '@marcus.bell:x';
 const _transcript =
     "Hey, it's me. I found the cabin photos, sending them tonight. Call me "
     "when you're out of the meeting?";
 
-/// Amara's two chats, linked, sending on [sendVia].
-Map<String, Object?> _contact({String sendVia = '!amara-sg:x'}) => {
+/// Emily's two chats, linked, sending on [sendVia].
+Map<String, Object?> _contact({String sendVia = '!emily-sg:x'}) => {
   'c_1': {
-    'rooms': ['!amara-wa:x', '!amara-sg:x'],
+    'rooms': ['!emily-wa:x', '!emily-sg:x'],
     'send_via': sendVia,
     'updated': 1,
   },
@@ -974,7 +974,7 @@ Map<String, Object?> _contact({String sendVia = '!amara-sg:x'}) => {
 /// in them; the list beside them keeps its counts when [keepListUnread].
 void _quiet(Client client, {bool keepListUnread = false}) {
   for (final room in client.rooms) {
-    if (keepListUnread && !room.id.startsWith('!amara')) continue;
+    if (keepListUnread && !room.id.startsWith('!emily')) continue;
     room.notificationCount = 0;
   }
 }
@@ -1074,24 +1074,24 @@ Future<void> _cast(_Client client) async {
     return room;
   }
 
-  // Amara on WhatsApp and Signal, one contact.
-  final amaraWa = direct(
-    '!amara-wa:x',
-    'Amara Okonkwo',
-    _amaraWa,
+  // Emily on WhatsApp and Signal, one contact.
+  final emilyWa = direct(
+    '!emily-wa:x',
+    'Emily Carter',
+    _emilyWa,
     'whatsapp',
     [
       (_at(1, 18, 12), true, 'Are we still on for Saturday?'),
       (_at(1, 18, 13), false, 'Yes! 7 at the noodle place on Clark'),
       (_at(1, 18, 15), true, "Perfect, I'll book a table for four"),
     ],
-    avatar: 'av-amara',
-    phone: _amaraPhone,
+    avatar: 'av-emily',
+    phone: _emilyPhone,
   )..pin(0.1);
-  final amaraSg = direct(
-    '!amara-sg:x',
-    'Amara Okonkwo',
-    _amaraSg,
+  final emilySg = direct(
+    '!emily-sg:x',
+    'Emily Carter',
+    _emilySg,
     'signal',
     [
       (_at(0, 9, 32), true, "Switched phones, I'm on this one now"),
@@ -1100,10 +1100,10 @@ Future<void> _cast(_Client client) async {
       (_at(0, 9, 40), true, "You're a lifesaver"),
     ],
     unread: 2,
-    avatar: 'av-amara',
-    phone: _amaraPhone,
+    avatar: 'av-emily',
+    phone: _emilyPhone,
   )..pin(0.1);
-  for (final room in [amaraWa, amaraSg]) {
+  for (final room in [emilyWa, emilySg]) {
     room.recordTexts = true;
   }
   setMergedContacts(client, _contact());
@@ -1117,10 +1117,10 @@ Future<void> _cast(_Client client) async {
     network: 'WhatsApp',
     groupDm: false,
     people: {
-      _amaraWa: 'Amara Okonkwo',
-      _mateoWa: 'Mateo Alvarez',
-      '@whatsapp_13125550127:x': 'Hana Kim',
-      '@whatsapp_13125550135:x': 'Tunde Bakare',
+      _emilyWa: 'Emily Carter',
+      _rossWa: 'Ross Parker',
+      '@whatsapp_13125550127:x': 'Megan Hayes',
+      '@whatsapp_13125550135:x': 'Malik Johnson',
     },
   );
   _member(supper, _me, _myName);
@@ -1130,14 +1130,14 @@ Future<void> _cast(_Client client) async {
     _message(
       supper,
       'supper-0',
-      _amaraWa,
+      _emilyWa,
       _at(0, 9, 24),
       'Who is bringing what on Sunday?',
     ),
     _message(
       supper,
       'supper-1',
-      _mateoWa,
+      _rossWa,
       _at(0, 9, 31),
       "I'll bring the tamales",
     ),
@@ -1146,9 +1146,9 @@ Future<void> _cast(_Client client) async {
   supper.pin(0.2);
   spaces['whatsapp']!.add('!supper:x');
 
-  // Kenji, a plain Matrix chat with end-to-end encryption, which he
+  // Marcus, a plain Matrix chat with end-to-end encryption, which he
   // switched on.
-  final kenji = direct('!kenji:x', 'Kenji Watanabe', _kenji, null, [
+  final marcus = direct('!marcus:x', 'Marcus Bell', _marcus, null, [
     (_at(0, 8, 51), true, 'Still up for climbing?'),
     (_at(0, 8, 53), false, 'Yes! My shoulder feels fine again'),
     (_at(0, 8, 55), true, 'Nice. I booked us the late slot'),
@@ -1159,23 +1159,23 @@ Future<void> _cast(_Client client) async {
   final encryption = Event(
     content: {'algorithm': AlgorithmTypes.megolmV1AesSha2},
     type: EventTypes.Encryption,
-    eventId: r'$kenji-encryption',
-    senderId: _kenji,
+    eventId: r'$marcus-encryption',
+    senderId: _marcus,
     stateKey: '',
     originServerTs: _at(0, 8, 50),
-    room: kenji,
+    room: marcus,
   );
-  kenji
+  marcus
     ..setState(encryption)
-    ..timelineEvents = [encryption, ...kenji.timelineEvents!];
+    ..timelineEvents = [encryption, ...marcus.timelineEvents!];
   // His phone, verified: the device the chat encrypts to.
-  const device = 'KENJIPHONE';
-  client.userDeviceKeys[_kenji] = DeviceKeysList(_kenji, client)
+  const device = 'MARCUSPHONE';
+  client.userDeviceKeys[_marcus] = DeviceKeysList(_marcus, client)
     ..deviceKeys[device] = DeviceKeys.fromDb({
-      'user_id': _kenji,
+      'user_id': _marcus,
       'device_id': device,
       'content': jsonEncode({
-        'user_id': _kenji,
+        'user_id': _marcus,
         'device_id': device,
         'algorithms': [
           AlgorithmTypes.olmV1Curve25519AesSha2,
@@ -1186,7 +1186,7 @@ Future<void> _cast(_Client client) async {
           'ed25519:$device': 'k3nJiEdKeyMockupOnly000000000000000000000000',
         },
         'signatures': {
-          _kenji: {'ed25519:$device': 'mockup-signature'},
+          _marcus: {'ed25519:$device': 'mockup-signature'},
         },
       }),
       'verified': true,
@@ -1203,7 +1203,7 @@ Future<void> _cast(_Client client) async {
     unread: 1,
     avatar: 'av-priya',
   );
-  direct('!mateo:x', 'Mateo Alvarez', _mateoTg, 'telegram', [
+  direct('!ross:x', 'Ross Parker', _rossTg, 'telegram', [
     (_at(0, 8, 2), true, 'Which trailhead again?'),
     (_at(0, 8, 5), false, 'Sending the trail map now'),
   ]);
@@ -1214,20 +1214,20 @@ Future<void> _cast(_Client client) async {
     StrippedStateEvent(
       type: EventTypes.RoomName,
       content: {'name': 'Trailheads'},
-      senderId: '@kenji.watanabe:x',
+      senderId: '@marcus.bell:x',
       stateKey: '',
     ),
   );
   for (final (user, name) in [
-    ('@kenji.watanabe:x', 'Kenji Watanabe'),
-    ('@sofia.lindqvist:x', 'Sofia Lindqvist'),
-    ('@noor.haddad:x', 'Noor Haddad'),
+    ('@marcus.bell:x', 'Marcus Bell'),
+    ('@sarah.mitchell:x', 'Sarah Mitchell'),
+    ('@natalie.ward:x', 'Natalie Ward'),
     (_me, _myName),
   ]) {
     _member(trail, user, name);
   }
   trail.summary = RoomSummary.fromJson({
-    'm.heroes': ['@kenji.watanabe:x', '@sofia.lindqvist:x', '@noor.haddad:x'],
+    'm.heroes': ['@marcus.bell:x', '@sarah.mitchell:x', '@natalie.ward:x'],
     'm.joined_member_count': 4,
     'm.invited_member_count': 0,
   });
@@ -1236,7 +1236,7 @@ Future<void> _cast(_Client client) async {
     _message(
       trail,
       'trail-0',
-      '@sofia.lindqvist:x',
+      '@sarah.mitchell:x',
       _at(0, 7, 30),
       'Sunrise hike Saturday, 6:15 at the north lot',
     ),
@@ -1244,14 +1244,14 @@ Future<void> _cast(_Client client) async {
   trail.lastEvent = trail.timelineEvents!.last;
   client.rooms.add(trail);
 
-  // Sofia, whose last message is a voice note.
-  final sofia = direct('!sofia-wa:x', 'Sofia Lindqvist', _sofiaWa, 'whatsapp', [
+  // Sarah, whose last message is a voice note.
+  final sarah = direct('!sarah-wa:x', 'Sarah Mitchell', _sarahWa, 'whatsapp', [
     (_at(1, 15, 40), true, 'That cabin trip was so good'),
     (_at(1, 15, 42), false, 'Already planning the next one'),
     (_at(1, 15, 43), false, 'Same lake, more days'),
     (_at(1, 16, 2), true, 'Are you around this weekend?'),
     (_at(1, 16, 5), false, 'After the hike works for me'),
-  ], phone: _sofiaPhone);
+  ], phone: _sarahPhone);
   final voice = Event(
     content: {
       'msgtype': MessageTypes.Audio,
@@ -1270,17 +1270,17 @@ Future<void> _cast(_Client client) async {
     },
     type: EventTypes.Message,
     eventId: _voiceEventId,
-    senderId: _sofiaWa,
+    senderId: _sarahWa,
     originServerTs: _at(1, 17, 48),
-    room: sofia,
+    room: sarah,
   );
-  sofia.timelineEvents = [...sofia.timelineEvents!, voice];
-  sofia.lastEvent = voice;
+  sarah.timelineEvents = [...sarah.timelineEvents!, voice];
+  sarah.lastEvent = voice;
 
-  direct('!noor:x', 'Noor Haddad', '@discord_381726450918273024:x', 'discord', [
+  direct('!natalie:x', 'Natalie Ward', '@discord_381726450918273024:x', 'discord', [
     (_at(2, 21, 40), false, 'That last round was close'),
     (_at(2, 21, 44), true, 'gg, same time next week'),
-  ], avatar: 'av-noor');
+  ], avatar: 'av-natalie');
   direct('!mom:x', 'Mom', '@whatsapp_13125550118:x', 'whatsapp', [
     (_at(3, 19, 5), true, 'Did you get the recipe I sent'),
   ]);
@@ -1294,19 +1294,19 @@ Future<void> _cast(_Client client) async {
     'signal',
     [(_at(5, 12, 30), true, 'Happy birthday!! Dinner is on me')],
   );
-  direct('!dev:x', 'Dev Patel', '@telegram_609174235:x', 'telegram', [
+  direct('!jake:x', 'Jake Miller', '@telegram_609174235:x', 'telegram', [
     (_at(6, 15, 20), true, 'Found a spot for the van, see you there'),
   ]);
-  direct('!ines:x', 'Ines Carvalho', '@whatsapp_13125550146:x', 'whatsapp', [
+  direct('!lauren:x', 'Lauren Price', '@whatsapp_13125550146:x', 'whatsapp', [
     (_at(10, 18, 30), true, 'The photos came out really nice'),
   ]);
-  direct('!omar:x', 'Omar Farouk', '@whatsapp_13125550189:x', 'whatsapp', [
+  direct('!matt:x', 'Matt Sullivan', '@whatsapp_13125550189:x', 'whatsapp', [
     (_at(12, 20, 15), false, 'Thanks for the recipe, it turned out great'),
   ]);
-  direct('!hana:x', 'Hana Kim', '@whatsapp_13125550127:x', 'whatsapp', [
+  direct('!megan:x', 'Megan Hayes', '@whatsapp_13125550127:x', 'whatsapp', [
     (_at(14, 9, 50), true, 'Can you send me the playlist from the party?'),
   ]);
-  direct('!tunde:x', 'Tunde Bakare', '@whatsapp_13125550135:x', 'whatsapp', [
+  direct('!malik:x', 'Malik Johnson', '@whatsapp_13125550135:x', 'whatsapp', [
     (
       _at(16, 17, 25),
       false,
@@ -1329,18 +1329,18 @@ Future<void> _cast(_Client client) async {
       ),
     );
   }
-  // Amara is reachable right now.
-  client.presences[_amaraSg] = CachedPresence(
+  // Emily is reachable right now.
+  client.presences[_emilySg] = CachedPresence(
     PresenceType.online,
     null,
     null,
     true,
-    _amaraSg,
+    _emilySg,
   );
 }
 
 List<MediaItem> _mediaItems() {
-  const rooms = [('!amara-sg:x', 'signal'), ('!amara-wa:x', 'whatsapp')];
+  const rooms = [('!emily-sg:x', 'signal'), ('!emily-wa:x', 'whatsapp')];
   final now = _at(0, 9, 30);
   MediaItem item(
     MediaKind kind,
@@ -1358,7 +1358,7 @@ List<MediaItem> _mediaItems() {
       networkId: network,
       kind: kind,
       sentAt: now.subtract(Duration(hours: 9 * i + kind.index)),
-      senderId: i % 3 == 1 ? _me : (network == 'signal' ? _amaraSg : _amaraWa),
+      senderId: i % 3 == 1 ? _me : (network == 'signal' ? _emilySg : _emilyWa),
       mxc: Uri.parse('mxc://x/media-${kind.name}$i'),
       thumbnailMxc: kind == MediaKind.video
           ? Uri.parse('mxc://x/media-${kind.name}${i}thumb')
@@ -1400,7 +1400,7 @@ List<MediaItem> _mediaItems() {
 }
 
 /// What the homeserver's message search answers, whatever the query: five
-/// messages about the cabin, in Sofia's, Amara's and the Trailheads chats.
+/// messages about the cabin, in Sarah's, Emily's and the Trailheads chats.
 Map<String, Object?> _searchResults() {
   Map<String, Object?> result(
     String room,
@@ -1432,24 +1432,24 @@ Map<String, Object?> _searchResults() {
         'highlights': ['cabin'],
         'results': [
           result(
-            '!sofia-wa:x',
-            '!sofia-wa:x-0',
-            _sofiaWa,
-            'Sofia Lindqvist',
+            '!sarah-wa:x',
+            '!sarah-wa:x-0',
+            _sarahWa,
+            'Sarah Mitchell',
             _at(1, 15, 40),
             'That cabin trip was so good',
           ),
           result(
-            '!amara-sg:x',
-            'amara-sheets',
-            _amaraSg,
-            'Amara Okonkwo',
+            '!emily-sg:x',
+            'emily-sheets',
+            _emilySg,
+            'Emily Carter',
             _at(2, 19, 22),
             'Do we need to bring sheets for the cabin?',
           ),
           result(
-            '!sofia-wa:x',
-            'sofia-photos',
+            '!sarah-wa:x',
+            'sarah-photos',
             _me,
             _myName,
             _at(3, 11, 2),
@@ -1458,16 +1458,16 @@ Map<String, Object?> _searchResults() {
           result(
             '!trail:x',
             'trail-cabin',
-            '@kenji.watanabe:x',
-            'Kenji Watanabe',
+            '@marcus.bell:x',
+            'Marcus Bell',
             _at(3, 20, 12),
             'Who has the key to the cabin?',
           ),
           result(
-            '!amara-wa:x',
-            'amara-cabin',
-            _amaraWa,
-            'Amara Okonkwo',
+            '!emily-wa:x',
+            'emily-cabin',
+            _emilyWa,
+            'Emily Carter',
             _at(6, 13, 5),
             'Cabin listing, 3 bedrooms: https://stays.example.com/listing/48213',
           ),
