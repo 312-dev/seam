@@ -24,18 +24,6 @@ class MainActivity : FlutterFragmentActivity() {
 
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
-        // Avatar AA lab (exp/avatar-aa): a debuggable build reads the lab's
-        // launch extras before the shared engine is first made, which is the
-        // only time engine arguments are read. Start with `am start -S`.
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && engine == null) {
-            intent?.let {
-                aaLabArgs = mapOf(
-                    "mode" to it.getStringExtra("aa_mode"),
-                    "variant" to it.getStringExtra("aa_variant"),
-                    "sdf" to it.getBooleanExtra("aa_sdf", false),
-                )
-            }
-        }
         return provideEngine(getApplicationContext())
     }
 
@@ -54,6 +42,19 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Avatar AA lab (exp/avatar-aa): a debuggable build reads the lab's
+        // launch extras before anything here makes the shared engine (the
+        // splash handoff below does, before the fragment asks for it), as
+        // engine arguments are read only then. Start with `am start -S`.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && engine == null) {
+            intent?.let {
+                aaLabArgs = mapOf(
+                    "mode" to it.getStringExtra("aa_mode"),
+                    "variant" to it.getStringExtra("aa_variant"),
+                    "sdf" to it.getBooleanExtra("aa_sdf", false),
+                )
+            }
+        }
         rememberShareTarget(intent)
         SendingService.rememberTap(intent)
         super.onCreate(savedInstanceState)
