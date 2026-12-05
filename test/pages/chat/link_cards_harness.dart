@@ -30,6 +30,10 @@ import '../chat_list/chat_list_fakes.dart';
 
 const youTubeLink = 'https://www.youtube.com/watch?v=X7sbn9LMZOg';
 const storyLink = 'https://example.com/story';
+const vimeoLink = 'https://vimeo.com/76979871';
+const spotifyLink = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
+const appleMusicLink =
+    'https://music.apple.com/us/album/blue-in-green/1440858598?i=1440858609';
 
 /// A logged-in fake client whose homeserver answers `preview_url` from
 /// [previews] and serves the pictures in [media], and records every
@@ -50,6 +54,32 @@ class LinkCardClient extends FakeChatListClient {
       'og:image:height': 720,
       'og:image:type': 'image/jpeg',
     },
+    vimeoLink: {
+      'og:title': 'The New Vimeo Player (You Know, For Videos)',
+      'og:site_name': 'Vimeo',
+      'og:image': 'mxc://x.example/vimeo-thumb',
+      'og:image:width': 1280,
+      'og:image:height': 720,
+      'og:image:type': 'image/jpeg',
+    },
+    spotifyLink: {
+      'og:title': 'Blue in Green',
+      'og:description': 'Miles Davis · Kind of Blue · Song · 1959',
+      'og:site_name': 'Spotify',
+      'og:image': 'mxc://x.example/kind-of-blue',
+      'og:image:width': 640,
+      'og:image:height': 640,
+      'og:image:type': 'image/jpeg',
+    },
+    appleMusicLink: {
+      'og:title': 'Blue in Green by Miles Davis',
+      'og:description': 'Song · 1959 · Duration 5:37',
+      'og:site_name': 'Apple Music',
+      'og:image': 'mxc://x.example/kind-of-blue',
+      'og:image:width': 1200,
+      'og:image:height': 630,
+      'og:image:type': 'image/jpeg',
+    },
     storyLink: {
       'og:title': 'The night the lights went out',
       'og:description': 'What happened next',
@@ -65,6 +95,8 @@ class LinkCardClient extends FakeChatListClient {
   final media = <String, List<int>>{
     'yt-thumb': sunsetJpeg(1280, 720),
     'story': sunsetJpeg(1200, 630),
+    'vimeo-thumb': sunsetJpeg(1280, 720),
+    'kind-of-blue': sunsetJpeg(640, 640),
   };
 
   final requests = <Uri>[];

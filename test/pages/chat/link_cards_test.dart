@@ -7,7 +7,8 @@
 // Link cards in the real chat page: a link on its own is a card with no
 // bubble, a link with words is a text bubble and a card, the card's long
 // press offers the link, a YouTube card plays only once its play button is
-// tapped, and with previews off the link stays plain text.
+// tapped (and Vimeo, Spotify and Apple Music cards the same), and with
+// previews off the link stays plain text.
 
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/config/themes.dart';
@@ -23,14 +24,17 @@ void main() {
   late LinkCardClient client;
   var run = 0;
   final playersBuilt = <InlineEmbed>[];
+  var pauses = 0;
 
   setUp(() async {
     run++;
     client = await setUpLinkCards('link cards $run');
     playersBuilt.clear();
+    pauses = 0;
     InlineEmbedPlayer.debugSupported = true;
     InlineEmbedPlayer.debugBuilder = (context, embed, handle) {
       playersBuilt.add(embed);
+      handle.attach(() async => pauses++);
       return ColoredBox(
         key: const ValueKey('fake-player'),
         color: Colors.black,
@@ -186,5 +190,93 @@ void main() {
     expect(ownBubblesAround(tester, link), findsWidgets);
     expect(client.previewLookups, isEmpty);
     await unpumpLinkCardChat(tester);
+  });
+
+  group('other players', () {
+    for (final (name, link, host, path, strip) in [
+      ('Vimeo', vimeoLink, 'player.vimeo.com', '/video/76979871', null),
+      (
+        'Spotify',
+        spotifyLink,
+        'open.spotify.com',
+        '/embed/track/4cOdK2wGLETKBW3PvgPWqT',
+        152.0,
+      ),
+      (
+        'Apple Music',
+        appleMusicLink,
+        'embed.music.apple.com',
+        '/us/album/blue-in-green/1440858598',
+        175.0,
+      ),
+    ]) {
+      testWidgets('a $name card plays its embed only on a tap', (tester) async {
+        final room = linkCardChat(client, '!$name$run:x', [(link, false)]);
+        await pumpLinkCardChat(tester, client, room);
+
+        final play = find.byTooltip(strip == null ? 'Play video' : 'Play');
+        expect(play, findsOneWidget);
+        expect(playersBuilt, isEmpty);
+        expect(client.requests.where((url) => url.host == host), isEmpty);
+        if (strip != null) {
+          // A strip as tall as the provider's compact player, so the tap
+          // swaps one for the other without the chat moving.
+          expect(tester.getSize(card).height, strip);
+        }
+
+        await tester.tap(play);
+        await settleLinkCards(tester);
+        final player = find.byKey(const ValueKey('fake-player'));
+        expect(player, findsOneWidget);
+        expect(playersBuilt.single.embedUrl.host, host);
+        expect(playersBuilt.single.embedUrl.path, path);
+        if (strip != null) expect(tester.getSize(player).height, strip);
+        await unpumpLinkCardChat(tester);
+      });
+    }
+  });
+
+  group('scrolled out of view', () {
+    Future<void> playThenScrollAway(WidgetTester tester, String link) async {
+      final room = linkCardChat(client, '!away${link.length}$run:x', [
+        for (var i = 0; i < 30; i++) ('message $i', i.isEven),
+        (link, true),
+      ]);
+      await pumpLinkCardChat(tester, client, room);
+      await tester.tap(find.byTooltip(RegExp('^Play')));
+      await settleLinkCards(tester);
+      expect(find.byKey(const ValueKey('fake-player')), findsOneWidget);
+      // The newest message is at the bottom: dragging down brings older
+      // ones in and takes the card just off the bottom of the screen,
+      // where the list still keeps it built.
+      final list = find
+          .ancestor(of: card, matching: find.byType(Scrollable))
+          .first;
+      final below = tester.getRect(list).bottom - tester.getRect(card).top;
+      await tester.drag(list, Offset(0, below + 60));
+      await settleLinkCards(tester);
+      expect(find.byType(LinkPreviewCard, skipOffstage: false), findsOneWidget);
+      expect(card, findsNothing);
+    }
+
+    final player = find.byKey(
+      const ValueKey('fake-player'),
+      skipOffstage: false,
+    );
+
+    testWidgets('a YouTube player is paused', (tester) async {
+      await playThenScrollAway(tester, youTubeLink);
+      expect(player, findsOneWidget);
+      expect(pauses, 1);
+      await unpumpLinkCardChat(tester);
+    });
+
+    testWidgets('an Apple Music player, which cannot be paused, is unloaded', (
+      tester,
+    ) async {
+      await playThenScrollAway(tester, appleMusicLink);
+      expect(player, findsNothing);
+      await unpumpLinkCardChat(tester);
+    });
   });
 }
