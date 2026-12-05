@@ -308,7 +308,8 @@ Future<void> _tryPushHelper(
       }
       await cancelNotificationsOnSync(
         syncUpdate,
-        clientName!,
+        // A push may name no account; the resolved client always has one.
+        client.clientName,
         client.userID!,
         l10n,
         flutterLocalNotificationsPlugin,
