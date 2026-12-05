@@ -7,7 +7,10 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_swipe.dart';
+import 'package:fluffychat/pages/settings_chat_categories/settings_chat_categories.dart';
 import 'package:fluffychat/utils/adaptive_bottom_sheet.dart';
+import 'package:fluffychat/utils/chat_categories/category_list.dart';
+import 'package:fluffychat/utils/chat_categories/category_settings.dart';
 import 'package:fluffychat/utils/composer_enter.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -268,6 +271,24 @@ class SettingsChatView extends StatelessWidget {
               title: Text(l10n.mergedContacts),
               subtitle: Text(l10n.mergedContactsDescription),
               onTap: () => context.go('/rooms/settings/chat/merged_contacts'),
+              trailing: SettingsTile.chevron,
+            ),
+            SettingsTile(
+              title: Text(l10n.chatCategories),
+              // Follows the switches as their account data syncs back, from
+              // this device or another.
+              subtitle: ListenableBuilder(
+                listenable: ChatCategorizer.forClient(
+                  Matrix.of(context).client,
+                ),
+                builder: (context, _) => Text(
+                  chatCategoriesSummary(
+                    l10n,
+                    ChatCategorySettings.of(Matrix.of(context).client),
+                  ),
+                ),
+              ),
+              onTap: () => context.go('/rooms/settings/chat/categories'),
               trailing: SettingsTile.chevron,
             ),
           ],
