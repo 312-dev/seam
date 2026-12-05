@@ -40,9 +40,9 @@
 //   <theme>_bundle_icons      the bundle avatars with why each icon, and an
 //                             opened bundle's title
 //   <theme>_settings_chat     Settings > Chat, its Chat list section with a
-//                             Bundles row
-//   <theme>_settings_bundles  Settings > Chat > Bundles: the master switch
-//                             and one switch per bundle, all on
+//                             Categories row
+//   <theme>_settings_bundles  Settings > Chat > Categories: the master
+//                             switch and one switch per category, all on
 //   <theme>_settings_bundles_offers_off   the same with Offers off
 //   <theme>_bundles_offers_off            the chat list with Offers off: its
 //                                         chats are ordinary rows again
@@ -1014,7 +1014,7 @@ class _IconSheet extends StatelessWidget {
   }
 }
 
-/// Settings > Chat as built, its Chat list section gaining a Bundles row
+/// Settings > Chat as built, its Chat list section gaining a Categories row
 /// that opens [_BundleSettings]. The switches of the rows already there
 /// are drawn as their settings would show them by default.
 class _ChatSettings extends StatelessWidget {
@@ -1038,7 +1038,7 @@ class _ChatSettings extends StatelessWidget {
           children: [
             SettingsTile(
               leading: const Icon(Icons.receipt_long_outlined),
-              title: const Text('Bundles'),
+              title: const Text('Categories'),
               subtitle: const Text('On: Updates, Codes, Offers, Junk'),
               onTap: () {},
               trailing: SettingsTile.chevron,
@@ -1066,7 +1066,7 @@ class _ChatSettings extends StatelessWidget {
   }
 }
 
-/// Settings > Chat > Bundles: a master switch, then one switch per bundle
+/// Settings > Chat > Categories: a master switch, then one switch per category
 /// with its icon, all on by default. A bundle switched off puts its chats
 /// back in the list as ordinary rows. Synced through account data.
 class _BundleSettings extends StatelessWidget {
@@ -1083,15 +1083,15 @@ class _BundleSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SettingsPage(
-      title: 'Bundles',
+      title: 'Categories',
       nested: true,
       children: [
         SettingsGroup(
           children: [
             SettingsTile(
-              title: const Text('Sort chats into bundles'),
+              title: const Text('Sort chats into categories'),
               subtitle: const Text(
-                'Texts from businesses collapse into one row per bundle. '
+                'Texts from businesses collapse into one row per category. '
                 'People always stay in the list.',
               ),
               trailing: Switch(value: true, onChanged: (_) {}),
@@ -1099,8 +1099,8 @@ class _BundleSettings extends StatelessWidget {
           ],
         ),
         const SettingsSectionHeader(
-          'Bundles',
-          description: 'A bundle switched off puts its chats back in the '
+          'Categories',
+          description: 'A category switched off puts its chats back in the '
               'list.',
         ),
         SettingsGroup(
