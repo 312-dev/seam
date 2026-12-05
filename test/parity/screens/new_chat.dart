@@ -143,7 +143,8 @@ Future<void> pumpNewChatScreen(
   );
   await settleParity(tester);
   if (query.isNotEmpty) {
-    await tester.enterText(find.byType(TextField), query);
+    // The To field, the first of the compose screen's two text fields.
+    await tester.enterText(find.byType(TextField).first, query);
     await tester.pump(const Duration(seconds: 1));
     // The phone showed no cursor: the keyboard was down.
     FocusManager.instance.primaryFocus?.unfocus();
