@@ -18,6 +18,23 @@
 //   d_move           moving a chat to another category from its menu
 //   e_codes          the Codes category, with its 24-hour note
 //
+// In build/chat_categories/mailstyle/:
+//
+//   <theme>_mail_<all|updates>     option A as an Apple Mail-style category
+//                                  bar: icon-only buttons, the selected one
+//                                  widened to icon, label and count
+//   <theme>_compare_<all|updates>  the filter chip row on the left, the
+//                                  Mail-style bar on the right
+//   dark_mail_personal_360         the bar on a 360 dp phone
+//
+// In build/chat_categories/bundles/:
+//
+//   <theme>_bundles           Personal chats listed, and Updates, Offers and
+//                             older Codes each collapsed into one row, placed
+//                             by its newest message
+//   <theme>_bundle_updates    the Updates bundle opened
+//   <theme>_bundles_mail_bar  bundles under the Mail-style bar
+//
 // The chat list, its header, pinned row and chat rows are the real widgets.
 // A category is stood in for by a tag on each chat (u.Personal and so on),
 // so the real tag filter narrows the list. The chip row, tab bar and notes
@@ -28,6 +45,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:fluffychat/config/themes.dart';
@@ -39,6 +57,8 @@ import 'package:fluffychat/widgets/menu_row.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -55,14 +75,18 @@ const _header = 64.0;
 const _out = 'build/chat_categories';
 
 enum _Category {
-  personal('Personal', Icons.person_outline),
-  updates('Updates', Icons.local_shipping_outlined),
-  codes('Codes', Icons.pin_outlined),
-  offers('Offers', Icons.sell_outlined);
+  personal('Personal', Icons.person_outline, Color(0xFF1A73E8)),
+  updates('Updates', Icons.receipt_long_outlined, Color(0xFF8E44AD)),
+  codes('Codes', Icons.password, Color(0xFF188038)),
+  offers('Offers', Icons.sell_outlined, Color(0xFFD93025));
 
-  const _Category(this.label, this.icon);
+  const _Category(this.label, this.icon, this.seed);
   final String label;
   final IconData icon;
+
+  /// The hue of the category's selected button in the Mail-style bar, made
+  /// into a tonal container by [ColorScheme.fromSeed].
+  final Color seed;
   String get tag => 'u.$label';
 }
 
@@ -183,7 +207,7 @@ int _unreadChats(_Category? category) => _chats
     .length;
 
 void main() {
-  late FakeChatListClient client;
+  late _Client client;
   final out = Directory(_out);
 
   setUpAll(() async {
@@ -192,7 +216,10 @@ void main() {
   });
 
   setUp(() async {
-    client = await setUpFakeChatList('chat categories mockup');
+    client = await setUpFakeChatList(
+      'chat categories mockup',
+      create: (name, database) => _Client(name, database: database),
+    );
     final now = DateTime(2026, 12, 4, 9, 41);
     for (final chat in _chats) {
       final FakeChatListRoom room;
@@ -257,9 +284,108 @@ void main() {
     return image;
   }
 
-  void setSize(WidgetTester tester, double height) {
-    tester.view.physicalSize = Size(_width, height) * _dpr;
+  void setSize(WidgetTester tester, double height, {double width = _width}) {
+    tester.view.physicalSize = Size(width, height) * _dpr;
     tester.view.devicePixelRatio = _dpr;
+  }
+
+  /// [child] alone, full width and [height] tall, on the app's surface.
+  Future<img.Image> strip(
+    WidgetTester tester,
+    Brightness brightness,
+    double height,
+    Widget child, {
+    double width = _width,
+  }) async {
+    setSize(tester, height, width: width);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          builder: (context, _) => Theme(
+            data: FluffyThemes.buildTheme(context, brightness),
+            child: Builder(
+              builder: (context) => Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    final image = await capture(tester);
+    await tester.pumpWidget(const SizedBox());
+    return image;
+  }
+
+  /// Collapses Updates, Offers and the older Codes into one row each, as
+  /// bundle rooms standing in for the rows a build would draw: named for
+  /// the category, its icon as the avatar, the newest message with its
+  /// sender as the preview, and the unread chats inside as the count. The
+  /// chats they hold leave the list. A code under 10 minutes old stays out
+  /// of its bundle, as its own row with its Copy button.
+  Future<void> bundle(WidgetTester tester, Brightness brightness) async {
+    final now = DateTime(2026, 12, 4, 9, 41);
+    final media = <String, Uint8List>{};
+    for (final category in _Category.values.skip(1)) {
+      final icon = await strip(
+        tester,
+        brightness,
+        48,
+        _BundleAvatar(category),
+        width: 48,
+      );
+      // Keyed by theme too: the image cache outlives a test.
+      final mediaId = '${category.name}-${brightness.name}';
+      media[mediaId] = img.encodePng(icon);
+      final inside = _chats
+          .where((c) => c.category == category)
+          .where((c) => category != _Category.codes || c.minutesAgo >= 10)
+          .toList();
+      if (inside.isEmpty) continue;
+      final newest = inside.reduce(
+        (a, b) => a.minutesAgo <= b.minutesAgo ? a : b,
+      );
+      client.rooms.removeWhere((room) => inside.any((c) => c.id == room.id));
+      final room = addFakeChat(
+        client,
+        '!bundle-${category.name}:x',
+        category.label,
+      );
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomAvatar,
+          content: {'url': 'mxc://x/$mediaId'},
+          senderId: '@me:x',
+          stateKey: '',
+        ),
+      );
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': 'join', 'displayname': newest.name},
+          senderId: newest.ghost,
+          stateKey: newest.ghost,
+        ),
+      );
+      room.setMessages(
+        [newest.messages.last],
+        partner: newest.ghost,
+        end: now.subtract(Duration(minutes: newest.minutesAgo)),
+      );
+      room.notificationCount = inside.where((c) => c.unread > 0).length;
+    }
+    // The list keeps the client's order, newest first as a sync leaves it,
+    // so each bundle takes the place of its newest message.
+    client.rooms.sort(
+      (a, b) => b.latestEventReceivedTime.compareTo(a.latestEventReceivedTime),
+    );
+    client.serve(media);
   }
 
   /// The real chat list, [height] tall, narrowed to [category] when given;
@@ -268,10 +394,13 @@ void main() {
     WidgetTester tester,
     Brightness brightness, {
     double height = _height,
+    double width = _width,
     _Category? category,
+    bool bundled = false,
     Future<void> Function(BuildContext context)? then,
   }) async {
-    setSize(tester, height);
+    if (bundled) await bundle(tester, brightness);
+    setSize(tester, height, width: width);
     debugDisableShadows = false;
     final prefs = await SharedPreferences.getInstance();
     final router = GoRouter(
@@ -319,37 +448,23 @@ void main() {
     return image;
   }
 
-  /// [child] alone, full width and [height] tall, on the app's surface.
-  Future<img.Image> strip(
-    WidgetTester tester,
-    Brightness brightness,
-    double height,
-    Widget child,
-  ) async {
-    setSize(tester, height);
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: const ValueKey('shot'),
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          builder: (context, _) => Theme(
-            data: FluffyThemes.buildTheme(context, brightness),
-            child: Builder(
-              builder: (context) => Material(
-                color: Theme.of(context).colorScheme.surface,
-                child: child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await settle(tester);
-    final image = await capture(tester);
-    await tester.pumpWidget(const SizedBox());
-    return image;
+  /// [images] side by side with a 24 px gutter, for comparing.
+  img.Image beside(List<img.Image> images) {
+    const gutter = 24;
+    final width =
+        images.fold(0, (sum, i) => sum + i.width) +
+        gutter * (images.length - 1);
+    final height = images
+        .map((i) => i.height)
+        .reduce((a, b) => a > b ? a : b);
+    final result = img.Image(width: width, height: height, numChannels: 4);
+    img.fill(result, color: img.ColorRgba8(128, 128, 128, 255));
+    var x = 0;
+    for (final image in images) {
+      img.compositeImage(result, image, dstX: x);
+      x += image.width + gutter;
+    }
+    return result;
   }
 
   /// [top]'s header, then [insert], then [below] from its header down.
@@ -380,7 +495,8 @@ void main() {
   }
 
   void save(String name, img.Image image) =>
-      File('${out.path}/$name.png').writeAsBytesSync(img.encodePng(image));
+      (File('${out.path}/$name.png')..parent.createSync(recursive: true))
+          .writeAsBytesSync(img.encodePng(image));
 
   for (final brightness in Brightness.values) {
     final theme = brightness.name;
@@ -447,6 +563,83 @@ void main() {
       );
     });
 
+    for (final selected in [null, _Category.updates]) {
+      final name = selected?.name ?? 'all';
+      testWidgets('$theme mail bar $name', (tester) async {
+        const height = 56.0;
+        final chips = await strip(
+          tester,
+          brightness,
+          height,
+          _ChipRow(selected: selected),
+        );
+        final bar = await strip(
+          tester,
+          brightness,
+          height,
+          _MailBar(selected: selected),
+        );
+        final all = await list(tester, brightness, height: _height - height);
+        final below = selected == null
+            ? all
+            : await list(
+                tester,
+                brightness,
+                height: _height - height,
+                category: selected,
+              );
+        final mail = splice(all, bar, below);
+        save('mailstyle/${theme}_mail_$name', mail);
+        save(
+          'mailstyle/${theme}_compare_$name',
+          beside([splice(all, chips, below), mail]),
+        );
+      });
+    }
+
+    testWidgets('$theme bundles', (tester) async {
+      save(
+        'bundles/${theme}_bundles',
+        await list(tester, brightness, bundled: true),
+      );
+    });
+
+    testWidgets('$theme bundle opened', (tester) async {
+      final header = await strip(
+        tester,
+        brightness,
+        _header,
+        const _BundleHeader(_Category.updates),
+      );
+      final updates = await list(
+        tester,
+        brightness,
+        category: _Category.updates,
+      );
+      img.compositeImage(updates, header);
+      save('bundles/${theme}_bundle_updates', updates);
+    });
+
+    testWidgets('$theme bundles with mail bar', (tester) async {
+      const height = 56.0;
+      final bar = await strip(
+        tester,
+        brightness,
+        height,
+        const _MailBar(selected: null),
+      );
+      final bundles = await list(
+        tester,
+        brightness,
+        height: _height - height,
+        bundled: true,
+      );
+      save(
+        'bundles/${theme}_bundles_mail_bar',
+        splice(bundles, bar, bundles),
+      );
+    });
+
     testWidgets('$theme codes', (tester) async {
       const height = 56.0;
       final note = await strip(tester, brightness, height, const _CodesNote());
@@ -458,6 +651,198 @@ void main() {
       );
       save('${theme}_e_codes', splice(codes, note, codes));
     });
+  }
+
+  testWidgets('dark mail bar at 360', (tester) async {
+    const width = 360.0;
+    const height = 56.0;
+    final bar = await strip(
+      tester,
+      Brightness.dark,
+      height,
+      const _MailBar(selected: _Category.personal),
+      width: width,
+    );
+    final chats = await list(
+      tester,
+      Brightness.dark,
+      width: width,
+      height: _height - height,
+    );
+    save('mailstyle/dark_mail_personal_360', splice(chats, bar, chats));
+  });
+}
+
+/// A client that serves the bundle avatars by media ID, so the bundle rows
+/// load them as the app loads any room avatar. Anything else is not found.
+class _Client extends FakeChatListClient {
+  _Client(super.clientName, {required super.database});
+
+  @override
+  bool isLogged() => true;
+
+  void serve(Map<String, Uint8List> media) {
+    homeserver = Uri.parse('https://x.example');
+    httpClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/versions')) {
+        return http.Response(
+          '{"versions":["v1.11"]}',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      for (final entry in media.entries) {
+        if (path.endsWith('/x/${entry.key}')) {
+          return http.Response.bytes(entry.value, 200);
+        }
+      }
+      return http.Response('{"errcode":"M_NOT_FOUND"}', 404);
+    });
+  }
+}
+
+/// [category]'s colours in the current brightness: its seed made into a
+/// Material 3 scheme, so each category keeps one hue in light and dark.
+ColorScheme _schemeOf(BuildContext context, _Category category) =>
+    ColorScheme.fromSeed(
+      seedColor: category.seed,
+      brightness: Theme.of(context).brightness,
+    );
+
+/// Option A in the style of Apple Mail's category bar (iOS 18.2): every
+/// category is a stadium-shaped button in one row that always fits; the
+/// unselected ones show only their icon with an unread badge, and the
+/// selected one takes the rest of the row and shows its icon, label and
+/// count in its own colour. In the app the width change would animate
+/// (300 ms, emphasized curve).
+class _MailBar extends StatelessWidget {
+  final _Category? selected;
+  const _MailBar({required this.selected});
+
+  static const double _collapsed = 44;
+  static const double _gap = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final items = <_Category?>[null, ..._Category.values];
+
+    Widget button(_Category? item) {
+      final isSelected = item == selected;
+      final icon = item?.icon ?? Icons.all_inbox_outlined;
+      final label = item?.label ?? 'All';
+      final unread = item == null ? 0 : _unreadChats(item);
+      if (!isSelected) {
+        return Container(
+          height: 40,
+          decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            color: theme.colorScheme.surfaceContainerHighest,
+          ),
+          alignment: Alignment.center,
+          child: Badge.count(
+            count: unread,
+            isLabelVisible: unread > 0,
+            child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+          ),
+        );
+      }
+      final scheme = item == null ? theme.colorScheme : _schemeOf(context, item);
+      return Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: ShapeDecoration(
+          shape: const StadiumBorder(),
+          color: scheme.primary,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 20, color: scheme.onPrimary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.onPrimary,
+                ),
+              ),
+            ),
+            if (unread > 0) ...[
+              const SizedBox(width: 6),
+              Badge.count(
+                count: unread,
+                backgroundColor: scheme.onPrimary,
+                textColor: scheme.primary,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const SizedBox(width: _gap),
+            if (item == selected)
+              Expanded(child: button(item))
+            else
+              SizedBox(width: _collapsed, child: button(item)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A bundle row's avatar: the category's icon on its tonal container.
+class _BundleAvatar extends StatelessWidget {
+  final _Category category;
+  const _BundleAvatar(this.category);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = _schemeOf(context, category);
+    return Container(
+      color: scheme.primaryContainer,
+      alignment: Alignment.center,
+      child: Icon(category.icon, size: 26, color: scheme.onPrimaryContainer),
+    );
+  }
+}
+
+/// An opened bundle's header: back, the category's name, and Mark all as
+/// read for the chats inside.
+class _BundleHeader extends StatelessWidget {
+  final _Category category;
+  const _BundleHeader(this.category);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(onPressed: () {}, icon: const Icon(Icons.arrow_back)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(category.label, style: theme.textTheme.titleLarge),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.mark_chat_read_outlined),
+          ),
+          IconButton(onPressed: () {}, icon: const Icon(Icons.more_vert)),
+        ],
+      ),
+    );
   }
 }
 
