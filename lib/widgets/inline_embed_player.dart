@@ -13,15 +13,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-/// A link a card can play in place: the provider's embed page for it and
-/// the shape of the player.
+/// A link a card can play in place (YouTube, Vimeo): the provider's embed
+/// page for it and the shape of the player.
 ///
 /// Nothing here touches the network. The card shows the homeserver's
 /// thumbnail and title until its play button is tapped, and only then does
 /// [InlineEmbedPlayer] load [embedUrl], so the provider learns of the link
 /// only when the user asks to play it.
 class InlineEmbed {
-  /// The provider, as `youtube`.
+  /// The provider: `youtube` or `vimeo`.
   final String provider;
 
   /// The provider's ID of the video or track.
@@ -46,7 +46,10 @@ class InlineEmbed {
   });
 
   /// The embed for [link], or null when no provider plays it inline.
-  static InlineEmbed? of(Uri link) => _youTube(link);
+  static InlineEmbed? of(Uri link) {
+    if (link.scheme != 'https' && link.scheme != 'http') return null;
+    return _youTube(link) ?? _vimeo(link);
+  }
 
   static final _youTubeId = RegExp(r'^[A-Za-z0-9_-]{11}$');
 
@@ -55,7 +58,6 @@ class InlineEmbed {
   /// which sets no cookies until the video plays. A `t` or `start` in the
   /// link becomes the second it starts at.
   static InlineEmbed? _youTube(Uri link) {
-    if (link.scheme != 'https' && link.scheme != 'http') return null;
     final host = link.host.toLowerCase();
     final segments = link.pathSegments.where((s) => s.isNotEmpty).toList();
     String? id;
@@ -94,6 +96,48 @@ class InlineEmbed {
       pauseScript: _postToFrame(
         '{"event":"command","func":"pauseVideo","args":""}',
       ),
+    );
+  }
+
+  static final _digits = RegExp(r'^\d+$');
+
+  /// A Vimeo video: `vimeo.com/<id>`, an unlisted one's
+  /// `vimeo.com/<id>/<hash>`, or `player.vimeo.com/video/<id>`, in Vimeo's
+  /// player with Do Not Track on (`dnt=1`), which keeps it from tracking
+  /// the session.
+  static InlineEmbed? _vimeo(Uri link) {
+    final host = link.host.toLowerCase();
+    final segments = link.pathSegments.where((s) => s.isNotEmpty).toList();
+    String? id;
+    String? hash;
+    if ((host == 'vimeo.com' || host == 'www.vimeo.com') &&
+        segments.isNotEmpty &&
+        segments.length <= 2 &&
+        _digits.hasMatch(segments.first)) {
+      id = segments.first;
+      if (segments.length == 2) {
+        if (!RegExp(r'^[0-9a-f]+$').hasMatch(segments.last)) return null;
+        hash = segments.last;
+      }
+    } else if (host == 'player.vimeo.com' &&
+        segments.length == 2 &&
+        segments.first == 'video' &&
+        _digits.hasMatch(segments.last)) {
+      id = segments.last;
+      hash = link.queryParameters['h'];
+    }
+    if (id == null) return null;
+    return InlineEmbed(
+      provider: 'vimeo',
+      id: id,
+      embedUrl: Uri.https('player.vimeo.com', '/video/$id', {
+        'h': ?hash,
+        'dnt': '1',
+        'autoplay': '1',
+        'playsinline': '1',
+      }),
+      aspectRatio: 16 / 9,
+      pauseScript: _postToFrame('{"method":"pause"}'),
     );
   }
 

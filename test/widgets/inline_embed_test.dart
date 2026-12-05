@@ -28,14 +28,15 @@ void main() {
 
     test('starts at the time the link gives', () {
       expect(
-        embed('https://youtu.be/X7sbn9LMZOg?t=90')!.embedUrl
-            .queryParameters['start'],
+        embed(
+          'https://youtu.be/X7sbn9LMZOg?t=90',
+        )!.embedUrl.queryParameters['start'],
         '90',
       );
       expect(
-        embed('https://www.youtube.com/watch?v=X7sbn9LMZOg&t=1m30s')!
-            .embedUrl
-            .queryParameters['start'],
+        embed(
+          'https://www.youtube.com/watch?v=X7sbn9LMZOg&t=1m30s',
+        )!.embedUrl.queryParameters['start'],
         '90',
       );
       expect(
@@ -55,6 +56,20 @@ void main() {
         expect(embed(link), isNull, reason: link);
       }
     });
+  });
+
+  test('Vimeo plays public, unlisted and player links without tracking', () {
+    final public = embed('https://vimeo.com/76979871')!;
+    expect(public.provider, 'vimeo');
+    expect(public.embedUrl.host, 'player.vimeo.com');
+    expect(public.embedUrl.path, '/video/76979871');
+    expect(public.embedUrl.queryParameters['dnt'], '1');
+    expect(
+      embed('https://vimeo.com/76979871/abc123')!.embedUrl.queryParameters['h'],
+      'abc123',
+    );
+    expect(embed('https://player.vimeo.com/video/76979871')?.id, '76979871');
+    expect(embed('https://vimeo.com/channels/staffpicks'), isNull);
   });
 
   test('a plain page has no player', () {
