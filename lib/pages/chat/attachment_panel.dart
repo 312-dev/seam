@@ -10,6 +10,8 @@ import 'package:fluffychat/pages/chat/chat.dart';
 import 'package:fluffychat/utils/embedded_photo_picker.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
 import 'package:fluffychat/utils/room_features.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One action of the composer's add button, shown in the [AttachmentPanel]
@@ -114,10 +116,20 @@ List<AttachmentAction> attachmentActions(
 ///
 /// Where the add button opens the [AttachmentMenu] instead
 /// ([ChatController.usesAttachMenu]) the panel stays closed.
-class AttachmentPanel extends StatelessWidget {
+class AttachmentPanel extends StatefulWidget {
   final ChatController controller;
 
   const AttachmentPanel(this.controller, {super.key});
+
+  @override
+  State<AttachmentPanel> createState() => _AttachmentPanelState();
+}
+
+class _AttachmentPanelState extends State<AttachmentPanel> {
+  /// Whether the picker panel is up: open, or still closing.
+  bool _pickerUp = false;
+
+  ChatController get controller => widget.controller;
 
   @override
   Widget build(BuildContext context) {
@@ -125,14 +137,27 @@ class AttachmentPanel extends StatelessWidget {
     final isOpen =
         controller.showAttachmentPanel && !controller.usesAttachMenu(context);
 
+    // The picker panel opens, moves and closes itself, as it follows the
+    // finger frame by frame; the button panel opens and closes here.
+    if (controller.embeddedPickerSupported &&
+        !controller.usesAttachMenu(context) &&
+        (isOpen || _pickerUp)) {
+      _pickerUp = true;
+      return _PickerPanel(
+        controller,
+        open: isOpen,
+        onClosed: () {
+          if (mounted) setState(() => _pickerUp = false);
+        },
+      );
+    }
+    _pickerUp = false;
     return AnimatedSize(
       duration: FluffyThemes.animationDuration,
       curve: FluffyThemes.animationCurve,
       alignment: Alignment.topCenter,
       child: !isOpen
           ? const SizedBox(width: double.infinity)
-          : controller.embeddedPickerSupported
-          ? _PickerPanel(controller)
           : Container(
               key: const ValueKey('attachment-panel'),
               clipBehavior: Clip.hardEdge,
@@ -318,16 +343,27 @@ class AttachmentMenu extends StatelessWidget {
 /// [AttachmentActionRow], and the picker, the keyboard's height or most of
 /// the screen when expanded.
 ///
-/// A tap on the handle expands the panel or brings it back. A swipe up on
-/// the handle or the row expands it; a swipe down brings an expanded panel
-/// back to its height and closes one at its height. On Android a swipe on
-/// the picker does the same once the picker hands it over: collapsed, it
-/// hands over every vertical drag, as its grid scrolls only when expanded;
-/// expanded, a drag down from the top of its grid.
+/// The panel follows a vertical drag on the handle or the row while it
+/// lasts, as a bottom sheet does, between closed and expanded. Let go, it
+/// settles with a spring: on the height nearest where it was let go, or,
+/// flung, expanded when flung up, and when flung down back to its height
+/// from expanded or closed from its height. A tap on the handle expands it
+/// or brings it back. On Android a drag on the picker does the same once
+/// the picker hands it over: collapsed, it hands over every vertical drag,
+/// as its grid scrolls only when expanded; expanded, a drag down from the
+/// top of its grid.
 class _PickerPanel extends StatefulWidget {
   final ChatController controller;
 
-  const _PickerPanel(this.controller);
+  /// Whether the panel is open; set false, it closes and calls [onClosed].
+  final bool open;
+  final VoidCallback onClosed;
+
+  const _PickerPanel(
+    this.controller, {
+    required this.open,
+    required this.onClosed,
+  });
 
   /// The panel's height at rest, about the on-screen keyboard's.
   static const double height = 360;
@@ -339,49 +375,156 @@ class _PickerPanel extends StatefulWidget {
   /// with a row of staged tiles over it, 200 as laid out with their margins.
   static const double composerRoom = 200;
 
-  /// How far a slow swipe travels to count, in logical pixels.
-  static const double swipeDistance = 48;
+  /// How fast a drag must be moving when let go to count as a fling, in
+  /// logical pixels a second.
+  static const double flingVelocity = 300;
 
-  /// How fast a short swipe moves to count, in logical pixels a second.
-  static const double swipeVelocity = 300;
+  /// The spring the panel settles with once let go: critically damped, so
+  /// it comes to rest without overshooting, in about a quarter second.
+  static final SpringDescription settleSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 600);
 
   @override
   State<_PickerPanel> createState() => _PickerPanelState();
 }
 
-class _PickerPanelState extends State<_PickerPanel> {
-  double _swipeStart = 0;
+class _PickerPanelState extends State<_PickerPanel>
+    with TickerProviderStateMixin {
+  /// Opens and closes the panel: it is revealed from its top down, laid out
+  /// at its full height all along so the picker opens at its size.
+  late final AnimationController _reveal = AnimationController(
+    vsync: this,
+    duration: FluffyThemes.animationDuration,
+  )..forward();
+
+  late final Animation<double> _revealed = CurvedAnimation(
+    parent: _reveal,
+    curve: FluffyThemes.animationCurve,
+  );
+
+  /// The panel's height above the bottom inset while it is dragged or
+  /// settling; at rest it is [_anchor] of [_expandedShown].
+  late final AnimationController _height = AnimationController.unbounded(
+    vsync: this,
+  )..addListener(() => setState(() {}));
+
+  bool _dragging = false;
+
+  /// Whether the height comes from [_height]: from a drag until it has
+  /// settled, and while a panel let go to close closes from there.
+  bool _tracking = false;
+
+  /// Whether the panel shows, or is settling on, its expanded height.
+  late bool _expandedShown = controller.attachmentPanelExpanded;
+
+  /// Whether the drag being followed started on the expanded height.
+  bool _dragFromExpanded = false;
+
+  double _rest = _PickerPanel.height;
+  double _expanded = _PickerPanel.height;
 
   ChatController get controller => widget.controller;
 
-  void _onSwipeStart(DragStartDetails details) =>
-      _swipeStart = details.globalPosition.dy;
+  double _anchor(bool expanded) => expanded ? _expanded : _rest;
 
-  void _onSwipeEnd(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    final distance = details.globalPosition.dy - _swipeStart;
-    final double direction;
-    if (velocity.abs() >= _PickerPanel.swipeVelocity) {
-      direction = velocity.sign;
-    } else if (distance.abs() >= _PickerPanel.swipeDistance) {
-      direction = distance.sign;
+  @override
+  void didUpdateWidget(_PickerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.open == oldWidget.open) return;
+    if (widget.open) {
+      _reveal.forward();
     } else {
+      _dragging = false;
+      _height.stop();
+      _reveal.reverse().then((_) => widget.onClosed());
+    }
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    _height.dispose();
+    super.dispose();
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    if (!widget.open) return;
+    if (!_tracking) _height.value = _anchor(_expandedShown);
+    _height.stop();
+    _tracking = true;
+    _dragging = true;
+    _dragFromExpanded = _expandedShown;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (!_dragging) return;
+    _height.value = (_height.value - details.delta.dy).clamp(0.0, _expanded);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (!_dragging) return;
+    _dragging = false;
+    // Positive is down, the panel shrinking.
+    final velocity = details.primaryVelocity ?? 0;
+    final height = _height.value;
+    // Where the panel goes: expanded, its height, or closed (null).
+    final bool? expand;
+    if (velocity.abs() >= _PickerPanel.flingVelocity) {
+      expand = velocity < 0 ? true : (_dragFromExpanded ? false : null);
+    } else {
+      final toClosed = height;
+      final toRest = (height - _rest).abs();
+      final toExpanded = (height - _expanded).abs();
+      expand = toClosed < toRest && toClosed < toExpanded
+          ? null
+          : toExpanded < toRest;
+    }
+    if (expand == null) {
+      // Closes from where it was let go: the height stays on [_height].
+      controller.closeAttachmentPanel();
       return;
     }
-    final expanded = controller.attachmentPanelExpanded;
-    if (direction < 0) {
-      if (!expanded) controller.toggleAttachmentPanelExpanded();
-    } else if (expanded) {
+    _settle(expand, velocity: -velocity);
+  }
+
+  void _onDragCancel() {
+    if (_dragging) _settle(_expandedShown);
+  }
+
+  /// Settles the panel on its expanded height or its height at rest, from
+  /// where it is, moving at [velocity] (positive is up).
+  void _settle(bool expand, {double velocity = 0}) {
+    _dragging = false;
+    if (!_tracking) _height.value = _anchor(_expandedShown);
+    _expandedShown = expand;
+    if (controller.attachmentPanelExpanded != expand) {
       controller.toggleAttachmentPanelExpanded();
-    } else {
-      controller.closeAttachmentPanel();
     }
+    _tracking = true;
+    _height
+        .animateWith(
+          SpringSimulation(
+            _PickerPanel.settleSpring,
+            _height.value,
+            _anchor(expand),
+            velocity,
+            tolerance: const Tolerance(distance: 0.5, velocity: 10),
+          ),
+        )
+        .then((_) {
+          if (mounted && !_dragging) setState(() => _tracking = false);
+        });
   }
 
   Widget _swipeable(Widget child) => GestureDetector(
     behavior: HitTestBehavior.translucent,
-    onVerticalDragStart: _onSwipeStart,
-    onVerticalDragEnd: _onSwipeEnd,
+    // From where the finger went down, so the panel takes in the distance
+    // the drag travels before it counts and stays under the finger.
+    dragStartBehavior: DragStartBehavior.down,
+    onVerticalDragStart: _onDragStart,
+    onVerticalDragUpdate: _onDragUpdate,
+    onVerticalDragEnd: _onDragEnd,
+    onVerticalDragCancel: _onDragCancel,
     child: child,
   );
 
@@ -406,7 +549,24 @@ class _PickerPanelState extends State<_PickerPanel> {
           kToolbarHeight -
           _PickerPanel.composerRoom,
     );
-    return Container(
+    _rest = _PickerPanel.height;
+    _expanded = max(expandedHeight, _rest);
+    // Expanded or brought back from outside a drag (a tap on the handle):
+    // the panel settles on the new height.
+    if (widget.open && !_dragging && expanded != _expandedShown) {
+      final target = expanded;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.open && !_dragging && _expandedShown != target) {
+          _settle(target);
+        }
+      });
+    }
+    final body = _tracking ? _height.value : _anchor(_expandedShown);
+    final inset = MediaQuery.paddingOf(context).bottom;
+    // Laid out no shorter than at rest, so a panel dragged down slides
+    // down whole, and shown from its top down to [body].
+    final laidOut = max(body, _rest) + inset;
+    final panel = Container(
       key: const ValueKey('attachment-picker-panel'),
       clipBehavior: Clip.hardEdge,
       margin: const EdgeInsets.only(top: 8),
@@ -417,11 +577,7 @@ class _PickerPanelState extends State<_PickerPanel> {
       // Runs on behind the gesture bar or navigation buttons, and the photos
       // with it, as under a keyboard: the system draws its handle or buttons
       // over them and keeps the swipe up for itself.
-      height:
-          (expanded
-              ? max(expandedHeight, _PickerPanel.height)
-              : _PickerPanel.height) +
-          MediaQuery.paddingOf(context).bottom,
+      height: laidOut,
       child: Material(
         color: theme.colorScheme.surfaceContainer,
         child: SafeArea(
@@ -471,8 +627,11 @@ class _PickerPanelState extends State<_PickerPanel> {
                 // The picker draws, and takes touches, above the whole app
                 // window: under a dialog or sheet over the chat it would
                 // cover them. It is taken down meanwhile, and opens again
-                // with its picks once the chat is on top.
-                child: ModalRoute.of(context)?.isCurrent ?? true
+                // with its picks once the chat is on top. It is taken down
+                // too while the panel closes, which leaves it empty, as the
+                // picker would draw over what the closing panel uncovers.
+                child:
+                    widget.open && (ModalRoute.of(context)?.isCurrent ?? true)
                     ? _pickerSwipes(
                         EmbeddedPhotoPickerView(
                           controller: controller.embeddedPicker,
@@ -487,6 +646,19 @@ class _PickerPanelState extends State<_PickerPanel> {
           ),
         ),
       ),
+    );
+    return AnimatedBuilder(
+      animation: _revealed,
+      // The 8 above the panel is its margin, shown with it.
+      builder: (context, child) => ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: ((body + inset + 8) * _revealed.value / (laidOut + 8))
+              .clamp(0.0, 1.0),
+          child: child,
+        ),
+      ),
+      child: panel,
     );
   }
 }

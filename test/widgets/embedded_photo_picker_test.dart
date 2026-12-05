@@ -563,6 +563,95 @@ void main() {
     });
   });
 
+  group('following the finger', () {
+    // Where the composer sits: on the panel's top edge, so it moves as far
+    // as the panel does.
+    double composerBottom(WidgetTester tester) =>
+        tester.getRect(find.byKey(const ValueKey('composer-attach'))).bottom;
+
+    Future<TestGesture> holdHandle(WidgetTester tester) => tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('attachment-panel-handle'))),
+    );
+
+    /// Moves [gesture] by [dy] in steps, a frame each, as a finger does.
+    Future<void> slide(
+      WidgetTester tester,
+      TestGesture gesture,
+      double dy,
+    ) async {
+      const steps = 10;
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(Offset(0, dy / steps));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets('the panel moves with a drag up while it lasts, and let go '
+        'nearer its height it settles back there', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      final rest = composerBottom(tester);
+      final gesture = await holdHandle(tester);
+      await slide(tester, gesture, -100);
+      expect(composerBottom(tester), moreOrLessEquals(rest - 100, epsilon: 1));
+      await gesture.up();
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isFalse);
+      expect(composerBottom(tester), moreOrLessEquals(rest, epsilon: 1));
+    });
+
+    testWidgets('let go nearer the expanded height, the panel settles there '
+        'and tells the picker', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      final rest = composerBottom(tester);
+      final gesture = await holdHandle(tester);
+      await slide(tester, gesture, -220);
+      expect(composerBottom(tester), moreOrLessEquals(rest - 220, epsilon: 1));
+      await gesture.up();
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isTrue);
+      expect(composerBottom(tester), lessThan(rest - 220));
+      expect(
+        viewCalls
+            .where((c) => c.method == 'setExpanded')
+            .map((c) => c.arguments),
+        [true],
+      );
+    });
+
+    testWidgets('the panel moves down with the finger too, and comes back '
+        'when let go near its height', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      final rest = composerBottom(tester);
+      final gesture = await holdHandle(tester);
+      await slide(tester, gesture, 60);
+      expect(composerBottom(tester), moreOrLessEquals(rest + 60, epsilon: 1));
+      await gesture.up();
+      await settle(tester);
+      expect(chat.showAttachmentPanel, isTrue);
+      expect(composerBottom(tester), moreOrLessEquals(rest, epsilon: 1));
+    });
+
+    testWidgets('a short fling up expands the panel and a short fling down '
+        'closes it from its height', (tester) async {
+      final chat = await open(tester);
+      await openPanel(tester);
+      final handle = find.byKey(const ValueKey('attachment-panel-handle'));
+      await tester.fling(handle, const Offset(0, -60), 1000);
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isTrue);
+      await tester.fling(handle, const Offset(0, 60), 1000);
+      await settle(tester);
+      expect(chat.attachmentPanelExpanded, isFalse);
+      expect(chat.showAttachmentPanel, isTrue);
+      await tester.fling(handle, const Offset(0, 60), 1000);
+      await settle(tester);
+      expect(chat.showAttachmentPanel, isFalse);
+    });
+  });
+
   group('the platform view', () {
     late List<MethodCall> touches;
 
@@ -600,6 +689,26 @@ void main() {
       await settle(tester);
       expect(chat.attachmentPanelExpanded, isFalse);
       expect(chat.showAttachmentPanel, isTrue);
+      expect(touches, isEmpty);
+    });
+
+    testWidgets('the panel moves with a drag the picker hands back while '
+        'it lasts', (tester) async {
+      await open(tester);
+      await openPanel(tester);
+      double composerBottom() =>
+          tester.getRect(find.byKey(const ValueKey('composer-attach'))).bottom;
+      final rest = composerBottom();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PlatformViewLink)),
+      );
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(0, -10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(composerBottom(), moreOrLessEquals(rest - 100, epsilon: 1));
+      await gesture.up();
+      await settle(tester);
       expect(touches, isEmpty);
     });
   });
