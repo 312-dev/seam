@@ -3,10 +3,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fluffychat/pages/bootstrap/widgets/recovery_key_grid.dart';
+import 'package:fluffychat/pages/key_verification/key_verification_dialog.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
 import 'package:fluffychat/utils/localized_exception_extension.dart';
 import 'package:fluffychat/utils/platform_infos.dart';
@@ -46,22 +48,26 @@ class BootstrapCrypto {
 
   Future<CryptoIdentityState> state() => client.getCryptoIdentityState();
 
-  /// This account's other devices that are confirmed through its master
-  /// key, so they can vouch for this one.
+  /// This account's other devices that can vouch for this one: exactly the
+  /// ones a request to all of them reaches, so the steps never name a device
+  /// the request skips.
   Future<List<DeviceKeys>> confirmedDevices() async {
     await client.updateUserDeviceKeys();
-    return client.userDeviceKeys[client.userID!]?.deviceKeys.values
-            .where(
-              (device) =>
-                  device.hasValidSignatureChain(verifiedByTheirMasterKey: true),
-            )
-            .toList() ??
-        [];
+    return selfVerificationRecipients(client);
   }
 
   /// Asks the account's other devices to confirm this one.
   Future<KeyVerification?> requestVerification() =>
       client.userDeviceKeys[client.userID!]!.startVerification();
+
+  /// Fires after each sync. Secrets shared by another device arrive in a
+  /// sync, so this is when [state] can turn connected without this
+  /// device's own request being answered.
+  Stream<Object?> get syncs => client.onSync.stream;
+
+  /// Verifications that other devices start with this one.
+  Stream<KeyVerification> get incomingRequests =>
+      client.onKeyVerificationRequest.stream;
 }
 
 typedef CryptoIdentityState = ({
@@ -94,6 +100,7 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
 
   @override
   void dispose() {
+    _stopWatchingOtherWays();
     _cancelKeyVerification();
     checkGroupController.dispose();
     enterPassphraseOrRecovController.dispose();
@@ -125,7 +132,88 @@ class BootstrapViewModel extends ValueNotifier<BootstrapViewModelState> {
     value.noSecretsreceived = false;
     value.keyVerification = await crypto.requestVerification();
     value.keyVerification?.onUpdate = _onKeyVerificationUpdate;
+    _watchOtherWays();
     notifyListeners();
+  }
+
+  /// While this device's own request waits, the user may confirm it the
+  /// other way round: start a verification on the other device and accept
+  /// it here. That runs as a separate, incoming request, and this device's
+  /// own request is never answered. These watch for it.
+  final List<StreamSubscription<Object?>> _otherWays = [];
+  Timer? _incomingTicker;
+  final List<KeyVerification> _incoming = [];
+  bool _checkingOtherWays = false;
+
+  void _watchOtherWays() {
+    _stopWatchingOtherWays();
+    _otherWays
+      ..add(crypto.syncs.listen((_) => _checkConfirmedElsewhere(true)))
+      ..add(
+        crypto.incomingRequests
+            .where((request) => request.userId == client.userID)
+            .listen(_incoming.add),
+      );
+    // An incoming verification reaches done while its events are handled,
+    // which can be after that sync's onSync has fired.
+    _incomingTicker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _checkConfirmedElsewhere(false),
+    );
+  }
+
+  void _stopWatchingOtherWays() {
+    for (final sub in _otherWays) {
+      sub.cancel();
+    }
+    _otherWays.clear();
+    _incomingTicker?.cancel();
+    _incomingTicker = null;
+    _incoming.clear();
+  }
+
+  /// Ends the wait when this device was confirmed some other way: its
+  /// secrets arrived ([withSecrets], checked after each sync), or an
+  /// incoming verification of this device finished. The unanswered request
+  /// is withdrawn with `m.accepted`, which closes its page here and the
+  /// prompt on any device that did get it. With the secrets in, the steps
+  /// move on to "confirmed"; after a finished incoming verification they
+  /// wait for the secrets as after this device's own one, ending in
+  /// "confirmed" or in "no keys received".
+  Future<void> _checkConfirmedElsewhere(bool withSecrets) async {
+    final request = value.keyVerification;
+    if (request == null ||
+        request.state == KeyVerificationState.done ||
+        request.state == KeyVerificationState.error) {
+      _stopWatchingOtherWays();
+      return;
+    }
+    if (_checkingOtherWays) return;
+    _checkingOtherWays = true;
+    try {
+      KeyVerification? finished;
+      for (final incoming in _incoming) {
+        if (incoming.state == KeyVerificationState.done) finished = incoming;
+      }
+      final state = withSecrets ? await crypto.state() : null;
+      final connected = state?.connected == true;
+      if (!connected && finished == null) return;
+      if (!identical(request, value.keyVerification)) return;
+      _stopWatchingOtherWays();
+      await request.cancel('m.accepted');
+      if (connected) {
+        value.cryptoIdentityState = state;
+        value.justConfirmed = true;
+        notifyListeners();
+        return;
+      }
+      // Its own pages already ran; the step page must not open them again.
+      _verificationShownFor = finished;
+      value.keyVerification = finished;
+      await _onKeyVerificationUpdate();
+    } finally {
+      _checkingOtherWays = false;
+    }
   }
 
   Future<void> retryKeyVerification() => useAnotherDevice();
