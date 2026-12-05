@@ -28,11 +28,16 @@ class ChatListView extends StatelessWidget {
       canPop:
           !controller.selectionMode &&
           !controller.isSearchMode &&
-          controller.activeSpaceId == null,
+          controller.activeSpaceId == null &&
+          controller.openCategory == null,
       onPopInvokedWithResult: (pop, _) {
         if (pop) return;
         if (controller.selectionMode) {
           controller.clearSelection();
+          return;
+        }
+        if (controller.openCategory != null) {
+          controller.openChatCategory(null);
           return;
         }
         if (controller.activeSpaceId != null) {

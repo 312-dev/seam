@@ -10,6 +10,7 @@ import 'package:fluffychat/config/app_config.dart';
 import 'package:fluffychat/config/setting_keys.dart';
 import 'package:fluffychat/l10n/l10n.dart';
 import 'package:fluffychat/pages/archived/archived_chats.dart';
+import 'package:fluffychat/pages/chat_list/category_list_item.dart';
 import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_header.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_selection.dart';
@@ -25,6 +26,8 @@ import 'package:fluffychat/pages/chat_list/scroll_to_top_button.dart';
 import 'package:fluffychat/pages/chat_list/search_scope.dart';
 import 'package:fluffychat/pages/chat_list/search_title.dart';
 import 'package:fluffychat/pages/chat_list/space_view.dart';
+import 'package:fluffychat/utils/chat_categories/category_list.dart';
+import 'package:fluffychat/utils/chat_categories/category_rules.dart';
 import 'package:fluffychat/utils/firm_press.dart';
 import 'package:fluffychat/utils/matrix_features.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
@@ -240,24 +243,53 @@ class ChatListViewBody extends StatelessWidget {
                 // Pinned chats sit in a row of large avatars above the list,
                 // and are left out of the list itself. A search shows them as
                 // normal rows so results stay in one place.
-                final pinnedRooms = filter.isEmpty && !recentOnly
+                // An opened category lists its own chats only, pinned ones
+                // among them.
+                final openCategory = controller.openCategory;
+                final pinnedRooms =
+                    filter.isEmpty && !recentOnly && openCategory == null
                     ? rooms.where(controller.listedChatIsPinned).toList()
                     : const <Room>[];
                 if (pinnedRooms.isNotEmpty) {
                   shownRooms.removeWhere(controller.listedChatIsPinned);
                 }
+                if (openCategory != null) {
+                  shownRooms.retainWhere(
+                    (room) => controller.categoryOf(room) == openCategory,
+                  );
+                }
+                // Outside Personal, chats fold into one row per category,
+                // which takes the place of its newest chat (see
+                // groupByCategory).
+                final entries =
+                    openCategory == null && controller.showsCategories
+                    ? groupByCategory(shownRooms, controller.categoryOf)
+                    : [for (final room in shownRooms) ChatEntry<Room>(room)];
                 // The way to the archived chats, above all chats only.
                 final archivedChats =
                     client.prevBatch != null &&
                         !controller.isSearchMode &&
                         filterSpace == null &&
+                        openCategory == null &&
                         controller.activeFilter == ActiveFilter.allChats
                     ? controller.archivedChats
                     : const <Room>[];
                 // Lets the list find a tile's new index when its chat moves,
                 // so the tile keeps its State instead of being rebuilt.
                 // The unread chip reads the listed rooms after this frame.
-                final listed = List<Room>.of(shownRooms);
+                // A category's row stands in as one chat: its first unread
+                // one, else its newest, so row positions and unread counts
+                // follow the rows on screen.
+                final listed = [
+                  for (final entry in entries)
+                    switch (entry) {
+                      ChatEntry(:final chat) => chat,
+                      CategoryEntry(:final chats) => chats.firstWhere(
+                        (room) => room.countsAsUnread,
+                        orElse: () => chats.first,
+                      ),
+                    },
+                ];
                 final hasPins = pinnedRooms.isNotEmpty;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   controller.listedRooms.value = (rooms: listed, pins: hasPins);
@@ -265,8 +297,8 @@ class ChatListViewBody extends StatelessWidget {
                   controller.keepSelectedOnly([...listed, ...pinnedRooms]);
                 });
                 final roomIndexes = <String, int>{
-                  for (var i = 0; i < shownRooms.length; i++)
-                    shownRooms[i].id: i,
+                  for (var i = 0; i < entries.length; i++)
+                    _entryKey(entries[i]): i,
                 };
 
                 return SliverMainAxisGroup(
@@ -360,17 +392,37 @@ class ChatListViewBody extends StatelessWidget {
                           ],
                         ),
                       ),
+                    if (openCategory != null)
+                      SliverToBoxAdapter(
+                        child: _CategoryHeader(
+                          category: openCategory,
+                          controller: controller,
+                        ),
+                      ),
                     if (client.prevBatch != null)
                       SliverSafeArea(
                         top: false,
                         sliver: SliverList.builder(
-                          itemCount: shownRooms.length,
+                          itemCount: entries.length,
                           findChildIndexCallback: (key) =>
                               key is ValueKey<String>
                               ? roomIndexes[key.value]
                               : null,
                           itemBuilder: (BuildContext context, int i) {
-                            final room = shownRooms[i];
+                            final entry = entries[i];
+                            final Room room;
+                            switch (entry) {
+                              case CategoryEntry(:final category, :final chats):
+                                return CategoryListItem(
+                                  key: ValueKey(_entryKey(entry)),
+                                  category: category,
+                                  rooms: chats,
+                                  onTap: () =>
+                                      controller.openChatCategory(category),
+                                );
+                              case ChatEntry(:final chat):
+                                room = chat;
+                            }
                             final tile = controller.chatListTile(
                               room,
                               spaceDelegateCandidates[room.id],
@@ -495,8 +547,9 @@ class ChatListViewBody extends StatelessWidget {
   }
 }
 
-/// Where each chat the list shows below the pins starts in the scroll view
-/// and how tall its row is, estimated from the two row heights the list
+/// Where each row the list shows below the pins starts in the scroll view
+/// and how tall it is, a category's row through the chat that stands for
+/// it in `listedRooms`, estimated from the two row heights the list
 /// uses, plus the copy code button where a row shows one. Close enough to
 /// count rows and to bring a chat on screen; the list only measures rows
 /// once they are built.
@@ -603,6 +656,54 @@ class _UnreadBelowChip extends StatelessWidget {
 /// moving it after the hold drags it to a new place in the row. While
 /// unread pins lie beyond the right edge, a count on that edge says so and
 /// scrolls to the next one when tapped.
+/// The key of a row of the list: a chat's room ID, or the category's name
+/// for a category's row.
+String _entryKey(ChatListEntry<Room> entry) => switch (entry) {
+  ChatEntry(:final chat) => chat.id,
+  CategoryEntry(:final category) => 'category:${category.name}',
+};
+
+/// The top of an opened category: back to the whole list, the category's
+/// name, and Mark all as read for the chats in it.
+class _CategoryHeader extends StatelessWidget {
+  final ChatCategory category;
+  final ChatListController controller;
+
+  const _CategoryHeader({required this.category, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: () => controller.openChatCategory(null),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              category.label(l10n),
+              style: theme.textTheme.titleLarge,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.markAllAsRead,
+            onPressed: () => controller.markCategoryRead(category),
+            icon: const Icon(Icons.mark_chat_read_outlined),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PinnedRow extends StatefulWidget {
   /// The row's height: 8 below the header, the 19 of a preview bubble that
   /// stands above its avatar (see [_PinnedChat.bubbleOverhang]), the pins

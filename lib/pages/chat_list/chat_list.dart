@@ -25,6 +25,9 @@ import 'package:fluffychat/pages/chat_list/title_bar_search.dart';
 import 'package:fluffychat/pages/share_sheet/share_sheet_page.dart';
 import 'package:fluffychat/utils/android_direct_share.dart';
 import 'package:fluffychat/utils/android_share_targets.dart';
+import 'package:fluffychat/utils/chat_categories/category_list.dart';
+import 'package:fluffychat/utils/chat_categories/category_rules.dart';
+import 'package:fluffychat/utils/chat_categories/category_settings.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/chat_windows/chat_windows.dart';
 import 'package:fluffychat/utils/error_reporter.dart';
@@ -130,6 +133,44 @@ class ChatListController extends State<ChatList>
 
   late ActiveFilter activeFilter;
   String? activeTag;
+
+  /// The category whose chats the list shows, opened from its row (see
+  /// `CategoryListItem`); null for the whole list.
+  ChatCategory? openCategory;
+
+  void openChatCategory(ChatCategory? category) {
+    if (mounted) setState(() => openCategory = category);
+  }
+
+  /// Whether the list folds chats outside Personal into a row per category:
+  /// all chats, outside search and spaces, with categories switched on.
+  bool get showsCategories =>
+      activeFilter == ActiveFilter.allChats &&
+      !isSearchMode &&
+      activeSpaceId == null &&
+      ChatCategorySettings.of(Matrix.of(context).client).enabled;
+
+  /// The category [room] is listed in (see [ChatCategorizer]). A merged
+  /// contact is a person the user linked, so it counts as a saved contact.
+  ChatCategory categoryOf(Room room) => ChatCategorizer.forClient(
+    Matrix.of(context).client,
+  ).categoryOf(room, savedContact: mergedContactFor(room) != null);
+
+  ChatCategorizer? _watchedCategorizer;
+
+  /// Rebuilds the list when a chat's category may have changed: a count of
+  /// sent messages read, or a switch or correction synced. Follows the
+  /// active account.
+  void _watchCategorizer(Client client) {
+    final categorizer = ChatCategorizer.forClient(client);
+    if (identical(categorizer, _watchedCategorizer)) return;
+    _watchedCategorizer?.removeListener(_onCategoriesChanged);
+    _watchedCategorizer = categorizer..addListener(_onCategoriesChanged);
+  }
+
+  void _onCategoriesChanged() {
+    if (mounted) setState(() {});
+  }
 
   String? _activeSpaceId;
 
@@ -250,6 +291,7 @@ class ChatListController extends State<ChatList>
   /// still finds archived ones.
   List<Room> listedChats(bool Function(Room room) where) {
     _watchMergedContacts(Matrix.of(context).client);
+    _watchCategorizer(Matrix.of(context).client);
     final filter = getRoomFilterByActiveFilter(activeFilter);
     final search = isSearchMode;
     _mergedChatList = MergedChatList.build(
@@ -1181,6 +1223,7 @@ class ChatListController extends State<ChatList>
     _onRoomTagUpdate?.cancel();
     _quickActions?.cancel();
     _unwatchMergedContacts();
+    _watchedCategorizer?.removeListener(_onCategoriesChanged);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _firstClickTimer?.cancel();
     // A search still waiting for typing to pause would run without a page.
@@ -1247,6 +1290,20 @@ class ChatListController extends State<ChatList>
   /// [space] only: at once, sending behind (see [QuickActions]).
   Future<void> markAllAsRead([Room? space]) async {
     final rooms = unreadChats(space);
+    if (rooms.isEmpty) return;
+    await reportQuickActions(
+      ScaffoldMessenger.of(context),
+      L10n.of(context).couldntMarkRead,
+      [for (final room in rooms) room.markReadQuickly()],
+    );
+  }
+
+  /// Marks every unread chat listed in [category] read, as
+  /// [markAllAsRead] does.
+  Future<void> markCategoryRead(ChatCategory category) async {
+    final rooms = unreadChats()
+        .where((room) => categoryOf(room) == category)
+        .toList();
     if (rooms.isEmpty) return;
     await reportQuickActions(
       ScaffoldMessenger.of(context),

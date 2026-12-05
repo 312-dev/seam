@@ -10,7 +10,9 @@ import 'package:fluffychat/pages/chat_list/chat_list.dart';
 import 'package:fluffychat/pages/chat_list/chat_list_header.dart';
 import 'package:fluffychat/pages/chat_list/chat_visibility_actions.dart';
 import 'package:fluffychat/pages/chat_list/merged_contact_actions.dart';
+import 'package:fluffychat/pages/chat_list/move_to_category_sheet.dart';
 import 'package:fluffychat/pages/chat_list/push_rule_state_cache.dart';
+import 'package:fluffychat/utils/chat_categories/category_settings.dart';
 import 'package:fluffychat/utils/chat_visibility.dart';
 import 'package:fluffychat/utils/matrix_sdk_extensions/matrix_locals.dart';
 import 'package:fluffychat/utils/merged_contacts/merge_rules.dart';
@@ -63,6 +65,7 @@ enum _MoreAction {
   goToSpace,
   addToSpace,
   lowPriority,
+  moveToCategory,
   addTag,
   removeTag,
   block,
@@ -76,6 +79,7 @@ enum _MoreAction {
     goToSpace => Icons.workspaces_outlined,
     addToSpace => Icons.add_circle_outline,
     lowPriority => Icons.low_priority,
+    moveToCategory => Icons.drive_file_move_outlined,
     addTag => Icons.label_outline,
     removeTag => Icons.label_off_outlined,
     block => Icons.block,
@@ -442,6 +446,11 @@ List<(_MoreAction, String)> _moreActions(
       (_MoreAction.mergeSelected, l10n.mergeTheseChats),
     if (addToSpace) (_MoreAction.addToSpace, l10n.addToSpace),
     if (lowPriority) (_MoreAction.lowPriority, lowPriorityLabel),
+    if (room != null &&
+        single!.contact == null &&
+        joined &&
+        ChatCategorySettings.of(client).enabled)
+      (_MoreAction.moveToCategory, l10n.moveChatToCategory),
     if (room != null && single!.contact == null && joined)
       controller.activeTag == null
           ? (_MoreAction.addTag, l10n.addTag)
@@ -694,6 +703,9 @@ Future<void> _onMore(
         chats,
         !chats.every((chat) => chat.isLowPriority),
       );
+    case _MoreAction.moveToCategory:
+      controller.clearSelection();
+      await showMoveToCategorySheet(controller, room);
     case _MoreAction.addTag:
       final existingTags = List.of(controller.roomTags.keys);
       existingTags.removeWhere(room.tags.containsKey);
