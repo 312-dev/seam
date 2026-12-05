@@ -65,14 +65,17 @@ class _ImagePicker extends ImagePickerPlatform with MockPlatformInterfaceMixin {
   }
 }
 
-/// Apple's camera, returning a photo or nothing when [cancel] is set.
+/// Apple's camera, returning a photo, nothing when [cancel] is set, or
+/// throwing [error] when one is set.
 class _CombinedCamera extends CombinedCamera {
   bool cancel = false;
+  PlatformException? error;
   int calls = 0;
 
   @override
   Future<XFile?> capture() async {
     calls++;
+    if (error case final error?) throw error;
     return cancel ? null : _photo();
   }
 }
@@ -295,6 +298,56 @@ void main() {
   }
 
   group('Camera', () {
+    /// The composer's text field checks spelling on iOS.
+    void iosSpellCheck() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.nativeSpellCheckServiceDefinedTestValue = true;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.spellCheck,
+        (_) async => null,
+      );
+      addTearDown(() {
+        binding.platformDispatcher.clearNativeSpellCheckServiceDefined();
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.spellCheck,
+          null,
+        );
+      });
+    }
+
+    // A device without a camera, and a capture that could not be saved.
+    for (final code in ['no_camera', 'capture_failed']) {
+      testWidgets('on iOS $code says so in a snackbar and closes the panel', (
+        tester,
+      ) async {
+        camera.error = PlatformException(code: code, message: code);
+        iosSpellCheck();
+        final chat = await open(tester, 412, os: 'ios');
+        await openPanel(tester, chat);
+        await tester.tap(find.bySemanticsLabel('Camera'));
+        await settle(tester);
+        expect(camera.calls, 1);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expectClosed(chat, picked: false);
+      });
+
+      testWidgets('on iOS $code says so in a snackbar and gives the focus '
+          'back', (tester) async {
+        camera.error = PlatformException(code: code, message: code);
+        iosSpellCheck();
+        final chat = await open(tester, 412, os: 'ios');
+        chat.inputFocus.requestFocus();
+        await settle(tester);
+        expect(chat.inputFocus.hasFocus, isTrue);
+        await tester.runAsync(chat.openCombinedCameraAction);
+        await settle(tester);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(chat.inputFocus.hasFocus, isTrue);
+        expect(chat.pendingAttachments, isEmpty);
+      });
+    }
+
     for (final cancel in [false, true]) {
       final outcome = cancel ? 'cancelled' : 'taken';
       for (final (choice, call) in [('Photo', 'photo'), ('Video', 'video')]) {
@@ -330,21 +383,7 @@ void main() {
         tester,
       ) async {
         camera.cancel = cancel;
-        // The composer's text field checks spelling on iOS.
-        final binding = TestWidgetsFlutterBinding.instance;
-        binding.platformDispatcher.nativeSpellCheckServiceDefinedTestValue =
-            true;
-        binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.spellCheck,
-          (_) async => null,
-        );
-        addTearDown(() {
-          binding.platformDispatcher.clearNativeSpellCheckServiceDefined();
-          binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            SystemChannels.spellCheck,
-            null,
-          );
-        });
+        iosSpellCheck();
         final chat = await open(tester, 412, os: 'ios');
         await openPanel(tester, chat);
         await tester.tap(find.bySemanticsLabel('Camera'));
