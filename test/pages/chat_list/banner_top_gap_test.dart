@@ -125,7 +125,7 @@ void main() {
     await finishFakeChatList(tester, client);
   });
 
-  testWidgets('in the wide layout the header starts right below the banner', (
+  testWidgets('a wide chat list\'s header starts right below the banner', (
     tester,
   ) async {
     await pumpPhone(tester, size: const Size(1280, 800));
