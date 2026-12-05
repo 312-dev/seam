@@ -27,6 +27,20 @@ void main() {
       expect(maxDeviation(pixels, grey), lessThanOrEqualTo(2));
     });
 
+    testWidgets('a ${brightness.name} photo avatar has no fringe', (
+      tester,
+    ) async {
+      final photo = await solidPng(tester, grey);
+      final (pixels, _) = await renderPixels(
+        tester,
+        Avatar(name: 'Emil Abel', photo: photo),
+        background: grey,
+        brightness: brightness,
+        settle: () => settleImages(tester, done: () => hasPicture(tester)),
+      );
+      expect(maxDeviation(pixels, grey), lessThanOrEqualTo(2));
+    });
+
     testWidgets('a ${brightness.name} avatar with a border has no fringe', (
       tester,
     ) async {
