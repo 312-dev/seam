@@ -359,6 +359,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('expanded on an iPhone with a pick staged, the composer and '
+      'its tile stay in view under the header', (tester) async {
+    final chat = await open(tester);
+    // An iPhone 17: 402 by 874 points, the status bar with the Dynamic
+    // Island above and the home indicator below.
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    await openPanel(tester);
+    await fromPlatform(tester, 'granted', [item('a')]);
+    chat.toggleAttachmentPanelExpanded();
+    await settle(tester);
+    final header = tester.getRect(find.byType(AppBar));
+    final strip = tester.getRect(find.byType(ComposerAttachmentStrip));
+    expect(strip.top, greaterThanOrEqualTo(header.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('picks go out on send through the send queue, and nothing '
       'asks for a photo permission', (tester) async {
     final chat = await open(tester);

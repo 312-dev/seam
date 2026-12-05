@@ -311,10 +311,15 @@ class _PickerPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     final expanded = controller.attachmentPanelExpanded;
-    final media = MediaQuery.of(context);
+    // The view's own insets: the chat's header and safe area have already
+    // taken theirs out of the MediaQuery this far down.
+    final media = MediaQueryData.fromView(View.of(context));
     final expandedHeight = min(
       media.size.height * expandedShare,
-      media.size.height - media.viewPadding.top - kToolbarHeight - composerRoom,
+      media.size.height -
+          media.viewPadding.vertical -
+          kToolbarHeight -
+          composerRoom,
     );
     return Container(
       key: const ValueKey('attachment-picker-panel'),
